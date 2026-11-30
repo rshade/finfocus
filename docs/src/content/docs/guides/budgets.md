@@ -192,7 +192,8 @@ and its own `exit_on_threshold`, or `cost.budgets.exit_on_threshold` when
 that's unset, is on. It exits with that scope's `exit_code`, or
 `cost.budgets.exit_code`, default 1. This check has no warning-only mode: an
 `exit_code` of 0 still fails the run with exit code 1. Configured alerts,
-including `forecasted` ones, don't each fail the run.
+including `forecasted` ones, don't each fail the run. FinFocus doesn't
+allocate cost to tag budgets yet, so they report $0 and never fail the run.
 
 ### Environment Variables
 
@@ -465,6 +466,10 @@ Overall Health: WARNING
 | `key:*`     | Wildcard match on any value for the key | `env:*` matches `env=prod`, `env=dev`, `env=staging`   |
 
 **Priority-Based Allocation:**
+
+FinFocus validates tag budgets but doesn't allocate cost to them yet. Each
+one reports $0 and never fails the run. The rules below describe how
+allocation is designed to choose a budget.
 
 When a resource matches multiple tag budgets, cost is allocated to the highest priority budget only:
 
