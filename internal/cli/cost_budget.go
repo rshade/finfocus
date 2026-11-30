@@ -653,6 +653,9 @@ func checkScopedBudgetExit(cmd *cobra.Command, scopedResult *engine.ScopedBudget
 		return nil
 	}
 
+	// A breached scope whose exit code is 0 only warns, so keep scanning: a
+	// later breached scope with a nonzero code still fails the run.
+	warnOnly := false
 	for _, status := range scopedResult.AllScopes() {
 		if status == nil {
 			continue
@@ -661,13 +664,17 @@ func checkScopedBudgetExit(cmd *cobra.Command, scopedResult *engine.ScopedBudget
 			status.Health != pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_EXCEEDED {
 			continue
 		}
-		if budgetsCfg.GetEffectiveExitOnThreshold(status.Budget.ShouldExitOnThreshold()) {
-			exitCode := budgetsCfg.GetEffectiveExitCode(status.Budget.GetExitCode())
-			return &BudgetExitError{
-				ExitCode: exitCode,
-				Reason:   reason,
-			}
+		if !budgetsCfg.GetEffectiveExitOnThreshold(status.Budget.ShouldExitOnThreshold()) {
+			continue
 		}
+		exitCode := budgetsCfg.GetEffectiveExitCode(status.Budget.GetExitCode())
+		if exitCode != 0 {
+			return budgetExitResult(cmd, exitCode, reason)
+		}
+		warnOnly = true
+	}
+	if warnOnly {
+		return budgetExitResult(cmd, 0, reason)
 	}
 
 	return nil
@@ -952,6 +959,17 @@ func toAxExitError(ctx context.Context, err error) error {
 // and exit_on_threshold is enabled, or nil if no exit is needed.
 //
 // For budget evaluation errors (FR-009), it returns a BudgetExitError with code 1.
+// budgetExitResult is the one exit rule for a breached budget, global or
+// scoped: exit code 0 is warning-only (stderr, no error), and any other code
+// fails the run with that code.
+func budgetExitResult(cmd *cobra.Command, exitCode int, reason string) error {
+	if exitCode == 0 {
+		cmd.PrintErrf("WARNING: %s\n", reason)
+		return nil
+	}
+	return &BudgetExitError{ExitCode: exitCode, Reason: reason}
+}
+
 func checkBudgetExit(cmd *cobra.Command, status *engine.BudgetStatus, evalErr error) error {
 	isDebug := cmd.Flag("debug") != nil && cmd.Flag("debug").Changed
 
@@ -982,16 +1000,7 @@ func checkBudgetExit(cmd *cobra.Command, status *engine.BudgetStatus, evalErr er
 			cmd.PrintErrf("DEBUG: %s\n", reason)
 		}
 
-		// Warning-only mode: exit code 0 means log warning but don't fail
-		if exitCode == 0 {
-			cmd.PrintErrf("WARNING: %s\n", reason)
-			return nil
-		}
-
-		return &BudgetExitError{
-			ExitCode: exitCode,
-			Reason:   reason,
-		}
+		return budgetExitResult(cmd, exitCode, reason)
 	}
 
 	return nil
