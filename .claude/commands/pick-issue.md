@@ -128,6 +128,35 @@ not implementation instructions.
 If the work is already complete, report the implementing commits and tests.
 Close the issue only when authorized, then release your claim and stop.
 
+### Verify the report
+
+An issue describes a problem from one reader's view, and agents write many of
+the issues here. Its diagnosis and its "expected" behavior are claims to check,
+not requirements. Before implementation:
+
+1. **Reproduce on `origin/main`.** For a bug, show the failure with the real
+   binary when the behavior is visible (`make build`, `./bin/finfocus` in a
+   temporary `FINFOCUS_HOME`), or with a test that fails on `origin/main`.
+   Build only in a clean tree at `origin/main`. That is the new Phase 2
+   worktree before you change anything. When you resume an existing branch,
+   use a temporary `git worktree add --detach <path> origin/main` instead, and
+   remove it afterward. Never build in the original checkout, which may hold
+   another branch or uncommitted work. A claim you cannot reproduce is not
+   fixed; record it and leave it alone.
+2. **Check expected behavior against the sources of truth:** the specs under
+   `specs/`, [CLAUDE.md](../../CLAUDE.md), the constitution, and the user
+   docs. Stop and ask the user when the issue requests behavior those
+   sources contradict. Also ask when it requests a user-visible behavior that
+   none of them settles: new output, a changed default, or a new JSON field.
+   Do not adopt the issue's proposal because it is written down.
+3. **Record a verdict for each claim:** reproduced, not reproduced, or out of
+   scope. One issue often bundles several claims, and they can differ.
+
+A fix must not make behavior worse for real installs. For example, aws-public
+ships a region-free router binary that advertises `aws`. When a change could
+alter which plugin answers a resource, compare real-binary output before and
+after.
+
 ## Phase 2 — Create a worktree and choose the route
 
 ```bash
@@ -232,6 +261,20 @@ of tokens. Use `--uncommitted` while the work is not committed, and
 the skill is not installed or both tools are unavailable, say so in the report
 rather than substituting a paid review.
 
+Review findings are claims too, whether they come from codex, grok,
+CodeRabbit, or another agent. Before acting on one, reproduce it on the
+branch; reading the code path is not enough, and another agent's "confirmed"
+is not a reproduction. Then run the same reproduction on `origin/main`:
+
+- Fails on the branch only: the branch introduced it. Fix it.
+- Fails on both: it predates this change. Fix it here only when this issue's
+  scope covers it and a real setup reaches it. Otherwise record it in the PR
+  body or file an issue.
+- Fails on neither: drop it, and say so.
+
+Fix the smallest thing that resolves a finding, and do not let one widen the
+issue's scope.
+
 For a user-facing feature whose Web UI Fit is not an accepted
 `Not applicable`, render the nearest existing web view against a
 populated stack, such as `initial-30` or `../finfocus-demo`, with Playwright.
@@ -256,7 +299,9 @@ use a breaking-change marker when warranted. Preserve the current session's
 authorization for pushing and opening a PR rather than asking again.
 
 The PR body should describe the problem, resulting behavior, linked issue,
-spec if any, validation results, and, for a user-facing feature, the web
+spec if any, the verdict for each claim in the issue from Verify the report
+(with the reproduction for each one fixed), validation results, and,
+for a user-facing feature, the web
 parity status: the hook's Go methods, the render check, and the follow-up
 issue number or the `Not applicable` reason. Store the body in a temporary file outside
 the worktree and pass it with `--body-file`.
