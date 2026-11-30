@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -23,18 +24,18 @@ const (
 	execPerm = 0750
 )
 
-// ExtractArchive extracts an archive to the destination directory.
 // ExtractArchive extracts the archive at archivePath into destDir.
 // It supports archives with .tar.gz, .tgz, and .zip extensions.
 // archivePath is the path to the archive file to extract.
 // destDir is the directory where extracted files will be written.
 // An error is returned if the archive format is unsupported or if extraction fails.
-func ExtractArchive(archivePath, destDir string) error {
+// ctx is checked before each entry, and its error is returned once it ends.
+func ExtractArchive(ctx context.Context, archivePath, destDir string) error {
 	if strings.HasSuffix(archivePath, ".tar.gz") || strings.HasSuffix(archivePath, ".tgz") {
-		return extractTarGz(archivePath, destDir)
+		return extractTarGz(ctx, archivePath, destDir)
 	}
 	if strings.HasSuffix(archivePath, ".zip") {
-		return extractZip(archivePath, destDir)
+		return extractZip(ctx, archivePath, destDir)
 	}
 	return fmt.Errorf("unsupported archive format: %s", archivePath)
 }
@@ -51,7 +52,7 @@ func ExtractArchive(archivePath, destDir string) error {
 //
 // The returned error wraps the underlying cause when file access, gzip initialization,
 // tar reading, or entry extraction fails.
-func extractTarGz(archivePath, destDir string) error {
+func extractTarGz(ctx context.Context, archivePath, destDir string) error {
 	file, err := os.Open(archivePath)
 	if err != nil {
 		return fmt.Errorf("failed to open archive: %w", err)
@@ -67,6 +68,9 @@ func extractTarGz(archivePath, destDir string) error {
 	tr := tar.NewReader(gzr)
 
 	for {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
 		header, headerErr := tr.Next()
 		if headerErr == io.EOF {
 			break
@@ -149,7 +153,7 @@ func extractTarFile(tr *tar.Reader, header *tar.Header, target string) error {
 
 // extractZip opens the zip archive at archivePath and extracts its files into destDir.
 // It returns an error if the archive cannot be opened or if extracting any entry fails.
-func extractZip(archivePath, destDir string) error {
+func extractZip(ctx context.Context, archivePath, destDir string) error {
 	r, err := zip.OpenReader(archivePath)
 	if err != nil {
 		return fmt.Errorf("failed to open zip: %w", err)
@@ -157,6 +161,9 @@ func extractZip(archivePath, destDir string) error {
 	defer func() { _ = r.Close() }()
 
 	for _, f := range r.File {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
 		if extractErr := extractZipFile(f, destDir); extractErr != nil {
 			return extractErr
 		}

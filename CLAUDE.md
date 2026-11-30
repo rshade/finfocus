@@ -1008,6 +1008,26 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   `ListLatestPlugins` order, sorted by name (router priority ties rely on it).
 - With `region` in `plugin.metadata.json`, discovery looks for
   `finfocus-plugin-<name>-<region>` first.
+- Installs are atomic (`stage.go`, #2294): `installRelease` extracts, finds the
+  binary, and writes metadata in `<plugins>/<name>/.finfocus-staging-*`, then
+  renames it to the version directory. `--force` moves the old version to
+  `.finfocus-replaced-<version>` first and puts it back if the rename fails.
+  Before the swap, `keepInstalledFiles` hard-links (or copies) into the staged
+  tree every old file the archive does not ship, as extracting over the old
+  directory did: the aws-public router downloads regional binaries beside
+  itself, and `plugin.metadata.json` lives there too. No filename table; the
+  archive wins on a clash, and a failure fails the install. With no
+  `--metadata`, the installed metadata also picks the asset (`installMetadata`).
+  Discovery never lists staging and lists a replaced copy as its version only
+  while that version directory is missing (`discoveredVersion`, matching
+  `VersionOnDisk`); `RemoveOtherVersions` and the filesystem fallback of
+  `Remove` skip both names (`isInstallWorkDir`). Install, `Remove`, and
+  `RemoveOtherVersions` run recovery first under the plugin lock: staging is
+  removed, and a replaced directory is restored when its version is missing
+  (never deleted then). Deleting a version deletes its replaced copy first
+  (`removeVersionDir`) and stops if that fails, so a removed version cannot
+  come back. Provenance is saved after the rename, so the provenance-failure
+  rule below is unchanged.
 - Only a confirmed checksum mismatch is fatal, unless secure plugin mode is on
   (see "Secure plugin mode" above); `--skip-checksum` exists.
   The dashboard catalog path does not offer that flag. A missing
@@ -1034,7 +1054,9 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   missing checksum. A failed provenance save fails that install: a new
   version directory is removed, and a forced overwrite is left on disk.
   The dashboard sets Force when the planned version directory already
-  exists, including a custom install, so a retry can reload it. A call
+  exists (`registry.VersionOnDisk`, which also counts a moved-aside copy that
+  the install restores), including a custom install, so a retry can reload
+  it. A call
   with no version keeps the already-installed error. `plugin registry install` rejects an
   invalid `FINFOCUS_SECURE_PLUGINS` value before it installs (exit 2).
   The first install from a source needs its name typed;

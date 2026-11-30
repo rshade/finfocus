@@ -450,6 +450,32 @@ Failed: plugin failed to bind to port within 20s: timeout waiting for plugin to 
    FinFocus doesn't start it a second time. Run the command with `--debug`
    and read the FinFocus log file.
 
+### Interrupted Plugin Install
+
+**Problem**: A plugin install stopped part way, such as when you press Ctrl+C
+at the terminal or stop `finfocus --web` during an install.
+
+FinFocus builds each version in a hidden `.finfocus-staging-*` directory next
+to the plugin's installed versions and moves it into place only when it's
+complete. An interrupted install leaves the version either fully installed or
+absent, and `plugin list` never shows a staging directory. The next install of
+that plugin removes leftover staging directories, so running the same
+`finfocus plugin install` again works without `--force`.
+
+A failed `--force` reinstall keeps the version that was already installed. If
+the reinstall was cut off while it swapped the two directories, the next
+install of that plugin puts the earlier version back.
+
+**Solutions**:
+
+1. Run the install again.
+2. A version directory left by an earlier FinFocus release can be incomplete
+   and still read as installed. Reinstall that version with `--force`:
+
+   ```bash
+   finfocus plugin install <name>@<version> --force
+   ```
+
 ## Cost Calculation Issues
 
 ### No Cost Data Available

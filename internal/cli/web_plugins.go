@@ -339,7 +339,7 @@ func reuseInstalledVersion(dir, name, version string, opts *registry.InstallOpti
 	if version == "" || opts == nil {
 		return
 	}
-	if _, err := os.Stat(filepath.Join(dir, name, version)); err == nil {
+	if registry.VersionOnDisk(dir, name, version) {
 		opts.Force = true
 	}
 }

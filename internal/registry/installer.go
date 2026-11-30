@@ -326,9 +326,9 @@ func (i *Installer) installFromURL(
 	return result, nil
 }
 
-// installRelease downloads and installs a specific release.
-//
-//nolint:gocognit // download, checksum, and extract stay in one install transaction
+// installRelease downloads and installs a specific release. The caller holds
+// the plugin lock. The version directory appears only once it is complete
+// (stageRelease, commitStaged).
 func (i *Installer) installRelease(
 	ctx context.Context,
 	name string,
@@ -349,7 +349,10 @@ func (i *Installer) installRelease(
 		pluginDir = opts.PluginDir
 	}
 
-	// Check if already installed
+	// Check if already installed. Recovery first, so a version that an
+	// interrupted reinstall moved aside counts and a stale staging
+	// directory does not linger.
+	recoverInterruptedInstalls(filepath.Join(pluginDir, name), report)
 	installDir := filepath.Join(pluginDir, name, version)
 	if _, err := os.Stat(installDir); err == nil && !opts.Force {
 		return nil, fmt.Errorf(
@@ -359,9 +362,10 @@ func (i *Installer) installRelease(
 		)
 	}
 
-	// Override region in asset hints if user supplied region via --metadata
-	if opts.Metadata != nil {
-		if region, ok := opts.Metadata["region"]; ok && region != "" {
+	// Override region in asset hints if user supplied region via --metadata,
+	// or a forced reinstall keeps the installed version's region.
+	if metadata := installMetadata(opts, installDir, report); metadata != nil {
+		if region, ok := metadata["region"]; ok && region != "" {
 			if hints == nil {
 				hints = &AssetNamingHints{}
 			}
@@ -384,36 +388,13 @@ func (i *Installer) installRelease(
 	}
 	defer cleanupTmp()
 
-	// Create install directory
-	if mkdirErr := os.MkdirAll(installDir, 0750); mkdirErr != nil {
-		return nil, fmt.Errorf("failed to create directory: %w", mkdirErr)
+	staged, err := stageRelease(ctx, tmpPath, installDir, name, opts.Metadata, report)
+	if err != nil {
+		return nil, err
 	}
-
-	report.msg("Extracting archive...")
-
-	// Extract archive
-	if extractErr := ExtractArchive(tmpPath, installDir); extractErr != nil {
-		_ = os.RemoveAll(installDir)
-		return nil, fmt.Errorf("failed to extract: %w", extractErr)
-	}
-
-	// Find and validate binary
-	binaryPath := findPluginBinary(installDir, name)
-	if binaryPath == "" {
-		_ = os.RemoveAll(installDir)
-		return nil, errors.New("no executable found in archive")
-	}
-
-	if validateErr := ValidateBinary(binaryPath); validateErr != nil {
-		_ = os.RemoveAll(installDir)
-		return nil, validateErr
-	}
-
-	// Write plugin.metadata.json if metadata was provided
-	if len(opts.Metadata) > 0 {
-		if metaErr := WritePluginMetadata(installDir, opts.Metadata); metaErr != nil {
-			report.msg(fmt.Sprintf("Warning: failed to write plugin metadata: %v", metaErr))
-		}
+	if commitErr := commitStaged(staged, installDir, report); commitErr != nil {
+		_ = os.RemoveAll(staged)
+		return nil, commitErr
 	}
 
 	if saveErr := i.persistInstall(installDir, config.InstalledPlugin{
@@ -872,10 +853,8 @@ func (i *Installer) Update(
 		return nil, err
 	}
 
-	// Remove old version directory
-	oldDir := filepath.Join(pluginDir, name, oldVersion)
 	if oldVersion != newVersion {
-		_ = os.RemoveAll(oldDir)
+		removeUpdatedVersion(filepath.Join(pluginDir, name, oldVersion), report)
 	}
 
 	// Update config
@@ -889,6 +868,14 @@ func (i *Installer) Update(
 		NewVersion: newVersion,
 		Path:       result.Path,
 	}, nil
+}
+
+// removeUpdatedVersion deletes the version an update replaced. A failure
+// leaves it on disk with a warning, since the new version is installed.
+func removeUpdatedVersion(oldDir string, report progressReport) {
+	if err := removeVersionDir(oldDir); err != nil {
+		report.msg(fmt.Sprintf("Warning: failed to remove old version %s: %v", filepath.Base(oldDir), err))
+	}
 }
 
 func loadUpdatePlugin(name string) (*config.InstalledPlugin, error) {
@@ -969,6 +956,9 @@ func (i *Installer) RemoveOtherVersions(
 	}
 
 	pluginPath := filepath.Join(pluginDir, name)
+	// A version moved aside by an interrupted reinstall is put back first,
+	// so it is pruned here rather than restored by a later install.
+	recoverInterruptedInstalls(pluginPath, report)
 
 	// Check if plugin directory exists
 	if _, statErr := os.Stat(pluginPath); os.IsNotExist(statErr) {
@@ -991,8 +981,8 @@ func (i *Installer) RemoveOtherVersions(
 	}
 
 	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue // Skip non-directories (e.g., lock files)
+		if !entry.IsDir() || isInstallWorkDir(entry.Name()) {
+			continue // Skip lock files and work directories recovery could not remove
 		}
 
 		version := entry.Name()
@@ -1010,7 +1000,7 @@ func (i *Installer) RemoveOtherVersions(
 
 		report.msg(fmt.Sprintf("Removing old version %s...", version))
 
-		if removeErr := os.RemoveAll(versionPath); removeErr != nil {
+		if removeErr := removeVersionDir(versionPath); removeErr != nil {
 			// Log warning but continue with other versions
 			report.msg(fmt.Sprintf("Warning: failed to remove %s: %v", version, removeErr))
 			continue
@@ -1075,6 +1065,9 @@ func (i *Installer) Remove(name string, opts RemoveOptions, progress func(msg st
 	if opts.PluginDir != "" {
 		pluginDir = opts.PluginDir
 	}
+	// Settle an interrupted install first, so its work directories do not
+	// outlive the version and bring it back on the next install.
+	recoverInterruptedInstalls(filepath.Join(pluginDir, name), report)
 
 	// Try config first, fall back to filesystem discovery
 	inConfig := true
@@ -1105,7 +1098,7 @@ func (i *Installer) Remove(name string, opts RemoveOptions, progress func(msg st
 	// Remove plugin directory
 	report.msg(fmt.Sprintf("Removing %s@%s...", name, version))
 
-	if removeErr := os.RemoveAll(pluginPath); removeErr != nil {
+	if removeErr := removeVersionDir(pluginPath); removeErr != nil {
 		return fmt.Errorf("failed to remove plugin directory: %w", removeErr)
 	}
 
@@ -1142,7 +1135,7 @@ func (i *Installer) discoverPluginFromFilesystem(
 		return nil, fmt.Errorf("plugin directory not found: %w", err)
 	}
 	for _, v := range versions {
-		if !v.IsDir() {
+		if !v.IsDir() || isInstallWorkDir(v.Name()) {
 			continue
 		}
 		return &config.InstalledPlugin{

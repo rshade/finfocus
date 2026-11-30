@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -148,7 +149,7 @@ func TestExtractArchive(t *testing.T) {
 
 	require.NoError(t, os.MkdirAll(destDir, 0750))
 
-	err := ExtractArchive(tarPath, destDir)
+	err := ExtractArchive(context.Background(), tarPath, destDir)
 	require.NoError(t, err)
 
 	// Verify files extracted
@@ -170,7 +171,7 @@ func TestExtractArchiveZip(t *testing.T) {
 
 	require.NoError(t, os.MkdirAll(destDir, 0750))
 
-	err := ExtractArchive(zipPath, destDir)
+	err := ExtractArchive(context.Background(), zipPath, destDir)
 	require.NoError(t, err)
 
 	// Verify files extracted
@@ -186,7 +187,7 @@ func TestExtractArchiveUnsupported(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(unsupportedPath, []byte("fake"), 0644))
 
-	err := ExtractArchive(unsupportedPath, destDir)
+	err := ExtractArchive(context.Background(), unsupportedPath, destDir)
 	require.Error(t, err, "expected error for unsupported archive format")
 }
 
@@ -194,7 +195,7 @@ func TestExtractArchiveNonExistent(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	err := ExtractArchive(filepath.Join(tmpDir, "nonexistent.tar.gz"), tmpDir)
+	err := ExtractArchive(context.Background(), filepath.Join(tmpDir, "nonexistent.tar.gz"), tmpDir)
 	require.Error(t, err, "expected error for non-existent archive")
 }
 

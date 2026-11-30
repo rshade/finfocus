@@ -74,6 +74,10 @@ func (r *Registry) ListPlugins() ([]PluginInfo, error) {
 		}
 
 		for _, version := range versions {
+			versionName, listed := discoveredVersion(pluginPath, version.Name())
+			if !listed {
+				continue
+			}
 			versionPath := filepath.Join(pluginPath, version.Name())
 			// Use os.Stat (not version.IsDir) so symlinks-to-directories are followed (#750).
 			versionInfo, versionStatErr := os.Stat(versionPath)
@@ -95,7 +99,7 @@ func (r *Registry) ListPlugins() ([]PluginInfo, error) {
 				}
 				plugins = append(plugins, PluginInfo{
 					Name:     entry.Name(),
-					Version:  version.Name(),
+					Version:  versionName,
 					Path:     binPath,
 					Metadata: meta,
 				})
