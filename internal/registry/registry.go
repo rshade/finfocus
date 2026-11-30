@@ -74,7 +74,8 @@ func (r *Registry) ListPlugins() ([]PluginInfo, error) {
 		}
 
 		for _, version := range versions {
-			if isInstallWorkDir(version.Name()) {
+			versionName, listed := discoveredVersion(pluginPath, version.Name())
+			if !listed {
 				continue
 			}
 			versionPath := filepath.Join(pluginPath, version.Name())
@@ -98,7 +99,7 @@ func (r *Registry) ListPlugins() ([]PluginInfo, error) {
 				}
 				plugins = append(plugins, PluginInfo{
 					Name:     entry.Name(),
-					Version:  version.Name(),
+					Version:  versionName,
 					Path:     binPath,
 					Metadata: meta,
 				})

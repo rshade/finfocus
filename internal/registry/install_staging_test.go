@@ -282,11 +282,7 @@ func TestPluginDiscoverySkipsInstallWorkDirs(t *testing.T) {
 	name := "work-plugin"
 	pluginDir := t.TempDir()
 	pluginPath := filepath.Join(pluginDir, name)
-	dirs := []string{
-		stagingDirPrefix + "v2.0.0-123",
-		replacedDirPrefix + "v2.0.0",
-	}
-	for _, dir := range dirs {
+	for _, dir := range []string{"v2.0.0", stagingDirPrefix + "v3.0.0-123", replacedDirPrefix + "v2.0.0"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(pluginPath, dir), 0o750))
 		require.NoError(t, os.WriteFile(
 			filepath.Join(pluginPath, dir, stagingBinaryName(name)), []byte("bin"), 0o750))
@@ -294,9 +290,13 @@ func TestPluginDiscoverySkipsInstallWorkDirs(t *testing.T) {
 
 	plugins, err := New(pluginDir).ListPlugins()
 	require.NoError(t, err)
-	assert.Empty(t, plugins, "an install work directory is not an installed version")
+	require.Len(t, plugins, 1, "staging and a superseded replaced copy are not installed versions")
+	assert.Equal(t, "v2.0.0", plugins[0].Version)
+	assert.Equal(t, filepath.Join(pluginPath, "v2.0.0", stagingBinaryName(name)), plugins[0].Path)
 
-	_, err = NewInstaller(pluginDir).discoverPluginFromFilesystem(name, pluginDir)
+	stagingOnly := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(stagingOnly, name, stagingDirPrefix+"v1.0.0-1"), 0o750))
+	_, err = NewInstaller(stagingOnly).discoverPluginFromFilesystem(name, stagingOnly)
 	require.Error(t, err)
 }
 
@@ -587,4 +587,25 @@ func TestInstallReleaseForceKeepsVersionWhenMetadataCannotBeKept(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "us-west-2", meta["region"])
 	assert.Empty(t, installWorkEntries(t, filepath.Join(pluginDir, name)))
+}
+
+func TestPluginDiscoveryListsVersionMovedAsideByTornReinstall(t *testing.T) {
+	t.Parallel()
+
+	name := "torn-plugin"
+	pluginDir := t.TempDir()
+	pluginPath := filepath.Join(pluginDir, name)
+	for _, dir := range []string{"v0.9.0", replacedDirPrefix + stagingTestVersion} {
+		require.NoError(t, os.MkdirAll(filepath.Join(pluginPath, dir), 0o750))
+		require.NoError(t, os.WriteFile(
+			filepath.Join(pluginPath, dir, stagingBinaryName(name)), []byte(dir), 0o750))
+	}
+
+	latest, _, err := New(pluginDir).ListLatestPlugins()
+	require.NoError(t, err)
+	require.Len(t, latest, 1)
+	assert.Equal(t, stagingTestVersion, latest[0].Version,
+		"a reinstall stopped between its renames must not hide the version it was replacing")
+	assert.Equal(t, filepath.Join(pluginPath, replacedDirPrefix+stagingTestVersion, stagingBinaryName(name)),
+		latest[0].Path)
 }

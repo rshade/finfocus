@@ -1016,8 +1016,10 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   With no `--metadata`, it keeps the installed `plugin.metadata.json`
   (`installMetadata`), so a region pin survives a reinstall or dashboard retry;
   a failed write of those kept values fails the install and keeps the old one.
-  Discovery, `RemoveOtherVersions`, and the filesystem fallback of `Remove`
-  skip both names (`isInstallWorkDir`). Install, `Remove`, and
+  Discovery never lists staging and lists a replaced copy as its version only
+  while that version directory is missing (`discoveredVersion`, matching
+  `VersionOnDisk`); `RemoveOtherVersions` and the filesystem fallback of
+  `Remove` skip both names (`isInstallWorkDir`). Install, `Remove`, and
   `RemoveOtherVersions` run recovery first under the plugin lock: staging is
   removed, and a replaced directory is restored when its version is missing
   (never deleted then). Deleting a version deletes its replaced copy first

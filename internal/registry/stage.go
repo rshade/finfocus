@@ -33,6 +33,25 @@ func VersionOnDisk(pluginDir, name, version string) bool {
 	return pathExists(versionDir) || pathExists(replacedPath(versionDir))
 }
 
+// discoveredVersion maps a directory under a plugin's directory to the
+// version discovery reports for it. Staging never counts. A moved-aside copy
+// stands in for its version while the version directory is missing, so a
+// reinstall stopped between its renames does not hide that version.
+func discoveredVersion(pluginPath, entry string) (string, bool) {
+	switch {
+	case strings.HasPrefix(entry, stagingDirPrefix):
+		return "", false
+	case strings.HasPrefix(entry, replacedDirPrefix):
+		version := strings.TrimPrefix(entry, replacedDirPrefix)
+		if version == "" || pathExists(filepath.Join(pluginPath, version)) {
+			return "", false
+		}
+		return version, true
+	default:
+		return entry, true
+	}
+}
+
 func replacedPath(installDir string) string {
 	return filepath.Join(filepath.Dir(installDir), replacedDirPrefix+filepath.Base(installDir))
 }
