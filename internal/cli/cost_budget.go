@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -459,6 +460,9 @@ type budgetSpend struct {
 	// Period names the budget window above the banner when it differs from
 	// the window the command shows; empty otherwise.
 	Period string
+	// Tags maps a result's ResourceID to the tags its tag budgets match
+	// (engine.BudgetTagIndex). A result with no entry matches no tag budget.
+	Tags map[string]map[string]string
 }
 
 // budgetConfigured reports whether any budget (global or scoped) is enabled.
@@ -697,7 +701,7 @@ func evaluateScopedBudgetIfConfigured(
 	eval := engine.NewScopedBudgetEvaluator(budgetsCfg)
 
 	// Allocate costs and evaluate all scopes
-	result := evaluateScopedBudgets(cmd.Context(), eval, budgetsCfg, spend.Results, spend.Basis, overrides)
+	result := evaluateScopedBudgets(cmd.Context(), eval, budgetsCfg, spend, overrides)
 
 	return result
 }
@@ -737,62 +741,81 @@ func renderScopedBudgetIfConfigured(
 	return result, nil
 }
 
-// evaluateScopedBudgets allocates costs to scopes and calculates budget
-// statuses. basis decides which amount of each cost counts (engine.SpendBasis.CostOf)
-// and how each scope is forecast.
+// scopedSpend is the spend allocated to each budget scope.
+type scopedSpend struct {
+	global   float64
+	provider map[string]float64
+	tag      map[string]float64
+	typ      map[string]float64
+	warnings []string
+}
+
+// allocateScopedSpend counts each of spend.Results toward the global scope,
+// its provider, its type when a type budget exists, and the highest-priority
+// tag budget its resource's spend.Tags match. Priority-tie warnings are kept
+// once each. It reports false when ctx ends first.
+func allocateScopedSpend(
+	ctx context.Context,
+	eval *engine.ScopedBudgetEvaluator,
+	spend budgetSpend,
+) (scopedSpend, bool) {
+	allocated := scopedSpend{
+		provider: make(map[string]float64),
+		tag:      make(map[string]float64),
+		typ:      make(map[string]float64),
+	}
+	for _, cost := range spend.Results {
+		if ctx.Err() != nil {
+			return allocated, false
+		}
+		amount := spend.Basis.CostOf(cost)
+		allocated.global += amount
+
+		if provider := eval.AllocateCostToProvider(ctx, cost.ResourceType, amount).Provider; provider != "" {
+			allocated.provider[provider] += amount
+		}
+
+		tagAllocation := eval.AllocateCostToTag(ctx, cost.ResourceType, spend.Tags[cost.ResourceID], amount)
+		if tagAllocation.SelectedTagBudget != "" {
+			allocated.tag[tagAllocation.SelectedTagBudget] += amount
+		}
+		for _, warning := range tagAllocation.Warnings {
+			if !slices.Contains(allocated.warnings, warning) {
+				allocated.warnings = append(allocated.warnings, warning)
+			}
+		}
+
+		if eval.GetTypeBudget(cost.ResourceType) != nil {
+			allocated.typ[cost.ResourceType] += amount
+		}
+	}
+	return allocated, true
+}
+
+// evaluateScopedBudgets allocates spend.Results to scopes (allocateScopedSpend)
+// and calculates budget statuses. spend.Basis decides which amount of each
+// cost counts (engine.SpendBasis.CostOf) and how each scope is forecast.
 func evaluateScopedBudgets(
 	ctx context.Context,
 	eval *engine.ScopedBudgetEvaluator,
 	cfg *config.BudgetsConfig,
-	costs []engine.CostResult,
-	basis engine.SpendBasis,
+	spend budgetSpend,
 	overrides BudgetFlagOverrides,
 ) *engine.ScopedBudgetResult {
+	basis := spend.Basis
 	result := &engine.ScopedBudgetResult{
 		ByProvider: make(map[string]*engine.ScopedBudgetStatus),
 		ByType:     make(map[string]*engine.ScopedBudgetStatus),
 	}
 
-	// Track spend per scope
-	globalSpend := 0.0
-	providerSpend := make(map[string]float64)
-	tagSpend := make(map[string]float64)
-	typeSpend := make(map[string]float64)
-
-	// Allocate each cost result to appropriate scopes
-	for _, cost := range costs {
-		// Check for context cancellation to support graceful shutdown
-		if err := ctx.Err(); err != nil {
-			return result // Return partial result on cancellation
-		}
-
-		amount := basis.CostOf(cost)
-
-		// All costs count toward global
-		globalSpend += amount
-
-		// Allocate to provider
-		allocation := eval.AllocateCostToProvider(ctx, cost.ResourceType, amount)
-		if allocation.Provider != "" {
-			providerSpend[allocation.Provider] += amount
-		}
-
-		// NOTE: Tag budget allocation is not implemented here because CostResult
-		// does not carry tag information. Tag-based budgets require tags to be
-		// passed through from the original ResourceDescriptor.
-		// Future enhancement: Add Tags field to CostResult or pass resources alongside costs.
-		_ = tagSpend // silence unused warning until tag budgets are fully implemented
-
-		// Allocate to type (if type budget exists)
-		if eval.GetTypeBudget(cost.ResourceType) != nil {
-			typeSpend[cost.ResourceType] += amount
-		}
+	allocated, complete := allocateScopedSpend(ctx, eval, spend)
+	if !complete {
+		return result // Return partial result on cancellation
 	}
-
 	// Calculate global status
 	if cfg.Global != nil {
 		globalBudget := withBudgetFlagOverrides(cfg.Global, overrides)
-		result.Global = engine.CalculateProviderBudgetStatus("", globalBudget, globalSpend, basis)
+		result.Global = engine.CalculateProviderBudgetStatus("", globalBudget, allocated.global, basis)
 		result.Global.ScopeType = engine.ScopeTypeGlobal
 		result.Global.ScopeKey = ""
 	}
@@ -805,8 +828,8 @@ func evaluateScopedBudgets(
 		if indexed := eval.GetProviderBudget(provider); indexed != nil && indexed != budget {
 			continue
 		}
-		spend := providerSpend[resourcetype.NormalizeProvider(provider)]
-		status := engine.CalculateProviderBudgetStatus(provider, budget, spend, basis)
+		amount := allocated.provider[resourcetype.NormalizeProvider(provider)]
+		status := engine.CalculateProviderBudgetStatus(provider, budget, amount, basis)
 		result.ByProvider[provider] = status
 	}
 
@@ -815,8 +838,8 @@ func evaluateScopedBudgets(
 		if tagBudget.IsDisabled() {
 			continue
 		}
-		spend := tagSpend[tagBudget.Selector]
-		status := engine.CalculateTagBudgetStatus(&tagBudget, spend, basis)
+		amount := allocated.tag[tagBudget.Selector]
+		status := engine.CalculateTagBudgetStatus(&tagBudget, amount, basis)
 		result.ByTag = append(result.ByTag, status)
 	}
 
@@ -825,8 +848,8 @@ func evaluateScopedBudgets(
 		if budget == nil {
 			continue
 		}
-		spend := typeSpend[resourceType]
-		result.ByType[resourceType] = engine.CalculateTypeBudgetStatus(resourceType, budget, spend, basis)
+		amount := allocated.typ[resourceType]
+		result.ByType[resourceType] = engine.CalculateTypeBudgetStatus(resourceType, budget, amount, basis)
 	}
 
 	// Calculate overall health (worst wins)
@@ -835,6 +858,7 @@ func evaluateScopedBudgets(
 
 	// Identify critical scopes
 	result.CriticalScopes = identifyCriticalScopes(result)
+	result.Warnings = allocated.warnings
 
 	return result
 }

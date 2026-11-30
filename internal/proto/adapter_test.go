@@ -2570,13 +2570,13 @@ func TestExtractResourceTags(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			tags := extractResourceTags(tt.properties)
+			tags := ResourceTags(tt.properties)
 			assert.Len(t, tags, tt.wantLen)
 		})
 	}
 
 	// Spot-check: verify specific tag value from tagsAll precedence case
-	tags := extractResourceTags(map[string]interface{}{
+	tags := ResourceTags(map[string]interface{}{
 		"tagsAll": map[string]interface{}{
 			"Name": "production-web",
 		},
@@ -4691,7 +4691,7 @@ func TestExtractResourceTagsDropsSecretValues(t *testing.T) {
 
 	secret := map[string]any{"4dabf18193072939515e22adb298388d": "1", "ciphertext": "LEAK-cipher"}
 	for _, key := range []string{"tags", "tagsAll"} {
-		tags := extractResourceTags(map[string]any{key: map[string]any{"team": "payments", "owner": secret}})
+		tags := ResourceTags(map[string]any{key: map[string]any{"team": "payments", "owner": secret}})
 
 		assert.Equal(t, map[string]string{"team": "payments"}, tags, key)
 	}

@@ -345,11 +345,10 @@ func finalizeOverviewOutput(
 
 	// Budget evaluation (non-TTY path only).
 	overrides := applyOverviewBudgetFlags(cmd, params)
-	costResults, totalCost := overviewRowsToBudgetInputs(result.Rows)
+	spend := overviewBudgetSpend(result.Rows)
 	if overviewUsesTerraform(params) {
-		recordTerraformProjection(ctx, cmd, costResults)
+		recordTerraformProjection(ctx, cmd, spend.Results)
 	}
-	spend := budgetSpend{Results: costResults, Total: totalCost, Basis: engine.SpendBasisFullPeriod}
 	if budgetErr := evaluateBudgetStatusWithoutRender(cmd, spend, overrides); budgetErr != nil {
 		audit.logFailure(ctx, budgetErr)
 		return toAxExitError(ctx, budgetErr)
@@ -1494,6 +1493,24 @@ func overviewRowsToBudgetInputs(rows []engine.OverviewRow) ([]engine.CostResult,
 		})
 	}
 	return costResults, totalCost
+}
+
+// overviewBudgetSpend is the projected budget input of the overview rows: the
+// costs from overviewRowsToBudgetInputs plus each row's tags, read from the
+// properties its projected cost was priced with.
+func overviewBudgetSpend(rows []engine.OverviewRow) budgetSpend {
+	costResults, totalCost := overviewRowsToBudgetInputs(rows)
+	tags := make(map[string]map[string]string)
+	for _, row := range rows {
+		properties := row.ProjectedProperties
+		if properties == nil {
+			properties = row.Properties
+		}
+		if rowTags := engine.BudgetTags(properties); len(rowTags) > 0 {
+			tags[row.URN] = rowTags
+		}
+	}
+	return budgetSpend{Results: costResults, Total: totalCost, Basis: engine.SpendBasisFullPeriod, Tags: tags}
 }
 
 // sumOverviewProjectedCost sums the projected monthly cost across all enriched

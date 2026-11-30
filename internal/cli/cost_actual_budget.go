@@ -38,7 +38,7 @@ func actualBudgetSpend(
 		return budgetSpend{Results: shown, Total: sumTotalCosts(shown), Basis: engine.SpendBasisMonthToDate}, nil
 	}
 	return monthToDateSpend(ctx, cmd.ErrOrStderr(), fetcher, window.params, window.request,
-		shownRequest.From, shown, time.Now())
+		shownRequest, shown, time.Now())
 }
 
 // monthToDateSpend reuses shown when the shown window already covers the month
@@ -46,20 +46,26 @@ func actualBudgetSpend(
 // local midnight, now]. The local zone is the one the budget forecast takes
 // the day of month from. Resources the month-to-date query could not price
 // are reported on warn, as the shown query's are in its table, and the budget
-// is still evaluated.
+// is still evaluated. Tag budgets match the tags of the resources the priced
+// request held.
 func monthToDateSpend(
 	ctx context.Context,
 	warn io.Writer,
 	fetcher actualCostFetcher,
 	params costActualParams,
 	requestFor windowRequest,
-	shownFrom time.Time,
+	shownRequest engine.ActualCostRequest,
 	shown []engine.CostResult,
 	now time.Time,
 ) (budgetSpend, error) {
 	monthStart := startOfMonth(now)
-	if isMonthToDateWindow(params, shownFrom, monthStart) {
-		return budgetSpend{Results: shown, Total: sumTotalCosts(shown), Basis: engine.SpendBasisMonthToDate}, nil
+	if isMonthToDateWindow(params, shownRequest.From, monthStart) {
+		return budgetSpend{
+			Results: shown,
+			Total:   sumTotalCosts(shown),
+			Basis:   engine.SpendBasisMonthToDate,
+			Tags:    engine.BudgetTagIndex(shownRequest.Resources),
+		}, nil
 	}
 
 	request, err := requestFor(ctx, monthStart, now)
@@ -78,6 +84,7 @@ func monthToDateSpend(
 		Results: priced.Results,
 		Total:   sumTotalCosts(priced.Results),
 		Basis:   engine.SpendBasisMonthToDate,
+		Tags:    engine.BudgetTagIndex(request.Resources),
 		Period: fmt.Sprintf("%s to %s (month to date)",
 			monthStart.Format(time.DateOnly), now.Format(time.DateOnly)),
 	}, nil

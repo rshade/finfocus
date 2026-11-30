@@ -114,7 +114,8 @@ func TestMonthToDateSpend(t *testing.T) {
 			var warn bytes.Buffer
 
 			spend, err := monthToDateSpend(
-				context.Background(), &warn, fetcher, tc.params, adapterRequest("aws-public"), tc.from, shown, now,
+				context.Background(), &warn, fetcher, tc.params, adapterRequest("aws-public"),
+				engine.ActualCostRequest{From: tc.from}, shown, now,
 			)
 
 			require.NoError(t, err)
@@ -149,7 +150,7 @@ func TestMonthToDateSpendFetchError(t *testing.T) {
 	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
 
 	_, err := monthToDateSpend(context.Background(), io.Discard, fetcher, costActualParams{},
-		adapterRequest(""), now.AddDate(0, -3, 0), nil, now)
+		adapterRequest(""), engine.ActualCostRequest{From: now.AddDate(0, -3, 0)}, nil, now)
 
 	require.ErrorContains(t, err, "plugin unavailable")
 }
@@ -162,7 +163,7 @@ func TestMonthToDateSpendWarnsAboutUnpricedResources(t *testing.T) {
 	var warn bytes.Buffer
 
 	spend, err := monthToDateSpend(context.Background(), &warn, fetcher, costActualParams{},
-		adapterRequest(""), now.AddDate(0, -3, 0), nil, now)
+		adapterRequest(""), engine.ActualCostRequest{From: now.AddDate(0, -3, 0)}, nil, now)
 
 	require.NoError(t, err)
 	assert.Equal(t, "Warning: 1 resource(s) could not be priced for the month-to-date budget; "+
@@ -266,7 +267,8 @@ func TestScopedBudgetsCountByBasis(t *testing.T) {
 		engine.SpendBasisMonthToDate: 38.16,
 		engine.SpendBasisFullPeriod:  61.13,
 	} {
-		result := evaluateScopedBudgets(context.Background(), eval, cfg, costs, basis, BudgetFlagOverrides{})
+		spend := budgetSpend{Results: costs, Basis: basis}
+		result := evaluateScopedBudgets(context.Background(), eval, cfg, spend, BudgetFlagOverrides{})
 
 		for _, scope := range []*engine.ScopedBudgetStatus{
 			result.Global, result.ByProvider["aws"], result.ByType["aws:ec2/instance:Instance"],
