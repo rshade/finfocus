@@ -1061,6 +1061,10 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   name. A plugin's old name belongs in the catalog's `aliases`, never in Go
   code; `ValidateCatalogNames` keeps every name and alias unique, and
   `builtinNames` reserves aliases from custom registries too.
+  Two installs reporting one name are two plugins (#2300): router matches,
+  batch groups, rate-limit marks, recommendation targets, and the Supports
+  cache key on the `*Client`, and `/penv-` digests on the install name too.
+  Never group or key engine work by `Client.Name`.
   `Open(ctx, name)` filters by install name or alias without a launch; any
   other name opens every plugin and keeps only those reporting it (commands
   such as `cost projected` have no engine-side adapter filter).
@@ -1079,6 +1083,9 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   `createRouterForEngine` warns about unless they name an installed plugin
   that was not loaded. With one plugin, a feature rule cannot keep it off a
   feature: an empty router result falls back to every client.
+- A plugin whose effective entry lists `patterns` is routed only by them:
+  the automatic provider pass skips it. The engine's empty-route fallback
+  can still reach it when no other plugin matches.
 - Higher priority number wins. No routing config means no router. The engine
   then asks every client whose advertised providers include the resource, or
   that advertise none. The same filter applies when a configured router returns

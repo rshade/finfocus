@@ -175,8 +175,9 @@ func TestFeatureCapability_BatchGroupingFollowsQueryCapability(t *testing.T) {
 	resources := []ResourceDescriptor{pricedResource()}
 
 	projected := e.groupResourcesByPlugin(context.Background(), resources, pbc.CostQueryType_COST_QUERY_TYPE_PROJECTED)
-	require.Contains(t, projected, "money")
-	assert.True(t, projected["money"].hasBatch)
+	require.Len(t, projected, 1)
+	assert.Same(t, client, projected[0].plugin)
+	assert.True(t, projected[0].hasBatch)
 
 	actual := e.groupResourcesByPlugin(context.Background(), resources, pbc.CostQueryType_COST_QUERY_TYPE_ACTUAL)
 	assert.Empty(t, actual)

@@ -210,6 +210,23 @@ func TestPluginEnvDigestRoundTrip(t *testing.T) {
 	assert.Empty(t, CombinedDigest(nil))
 }
 
+func TestCombinedDigestKeepsTwinInstallsApart(t *testing.T) {
+	t.Parallel()
+
+	twins := func(a, b string) []*Client {
+		return []*Client{
+			{Name: "twin", InstallName: "twin-a", DeliveredDigest: a},
+			{Name: "twin", InstallName: "twin-b", DeliveredDigest: b},
+		}
+	}
+	assert.NotEqual(t, CombinedDigest(twins("old", "same")), CombinedDigest(twins("new", "same")),
+		"a settings change in one install changes the digest even when another install reports its name")
+	assert.Equal(t,
+		CombinedDigest([]*Client{{Name: "recorder", DeliveredDigest: "aaa"}}),
+		CombinedDigest([]*Client{{Name: "recorder", InstallName: "recorder", DeliveredDigest: "aaa"}}),
+		"a plugin installed under the name it reports keeps the digest it had")
+}
+
 func TestSettingsEnvEdgePaths(t *testing.T) {
 	set, values := parentEnvironment([]string{"novalue", "=blank", "A=1"})
 	assert.Equal(t, map[string]bool{"A": true}, set)

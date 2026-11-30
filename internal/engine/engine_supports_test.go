@@ -652,7 +652,11 @@ func TestCheckPluginSupports_CacheKeyIncludesAttributes(t *testing.T) {
 		assert.Nil(t, api.seen[0].GetAttributes())
 		e.supportsMu.RLock()
 		defer e.supportsMu.RUnlock()
-		assert.Contains(t, e.supportsCache, "aws-public:aws:aws:s3/bucket:Bucket:::ProjectedCosts")
+		assert.Contains(
+			t,
+			e.supportsCache,
+			supportsCacheKey{client: client, query: "aws:aws:s3/bucket:Bucket:::ProjectedCosts"},
+		)
 		assert.Len(t, e.supportsCache, 1)
 	})
 }
