@@ -175,7 +175,10 @@ budget, and the other commands compare a monthly estimate:
   budget box names that window:
   `Budget period: 2026-11-01 to 2026-11-19 (month to date)`. The forecast is
   that spend divided by the day of the month, times the days in the month.
-  Scoped budgets use the same month-to-date spend.
+  Scoped budgets use the same month-to-date spend. `--from` set to the first of
+  the month as a date, with no `--to`, already counts as the month to date and
+  is reused. Date-only flags start at UTC midnight, so that window differs
+  from local midnight by your UTC offset.
 
 With `exit_on_threshold` on, every configured alert is a gate: an 80% `actual`
 alert fails the run at 80%.

@@ -623,9 +623,14 @@ func actualCostQuery(
 	}
 	var historyImport cloudhistory.Result
 	if !window.skipHistory {
+		importFrom, importTo := from, to
+		if budgetConfigured() {
+			// The budget prices the month to date from the same store.
+			importFrom, importTo = coverMonthToDate(from, to, time.Now())
+		}
 		var importErr error
 		historyImport, importErr = runActualCloudHistory(
-			cmd, window.historyStore, from, to, historyErr, params.verbose,
+			cmd, window.historyStore, importFrom, importTo, historyErr, params.verbose,
 		)
 		if importErr != nil {
 			return nil, engine.ActualCostRequest{}, cloudhistory.Result{}, importErr

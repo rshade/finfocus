@@ -57,7 +57,7 @@ func monthToDateSpend(
 	shown []engine.CostResult,
 	now time.Time,
 ) (budgetSpend, error) {
-	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	monthStart := startOfMonth(now)
 	if isMonthToDateWindow(params, shownFrom, monthStart) {
 		return budgetSpend{Results: shown, Total: sumTotalCosts(shown), Basis: engine.SpendBasisMonthToDate}, nil
 	}
@@ -81,6 +81,24 @@ func monthToDateSpend(
 		Period: fmt.Sprintf("%s to %s (month to date)",
 			monthStart.Format(time.DateOnly), now.Format(time.DateOnly)),
 	}, nil
+}
+
+// startOfMonth is local midnight on the first of now's month, where the
+// budget's month to date begins.
+func startOfMonth(now time.Time) time.Time {
+	return time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+}
+
+// coverMonthToDate widens [from, to] to also cover the month to date, so one
+// Cloud history import serves both the shown query and the budget query.
+func coverMonthToDate(from, to, now time.Time) (time.Time, time.Time) {
+	if monthStart := startOfMonth(now); monthStart.Before(from) {
+		from = monthStart
+	}
+	if now.After(to) {
+		to = now
+	}
+	return from, to
 }
 
 // isMonthToDateWindow reports whether the shown window already is the month
