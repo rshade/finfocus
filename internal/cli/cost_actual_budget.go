@@ -3,7 +3,10 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/rshade/finfocus/internal/engine"
 )
@@ -16,46 +19,60 @@ type actualCostFetcher interface {
 	) (*engine.CostResultWithErrors, error)
 }
 
+// windowRequest builds the actual-cost request for [from, to]; actualWindow.request satisfies it.
+type windowRequest func(ctx context.Context, from, to time.Time) (engine.ActualCostRequest, error)
+
 // actualBudgetSpend returns what `cost actual` compares with its budgets.
 // Budgets are monthly and the forecast extrapolates by day of month, so the
 // amount must be the current calendar month to date, whatever window the
 // command shows. No budget means no extra query.
 func actualBudgetSpend(
 	ctx context.Context,
+	cmd *cobra.Command,
 	fetcher actualCostFetcher,
-	params costActualParams,
-	request engine.ActualCostRequest,
+	window actualWindow,
+	shownRequest engine.ActualCostRequest,
 	shown []engine.CostResult,
 ) (budgetSpend, error) {
 	if !budgetConfigured() {
 		return budgetSpend{Results: shown, Total: sumTotalCosts(shown), Basis: engine.SpendBasisMonthToDate}, nil
 	}
-	return monthToDateSpend(ctx, fetcher, params, request, shown, time.Now())
+	return monthToDateSpend(ctx, cmd.ErrOrStderr(), fetcher, window.params, window.request,
+		shownRequest.From, shown, time.Now())
 }
 
-// monthToDateSpend reuses shown when the request already covers the month to
-// date, and otherwise prices the same request again over [first of the month
-// at local midnight, now]. The local zone is the one the budget forecast takes
-// the day of month from.
+// monthToDateSpend reuses shown when the shown window already covers the month
+// to date, and otherwise prices a request built for [first of the month at
+// local midnight, now]. The local zone is the one the budget forecast takes
+// the day of month from. Resources the month-to-date query could not price
+// are reported on warn, as the shown query's are in its table, and the budget
+// is still evaluated.
 func monthToDateSpend(
 	ctx context.Context,
+	warn io.Writer,
 	fetcher actualCostFetcher,
 	params costActualParams,
-	request engine.ActualCostRequest,
+	requestFor windowRequest,
+	shownFrom time.Time,
 	shown []engine.CostResult,
 	now time.Time,
 ) (budgetSpend, error) {
 	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
-	if isMonthToDateWindow(params, request.From, monthStart) {
+	if isMonthToDateWindow(params, shownFrom, monthStart) {
 		return budgetSpend{Results: shown, Total: sumTotalCosts(shown), Basis: engine.SpendBasisMonthToDate}, nil
 	}
 
-	monthRequest := request
-	monthRequest.From = monthStart
-	monthRequest.To = now
-	priced, err := fetcher.GetActualCostWithOptionsAndErrors(ctx, monthRequest)
+	request, err := requestFor(ctx, monthStart, now)
+	if err != nil {
+		return budgetSpend{}, fmt.Errorf("building the month-to-date budget query: %w", err)
+	}
+	priced, err := fetcher.GetActualCostWithOptionsAndErrors(ctx, request)
 	if err != nil {
 		return budgetSpend{}, fmt.Errorf("fetching month-to-date actual costs for the budget: %w", err)
+	}
+	if failed := len(priced.Errors); failed > 0 {
+		fmt.Fprintf(warn, "Warning: %d resource(s) could not be priced for the month-to-date budget; "+
+			"budget totals may be incomplete.\n", failed)
 	}
 	return budgetSpend{
 		Results: priced.Results,
@@ -66,8 +83,8 @@ func monthToDateSpend(
 	}, nil
 }
 
-// isMonthToDateWindow reports whether the requested window already is the
-// month to date: --to was left at now, and --from is the first of this month,
+// isMonthToDateWindow reports whether the shown window already is the month
+// to date: --to was left at now, and --from is the first of this month,
 // either as that date (which parses as UTC midnight) or as local midnight.
 func isMonthToDateWindow(params costActualParams, from, monthStart time.Time) bool {
 	if params.toStr != "" {

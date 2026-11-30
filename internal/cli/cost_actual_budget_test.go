@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/history"
 )
 
 // hourlyRate is the t3.large on-demand rate from issue #2275.
@@ -24,8 +26,9 @@ const planMonthlyCLI = 60.736
 // windowFetcher prices every request at hourlyRate times its length, the way a
 // list-price plugin prices one instance, and records each request.
 type windowFetcher struct {
-	requests []engine.ActualCostRequest
-	err      error
+	requests   []engine.ActualCostRequest
+	err        error
+	itemErrors []engine.ErrorDetail
 }
 
 func (f *windowFetcher) GetActualCostWithOptionsAndErrors(
@@ -42,7 +45,7 @@ func (f *windowFetcher) GetActualCostWithOptionsAndErrors(
 		Currency:     "USD",
 		TotalCost:    hours * hourlyRate,
 		Monthly:      hourlyRate * 730,
-	}}}, nil
+	}}, Errors: f.itemErrors}, nil
 }
 
 func (f *windowFetcher) shown(t *testing.T, from, to time.Time) []engine.CostResult {
@@ -108,9 +111,11 @@ func TestMonthToDateSpend(t *testing.T) {
 			t.Parallel()
 			fetcher := &windowFetcher{}
 			shown := fetcher.shown(t, tc.from, tc.to)
-			request := engine.ActualCostRequest{From: tc.from, To: tc.to, Adapter: "aws-public"}
+			var warn bytes.Buffer
 
-			spend, err := monthToDateSpend(context.Background(), fetcher, tc.params, request, shown, now)
+			spend, err := monthToDateSpend(
+				context.Background(), &warn, fetcher, tc.params, adapterRequest("aws-public"), tc.from, shown, now,
+			)
 
 			require.NoError(t, err)
 			assert.Equal(t, engine.SpendBasisMonthToDate, spend.Basis)
@@ -125,6 +130,7 @@ func TestMonthToDateSpend(t *testing.T) {
 			assert.True(t, fetcher.requests[0].To.Equal(now))
 			assert.Equal(t, "aws-public", fetcher.requests[0].Adapter)
 			assert.Equal(t, "2026-11-01 to 2026-11-19 (month to date)", spend.Period)
+			assert.Empty(t, warn.String())
 
 			status, evalErr := engine.NewBudgetEngineWithTime(func() time.Time { return now }).Evaluate(
 				config.BudgetConfig{Amount: 100, Currency: "USD"}, spend.Total, "USD", spend.Basis,
@@ -141,11 +147,65 @@ func TestMonthToDateSpendFetchError(t *testing.T) {
 
 	fetcher := &windowFetcher{err: errors.New("plugin unavailable")}
 	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
-	request := engine.ActualCostRequest{From: now.AddDate(0, -3, 0), To: now}
 
-	_, err := monthToDateSpend(context.Background(), fetcher, costActualParams{}, request, nil, now)
+	_, err := monthToDateSpend(context.Background(), io.Discard, fetcher, costActualParams{},
+		adapterRequest(""), now.AddDate(0, -3, 0), nil, now)
 
 	require.ErrorContains(t, err, "plugin unavailable")
+}
+
+func TestMonthToDateSpendWarnsAboutUnpricedResources(t *testing.T) {
+	t.Parallel()
+
+	fetcher := &windowFetcher{itemErrors: []engine.ErrorDetail{{ResourceID: "web", Error: errors.New("rate limited")}}}
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	var warn bytes.Buffer
+
+	spend, err := monthToDateSpend(context.Background(), &warn, fetcher, costActualParams{},
+		adapterRequest(""), now.AddDate(0, -3, 0), nil, now)
+
+	require.NoError(t, err)
+	assert.Equal(t, "Warning: 1 resource(s) could not be priced for the month-to-date budget; "+
+		"budget totals may be incomplete.\n", warn.String())
+	assert.NotEmpty(t, spend.Period, "the budget is still evaluated")
+}
+
+// adapterRequest builds requests the way actualWindow.request does, without
+// history or filters.
+func adapterRequest(adapter string) windowRequest {
+	return func(_ context.Context, from, to time.Time) (engine.ActualCostRequest, error) {
+		return engine.ActualCostRequest{From: from, To: to, Adapter: adapter}, nil
+	}
+}
+
+func TestActualWindowEnrichesHistoryForItsOwnWindow(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.WithValue(context.Background(), historyStackContextKey{},
+		history.StackContext{Organization: "acme", Project: "demo", Stack: "dev"})
+	stack, ok := detectHistoryStackContext(ctx)
+	require.True(t, ok)
+	store, err := history.NewBoltStore(ctx, t.TempDir(), true, 90)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
+	now := time.Now()
+	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	require.NoError(t, store.Upsert(stack.Hash(), history.ResourceHistoryEntry{
+		URN: "urn:pulumi:dev::demo::aws:ec2/instance:Instance::gone", CloudID: "i-gone",
+		Type: "aws:ec2/instance:Instance", Provider: "aws",
+		FirstSeen: monthStart.Unix(), LastSeen: monthStart.Add(time.Hour).Unix(),
+		Source: history.SourceStateSnapshot,
+	}))
+	window := actualWindow{historyStore: store}
+
+	shown, err := window.request(ctx, now.Add(-time.Minute), now)
+	require.NoError(t, err)
+	month, err := window.request(ctx, monthStart, now)
+	require.NoError(t, err)
+
+	assert.Empty(t, shown.Resources, "deleted before the shown window")
+	require.Len(t, month.Resources, 1, "active during the month, so the budget prices it")
+	assert.Equal(t, "i-gone", month.Resources[0].Properties["pulumi:cloudId"])
 }
 
 func TestScopedBudgetsCountByBasis(t *testing.T) {
@@ -216,7 +276,7 @@ func TestActualBudgetSpendWithoutBudgetMakesNoQuery(t *testing.T) {
 	shown := []engine.CostResult{{TotalCost: 221.86, Currency: "USD"}}
 	request := engine.ActualCostRequest{From: time.Now().AddDate(0, -3, 0), To: time.Now()}
 
-	spend, err := actualBudgetSpend(context.Background(), fetcher, costActualParams{}, request, shown)
+	spend, err := actualBudgetSpend(context.Background(), &cobra.Command{}, fetcher, actualWindow{}, request, shown)
 
 	require.NoError(t, err)
 	assert.Empty(t, fetcher.requests)
