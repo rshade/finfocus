@@ -364,9 +364,8 @@ func (i *Installer) installRelease(
 
 	// Override region in asset hints if user supplied region via --metadata,
 	// or a forced reinstall keeps the installed version's region.
-	metadata := installMetadata(opts, installDir, report)
-	if metadata.values != nil {
-		if region, ok := metadata.values["region"]; ok && region != "" {
+	if metadata := installMetadata(opts, installDir, report); metadata != nil {
+		if region, ok := metadata["region"]; ok && region != "" {
 			if hints == nil {
 				hints = &AssetNamingHints{}
 			}
@@ -389,7 +388,7 @@ func (i *Installer) installRelease(
 	}
 	defer cleanupTmp()
 
-	staged, err := stageRelease(ctx, tmpPath, installDir, name, metadata, report)
+	staged, err := stageRelease(ctx, tmpPath, installDir, name, opts.Metadata, report)
 	if err != nil {
 		return nil, err
 	}

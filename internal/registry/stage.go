@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,39 +118,33 @@ func removeInstallWorkDir(path string, report progressReport) {
 	}
 }
 
-// stagedMetadata is what an install writes to plugin.metadata.json. kept
-// marks values read from the version being replaced: the staged directory
-// replaces that version whole, so losing them would drop a pin, such as a
-// region, that the user set on an earlier install.
-type stagedMetadata struct {
-	values map[string]string
-	kept   bool
-}
-
-// installMetadata is the metadata this install writes. A forced reinstall
-// without --metadata keeps the installed version's metadata.
-func installMetadata(opts InstallOptions, installDir string, report progressReport) stagedMetadata {
+// installMetadata is the metadata that selects this install's asset. A
+// forced reinstall without --metadata uses the installed version's metadata,
+// so a region pin picks the regional asset again. The file itself reaches
+// the new tree through keepInstalledFiles.
+func installMetadata(opts InstallOptions, installDir string, report progressReport) map[string]string {
 	if len(opts.Metadata) > 0 || !opts.Force {
-		return stagedMetadata{values: opts.Metadata}
+		return opts.Metadata
 	}
 	existing, err := ReadPluginMetadata(installDir)
 	if err != nil {
 		if !errors.Is(err, ErrMetadataNotFound) {
-			report.msg(fmt.Sprintf("Warning: not keeping the installed plugin metadata: %v", err))
+			report.msg(fmt.Sprintf("Warning: not using the installed plugin metadata: %v", err))
 		}
-		return stagedMetadata{}
+		return nil
 	}
-	return stagedMetadata{values: existing, kept: true}
+	return existing
 }
 
 // stageRelease extracts archivePath into a new staging directory beside
-// installDir, checks that it holds the plugin's binary, and writes metadata
-// there. The caller moves the result into place with commitStaged, or
-// removes it.
+// installDir, checks that it holds the plugin's binary, writes explicit
+// metadata there, and, when installDir exists, adds the installed files the
+// archive did not provide. The caller moves the result into place with
+// commitStaged, or removes it.
 func stageRelease(
 	ctx context.Context,
 	archivePath, installDir, name string,
-	metadata stagedMetadata,
+	metadata map[string]string,
 	report progressReport,
 ) (string, error) {
 	pluginPath := filepath.Dir(installDir)
@@ -163,13 +159,19 @@ func stageRelease(
 		_ = os.RemoveAll(staged)
 		return "", fillErr
 	}
+	if pathExists(installDir) {
+		if keepErr := keepInstalledFiles(installDir, staged); keepErr != nil {
+			_ = os.RemoveAll(staged)
+			return "", fmt.Errorf("failed to keep files of the installed version: %w", keepErr)
+		}
+	}
 	return staged, nil
 }
 
 func fillStaged(
 	ctx context.Context,
 	archivePath, staged, name string,
-	metadata stagedMetadata,
+	metadata map[string]string,
 	report progressReport,
 ) error {
 	if err := os.Chmod(staged, dirPerm); err != nil {
@@ -189,15 +191,105 @@ func fillStaged(
 		return err
 	}
 
-	if len(metadata.values) > 0 {
-		if err := WritePluginMetadata(staged, metadata.values); err != nil {
-			if metadata.kept {
-				return fmt.Errorf("failed to keep the installed plugin metadata: %w", err)
-			}
+	if len(metadata) > 0 {
+		if err := WritePluginMetadata(staged, metadata); err != nil {
 			report.msg(fmt.Sprintf("Warning: failed to write plugin metadata: %v", err))
 		}
 	}
 	return nil
+}
+
+// keepInstalledFiles adds to staged every entry of installDir that staged
+// lacks, so a forced reinstall keeps what extracting over the old directory
+// used to keep: plugin.metadata.json, and files a plugin wrote beside its
+// binary, such as regional binaries the aws-public router downloads. What
+// the archive ships wins. Files are hard-linked, since staged sits beside
+// installDir on the same filesystem, and copied when linking is not possible.
+// installDir is never changed, so the restore path in commitStaged still has
+// the old version whole.
+func keepInstalledFiles(installDir, staged string) error {
+	src, err := os.OpenRoot(installDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = src.Close() }()
+	dst, err := os.OpenRoot(staged)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dst.Close() }()
+	files := keptFiles{src: src, dst: dst}
+	if info, statErr := os.Lstat(installDir); statErr == nil && info.IsDir() &&
+		filepath.Dir(installDir) == filepath.Dir(staged) {
+		if parent, openErr := os.OpenRoot(filepath.Dir(staged)); openErr == nil {
+			defer func() { _ = parent.Close() }()
+			files.parent = parent
+			files.srcBase, files.dstBase = filepath.Base(installDir), filepath.Base(staged)
+		}
+	}
+	return fs.WalkDir(src.FS(), ".", files.keep)
+}
+
+// keptFiles holds the roots keepInstalledFiles works in. parent, when set,
+// holds both directories, so a file can be hard-linked inside one root.
+type keptFiles struct {
+	src, dst, parent *os.Root
+	srcBase, dstBase string
+}
+
+func (k keptFiles) keep(slashName string, entry fs.DirEntry, walkErr error) error {
+	if walkErr != nil || slashName == "." {
+		return walkErr
+	}
+	name := filepath.FromSlash(slashName)
+	if existing, err := k.dst.Lstat(name); err == nil {
+		if entry.IsDir() && !existing.IsDir() {
+			return fs.SkipDir
+		}
+		return nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	info, err := entry.Info()
+	if err != nil {
+		return err
+	}
+	switch {
+	case entry.IsDir():
+		return k.dst.Mkdir(name, info.Mode().Perm())
+	case info.Mode()&fs.ModeSymlink != 0:
+		link, linkErr := k.src.Readlink(name)
+		if linkErr != nil {
+			return linkErr
+		}
+		return k.dst.Symlink(link, name)
+	case info.Mode().IsRegular():
+		if k.parent != nil &&
+			k.parent.Link(filepath.Join(k.srcBase, name), filepath.Join(k.dstBase, name)) == nil {
+			return nil
+		}
+		return k.copyFile(name, info.Mode().Perm())
+	default:
+		return nil
+	}
+}
+
+func (k keptFiles) copyFile(name string, perm fs.FileMode) error {
+	in, err := k.src.Open(name)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	out, err := k.dst.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(out, in)
+	closeErr := out.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	return closeErr
 }
 
 // commitStaged renames the complete staged directory to installDir. An

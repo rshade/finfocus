@@ -1011,11 +1011,13 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
 - Installs are atomic (`stage.go`, #2294): `installRelease` extracts, finds the
   binary, and writes metadata in `<plugins>/<name>/.finfocus-staging-*`, then
   renames it to the version directory. `--force` moves the old version to
-  `.finfocus-replaced-<version>` first and puts it back if the rename fails, so
-  a forced reinstall replaces the whole directory (old files are not merged).
-  With no `--metadata`, it keeps the installed `plugin.metadata.json`
-  (`installMetadata`), so a region pin survives a reinstall or dashboard retry;
-  a failed write of those kept values fails the install and keeps the old one.
+  `.finfocus-replaced-<version>` first and puts it back if the rename fails.
+  Before the swap, `keepInstalledFiles` hard-links (or copies) into the staged
+  tree every old file the archive does not ship, as extracting over the old
+  directory did: the aws-public router downloads regional binaries beside
+  itself, and `plugin.metadata.json` lives there too. No filename table; the
+  archive wins on a clash, and a failure fails the install. With no
+  `--metadata`, the installed metadata also picks the asset (`installMetadata`).
   Discovery never lists staging and lists a replaced copy as its version only
   while that version directory is missing (`discoveredVersion`, matching
   `VersionOnDisk`); `RemoveOtherVersions` and the filesystem fallback of

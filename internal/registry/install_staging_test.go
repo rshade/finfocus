@@ -189,7 +189,7 @@ func TestInstallReleaseForceFailureKeepsPreviousVersion(t *testing.T) {
 	assert.Empty(t, installWorkEntries(t, filepath.Join(pluginDir, name)))
 }
 
-func TestInstallReleaseForceReplacesWholeVersion(t *testing.T) {
+func TestInstallReleaseForceNeverExposesPartialVersion(t *testing.T) {
 	t.Parallel()
 
 	name := "replaced-plugin"
@@ -197,14 +197,11 @@ func TestInstallReleaseForceReplacesWholeVersion(t *testing.T) {
 	installDir := filepath.Join(pluginDir, name, stagingTestVersion)
 	require.NoError(t, os.MkdirAll(installDir, 0o750))
 	require.NoError(t, os.WriteFile(filepath.Join(installDir, stagingBinaryName(name)), []byte("old"), 0o750))
-	require.NoError(t, os.WriteFile(filepath.Join(installDir, "stale.txt"), []byte("old"), 0o600))
 
 	progress := func(string) {
-		if _, err := os.Stat(filepath.Join(installDir, "stale.txt")); err == nil {
-			requireCompleteOrAbsent(t, installDir, name, "old")
-			return
-		}
-		requireCompleteOrAbsent(t, installDir, name, "new")
+		got, err := os.ReadFile(filepath.Join(installDir, stagingBinaryName(name)))
+		require.NoError(t, err, "the version directory must stay complete during a forced reinstall")
+		require.Contains(t, []string{"old", "new"}, string(got))
 	}
 
 	_, err := installer.installRelease(
@@ -213,7 +210,6 @@ func TestInstallReleaseForceReplacesWholeVersion(t *testing.T) {
 	)
 	require.NoError(t, err)
 	requireCompleteOrAbsent(t, installDir, name, "new")
-	assert.NoFileExists(t, filepath.Join(installDir, "stale.txt"))
 	assert.Empty(t, installWorkEntries(t, filepath.Join(pluginDir, name)))
 }
 
@@ -531,61 +527,26 @@ func TestInstallReleaseForceWithCorruptArchiveKeepsPreviousVersion(t *testing.T)
 	assert.Empty(t, installWorkEntries(t, filepath.Join(pluginDir, name)))
 }
 
-// blockedMetadataArchive builds a platform archive with the plugin binary and
-// a directory named plugin.metadata.json, so writing metadata into the
-// extracted tree fails.
-func blockedMetadataArchive(t *testing.T, name, content string) []byte {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "archive")
-	blocker := pluginMetadataFile + "/keep"
-	if runtime.GOOS == osWindows {
-		path += extZip
-		createTestZip(t, path, map[string]string{stagingBinaryName(name): content, blocker: "x"})
-	} else {
-		path += extTarGz
-		f, err := os.Create(path)
-		require.NoError(t, err)
-		gw := gzip.NewWriter(f)
-		tw := tar.NewWriter(gw)
-		for entry, mode := range map[string]int64{name: 0o755, blocker: 0o644} {
-			body := content
-			if entry == blocker {
-				body = "x"
-			}
-			require.NoError(t, tw.WriteHeader(&tar.Header{Name: entry, Mode: mode, Size: int64(len(body))}))
-			_, err = tw.Write([]byte(body))
-			require.NoError(t, err)
-		}
-		require.NoError(t, tw.Close())
-		require.NoError(t, gw.Close())
-		require.NoError(t, f.Close())
-	}
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	return data
-}
-
-func TestInstallReleaseForceKeepsVersionWhenMetadataCannotBeKept(t *testing.T) {
+func TestInstallReleaseForceKeepsVersionWhenItsFilesCannotBeKept(t *testing.T) {
 	t.Parallel()
+	if runtime.GOOS == osWindows || os.Geteuid() == 0 {
+		t.Skip("needs a directory the process cannot read")
+	}
 
-	name := "pinned-plugin"
-	installer, release, pluginDir := stagingInstaller(t, name, binaryArchive(t, name, "old"))
-	first := stagingOptions(pluginDir, false)
-	first.Metadata = map[string]string{"region": "us-west-2"}
-	_, err := installer.installRelease(context.Background(), name, release, "owner/"+name,
-		first, newProgressReport(nil, nil), nil)
-	require.NoError(t, err)
-
-	blocked, blockedRelease, _ := stagingInstaller(t, name, blockedMetadataArchive(t, name, "new"))
-	_, err = blocked.installRelease(context.Background(), name, blockedRelease, "owner/"+name,
-		stagingOptions(pluginDir, true), newProgressReport(nil, nil), nil)
-	require.Error(t, err, "a forced reinstall must not drop the metadata it keeps")
-
+	name := "unreadable-plugin"
+	installer, release, pluginDir := stagingInstaller(t, name, binaryArchive(t, name, "new"))
 	installDir := filepath.Join(pluginDir, name, stagingTestVersion)
+	locked := filepath.Join(installDir, "regions")
+	require.NoError(t, os.MkdirAll(locked, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(installDir, stagingBinaryName(name)), []byte("old"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(locked, "east"), []byte("east"), 0o750))
+	require.NoError(t, os.Chmod(locked, 0o000))
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o750) })
+
+	_, err := installer.installRelease(context.Background(), name, release, "owner/"+name,
+		stagingOptions(pluginDir, true), newProgressReport(nil, nil), nil)
+	require.ErrorContains(t, err, "failed to keep files of the installed version")
 	requireCompleteOrAbsent(t, installDir, name, "old")
-	meta, err := ReadPluginMetadata(installDir)
-	require.NoError(t, err)
-	assert.Equal(t, "us-west-2", meta["region"])
 	assert.Empty(t, installWorkEntries(t, filepath.Join(pluginDir, name)))
 }
 
@@ -608,4 +569,112 @@ func TestPluginDiscoveryListsVersionMovedAsideByTornReinstall(t *testing.T) {
 		"a reinstall stopped between its renames must not hide the version it was replacing")
 	assert.Equal(t, filepath.Join(pluginPath, replacedDirPrefix+stagingTestVersion, stagingBinaryName(name)),
 		latest[0].Path)
+}
+
+// archiveOf builds a platform archive holding files; executables lists the
+// entries that get the executable bit.
+func archiveOf(t *testing.T, files map[string]string, executables ...string) []byte {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "archive")
+	if runtime.GOOS == osWindows {
+		path += extZip
+		createTestZip(t, path, files)
+	} else {
+		path += extTarGz
+		f, err := os.Create(path)
+		require.NoError(t, err)
+		gw := gzip.NewWriter(f)
+		tw := tar.NewWriter(gw)
+		for entry, body := range files {
+			mode := int64(0o644)
+			for _, exe := range executables {
+				if exe == entry {
+					mode = 0o755
+				}
+			}
+			require.NoError(t, tw.WriteHeader(&tar.Header{Name: entry, Mode: mode, Size: int64(len(body))}))
+			_, err = tw.Write([]byte(body))
+			require.NoError(t, err)
+		}
+		require.NoError(t, tw.Close())
+		require.NoError(t, gw.Close())
+		require.NoError(t, f.Close())
+	}
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return data
+}
+
+// A plugin can add files to its own version directory at run time (the
+// aws-public router downloads regional binaries beside itself). A forced
+// reinstall replaces what the archive ships and keeps everything else.
+func TestInstallReleaseForceKeepsFilesTheArchiveLacks(t *testing.T) {
+	t.Parallel()
+
+	name := "router-plugin"
+	binary := stagingBinaryName(name)
+	installer, release, pluginDir := stagingInstaller(t, name,
+		archiveOf(t, map[string]string{binary: "new", "README.md": "new readme"}, binary))
+	installDir := filepath.Join(pluginDir, name, stagingTestVersion)
+	extras := map[string]string{
+		stagingBinaryName("finfocus-plugin-" + name + "-us-east-1"): "east",
+		stagingBinaryName("finfocus-plugin-" + name + "-us-west-2"): "west",
+		filepath.Join("cache", "state.json"):                        "{}",
+	}
+	require.NoError(t, os.MkdirAll(filepath.Join(installDir, "cache"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(installDir, binary), []byte("old"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(installDir, "README.md"), []byte("old readme"), 0o600))
+	for file, body := range extras {
+		require.NoError(t, os.WriteFile(filepath.Join(installDir, file), []byte(body), 0o750))
+	}
+
+	_, err := installer.installRelease(context.Background(), name, release, "owner/"+name,
+		stagingOptions(pluginDir, true), newProgressReport(nil, nil), nil)
+	require.NoError(t, err)
+
+	requireCompleteOrAbsent(t, installDir, name, "new")
+	readme, err := os.ReadFile(filepath.Join(installDir, "README.md"))
+	require.NoError(t, err)
+	assert.Equal(t, "new readme", string(readme), "a file the archive ships is replaced")
+	for file, body := range extras {
+		got, readErr := os.ReadFile(filepath.Join(installDir, file))
+		require.NoError(t, readErr, "%s must survive a forced reinstall", file)
+		assert.Equal(t, body, string(got))
+		if runtime.GOOS != osWindows {
+			info, statErr := os.Stat(filepath.Join(installDir, file))
+			require.NoError(t, statErr)
+			assert.NotZero(t, info.Mode()&0o111, "%s keeps its executable bit", file)
+		}
+	}
+	assert.Empty(t, installWorkEntries(t, filepath.Join(pluginDir, name)))
+}
+
+func TestKeepInstalledFilesLinksBesideAndLeavesInstallUnchanged(t *testing.T) {
+	t.Parallel()
+
+	pluginPath := t.TempDir()
+	installDir := filepath.Join(pluginPath, stagingTestVersion)
+	staged := filepath.Join(pluginPath, stagingDirPrefix+stagingTestVersion+"-1")
+	require.NoError(t, os.MkdirAll(filepath.Join(installDir, "sub"), 0o750))
+	require.NoError(t, os.MkdirAll(staged, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(installDir, "region-bin"), []byte("east"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(installDir, "sub", "data"), []byte("d"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(installDir, "shipped"), []byte("old"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(staged, "shipped"), []byte("new"), 0o600))
+
+	require.NoError(t, keepInstalledFiles(installDir, staged))
+
+	shipped, err := os.ReadFile(filepath.Join(staged, "shipped"))
+	require.NoError(t, err)
+	assert.Equal(t, "new", string(shipped), "what the archive ships wins")
+	for _, file := range []string{"region-bin", filepath.Join("sub", "data")} {
+		oldInfo, oldErr := os.Stat(filepath.Join(installDir, file))
+		require.NoError(t, oldErr, "the installed version keeps %s", file)
+		newInfo, newErr := os.Stat(filepath.Join(staged, file))
+		require.NoError(t, newErr)
+		assert.True(t, os.SameFile(oldInfo, newInfo), "%s is hard-linked, not copied", file)
+	}
+	old, err := os.ReadFile(filepath.Join(installDir, "shipped"))
+	require.NoError(t, err)
+	assert.Equal(t, "old", string(old))
 }
