@@ -113,6 +113,58 @@ func TestRecommendationTargetsGroupTwinInstallsByClient(t *testing.T) {
 	assert.Equal(t, []string{"gce-001"}, descriptorIDs(targets[1].resources))
 }
 
+func TestRecommendationTargetsSendAResourceToOneInstallPerReportedName(t *testing.T) {
+	t.Parallel()
+
+	meta := func() *proto.PluginMetadata {
+		return &proto.PluginMetadata{Capabilities: []string{capabilityRecommendations}}
+	}
+	targetsOf := func(targets []recommendationTarget) map[*pluginhost.Client][]string {
+		got := map[*pluginhost.Client][]string{}
+		for _, target := range targets {
+			got[target.client] = descriptorIDs(target.resources)
+		}
+		return got
+	}
+
+	t.Run("without a router the first install answers", func(t *testing.T) {
+		t.Parallel()
+		twinA := twinInstall("twin-a", meta(), newCallClient(true, ""))
+		twinB := twinInstall("twin-b", meta(), newCallClient(true, ""))
+		other := clientWithMeta("other", meta(), newCallClient(true, ""))
+		e := New([]*pluginhost.Client{twinA, twinB, other}, nil)
+
+		targets := e.routeRecommendationTargets(context.Background(), []ResourceDescriptor{pricedResource()})
+
+		assert.Equal(t, map[*pluginhost.Client][]string{twinA: {"i-001"}, other: {"i-001"}}, targetsOf(targets),
+			"installs reporting one name would return the same recommendations twice; other plugins still get it")
+	})
+
+	t.Run("with a router the higher-priority install answers", func(t *testing.T) {
+		t.Parallel()
+		twinA := twinInstall("twin-a", meta(), newCallClient(true, ""))
+		twinB := twinInstall("twin-b", meta(), newCallClient(true, ""))
+		router := &mockRouter{
+			selectPluginsFunc: func(_ context.Context, resource ResourceDescriptor, _ string) []PluginMatch {
+				if resource.ID == "only-b" {
+					return []PluginMatch{{Client: twinB, Priority: 1, Fallback: true}}
+				}
+				return []PluginMatch{
+					{Client: twinB, Priority: 10, Fallback: true},
+					{Client: twinA, Priority: 5, Fallback: true},
+				}
+			},
+		}
+		e := New([]*pluginhost.Client{twinA, twinB}, nil).WithRouter(router)
+		onlyB := pricedResource()
+		onlyB.ID = "only-b"
+
+		targets := e.routeRecommendationTargets(context.Background(), []ResourceDescriptor{pricedResource(), onlyB})
+
+		assert.Equal(t, map[*pluginhost.Client][]string{twinB: {"i-001", "only-b"}}, targetsOf(targets))
+	})
+}
+
 func TestSupportsAnswerBelongsToOneInstall(t *testing.T) {
 	t.Parallel()
 

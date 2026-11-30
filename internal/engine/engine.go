@@ -3901,8 +3901,10 @@ type recommendationTarget struct {
 // routeRecommendationTargets assigns each resource to the plugins selected for
 // FeatureRecommendations, so a plugin only receives resources it is routed and
 // supports. Targets are per client, so two installs reporting one name each get only
-// their own resources. Targets follow e.clients order; plugins with no routed resources
-// are omitted.
+// their own resources. A resource goes to only the first of its matches (priority
+// order) per reported name: installs sharing a name, such as one per region, would
+// return the same recommendations twice. Targets follow e.clients order; plugins with
+// no routed resources are omitted.
 func (e *Engine) routeRecommendationTargets(
 	ctx context.Context,
 	resources []ResourceDescriptor,
@@ -3910,7 +3912,12 @@ func (e *Engine) routeRecommendationTargets(
 	byClient := make(map[*pluginhost.Client][]ResourceDescriptor, len(e.clients))
 	for _, resource := range resources {
 		matches, _ := e.selectPluginMatchesForResource(ctx, resource, recommendationsFeature)
-		for _, match := range matches {
+		for i, match := range matches {
+			if slices.ContainsFunc(matches[:i], func(earlier PluginMatch) bool {
+				return earlier.Client.Name == match.Client.Name
+			}) {
+				continue
+			}
 			byClient[match.Client] = append(byClient[match.Client], resource)
 		}
 	}
