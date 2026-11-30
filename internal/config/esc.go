@@ -300,7 +300,11 @@ func knownPluginNames(pluginDirOverride string) map[string]struct{} {
 		return names
 	}
 	for _, entry := range entries {
-		if entry.IsDir() {
+		// os.Stat follows a symlinked plugin directory, as discovery does (#750).
+		// os.Root would refuse a link that leaves dir, which is the supported case.
+		path := filepath.Join(dir, entry.Name())
+		//nolint:gosec // A ReadDir entry of the configured plugin directory; only IsDir is read.
+		if info, statErr := os.Stat(path); statErr == nil && info.IsDir() {
 			names[entry.Name()] = struct{}{}
 		}
 	}

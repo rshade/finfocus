@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -56,6 +57,27 @@ func TestEnv_HyphenatedInstalledPluginOverride(t *testing.T) {
 
 	assert.Equal(t, "https://example.test", cfg.Plugins["my-plugin"].Config["endpoint"])
 	assert.NotContains(t, cfg.Plugins, "my")
+}
+
+// TestEnv_SymlinkedPluginOverride covers a plugin installed as a symlinked
+// directory, which discovery follows (#750).
+func TestEnv_SymlinkedPluginOverride(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("os.Symlink may require elevation on Windows")
+	}
+	home := t.TempDir()
+	t.Setenv("FINFOCUS_HOME", home)
+	t.Cleanup(config.SetCatalogPluginNamesForTest(nil))
+	target := filepath.Join(t.TempDir(), "linked-plugin")
+	require.NoError(t, os.MkdirAll(filepath.Join(target, "v1.0.0"), 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, "plugins"), 0o700))
+	require.NoError(t, os.Symlink(target, filepath.Join(home, "plugins", "linked-plugin")))
+	t.Setenv("FINFOCUS_PLUGIN_LINKED_PLUGIN_REGION", "us-west-2")
+
+	cfg := config.New()
+
+	assert.Equal(t, "us-west-2", cfg.Plugins["linked-plugin"].Config["region"])
+	assert.NotContains(t, cfg.Plugins, "linked")
 }
 
 func TestEnv_LegacyHyphenatedPluginOverride(t *testing.T) {
