@@ -36,6 +36,13 @@ func TestReuseInstalledVersion(t *testing.T) {
 	latest := registry.InstallOptions{}
 	reuseInstalledVersion(dir, "demo", "", &latest)
 	assert.False(t, latest.Force)
+
+	// A reinstall stopped between its two renames leaves only the moved-aside
+	// copy. The install restores it, so the retry must still replace it.
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "demo", ".finfocus-replaced-v2.0.0"), 0o750))
+	torn := registry.InstallOptions{}
+	reuseInstalledVersion(dir, "demo", "v2.0.0", &torn)
+	assert.True(t, torn.Force)
 }
 
 func TestRefuseMissingChecksumInSecureMode(t *testing.T) {

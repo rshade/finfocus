@@ -25,6 +25,14 @@ func isInstallWorkDir(name string) bool {
 	return strings.HasPrefix(name, stagingDirPrefix) || strings.HasPrefix(name, replacedDirPrefix)
 }
 
+// VersionOnDisk reports whether name@version is installed under pluginDir,
+// counting a copy that an interrupted reinstall moved aside: the next
+// install restores that copy before it checks for an existing version.
+func VersionOnDisk(pluginDir, name, version string) bool {
+	versionDir := filepath.Join(pluginDir, name, version)
+	return pathExists(versionDir) || pathExists(replacedPath(versionDir))
+}
+
 func replacedPath(installDir string) string {
 	return filepath.Join(filepath.Dir(installDir), replacedDirPrefix+filepath.Base(installDir))
 }

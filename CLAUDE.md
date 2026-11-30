@@ -1049,7 +1049,9 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   missing checksum. A failed provenance save fails that install: a new
   version directory is removed, and a forced overwrite is left on disk.
   The dashboard sets Force when the planned version directory already
-  exists, including a custom install, so a retry can reload it. A call
+  exists (`registry.VersionOnDisk`, which also counts a moved-aside copy that
+  the install restores), including a custom install, so a retry can reload
+  it. A call
   with no version keeps the already-installed error. `plugin registry install` rejects an
   invalid `FINFOCUS_SECURE_PLUGINS` value before it installs (exit 2).
   The first install from a source needs its name typed;

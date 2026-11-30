@@ -464,3 +464,67 @@ func TestInstallReleaseForceKeepsInstalledMetadata(t *testing.T) {
 	require.NoError(t, err, "a forced reinstall without --metadata keeps the installed metadata")
 	assert.Equal(t, region, meta["region"])
 }
+
+func TestVersionOnDisk(t *testing.T) {
+	t.Parallel()
+
+	pluginDir := t.TempDir()
+	pluginPath := filepath.Join(pluginDir, "disk-plugin")
+	for _, dir := range []string{"v1.0.0", replacedDirPrefix + "v2.0.0", stagingDirPrefix + "v3.0.0-123"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(pluginPath, dir), 0o750))
+	}
+
+	assert.True(t, VersionOnDisk(pluginDir, "disk-plugin", "v1.0.0"))
+	assert.True(t, VersionOnDisk(pluginDir, "disk-plugin", "v2.0.0"), "the next install restores a moved-aside copy")
+	assert.False(t, VersionOnDisk(pluginDir, "disk-plugin", "v3.0.0"), "staging never becomes a version on its own")
+	assert.False(t, VersionOnDisk(pluginDir, "disk-plugin", "v4.0.0"))
+}
+
+func TestInstallReleaseRetrySucceedsAfterProcessEndsDuringExtraction(t *testing.T) {
+	t.Parallel()
+
+	name := "ended-plugin"
+	installer, release, pluginDir := stagingInstaller(t, name, binaryArchive(t, name, "new"))
+
+	// Goexit ends the install where a killed process would: no error-path
+	// cleanup runs, only deferred calls.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		progress := func(msg string) {
+			if msg == "Extracting archive..." {
+				runtime.Goexit()
+			}
+		}
+		_, _ = installer.installRelease(context.Background(), name, release, "owner/"+name,
+			stagingOptions(pluginDir, false), newProgressReport(progress, nil), nil)
+	}()
+	<-done
+	assert.NoDirExists(t, filepath.Join(pluginDir, name, stagingTestVersion))
+
+	_, err := installer.installRelease(context.Background(), name, release, "owner/"+name,
+		stagingOptions(pluginDir, false), newProgressReport(nil, nil), nil)
+	require.NoError(t, err, "a retry after an interrupted install must not need --force")
+	requireCompleteOrAbsent(t, filepath.Join(pluginDir, name, stagingTestVersion), name, "new")
+	assert.Empty(t, installWorkEntries(t, filepath.Join(pluginDir, name)))
+}
+
+func TestInstallReleaseForceWithCorruptArchiveKeepsPreviousVersion(t *testing.T) {
+	t.Parallel()
+
+	name := "corrupt-plugin"
+	installer, release, pluginDir := stagingInstaller(t, name, binaryArchive(t, name, "old"))
+	_, err := installer.installRelease(context.Background(), name, release, "owner/"+name,
+		stagingOptions(pluginDir, false), newProgressReport(nil, nil), nil)
+	require.NoError(t, err)
+
+	broken, brokenRelease, _ := stagingInstaller(t, name, []byte("not an archive"))
+	_, err = broken.installRelease(context.Background(), name, brokenRelease, "owner/"+name,
+		stagingOptions(pluginDir, true), newProgressReport(nil, nil), nil)
+	require.ErrorContains(t, err, "failed to extract")
+
+	installDir := filepath.Join(pluginDir, name, stagingTestVersion)
+	assert.DirExists(t, installDir)
+	requireCompleteOrAbsent(t, installDir, name, "old")
+	assert.Empty(t, installWorkEntries(t, filepath.Join(pluginDir, name)))
+}
