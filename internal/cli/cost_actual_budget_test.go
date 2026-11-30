@@ -175,20 +175,34 @@ func TestCoverMonthToDate(t *testing.T) {
 
 	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
 	monthStart := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	retention90 := now.AddDate(0, 0, -90)
+	retention7 := now.AddDate(0, 0, -7)
 	tests := []struct {
 		name             string
-		from, to         time.Time
+		from, to, cutoff time.Time
 		wantFrom, wantTo time.Time
 	}{
-		{"older window keeps its start", now.AddDate(0, -3, 0), now, now.AddDate(0, -3, 0), now},
-		{"later start widens to the month", now.AddDate(0, 0, -1), now, monthStart, now},
-		{"past end widens to now", monthStart, monthStart.AddDate(0, 0, 9), monthStart, now},
-		{"previous month only covers both", now.AddDate(0, -1, -5), now.AddDate(0, -1, 0), now.AddDate(0, -1, -5), now},
+		{"older window keeps its start", now.AddDate(0, -3, 0), now, retention90, now.AddDate(0, -3, 0), now},
+		{"later start widens to the month", now.AddDate(0, 0, -1), now, retention90, monthStart, now},
+		{"past end widens to now", monthStart, monthStart.AddDate(0, 0, 9), retention90, monthStart, now},
+		{
+			"previous month only covers both", now.AddDate(0, -1, -5), now.AddDate(0, -1, 0), retention90,
+			now.AddDate(0, -1, -5), now,
+		},
+		{"short retention widens only to the cutoff", now.AddDate(0, 0, -1), now, retention7, retention7, now},
+		{
+			"a start before the cutoff is the user's",
+			now.AddDate(0, 0, -10),
+			now,
+			retention7,
+			now.AddDate(0, 0, -10),
+			now,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			from, to := coverMonthToDate(tc.from, tc.to, now)
+			from, to := coverMonthToDate(tc.from, tc.to, now, tc.cutoff)
 			assert.True(t, from.Equal(tc.wantFrom), "from %s", from)
 			assert.True(t, to.Equal(tc.wantTo), "to %s", to)
 		})

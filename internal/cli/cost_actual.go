@@ -626,7 +626,9 @@ func actualCostQuery(
 		importFrom, importTo := from, to
 		if budgetConfigured() {
 			// The budget prices the month to date from the same store.
-			importFrom, importTo = coverMonthToDate(from, to, time.Now())
+			now := time.Now()
+			cutoff := now.AddDate(0, 0, -resolvedHistoryRetention(ctx, config.GetGlobalConfig()))
+			importFrom, importTo = coverMonthToDate(from, to, now, cutoff)
 		}
 		var importErr error
 		historyImport, importErr = runActualCloudHistory(
