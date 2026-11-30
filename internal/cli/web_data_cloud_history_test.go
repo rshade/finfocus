@@ -76,7 +76,7 @@ func preloadInteractiveCloudHistory(
 	require.NoError(t, err)
 	cmd := membershipCommand()
 	cmd.SetContext(context.Background())
-	result, err := importActualCloudHistory(cmd, store, dates.Start, dates.End)
+	result, err := importActualCloudHistory(cmd, store, dates.Start, dates.End, time.Now())
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Recorded)
 	require.NoError(t, store.Close())
