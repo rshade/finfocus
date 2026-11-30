@@ -537,6 +537,9 @@ A `plugins.<name>.<key>` value reaches the plugin through the variable the
 plugin advertises for that key. A key the plugin doesn't advertise is passed
 as `FINFOCUS_PLUGIN_<NAME>_<KEY>`, in uppercase with hyphens as underscores:
 for example, `plugins.aws-ce.<key>` becomes `FINFOCUS_PLUGIN_AWS_CE_<KEY>`.
+`config get` and `config list` read such a variable back under the plugin
+with the longest name it starts with, so `FINFOCUS_PLUGIN_AWS_CE_REGION`
+overrides `plugins.aws-ce.region`, not `plugins.aws.ce_region`.
 The dashboard Plugins page edits the same `plugins.<name>.<key>` settings. See
 the [Web UI guide](../guides/web-ui.md).
 

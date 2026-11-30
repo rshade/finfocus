@@ -68,9 +68,8 @@ func (d Duration) Duration() time.Duration {
 }
 
 const (
-	defaultPrecision     = 2
-	envKeySeparatorCount = 2
-	minPluginKeyParts    = 2
+	defaultPrecision  = 2
+	minPluginKeyParts = 2
 
 	// Analyzer timeout defaults.
 	defaultPerResourceTimeout   = 5 * time.Second
@@ -1006,9 +1005,15 @@ func (c *Config) SetPluginConfig(pluginName string, config map[string]any) {
 //
 //nolint:gocognit // Complexity is inherent to handling multiple env overrides
 func (c *Config) applyEnvOverrides() {
+	environ := os.Environ()
+	var pluginNames pluginEnvNames
+	if hasPluginEnv(environ) {
+		pluginNames = c.pluginEnvNames()
+	}
+
 	// Compatibility layer for legacy PULUMICOST_ variables
 	if os.Getenv("FINFOCUS_COMPAT") == "1" || os.Getenv("FINFOCUS_COMPAT") == envBoolTrue {
-		c.applyLegacyEnvOverrides()
+		c.applyLegacyEnvOverrides(pluginNames, environ)
 	}
 
 	// Output overrides
@@ -1095,7 +1100,7 @@ func (c *Config) applyEnvOverrides() {
 	}
 
 	// Plugin overrides (FINFOCUS_PLUGIN_<NAME>_<KEY>=value)
-	c.scanPluginEnvironmentVars()
+	c.applyPluginEnv(pluginNames, environ, PluginEnvPrefix)
 
 	// Plugin directory override (FINFOCUS_PLUGIN_DIR takes highest precedence, #752).
 	if pluginDir := os.Getenv("FINFOCUS_PLUGIN_DIR"); pluginDir != "" {
@@ -1121,7 +1126,7 @@ func (c *Config) applyCacheLRUOverrides() {
 }
 
 // applyLegacyEnvOverrides handles backward compatibility for PULUMICOST_ variables.
-func (c *Config) applyLegacyEnvOverrides() {
+func (c *Config) applyLegacyEnvOverrides(pluginNames pluginEnvNames, environ []string) {
 	if format := os.Getenv("PULUMICOST_OUTPUT_FORMAT"); format != "" {
 		c.Output.DefaultFormat = format
 	}
@@ -1140,70 +1145,7 @@ func (c *Config) applyLegacyEnvOverrides() {
 		c.Logging.File = logFile
 	}
 
-	// Legacy plugin overrides
-	const legacyPluginPrefix = "PULUMICOST_PLUGIN_"
-	for _, env := range os.Environ() {
-		if !strings.HasPrefix(env, legacyPluginPrefix) {
-			continue
-		}
-		parts := strings.SplitN(env, "=", envKeySeparatorCount)
-		if len(parts) != envKeySeparatorCount {
-			continue
-		}
-		key := parts[0]
-		value := parts[1]
-		keyParts := strings.Split(strings.TrimPrefix(key, legacyPluginPrefix), "_")
-		if len(keyParts) < minPluginKeyParts {
-			continue
-		}
-		pluginName := strings.ToLower(keyParts[0])
-		configKey := strings.ToLower(strings.Join(keyParts[1:], "_"))
-		if c.Plugins == nil {
-			c.Plugins = make(map[string]PluginConfig)
-		}
-		if c.Plugins[pluginName].Config == nil {
-			c.Plugins[pluginName] = PluginConfig{Config: make(map[string]any)}
-		}
-		c.Plugins[pluginName].Config[configKey] = value
-	}
-}
-
-// scanPluginEnvironmentVars efficiently scans for plugin-specific environment variables.
-func (c *Config) scanPluginEnvironmentVars() {
-	const pluginPrefix = "FINFOCUS_PLUGIN_"
-
-	for _, env := range os.Environ() {
-		if !strings.HasPrefix(env, pluginPrefix) {
-			continue
-		}
-
-		parts := strings.SplitN(env, "=", envKeySeparatorCount)
-		if len(parts) != envKeySeparatorCount {
-			continue
-		}
-
-		key := parts[0]
-		value := parts[1]
-
-		// Extract plugin name and config key
-		keyParts := strings.Split(strings.TrimPrefix(key, pluginPrefix), "_")
-		if len(keyParts) < minPluginKeyParts {
-			continue
-		}
-
-		pluginName := strings.ToLower(keyParts[0])
-		configKey := strings.ToLower(strings.Join(keyParts[1:], "_"))
-
-		if c.Plugins == nil {
-			c.Plugins = make(map[string]PluginConfig)
-		}
-
-		if c.Plugins[pluginName].Config == nil {
-			c.Plugins[pluginName] = PluginConfig{Config: make(map[string]any)}
-		}
-
-		c.Plugins[pluginName].Config[configKey] = value
-	}
+	c.applyPluginEnv(pluginNames, environ, legacyPluginEnvPrefix)
 }
 
 // Helper methods for setting values.

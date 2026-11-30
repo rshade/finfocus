@@ -50,7 +50,7 @@ func TestValidateESCWrongType(t *testing.T) {
 
 func TestValidateESCKnownCatalogPlugin(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
-	restore := SetESCCatalogNamesForTest([]string{"recorder"})
+	restore := SetCatalogPluginNamesForTest([]string{"recorder"})
 	t.Cleanup(restore)
 	result, _ := ValidateConfigSource("config.hujson", []byte(`{
 		"esc": {"plugins": {"recorder": {"environments": ["billing/aws"]}}}
@@ -63,7 +63,7 @@ func TestValidateESCKnownCatalogPlugin(t *testing.T) {
 
 func TestValidateESCCredentials(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
-	restore := SetESCCatalogNamesForTest([]string{"recorder"})
+	restore := SetCatalogPluginNamesForTest([]string{"recorder"})
 	t.Cleanup(restore)
 	const (
 		nameText     = "esc.plugins.recorder.credentials: a credential name must start with a letter"

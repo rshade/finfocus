@@ -561,8 +561,14 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
 - Core never sets `PORT`; plugins use `--port` or `FINFOCUS_PLUGIN_PORT`.
 - `NewClient` injects delivered settings before `Launcher.Start`. A descriptor
   key uses `descriptor.env`. A key with no descriptor uses
-  `pluginhost.GenericPluginEnv` (`FINFOCUS_PLUGIN_<NAME>_<KEY>`). A parent
-  value already set, including empty, is left as it is. Skip
+  `pluginhost.GenericPluginEnv` (`FINFOCUS_PLUGIN_<NAME>_<KEY>`, built by
+  `config.PluginEnvName`). A parent value already set, including empty, is
+  left as it is. The config loader and the web Config page read those names
+  back through one resolver (`internal/config/plugin_env.go`): the longest
+  catalog, installed, or configured plugin name wins, so `AWS_CE_REGION` is
+  `aws-ce`/`region` (#2202). Catalog names come from
+  `config.SetCatalogPluginNames`, which root `PersistentPreRunE` calls before
+  the config loads. Skip
   `FINFOCUS_PLUGIN_PORT`, the log-file variable, and the trace id. Do not
   inject from redacted `pluginValue` or `config.effective()`: the config
   loader shallow-replaces the whole `plugins` object.

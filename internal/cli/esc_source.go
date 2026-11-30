@@ -100,7 +100,6 @@ func ReleaseESCWarnings(ctx context.Context) {
 // A malformed configured reference fails every command except config,
 // which can still report or repair the value.
 func attachESCSource(cmd *cobra.Command, cwd string) error {
-	config.SetESCCatalogNames(embeddedCatalogNames)
 	global, perPlugin, err := escSelection(config.InitializedGlobalConfig())
 	if err != nil && !inConfigCommand(cmd) {
 		return toValidationError(cmd.Context(), err)

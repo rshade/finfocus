@@ -239,9 +239,7 @@ func configKeys(project, global map[string]string) []string {
 }
 
 func genericPluginEnv(plugin, key string) string {
-	name := strings.ToUpper(strings.ReplaceAll(plugin, "-", "_"))
-	configKey := strings.ToUpper(strings.ReplaceAll(key, "-", "_"))
-	return "FINFOCUS_PLUGIN_" + name + "_" + configKey
+	return config.PluginEnvName(plugin, key)
 }
 
 // GenericPluginEnv is the process variable for a stored key that has no descriptor.
