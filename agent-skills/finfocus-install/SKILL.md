@@ -42,7 +42,7 @@ If installed, skip to Step 3. If not, continue.
 **Install script (Linux/macOS):**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 ```
 
 | Env Var | Purpose |

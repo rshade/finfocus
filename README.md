@@ -64,8 +64,11 @@ Cloud cost surprises are the norm. Teams deploy infrastructure with Pulumi but h
 **Install script (recommended)** -- auto-detects OS/architecture and downloads the newest release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 ```
+
+`finfocus.dev/install.sh` serves this repository's `scripts/install.sh` unchanged. If finfocus.dev is unreachable,
+use `https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh` instead.
 
 **Build from source:**
 

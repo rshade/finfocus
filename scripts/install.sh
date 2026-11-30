@@ -1,6 +1,6 @@
 #!/bin/sh
 # FinFocus install script
-# Usage: curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+# Usage: curl -fsSL https://finfocus.dev/install.sh | sh
 set -eu
 
 REPO="rshade/finfocus"

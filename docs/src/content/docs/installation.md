@@ -40,7 +40,7 @@ architecture (amd64 or arm64) and checks it against the release's
 `checksums.txt` when the release has one:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 ```
 
 The script installs to `/usr/local/bin` when it can write there and to
@@ -121,7 +121,7 @@ sudo apt update
 sudo apt install curl tar
 
 # Download and install
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 
 # Verify installation
 finfocus --version
@@ -134,7 +134,7 @@ finfocus --version
 sudo yum install curl tar  # or dnf install curl tar
 
 # Download and install
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 
 # Verify installation
 finfocus --version
@@ -147,7 +147,7 @@ finfocus --version
 apk add curl tar
 
 # Download and install (the release binary is statically linked)
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 
 # Verify installation
 finfocus --version
@@ -161,7 +161,7 @@ The script picks `macos-amd64` on Intel Macs and `macos-arm64` on Apple
 Silicon:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 
 # Verify installation
 finfocus --version
@@ -209,7 +209,7 @@ finfocus --version
 
 ```bash
 # Use Linux installation instructions inside WSL
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 ```
 
 ## Docker Installation
@@ -581,7 +581,7 @@ After installation:
 finfocus --version
 
 # Re-run the install script; it installs the newest release
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 
 # Verify update
 finfocus --version

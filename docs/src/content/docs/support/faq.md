@@ -19,7 +19,7 @@ section. Jump to: [Installation](#installation--setup) |
 A: The fastest way is the install script:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 ```
 
 For full options see the [Installation Guide](../getting-started/installation.md).
