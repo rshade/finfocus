@@ -224,13 +224,13 @@ func TestShellListsStacksOnlyOnTheRootWithTwoOrMore(t *testing.T) {
 	}
 }
 
-// A shell loaded by following a link from another site must not start a stack
-// on its own, so the root page of a multi-stack dashboard tells the browser to
-// wait for a tab pick (#2292). A typed address, the SPA's own requests, a
-// single-stack page, and a stack's own page carry no such marker.
-func TestShellAsksForAStackPickOnlyAfterALinkFromAnotherSite(t *testing.T) {
+// A shell loaded by following a link from another site must not act on the
+// route that link names, so the root page says how it was opened (#2292): the
+// browser then opens Overview and, with several stacks, waits for a tab pick.
+// A typed address, a same-origin load, and a stack's own page carry no marker.
+func TestShellMarksOnlyALinkFromAnotherSite(t *testing.T) {
 	t.Parallel()
-	const pickMeta = `<meta name="finfocus-stack-pick" content="required">`
+	const marker = `<meta name="finfocus-opened-from" content="other-site">`
 
 	single := newRunningServer(t, Options{Session: readySession(t, "urn::root"), StackName: "dev"})
 	several := newRunningServer(t, Options{Session: readySession(t, "urn::root")})
@@ -250,7 +250,7 @@ func TestShellAsksForAStackPickOnlyAfterALinkFromAnotherSite(t *testing.T) {
 		{name: "typed address", server: several, path: "/", site: "none"},
 		{name: "same origin", server: several, path: "/", site: "same-origin"},
 		{name: "no fetch metadata", server: several, path: "/"},
-		{name: "single stack from another site", server: single, path: "/", site: "cross-site"},
+		{name: "single stack from another site", server: single, path: "/", site: "cross-site", want: true},
 		{name: "a stack's own page", server: several, path: "/s/dev/", site: "none"},
 	}
 	for _, tt := range tests {
@@ -278,10 +278,10 @@ func TestShellAsksForAStackPickOnlyAfterALinkFromAnotherSite(t *testing.T) {
 			data, err := io.ReadAll(resp.Body)
 			require.NoError(t, err)
 			if tt.want {
-				assert.Contains(t, string(data), pickMeta)
+				assert.Contains(t, string(data), marker)
 				return
 			}
-			assert.NotContains(t, string(data), `finfocus-stack-pick`)
+			assert.NotContains(t, string(data), `finfocus-opened-from`)
 		})
 	}
 }

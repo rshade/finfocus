@@ -522,13 +522,29 @@ func fromOtherSite(r *http.Request) bool {
 	}
 }
 
+// otherSiteMeta tells the root shell it was opened from a link on another
+// site. The browser then ignores the route in the address, opens Overview,
+// which only reads data the server already loaded, and with several stacks
+// starts none until the user picks a tab.
+const otherSiteMeta = `<meta name="finfocus-opened-from" content="other-site">`
+
+// openedFromMeta is otherSiteMeta for a root page requested from another site,
+// and empty otherwise. A page under /s/<name>/ is never admitted from another
+// site.
+func (s *Server) openedFromMeta(r *http.Request) string {
+	if s.parent != nil || !fromOtherSite(r) {
+		return ""
+	}
+	return otherSiteMeta
+}
+
 // isShellNavigation reports whether r is a top-level page load of the root
 // shell, as a browser sends when a user follows a link from another site. The
 // root shell starts nothing on the server, and the browser sets the Sec-Fetch
 // headers itself, so no page can send them from an <img>, a fetch, or a frame.
-// /s/<name>/ is excluded because loading it activates that stack. On a
-// multi-stack dashboard the shell would activate a stack from the address
-// fragment, so handleRoot marks such a page to wait for a tab pick.
+// /s/<name>/ is excluded because loading it activates that stack. The shell
+// would otherwise act on the route in the address fragment, so handleRoot
+// marks such a page (openedFromMeta).
 func isShellNavigation(r *http.Request) bool {
 	return r.Method == http.MethodGet &&
 		r.URL.Path == "/" &&
@@ -594,7 +610,7 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 		data,
 		[]byte(basePlaceholder),
 		[]byte(
-			`<meta name="finfocus-base" content="`+html.EscapeString(s.prefix)+`">`+s.stacksMeta(fromOtherSite(r)),
+			`<meta name="finfocus-base" content="`+html.EscapeString(s.prefix)+`">`+s.stacksMeta()+s.openedFromMeta(r),
 		),
 		1,
 	)

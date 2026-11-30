@@ -138,10 +138,6 @@ func (s *Server) stackEntries() []StackEntry {
 	return entries
 }
 
-// stackPickMeta tells the multi-stack shell to wait for a tab pick before it
-// activates a stack or opens a stack's stream.
-const stackPickMeta = `<meta name="finfocus-stack-pick" content="required">`
-
 // stacksMeta is the shell's stack chrome for the browser. The root page of a
 // server with two or more stacks lists them in order (finfocus-stacks), which
 // turns on tabs, /s/<name>/ addresses, and activation. Otherwise the root page
@@ -149,21 +145,15 @@ const stackPickMeta = `<meta name="finfocus-stack-pick" content="required">`
 // shows a lone tab and changes nothing else. A page under /s/<name>/ carries
 // neither. Names are escaped; finfocus-stack is display text and may be
 // org-qualified. The browser reads this at boot, so the shell never waits on a
-// request to decide whether to show tabs. When pick is set (the page was
-// opened from a link on another site), a stack list also carries
-// stackPickMeta, so the browser starts no stack until the user picks a tab.
-func (s *Server) stacksMeta(pick bool) string {
+// request to decide whether to show tabs.
+func (s *Server) stacksMeta() string {
 	if s.parent != nil {
 		return ""
 	}
 	s.stacksMu.RLock()
 	defer s.stacksMu.RUnlock()
 	if len(s.stackOrder) >= MinTabbedStacks {
-		meta := `<meta name="finfocus-stacks" content="` + html.EscapeString(strings.Join(s.stackOrder, ",")) + `">`
-		if pick {
-			meta += stackPickMeta
-		}
-		return meta
+		return `<meta name="finfocus-stacks" content="` + html.EscapeString(strings.Join(s.stackOrder, ",")) + `">`
 	}
 	if s.stackName != "" {
 		return `<meta name="finfocus-stack" content="` + html.EscapeString(s.stackName) + `">`

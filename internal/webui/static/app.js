@@ -84,8 +84,8 @@ const STACK_NAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
 // stackState is the multi-stack shell state. multi is true only for a page
 // served at the root when the server lists two or more stacks. streaming is the
 // stack the open overview stream belongs to, or null while none is running.
-// held is true on a page opened from a link on another site: no stack starts,
-// whatever the address names, until the user picks a tab.
+// held is true on a multi-stack page opened from a link on another site: no
+// stack starts until the user picks a tab.
 const stackState = { multi: false, active: '', entries: [], streaming: null, held: false };
 
 // base is the path prefix requests go under: empty at the root, /s/<stack>
@@ -503,8 +503,6 @@ let stackPollTimer = null;
 // without waiting on a request. Anything short of two valid names leaves the
 // single-stack page, and a page served under /s/<name>/ never shows tabs.
 // Every stack starts idle; the stack list endpoint supplies the live states.
-// The server adds finfocus-stack-pick when a link on another site opened the
-// page, so a stack named in that link's fragment is not started for it.
 function readStackList() {
   if (base()) return;
   const meta = document.querySelector('meta[name="finfocus-stacks"]');
@@ -514,10 +512,18 @@ function readStackList() {
   stackState.entries = list.map((name) => ({ name, state: 'idle' }));
   stackState.multi = true;
   stackState.active = list[0];
-  stackState.held = document.querySelector('meta[name="finfocus-stack-pick"]')?.content === 'required';
+  stackState.held = openedFromOtherSite;
 }
 
 const tabId = (name) => `stack-tab-${name}`;
+
+// The server marks a root page that a link on another site opened. Such a page
+// ignores the route the link names and opens Overview, which only reads data
+// the server already loaded; with several stacks it also starts none until the
+// user picks a tab. A page under /s/<name>/ is never opened that way.
+const openedFromOtherSite =
+  !base() && document.querySelector('meta[name="finfocus-opened-from"]')?.content === 'other-site';
+let otherSiteNote = openedFromOtherSite;
 const stackHref = (name) => `#/s/${name}/${currentView}`;
 
 // showTablist shows the tab bar and the header label, and makes the view the
@@ -754,6 +760,7 @@ function onTabKey(event) {
 // onTabClick ends the wait for a pick when a tab is clicked. A tab link to the
 // address already shown changes nothing, so the shell routes that pick itself.
 function onTabClick(event) {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const tab = event.target?.closest?.('[role="tab"]') ?? event.target;
   if (tab?.getAttribute?.('role') !== 'tab') return;
   if (pickStack(tab.getAttribute('href'))) event.preventDefault();
@@ -909,7 +916,15 @@ async function renderRoute() {
   // Each mount owns its container, including while an asynchronous mount is
   // pending. A late mount can only mutate its now-detached previous route.
   const routeContainer = el('div', { class: 'route-view' });
-  viewContainer.replaceChildren(routeContainer);
+  if (otherSiteNote) {
+    otherSiteNote = false;
+    viewContainer.replaceChildren(
+      el('p', { class: 'view-note', text: 'This dashboard was opened from a link on another site, so it opened on Overview.' }),
+      routeContainer,
+    );
+  } else {
+    viewContainer.replaceChildren(routeContainer);
+  }
   try {
     const mounted = (await mod.mount(routeContainer, ctx)) ?? null;
     if (version !== routeVersion) {
@@ -940,6 +955,7 @@ document.querySelector('.skip-link')?.addEventListener('click', (event) => {
   document.getElementById('main')?.focus();
 });
 if (!stackState.multi) stream.start();
+if (openedFromOtherSite) history.replaceState(null, '', `#/${DEFAULT_ROUTE}`);
 renderRoute();
 ROUTES.logs()
   .then((mod) => mod.probeLogs(api, document.querySelector('.app-nav a[data-route="logs"]')))
