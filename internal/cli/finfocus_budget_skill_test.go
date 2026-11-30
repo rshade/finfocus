@@ -135,13 +135,22 @@ func TestFinfocusBudgetSkillDocumentsLiveContract(t *testing.T) {
 	monthEngine := engine.NewBudgetEngineWithTime(func() time.Time { return when })
 	monthStatus, evalErr := monthEngine.Evaluate(config.BudgetConfig{
 		Amount: 1000, Currency: "USD", Period: "monthly",
-	}, 300, "USD")
+	}, 300, "USD", engine.SpendBasisMonthToDate)
 	require.NoError(t, evalErr)
 	assert.Contains(t, docs, fmt.Sprintf(
 		"On day %d of a %d-day month, $300 spent forecasts $%s.",
 		when.Day(), days, strconv.FormatFloat(monthStatus.ForecastedSpend, 'f', -1, 64),
 	))
 	assert.Contains(t, docs, "(currentSpend / dayOfMonth) * daysInMonth")
+	assert.Contains(t, docs, "`SpendBasisMonthToDate`")
+	assert.Contains(t, docs, "`SpendBasisFullPeriod`")
+	projected, projErr := monthEngine.Evaluate(config.BudgetConfig{
+		Amount: 90, Currency: "USD", Period: "monthly",
+	}, 60.736, "USD", engine.SpendBasisFullPeriod)
+	require.NoError(t, projErr)
+	assert.Contains(t, docs, fmt.Sprintf("a $60.74 estimate against a $90 budget forecasts $%.2f (%.1f%%)",
+		projected.ForecastedSpend, projected.ForecastPercentage))
+	assert.Contains(t, docs, "`Budget period:`")
 	assert.Contains(t, docs, "checkBudgetExit")
 	assert.Contains(t, docs, "checkScopedBudgetExit")
 	assert.Contains(t, docs, "cost.budgets.exit_on_threshold")
@@ -150,16 +159,16 @@ func TestFinfocusBudgetSkillDocumentsLiveContract(t *testing.T) {
 	liveEngine := engine.NewBudgetEngine()
 	liveStatus, liveErr := liveEngine.Evaluate(config.BudgetConfig{
 		Amount: 1000, Currency: "USD", Period: "monthly",
-	}, 300, "USD")
+	}, 300, "USD", engine.SpendBasisMonthToDate)
 	require.NoError(t, liveErr)
 	scoped := engine.CalculateProviderBudgetStatus("aws", &config.ScopedBudget{
 		Amount: 1000, Currency: "USD",
-	}, 300)
+	}, 300, engine.SpendBasisMonthToDate)
 	assert.InDelta(t, liveStatus.ForecastedSpend, scoped.ForecastedSpend, 1e-9)
 	critical := engine.CalculateProviderBudgetStatus("aws", &config.ScopedBudget{
 		Amount: 100, Currency: "USD",
 		Alerts: []config.AlertConfig{{Threshold: 100, Type: config.AlertTypeForecasted}},
-	}, 90)
+	}, 90, engine.SpendBasisMonthToDate)
 	assert.Equal(t, engine.CalculateHealthFromPercentage(90), critical.Health)
 
 	cfg := &config.Config{}
@@ -215,7 +224,7 @@ func TestScopedBudgetExitFollowsParentFlag(t *testing.T) {
 
 	status := engine.CalculateProviderBudgetStatus("aws", &config.ScopedBudget{
 		Amount: 100, Currency: "USD",
-	}, 90)
+	}, 90, engine.SpendBasisMonthToDate)
 	result := &engine.ScopedBudgetResult{
 		ByProvider:    map[string]*engine.ScopedBudgetStatus{"aws": status},
 		OverallHealth: status.Health,

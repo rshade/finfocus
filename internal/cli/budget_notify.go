@@ -132,6 +132,7 @@ func collectExceededAlerts(result *BudgetRenderResult, fallbackCurrency string, 
 			CurrentPercent:  status.Percentage,
 			ForecastedSpend: status.ForecastedSpend,
 			ForecastPercent: status.ForecastPercentage,
+			Projected:       status.Basis == engine.SpendBasisFullPeriod,
 			Time:            cmp.Or(status.EvaluatedAt, now),
 		})
 	}
@@ -158,6 +159,7 @@ func collectExceededAlerts(result *BudgetRenderResult, fallbackCurrency string, 
 			CurrentPercent:  scope.Percentage,
 			ForecastedSpend: scope.ForecastedSpend,
 			ForecastPercent: scope.ForecastPercentage,
+			Projected:       scope.Basis == engine.SpendBasisFullPeriod,
 			Time:            cmp.Or(scope.EvaluatedAt, now),
 		})
 	}

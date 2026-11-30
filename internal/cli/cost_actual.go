@@ -243,9 +243,13 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 	log.Info().Ctx(ctx).Str("operation", "cost_actual").Int("result_count", len(resultWithErrors.Results)).
 		Dur("duration_ms", time.Since(audit.start)).Msg("actual cost calculation complete")
 
+	spend, spendErr := actualBudgetSpend(ctx, eng, params, request, resultWithErrors.Results)
+	if spendErr != nil {
+		audit.logFailure(ctx, spendErr)
+		return toAxExitError(ctx, checkBudgetExit(cmd, nil, spendErr))
+	}
 	if budgetErr := evaluateBudgetStatusForOutput(
-		cmd, resultWithErrors.Results, sumTotalCosts(resultWithErrors.Results), params.output,
-		storedBudgetFlagOverrides(cmd),
+		cmd, spend, params.output, storedBudgetFlagOverrides(cmd),
 	); budgetErr != nil {
 		audit.logFailure(ctx, budgetErr)
 		return toAxExitError(ctx, budgetErr)

@@ -1339,6 +1339,15 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   pre-v2 date-only key named sub-day windows too).
 - Budget health: OK < 80%, WARNING 80-89%, CRITICAL 90-100%, EXCEEDED > 100%;
   aggregation takes the worst.
+- Budget spend basis (#2271, #2275): every evaluation names an
+  `engine.SpendBasis`. `SpendBasisFullPeriod` (cost projected, overview,
+  `BuildConfigBudgetResult` for TUI and web) is a monthly estimate: its
+  forecast is the amount itself, never extrapolated by day of month, and the
+  box labels it `Projected:`. `SpendBasisMonthToDate` (cost actual) is spend
+  since local midnight on the 1st; `actualBudgetSpend` prices that window in one
+  extra query unless `--to` is unset and `--from` is the first of the month.
+  Scoped budgets count `SpendBasis.CostOf` (`TotalCost` or `Monthly`), never a
+  field chosen inline.
 - `GetBudgets` skips a client that does not advertise `budgets`
   (`pluginhost.CapabilityBudgets`). `Unimplemented` is logged at debug and
   adds nothing to `BudgetResult.Errors`. Any other plugin error is still

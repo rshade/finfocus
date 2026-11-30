@@ -753,6 +753,13 @@ Forecasted Spend = (Current Spend / Current Day) × Total Days in Month
 - Daily rate: $600 / 15 = $40/day
 - Forecasted spend: $40 × 31 = $1,240
 
+This applies to `cost actual`, whose budget amount is spend in the current
+calendar month to date, whatever `--from` and `--to` are. `cost projected` and
+`overview` compare the plan's monthly estimate instead. That estimate is its own
+forecast. The box shows `Projected: $850.00 (85.0%)` and omits the forecast
+line, and the result doesn't depend on the day of the month. See
+[Budget Amount by Command](./budgets.md#budget-amount-by-command).
+
 ### Common Budget Configurations
 
 **Basic Budget with Single Alert:**

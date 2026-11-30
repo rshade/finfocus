@@ -349,7 +349,8 @@ func finalizeOverviewOutput(
 	if overviewUsesTerraform(params) {
 		recordTerraformProjection(ctx, cmd, costResults)
 	}
-	if budgetErr := evaluateBudgetStatusWithoutRender(cmd, costResults, totalCost, overrides); budgetErr != nil {
+	spend := budgetSpend{Results: costResults, Total: totalCost, Basis: engine.SpendBasisFullPeriod}
+	if budgetErr := evaluateBudgetStatusWithoutRender(cmd, spend, overrides); budgetErr != nil {
 		audit.logFailure(ctx, budgetErr)
 		return toAxExitError(ctx, budgetErr)
 	}

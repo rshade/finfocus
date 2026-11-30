@@ -315,6 +315,10 @@ cost:
           type: forecasted
 ```
 
+For `cost projected` and `overview`, both alerts compare the plan's monthly
+estimate with the budget, on any day of the month. For `cost actual`, they
+compare spend in the current month to date, and the forecasted alert
+extrapolates it to the end of the month, whatever `--from` and `--to` are.
 See [Budget Guide](docs/src/content/docs/guides/budgets.md) for full configuration details.
 
 #### Budget Notifications

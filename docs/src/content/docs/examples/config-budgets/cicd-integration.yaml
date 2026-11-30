@@ -12,7 +12,9 @@ cost:
       currency: USD
 
       alerts:
-        # Trigger alert if the NEW plan (forecasted) would exceed 100% of budget
+        # Trigger alert if the NEW plan's monthly estimate reaches 100% of budget.
+        # For cost projected, the forecast is the monthly estimate itself, so
+        # the result does not depend on the day of the month.
         - threshold: 100
           type: forecasted
 
@@ -22,4 +24,5 @@ cost:
 # Note: FinFocus exits with code 0 by default even on alerts.
 # Set exit_on_threshold: true and exit_code: 1 under global, or pass
 # --exit-on-threshold --exit-code 1, to exit non-zero when an alert is
-# exceeded. An exit code of 0 only warns.
+# exceeded. An exit code of 0 only warns. Every configured alert is then a
+# gate: an 80% actual alert would fail the run at 80%.

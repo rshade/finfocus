@@ -58,8 +58,14 @@ forecast = (currentSpend / dayOfMonth) * daysInMonth
 ```
 
 `dayOfMonth` is the current day, and a day of 0 is treated as 1.
-`daysInMonth` is the length of that month. On day 15 of a 31-day month, $300 spent forecasts $620. Use this formula for a `forecasted` CLI alert. The
-elapsed-duration helper answers a different question.
+`daysInMonth` is the length of that month. On day 15 of a 31-day month, $300 spent forecasts $620. Use this formula for a `forecasted` CLI alert on
+`cost actual`, whose amount is month-to-date spend (`SpendBasisMonthToDate`).
+The elapsed-duration helper answers a different question.
+
+`cost projected`, `overview`, and the dashboards pass a full-month estimate
+(`SpendBasisFullPeriod`). Its forecast is the estimate itself, with no
+day-of-month factor. On every day of the month,
+a $60.74 estimate against a $90 budget forecasts $60.74 (67.5%).
 
 Overview cost drift uses a different pair of formulas (30-day delta versus
 calendar-day drift). Do not reuse those for a budget forecast.

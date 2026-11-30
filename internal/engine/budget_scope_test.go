@@ -568,7 +568,7 @@ func TestGetProviderBudgetStatus(t *testing.T) {
 			Currency: "USD",
 		}
 
-		status := engine.CalculateProviderBudgetStatus("aws", budget, 850.0)
+		status := engine.CalculateProviderBudgetStatus("aws", budget, 850.0, engine.SpendBasisMonthToDate)
 
 		require.NotNil(t, status)
 		assert.Equal(t, engine.ScopeTypeProvider, status.ScopeType)
@@ -585,7 +585,7 @@ func TestGetProviderBudgetStatus(t *testing.T) {
 			Currency: "USD",
 		}
 
-		status := engine.CalculateProviderBudgetStatus("aws", budget, 100.0)
+		status := engine.CalculateProviderBudgetStatus("aws", budget, 100.0, engine.SpendBasisMonthToDate)
 
 		require.NotNil(t, status)
 		// When budget is 0, percentage should be calculated safely
@@ -599,7 +599,7 @@ func TestGetProviderBudgetStatus(t *testing.T) {
 			Currency: "USD",
 		}
 
-		status := engine.CalculateProviderBudgetStatus("gcp", budget, 1200.0)
+		status := engine.CalculateProviderBudgetStatus("gcp", budget, 1200.0, engine.SpendBasisMonthToDate)
 
 		require.NotNil(t, status)
 		assert.InDelta(t, 120.0, status.Percentage, 1e-9)
@@ -728,7 +728,7 @@ func TestCalculateTagBudgetStatus(t *testing.T) {
 			},
 		}
 
-		status := engine.CalculateTagBudgetStatus(tagBudget, 850.0)
+		status := engine.CalculateTagBudgetStatus(tagBudget, 850.0, engine.SpendBasisMonthToDate)
 
 		require.NotNil(t, status)
 		assert.Equal(t, engine.ScopeTypeTag, status.ScopeType)
@@ -744,7 +744,7 @@ func TestCalculateTagBudgetStatus(t *testing.T) {
 			ScopedBudget: config.ScopedBudget{Amount: 0, Currency: "USD"},
 		}
 
-		status := engine.CalculateTagBudgetStatus(tagBudget, 100.0)
+		status := engine.CalculateTagBudgetStatus(tagBudget, 100.0, engine.SpendBasisMonthToDate)
 
 		require.NotNil(t, status)
 		assert.InDelta(t, 0.0, status.Percentage, 1e-9)
@@ -760,7 +760,7 @@ func TestCalculateTagBudgetStatus(t *testing.T) {
 			},
 		}
 
-		status := engine.CalculateTagBudgetStatus(tagBudget, 1200.0)
+		status := engine.CalculateTagBudgetStatus(tagBudget, 1200.0, engine.SpendBasisMonthToDate)
 
 		require.NotNil(t, status)
 		assert.InDelta(t, 120.0, status.Percentage, 1e-9)
@@ -958,7 +958,7 @@ func TestCalculateTypeBudgetStatus(t *testing.T) {
 			Currency: "USD",
 		}
 
-		status := engine.CalculateTypeBudgetStatus(resourceType, budget, 850.0)
+		status := engine.CalculateTypeBudgetStatus(resourceType, budget, 850.0, engine.SpendBasisMonthToDate)
 
 		require.NotNil(t, status)
 		assert.Equal(t, engine.ScopeTypeType, status.ScopeType)
@@ -976,7 +976,7 @@ func TestCalculateTypeBudgetStatus(t *testing.T) {
 			Currency: "USD",
 		}
 
-		status := engine.CalculateTypeBudgetStatus("aws:ec2/instance", budget, 100.0)
+		status := engine.CalculateTypeBudgetStatus("aws:ec2/instance", budget, 100.0, engine.SpendBasisMonthToDate)
 
 		require.NotNil(t, status)
 		assert.InDelta(t, 0.0, status.Percentage, 1e-9)
@@ -990,7 +990,7 @@ func TestCalculateTypeBudgetStatus(t *testing.T) {
 			Currency: "USD",
 		}
 
-		status := engine.CalculateTypeBudgetStatus("aws:rds/instance", budget, 1200.0)
+		status := engine.CalculateTypeBudgetStatus("aws:rds/instance", budget, 1200.0, engine.SpendBasisMonthToDate)
 
 		require.NotNil(t, status)
 		assert.InDelta(t, 120.0, status.Percentage, 1e-9)
@@ -1005,7 +1005,7 @@ func TestCalculateTypeBudgetStatus(t *testing.T) {
 			Currency: "USD",
 		}
 
-		status := engine.CalculateTypeBudgetStatus("aws:ec2/instance", budget, 500.0)
+		status := engine.CalculateTypeBudgetStatus("aws:ec2/instance", budget, 500.0, engine.SpendBasisMonthToDate)
 
 		require.NotNil(t, status)
 		assert.InDelta(t, 50.0, status.Percentage, 1e-9)
@@ -1019,7 +1019,7 @@ func TestCalculateTypeBudgetStatus(t *testing.T) {
 			Currency: "USD",
 		}
 
-		status := engine.CalculateTypeBudgetStatus("aws:ec2/instance", budget, 950.0)
+		status := engine.CalculateTypeBudgetStatus("aws:ec2/instance", budget, 950.0, engine.SpendBasisMonthToDate)
 
 		require.NotNil(t, status)
 		assert.InDelta(t, 95.0, status.Percentage, 1e-9)

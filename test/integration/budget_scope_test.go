@@ -76,7 +76,7 @@ providers:
 		awsBudget := eval.GetProviderBudget("aws")
 		require.NotNil(t, awsBudget)
 
-		awsStatus := engine.CalculateProviderBudgetStatus("aws", awsBudget, awsTotalCost)
+		awsStatus := engine.CalculateProviderBudgetStatus("aws", awsBudget, awsTotalCost, engine.SpendBasisMonthToDate)
 		require.NotNil(t, awsStatus)
 
 		// At 3500/5000 = 70%, health should be OK
@@ -102,7 +102,7 @@ providers:
 		awsBudget := eval.GetProviderBudget("aws")
 		require.NotNil(t, awsBudget)
 
-		status := engine.CalculateProviderBudgetStatus("aws", awsBudget, 850.0)
+		status := engine.CalculateProviderBudgetStatus("aws", awsBudget, 850.0, engine.SpendBasisMonthToDate)
 		assert.InDelta(t, 85.0, status.Percentage, 1e-9)
 		// 85% should be WARNING (between 80% and 90%)
 		assert.False(t, status.IsOverBudget())
@@ -123,7 +123,7 @@ providers:
 		gcpBudget := eval.GetProviderBudget("gcp")
 		require.NotNil(t, gcpBudget)
 
-		status := engine.CalculateProviderBudgetStatus("gcp", gcpBudget, 1500.0)
+		status := engine.CalculateProviderBudgetStatus("gcp", gcpBudget, 1500.0, engine.SpendBasisMonthToDate)
 		assert.InDelta(t, 150.0, status.Percentage, 1e-9)
 		assert.True(t, status.IsOverBudget())
 	})
@@ -153,10 +153,20 @@ providers:
 		assert.NotContains(t, gcpAllocation.AllocatedScopes, "provider:aws")
 
 		// Verify each provider's budget sees only its costs
-		awsStatus := engine.CalculateProviderBudgetStatus("aws", eval.GetProviderBudget("aws"), 1000.0)
+		awsStatus := engine.CalculateProviderBudgetStatus(
+			"aws",
+			eval.GetProviderBudget("aws"),
+			1000.0,
+			engine.SpendBasisMonthToDate,
+		)
 		assert.InDelta(t, 20.0, awsStatus.Percentage, 1e-9) // 1000/5000 = 20%
 
-		gcpStatus := engine.CalculateProviderBudgetStatus("gcp", eval.GetProviderBudget("gcp"), 500.0)
+		gcpStatus := engine.CalculateProviderBudgetStatus(
+			"gcp",
+			eval.GetProviderBudget("gcp"),
+			500.0,
+			engine.SpendBasisMonthToDate,
+		)
 		assert.InDelta(t, 16.67, gcpStatus.Percentage, 0.01) // 500/3000 ≈ 16.67%
 	})
 }
@@ -588,16 +598,29 @@ func buildScopedBudgetResult(
 	}
 
 	for provider, budget := range budgetsCfg.Providers {
-		result.ByProvider[provider] = engine.CalculateProviderBudgetStatus(provider, budget, spend.providers[provider])
+		result.ByProvider[provider] = engine.CalculateProviderBudgetStatus(
+			provider,
+			budget,
+			spend.providers[provider],
+			engine.SpendBasisMonthToDate,
+		)
 	}
 
 	for i := range budgetsCfg.Tags {
 		tagBudget := &budgetsCfg.Tags[i]
-		result.ByTag = append(result.ByTag, engine.CalculateTagBudgetStatus(tagBudget, spend.tags[tagBudget.Selector]))
+		result.ByTag = append(
+			result.ByTag,
+			engine.CalculateTagBudgetStatus(tagBudget, spend.tags[tagBudget.Selector], engine.SpendBasisMonthToDate),
+		)
 	}
 
 	for resType, budget := range budgetsCfg.Types {
-		result.ByType[resType] = engine.CalculateTypeBudgetStatus(resType, budget, spend.types[resType])
+		result.ByType[resType] = engine.CalculateTypeBudgetStatus(
+			resType,
+			budget,
+			spend.types[resType],
+			engine.SpendBasisMonthToDate,
+		)
 	}
 
 	result.OverallHealth = engine.CalculateOverallHealth(result)
@@ -710,7 +733,12 @@ types:
 		assert.Contains(t, ec2Allocation.AllocatedScopes, "type:aws:ec2/instance")
 
 		// Step 7: Calculate type budget status
-		ec2Status := engine.CalculateTypeBudgetStatus("aws:ec2/instance", ec2Budget, 1700.0)
+		ec2Status := engine.CalculateTypeBudgetStatus(
+			"aws:ec2/instance",
+			ec2Budget,
+			1700.0,
+			engine.SpendBasisMonthToDate,
+		)
 		require.NotNil(t, ec2Status)
 		assert.Equal(t, engine.ScopeTypeType, ec2Status.ScopeType)
 		assert.Equal(t, "aws:ec2/instance", ec2Status.ScopeKey)
@@ -745,14 +773,14 @@ types:
 		ec2Status := engine.CalculateTypeBudgetStatus(
 			"aws:ec2/instance",
 			eval.GetTypeBudget("aws:ec2/instance"),
-			500.0,
+			500.0, engine.SpendBasisMonthToDate,
 		)
 		assert.InDelta(t, 25.0, ec2Status.Percentage, 1e-9) // 500/2000 = 25%
 
 		rdsStatus := engine.CalculateTypeBudgetStatus(
 			"aws:rds/instance",
 			eval.GetTypeBudget("aws:rds/instance"),
-			1000.0,
+			1000.0, engine.SpendBasisMonthToDate,
 		)
 		assert.InDelta(t, 33.33, rdsStatus.Percentage, 0.01) // 1000/3000 ≈ 33.33%
 	})
@@ -771,7 +799,7 @@ types:
 		require.NotNil(t, ec2Budget)
 
 		// 1500/1000 = 150% - EXCEEDED
-		status := engine.CalculateTypeBudgetStatus("aws:ec2/instance", ec2Budget, 1500.0)
+		status := engine.CalculateTypeBudgetStatus("aws:ec2/instance", ec2Budget, 1500.0, engine.SpendBasisMonthToDate)
 		assert.InDelta(t, 150.0, status.Percentage, 1e-9)
 		assert.True(t, status.IsOverBudget())
 	})

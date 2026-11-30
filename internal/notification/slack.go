@@ -41,7 +41,10 @@ func newSlackMessage(channel string, event BudgetAlertEvent) slackMessage {
 	label := ScopeLabel(event.Scope, event.ScopeKey)
 	threshold := fmt.Sprintf("%s%% %s", formatPercent(event.ThresholdPercent), event.AlertType)
 	spendLabel := "Current spend"
-	if event.AlertType == config.AlertTypeForecasted {
+	switch {
+	case event.Projected:
+		spendLabel = "Projected monthly cost"
+	case event.AlertType == config.AlertTypeForecasted:
 		spendLabel = "Forecasted spend"
 	}
 	return slackMessage{
