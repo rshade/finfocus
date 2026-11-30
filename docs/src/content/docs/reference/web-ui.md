@@ -420,9 +420,10 @@ dark palettes follow the browser's `prefers-color-scheme` setting.
 
 ## HTTP behavior
 
-The server binds `127.0.0.1` only. All responses carry
-`Cache-Control: no-store`, `Referrer-Policy: no-referrer`, and
-`Content-Security-Policy: default-src 'self'`. Errors are JSON:
+The server binds `127.0.0.1` only. Every response sets
+`Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
+`Content-Security-Policy: default-src 'self'`, and
+`Cross-Origin-Opener-Policy: same-origin`. Errors are JSON:
 `{"error": "<message>", "code": "<code>"}`, except that a missing file under
 `/static/` gets Go's standard plain-text 404. An unknown path, or an API path
 called with the wrong method, gets `404` / `not_found` (`unknown path`).

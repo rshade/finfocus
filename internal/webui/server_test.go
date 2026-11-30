@@ -397,6 +397,7 @@ func TestSecurityHeaders(t *testing.T) {
 		assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
 		assert.Equal(t, "no-referrer", resp.Header.Get("Referrer-Policy"))
 		assert.Equal(t, "default-src 'self'", resp.Header.Get("Content-Security-Policy"))
+		assert.Equal(t, "same-origin", resp.Header.Get("Cross-Origin-Opener-Policy"))
 	}
 
 	// On the token bootstrap response.

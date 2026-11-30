@@ -365,13 +365,18 @@ func (s *Server) buildMux() *http.ServeMux {
 }
 
 // securityHeaders sets the contract response headers on every response,
-// including rejections: no caching, no referrer, and a self-only CSP (the SPA
-// loads no inline script and nothing from a CDN).
+// including rejections: no caching, no referrer, a self-only CSP (the SPA
+// loads no inline script and nothing from a CDN), and a same-origin opener
+// policy. Without that policy, a page on another site that opened the
+// dashboard with window.open keeps a handle to it and can change its address
+// fragment, which starts the stack the fragment names, with no request the
+// server could refuse.
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'")
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
 		next.ServeHTTP(w, r)
 	})
 }
