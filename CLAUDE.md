@@ -1061,6 +1061,10 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   name. A plugin's old name belongs in the catalog's `aliases`, never in Go
   code; `ValidateCatalogNames` keeps every name and alias unique, and
   `builtinNames` reserves aliases from custom registries too.
+  Two installs reporting one name are two plugins (#2300): router matches,
+  batch groups, rate-limit marks, recommendation targets, and the Supports
+  cache key on the `*Client`, and `/penv-` digests on the install name too.
+  Never group or key engine work by `Client.Name`.
   `Open(ctx, name)` filters by install name or alias without a launch; any
   other name opens every plugin and keeps only those reporting it (commands
   such as `cost projected` have no engine-side adapter filter).

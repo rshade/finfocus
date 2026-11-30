@@ -589,17 +589,11 @@ func (r *DefaultRouter) effectiveClients(entry *config.PluginRouting) []*pluginh
 	return clients
 }
 
-// hasMatch checks whether a client, or another client reporting the same
-// name, is already in the matches list. Matches stay unique by reported name
-// because the engine groups work by it (recommendation targets, batches,
-// rate-limit bookkeeping).
+// hasMatch checks whether a client is already in the matches list. Two
+// installs that report one name are two plugins, each with its own routing
+// entry, so they are never folded into one match (#2300).
 func (r *DefaultRouter) hasMatch(matches []PluginMatch, client *pluginhost.Client) bool {
-	for _, m := range matches {
-		if m.Client == client || m.Client.Name == client.Name {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(matches, func(m PluginMatch) bool { return m.Client == client })
 }
 
 // ShouldFallback returns true if fallback is enabled for a plugin. pluginName

@@ -144,9 +144,17 @@ type Engine struct {
 	supportsTimeout       time.Duration          // Supports deadline; zero uses perResourceTimeout
 	pricingDiscoveryMu    sync.Mutex             // Guards pricingDiscoveryCache
 	pricingDiscoveryCache map[string]PricingDiscovery
-	supportsCache         map[string]supportsResult // Supports() cache: client, provider, type, region, sku, feature[, attrs digest]
-	supportsMu            sync.RWMutex              // Guards supportsCache
-	envDigest             string                    // Settings digest of the clients this engine retained
+	supportsCache         map[supportsCacheKey]supportsResult // Supports() cache, per client
+	supportsMu            sync.RWMutex                        // Guards supportsCache
+	envDigest             string                              // Settings digest of the clients this engine retained
+}
+
+// supportsCacheKey keys a Supports() answer by the client that gave it, so two
+// installs reporting one name never share an answer, and by the question
+// asked: provider, type, region, SKU, feature[, attrs digest][, penv digest].
+type supportsCacheKey struct {
+	client *pluginhost.Client
+	query  string
 }
 
 // supportsResult is the cached answer of a plugin's Supports() RPC.
@@ -271,7 +279,7 @@ func (e *Engine) checkPluginSupports(
 		ctx, resource.ID, resource.Provider, resource.Type, ConvertToProto(resource.Properties),
 		BuildAttributes(ctx, resource.Properties))
 	sku, region := descriptor.GetSku(), descriptor.GetRegion()
-	keyParts := []string{client.Name, resource.Provider, resource.Type, region, sku, feature}
+	keyParts := []string{resource.Provider, resource.Type, region, sku, feature}
 	// A plugin may answer from attributes alone, and resources without a SKU
 	// or region would otherwise share one answer.
 	if suffix := attrsCacheSuffix(descriptor.GetAttributes()); suffix != "" {
@@ -280,7 +288,7 @@ func (e *Engine) checkPluginSupports(
 	if client.DeliveredDigest != "" {
 		keyParts = append(keyParts, "penv-"+client.DeliveredDigest)
 	}
-	cacheKey := strings.Join(keyParts, ":")
+	cacheKey := supportsCacheKey{client: client, query: strings.Join(keyParts, ":")}
 
 	e.supportsMu.RLock()
 	if result, ok := e.supportsCache[cacheKey]; ok {
@@ -408,11 +416,11 @@ func supportsFailureIsTransient(err error) bool {
 }
 
 // cacheSupportsResult stores a Supports() result in the engine's cache.
-func (e *Engine) cacheSupportsResult(key string, result supportsResult) {
+func (e *Engine) cacheSupportsResult(key supportsCacheKey, result supportsResult) {
 	e.supportsMu.Lock()
 	defer e.supportsMu.Unlock()
 	if e.supportsCache == nil {
-		e.supportsCache = make(map[string]supportsResult)
+		e.supportsCache = make(map[supportsCacheKey]supportsResult)
 	}
 	e.supportsCache[key] = result
 }
@@ -755,7 +763,7 @@ func (e *Engine) GetProjectedCost(
 	batchHandled := make(map[int][]CostResult) // index → results for batch-handled resources
 	// rateLimitedPlugins records a plugin that rate-limited a batch for a
 	// resource. The unary worker must not call that plugin again.
-	rateLimitedPlugins := make(map[int]string)
+	rateLimitedPlugins := make(map[int]*pluginhost.Client)
 
 	// BatchCostRequest has no usage profile. A set profile must use the unary RPC.
 	if e.hasBatchCapableClient() && e.usageProfile == pbc.UsageProfile_USAGE_PROFILE_UNSPECIFIED {
@@ -813,7 +821,7 @@ func (e *Engine) GetProjectedCost(
 			// Rate-limited rows stay out of that pool for this plugin.
 			for _, br := range batchResults {
 				if br.rateLimited {
-					rateLimitedPlugins[br.index] = pluginBatch.plugin.Name
+					rateLimitedPlugins[br.index] = pluginBatch.plugin
 					continue
 				}
 				if br.skip {
@@ -890,7 +898,7 @@ func (e *Engine) GetProjectedCost(
 
 			for i, match := range selectedMatches {
 				client := match.Client
-				if rateLimitedPlugins[j.index] == client.Name {
+				if rateLimitedPlugins[j.index] == client {
 					pluginErrs = append(pluginErrs, ErrorDetail{
 						ResourceType: resource.Type,
 						ResourceID:   resource.ID,
@@ -3892,23 +3900,24 @@ type recommendationTarget struct {
 
 // routeRecommendationTargets assigns each resource to the plugins selected for
 // FeatureRecommendations, so a plugin only receives resources it is routed and
-// supports. Targets follow e.clients order; plugins with no routed resources are omitted.
+// supports. Targets are per client, so two installs reporting one name each get only
+// their own resources. Targets follow e.clients order; plugins with no routed resources
+// are omitted.
 func (e *Engine) routeRecommendationTargets(
 	ctx context.Context,
 	resources []ResourceDescriptor,
 ) []recommendationTarget {
-	byName := make(map[string][]ResourceDescriptor, len(e.clients))
+	byClient := make(map[*pluginhost.Client][]ResourceDescriptor, len(e.clients))
 	for _, resource := range resources {
 		matches, _ := e.selectPluginMatchesForResource(ctx, resource, recommendationsFeature)
 		for _, match := range matches {
-			byName[match.Client.Name] = append(byName[match.Client.Name], resource)
+			byClient[match.Client] = append(byClient[match.Client], resource)
 		}
 	}
 
-	targets := make([]recommendationTarget, 0, len(byName))
+	targets := make([]recommendationTarget, 0, len(byClient))
 	for _, client := range e.clients {
-		if rs, ok := byName[client.Name]; ok {
-			delete(byName, client.Name)
+		if rs, ok := byClient[client]; ok {
 			targets = append(targets, recommendationTarget{client: client, resources: rs})
 		}
 	}

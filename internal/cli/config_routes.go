@@ -408,7 +408,7 @@ func simulatePluginSelection(
 	}
 
 	featureMatches := make(map[string]router.PluginMatch)
-	seen := make(map[string]struct{})
+	seen := make(map[*pluginhost.Client]struct{})
 	uniqueMatches := make([]router.PluginMatch, 0)
 	for _, feature := range router.ValidFeatureNames() {
 		matches := rt.SelectPlugins(ctx, resource, feature)
@@ -416,10 +416,10 @@ func simulatePluginSelection(
 			featureMatches[feature] = matches[0]
 		}
 		for _, match := range matches {
-			if _, exists := seen[match.Client.Name]; exists {
+			if _, exists := seen[match.Client]; exists {
 				continue
 			}
-			seen[match.Client.Name] = struct{}{}
+			seen[match.Client] = struct{}{}
 			uniqueMatches = append(uniqueMatches, match)
 		}
 	}

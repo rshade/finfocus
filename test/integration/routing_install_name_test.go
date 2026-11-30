@@ -145,3 +145,70 @@ func TestRouting_InstallNameAndReportedNameAgree(t *testing.T) {
 		assert.Contains(t, stderr, "no loaded plugin answers to the --adapter value")
 	})
 }
+
+// TestRouting_TwinInstallsAnswerSeparately runs the real CLI against the
+// recorder installed twice, as recorder and recorder-alt, both reporting
+// "recorder" (#2300). Each install writes to its own directory, through its
+// own plugins.<install>.output_dir setting, so the test can tell which install
+// was asked.
+//
+//nolint:paralleltest // sets FINFOCUS_HOME and executes a copied binary
+func TestRouting_TwinInstallsAnswerSeparately(t *testing.T) {
+	binPath := recorderBinary(t)
+	if _, err := os.Stat(binPath); os.IsNotExist(err) {
+		t.Skipf("Plugin binary not found at %s. Run 'make build-recorder' first.", binPath)
+	}
+
+	home := t.TempDir()
+	installRecorderAs(t, home, binPath, "recorder")
+	installRecorderAs(t, home, binPath, recorderAltInstall)
+	project := t.TempDir()
+	plan := filepath.Join(project, "plan.json")
+	require.NoError(t, os.WriteFile(plan, []byte(testDeploymentPlan), 0o600))
+
+	t.Setenv("FINFOCUS_HOME", home)
+	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
+	t.Setenv("PULUMI_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_PROJECT_DIR", "")
+	t.Setenv("FINFOCUS_SKIP_MIGRATION_CHECK", "1")
+	t.Setenv("FINFOCUS_LOG_LEVEL", "warn")
+	// A parent value, even an empty one, would win over the per-install setting.
+	t.Setenv("FINFOCUS_RECORDER_OUTPUT_DIR", "")
+	require.NoError(t, os.Unsetenv("FINFOCUS_RECORDER_OUTPUT_DIR"))
+	t.Chdir(project)
+
+	// runProjected writes the config, runs cost projected, and reports which
+	// installs were asked.
+	runProjected := func(t *testing.T, routing string, args ...string) (bool, bool) {
+		t.Helper()
+		dirs := map[string]string{"recorder": t.TempDir(), recorderAltInstall: t.TempDir()}
+		body := `{"plugins":{` +
+			`"recorder":{"output_dir":"` + filepath.ToSlash(dirs["recorder"]) + `"},` +
+			`"` + recorderAltInstall + `":{"output_dir":"` + filepath.ToSlash(dirs[recorderAltInstall]) + `"}},` +
+			`"routing":{"plugins":[` + routing + `]}}`
+		require.NoError(t, os.WriteFile(filepath.Join(home, "config.hujson"), []byte(body), 0o600))
+		config.ResetGlobalConfigForTest()
+		t.Cleanup(config.ResetGlobalConfigForTest)
+
+		helper := helpers.NewCLIHelper(t)
+		cmd := append([]string{"cost", "projected", "--pulumi-json", plan, "--output", "json"}, args...)
+		_, err := helper.Execute(cmd...)
+		require.NoError(t, err, "stderr: %s", helper.Stderr())
+		return recorderAsked(t, dirs["recorder"]), recorderAsked(t, dirs[recorderAltInstall])
+	}
+
+	t.Run("routing ranks one install without hiding the other", func(t *testing.T) {
+		recorder, alt := runProjected(t, `{"name":"`+recorderAltInstall+`","priority":10}`)
+		assert.True(t, alt, "the install the entry names is asked")
+		assert.True(t, recorder, "the other install reporting the same name is still asked")
+	})
+
+	for _, install := range []string{"recorder", recorderAltInstall} {
+		t.Run("--adapter "+install+" with a rule for the shared name", func(t *testing.T) {
+			recorder, alt := runProjected(t, `{"name":"recorder","features":["ProjectedCosts"]}`,
+				"--adapter", install)
+			assert.Equal(t, install == "recorder", recorder)
+			assert.Equal(t, install == recorderAltInstall, alt)
+		})
+	}
+}

@@ -183,9 +183,61 @@ func TestRouter_ReportedNameEntryRestrictsEveryPluginReportingIt(t *testing.T) {
 	ec2 := engine.ResourceDescriptor{Type: "aws:ec2/instance:Instance"}
 	assert.Equal(t, []string{"aws-ce"}, matchedNames(r.SelectPlugins(context.Background(), ec2, "ActualCosts")),
 		"the rule written with the shared reported name restricts both plugins, as it did before install names")
-	assert.Equal(t, []string{"shared", "aws-ce"},
-		matchedNames(r.SelectPlugins(context.Background(), ec2, "ProjectedCosts")),
-		"plugins sharing a reported name match once, as before: the engine groups work by reported name")
+	matches := r.SelectPlugins(context.Background(), ec2, "ProjectedCosts")
+	require.Len(t, matches, 3, "plugins sharing a reported name are separate plugins")
+	assert.Same(t, first, matches[0].Client)
+	assert.Same(t, second, matches[1].Client)
+	assert.Equal(t, "aws-ce", matches[2].Client.Name)
+}
+
+func TestRouter_TwinInstallsKeepTheirOwnRoutes(t *testing.T) {
+	t.Parallel()
+
+	twinA := &pluginhost.Client{
+		Name: "twin", InstallName: "twin-a",
+		Metadata: &proto.PluginMetadata{SupportedProviders: []string{"aws"}},
+	}
+	twinB := &pluginhost.Client{
+		Name: "twin", InstallName: "twin-b",
+		Metadata: &proto.PluginMetadata{SupportedProviders: []string{"aws"}},
+	}
+	ec2 := engine.ResourceDescriptor{Type: "aws:ec2/instance:Instance"}
+	eks := engine.ResourceDescriptor{Type: "aws:eks:Cluster"}
+	glob := []config.ResourcePattern{{Type: "glob", Pattern: "aws:eks:*"}}
+
+	t.Run("automatic pass honors each install's priority", func(t *testing.T) {
+		t.Parallel()
+		r, err := NewRouter(
+			WithConfig(&config.RoutingConfig{Plugins: []config.PluginRouting{
+				{Name: "twin-b", Priority: 10},
+			}}),
+			WithClients([]*pluginhost.Client{twinA, twinB}),
+		)
+		require.NoError(t, err)
+
+		matches := r.SelectPlugins(context.Background(), ec2, "ProjectedCosts")
+		require.Len(t, matches, 2)
+		assert.Same(t, twinB, matches[0].Client, "the install the entry ranks higher is asked first")
+		assert.Same(t, twinA, matches[1].Client, "the other install stays available as a fallback")
+	})
+
+	t.Run("pattern pass does not let one install's rule hide the other's", func(t *testing.T) {
+		t.Parallel()
+		r, err := NewRouter(
+			WithConfig(&config.RoutingConfig{Plugins: []config.PluginRouting{
+				{Name: "twin-a", Priority: 1, Patterns: glob},
+				{Name: "twin-b", Priority: 20, Patterns: glob},
+			}}),
+			WithClients([]*pluginhost.Client{twinA, twinB}),
+		)
+		require.NoError(t, err)
+
+		matches := r.SelectPlugins(context.Background(), eks, "ProjectedCosts")
+		require.Len(t, matches, 2)
+		assert.Same(t, twinB, matches[0].Client)
+		assert.Equal(t, 20, matches[0].Priority)
+		assert.Same(t, twinA, matches[1].Client)
+	})
 }
 
 func TestRouter_ReportedNamePatternStillAppliesToPluginsNotOverridden(t *testing.T) {

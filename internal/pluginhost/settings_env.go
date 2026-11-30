@@ -494,9 +494,20 @@ func CombinedDigest(clients []*Client) string {
 		if client == nil || client.Name == "" || client.DeliveredDigest == "" {
 			continue
 		}
-		digests[client.Name] = client.DeliveredDigest
+		digests[envDigestName(client)] = client.DeliveredDigest
 	}
 	return combineEnvDigests(digests)
+}
+
+// envDigestName is the name a client's digest is recorded under: its reported
+// name, plus its install name when that differs, so two installs reporting one
+// name each count. A plugin installed under the name it reports keeps the key
+// it always had.
+func envDigestName(client *Client) string {
+	if client.InstallName == "" || client.InstallName == client.Name {
+		return client.Name
+	}
+	return client.Name + "@" + client.InstallName
 }
 
 // ReplacePluginEnvDigests records the settings of the clients a cost query will
@@ -511,7 +522,7 @@ func ReplacePluginEnvDigests(clients []*Client) {
 		if client == nil || client.Name == "" || client.DeliveredDigest == "" {
 			continue
 		}
-		envDigests[client.Name] = client.DeliveredDigest
+		envDigests[envDigestName(client)] = client.DeliveredDigest
 	}
 	combinedEnvHash = combineEnvDigests(envDigests)
 }

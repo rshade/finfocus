@@ -94,13 +94,7 @@ func (e *Engine) actualBatchPlugins(ctx context.Context, request ActualCostReque
 		if j < 0 || !matches[j].Client.HasCapability(batchCostCapability) {
 			continue
 		}
-		client := matches[j].Client
-		k := slices.IndexFunc(groups, func(g *pluginBatch) bool { return g.plugin == client })
-		if k < 0 {
-			groups = append(groups, &pluginBatch{plugin: client, hasBatch: true})
-			k = len(groups) - 1
-		}
-		groups[k].resources = append(groups[k].resources, indexedResource{index: i, resource: resource})
+		groups = addToPluginBatch(groups, matches[j].Client, indexedResource{index: i, resource: resource})
 	}
 	return groups
 }

@@ -116,18 +116,20 @@ const (
 	batchCostCapability = "batch_cost"
 )
 
-// groupResourcesByPlugin groups resources by their primary plugin match for batch cost.
-// Resources matching no plugin are excluded (same behavior as current per-resource path for
-// internal Pulumi types). Each plugin group records whether it supports batch.
-// Routing matches the BatchCost feature for every query type; the Supports
-// check asks the question queryType answers (batchSupportsFeature).
+// groupResourcesByPlugin groups resources by their primary plugin match for batch cost,
+// in the order each plugin is first matched. Groups are per client, so two installs
+// reporting one name get their own batches. Resources matching no plugin are excluded
+// (same behavior as current per-resource path for internal Pulumi types). Each plugin
+// group records whether it supports batch. Routing matches the BatchCost feature for
+// every query type; the Supports check asks the question queryType answers
+// (batchSupportsFeature).
 func (e *Engine) groupResourcesByPlugin(
 	ctx context.Context,
 	resources []ResourceDescriptor,
 	queryType pbc.CostQueryType,
-) map[string]*pluginBatch {
+) []*pluginBatch {
 	supportsFeature := batchSupportsFeature(queryType)
-	groups := make(map[string]*pluginBatch)
+	var groups []*pluginBatch
 	log := logging.FromContext(ctx)
 
 	for i, resource := range resources {
@@ -148,21 +150,20 @@ func (e *Engine) groupResourcesByPlugin(
 		}
 
 		// Use the highest-priority match (first in the sorted list)
-		primary := matches[0]
-		name := primary.Client.Name
-
-		if _, ok := groups[name]; !ok {
-			groups[name] = &pluginBatch{
-				plugin:   primary.Client,
-				hasBatch: primary.Client.HasCapability(batchCostCapability),
-			}
-		}
-
-		groups[name].resources = append(groups[name].resources, indexedResource{
-			index:    i,
-			resource: resource,
-		})
+		groups = addToPluginBatch(groups, matches[0].Client, indexedResource{index: i, resource: resource})
 	}
+	return groups
+}
+
+// addToPluginBatch appends a resource to the group of client, creating the
+// group when client has none yet.
+func addToPluginBatch(groups []*pluginBatch, client *pluginhost.Client, ir indexedResource) []*pluginBatch {
+	k := slices.IndexFunc(groups, func(g *pluginBatch) bool { return g.plugin == client })
+	if k < 0 {
+		groups = append(groups, &pluginBatch{plugin: client, hasBatch: client.HasCapability(batchCostCapability)})
+		k = len(groups) - 1
+	}
+	groups[k].resources = append(groups[k].resources, ir)
 	return groups
 }
 

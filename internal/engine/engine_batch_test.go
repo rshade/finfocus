@@ -548,8 +548,7 @@ func TestGroupResourcesByPlugin(t *testing.T) {
 		)
 
 		require.Len(t, groups, 1)
-		batch, ok := groups["aws-plugin"]
-		require.True(t, ok)
+		batch := groups[0]
 		assert.Len(t, batch.resources, 5)
 		assert.True(t, batch.hasBatch)
 		assert.Equal(t, client, batch.plugin)
