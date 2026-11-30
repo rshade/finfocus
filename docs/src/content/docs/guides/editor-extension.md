@@ -24,7 +24,7 @@ file in your editor:
 
 **Extensions: Install from VSIX...** in the Command Palette does the same
 without a shell command. The extension needs an editor based on VS Code API
-1.90 or newer, and `finfocus` 0.5.8 or newer on the machine that holds the
+1.90 or newer, and `finfocus` 0.5.10 or newer on the machine that holds the
 workspace.
 
 ### Remote workspaces

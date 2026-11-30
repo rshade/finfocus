@@ -82,7 +82,9 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   (`.vscode-test/` is ignored). Set `FINFOCUS_BINARY` and `FINFOCUS_FIXTURE_PROJECT`
   (a deployed `testdata/sourcepos/nodejs/program` stack, with `NODE_PATH` at its
   `node_modules` and `PULUMI_BACKEND_URL`/`PULUMI_CONFIG_PASSPHRASE`) to run the
-  real-CLI case; it skips otherwise. If the `pnpm` shim fails with a missing
+  real-CLI case; it skips otherwise. `minFinfocusVersion` is `0.5.10`, the
+  first published core release whose overview JSON includes `location`, and it
+  can name only a release that already exists. If the `pnpm` shim fails with a missing
   corepack `pnpm.cjs`, run `node_modules/.bin/tsc --noEmit -p jsconfig.json` for
   the type check.
 - VS Code extension process ownership (`packages/vscode-finfocus/src/shutdown.js`,

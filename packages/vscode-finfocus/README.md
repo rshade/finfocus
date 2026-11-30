@@ -35,7 +35,7 @@ In an editor's window, **Extensions: Install from VSIX...** does the same.
 
 ## Requirements
 
-- `finfocus` 0.5.8 or newer, on `PATH` or set in `finfocus.path`.
+- `finfocus` 0.5.10 or newer, on `PATH` or set in `finfocus.path`.
 - `pulumi` on `PATH` or set in `finfocus.pulumiPath`. It is used only to list
   stacks (`pulumi stack ls --json`); the extension never selects or creates one.
 - A trusted workspace. In an untrusted workspace no executable is started.

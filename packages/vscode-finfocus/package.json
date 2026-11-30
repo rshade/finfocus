@@ -28,7 +28,7 @@
     }
   },
   "main": "./src/extension.js",
-  "minFinfocusVersion": "0.5.8",
+  "minFinfocusVersion": "0.5.10",
   "scripts": {
     "test": "node --test \"test/unit/*.test.js\"",
     "test:editor": "vscode-test",
