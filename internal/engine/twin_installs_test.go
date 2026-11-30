@@ -85,6 +85,7 @@ func TestProjectedBatchRateLimitSkipsOnlyThatInstall(t *testing.T) {
 
 	results, err := e.GetProjectedCost(context.Background(), makeTestResources(2))
 	require.NoError(t, err)
+	require.Positive(t, batchCalls.Load(), "the primary install's batch call is what rate-limits the resources")
 
 	assert.Equal(t, int32(0), primaryUnary.Load(), "the rate-limited install is not asked again")
 	assert.Equal(t, int32(2), siblingCalls.Load(),
