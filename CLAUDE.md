@@ -93,7 +93,12 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   also needs `FINFOCUS_BINARY` and `FINFOCUS_FIXTURE_PROJECT` with a plugin
   under `FINFOCUS_HOME/plugins`. `Runner` handles reap the session after every
   exit, and tests that fake `spawn` must pass a fake `shutdown`, or the reap
-  reads `/proc` for the fake pid.
+  reads `/proc` for the fake pid. A sweep confirms only after two empty
+  listings in a row: on macOS a descendant appeared right after a single empty
+  `ps -E` listing (#2321). The Windows test walks parent pids and keeps a child only
+  when it is no older than its parent: Windows reuses pids and keeps a dead
+  parent's pid, so boot processes (`csrss.exe`, `wininit.exe`) looked like
+  finfocus's children.
 - VS Code extension content rules (`packages/vscode-finfocus`): resource text
   from `finfocus overview --format json` is untrusted. The hover takes it only
   through `MarkdownString.appendText` (never trusted, no HTML), the tree uses

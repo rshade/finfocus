@@ -11,6 +11,7 @@ const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const { Runner } = require('../../src/runner');
 const { createTree, OWNER_VAR } = require('../../src/processTree');
+const windowsTree = require('./windowsTree');
 
 const binary = process.env.FINFOCUS_BINARY;
 const project = process.env.FINFOCUS_FIXTURE_PROJECT;
@@ -38,36 +39,8 @@ function commandOf(pid) {
 
 /** Whether a process is running; a zombie awaiting its parent is gone. */
 function isAlive(pid) {
-  if (windows) {
-    const out = childProcess.spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'], { encoding: 'utf8' }).stdout ?? '';
-    return out.includes(`"${pid}"`);
-  }
   const stat = psOutput(['-o', 'stat=', '-p', String(pid)]).trim();
   return stat !== '' && !stat.startsWith('Z');
-}
-
-/** Windows has no session: every process under `root`, by parent pid, with its image name. */
-function windowsDescendants(root) {
-  const script = 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name | ConvertTo-Json -Compress';
-  const out = childProcess.spawnSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout ?? '';
-  let rows = [];
-  try {
-    rows = [].concat(JSON.parse(out));
-  } catch {
-    return new Map();
-  }
-  const found = new Map();
-  const queue = [root];
-  while (queue.length > 0) {
-    const parent = queue.shift();
-    for (const row of rows) {
-      if (row.ParentProcessId === parent && !found.has(row.ProcessId)) {
-        found.set(row.ProcessId, row.Name);
-        queue.push(row.ProcessId);
-      }
-    }
-  }
-  return found;
 }
 
 async function waitFor(fn, ms) {
@@ -91,9 +64,19 @@ for (const mode of ['stop mid-preview', 'stop after the process was killed']) {
     const handle = runner.overview({ projectDir: project, stack: process.env.FINFOCUS_FIXTURE_STACK || 'dev', stateOnly: false, passphrase: null });
     const sid = handle.pid;
     const seen = new Map();
+    const createdAt = new Map();
     const sawDescendants = await waitFor(async () => {
       if (windows) {
-        for (const [pid, name] of windowsDescendants(sid)) seen.set(pid, name);
+        let rows = [];
+        try {
+          rows = windowsTree.listProcesses();
+        } catch (err) {
+          t.diagnostic(`process listing skipped: ${err.message}`);
+        }
+        for (const [pid, { name, created }] of windowsTree.descendants(sid, rows)) {
+          seen.set(pid, name);
+          createdAt.set(pid, created);
+        }
       } else {
         for (const pid of await tree.members(sid, owner)) if (pid !== sid) seen.set(pid, commandOf(pid));
       }
@@ -108,8 +91,11 @@ for (const mode of ['stop mid-preview', 'stop after the process was killed']) {
     t.diagnostic(`stop took ${Date.now() - started} ms: ${JSON.stringify(result)}`);
     assert.equal(result.confirmed, true);
     if (!windows) assert.deepEqual(await tree.members(sid, owner), []);
+    // On Windows a pid counts as alive only while the same process holds it.
+    const live = windows && seen.size > 0 ? windowsTree.listProcesses() : [];
     for (const [pid, command] of seen) {
-      assert.equal(isAlive(pid), false, `${pid} ${command} survived`);
+      const alive = windows ? windowsTree.stillRunning(pid, createdAt.get(pid), live) : isAlive(pid);
+      assert.equal(alive, false, `${pid} ${command} survived`);
     }
     assert.ok(sawDescendants, 'a plugin or pulumi child was observed before stopping');
   });

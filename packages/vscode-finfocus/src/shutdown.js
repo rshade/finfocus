@@ -50,22 +50,32 @@ function createShutdown(options) {
 
   /**
    * Kills every member of the session and waits, up to the confirmation
-   * deadline, until none is left.
+   * deadline, until none is left. Empty means two empty listings in a row:
+   * one listing can miss a descendant that is being created at that moment
+   * (macOS reads the owner token from the environment, which a process that
+   * is still being set up does not expose yet), and the second listing finds
+   * it once it is visible.
    *
    * @param {number} sid
    * @param {string | null} owner
    * @returns {Promise<{confirmed: boolean, killed: boolean, survivors: number[]}>}
    */
   async function sweep(sid, owner) {
-    let members = await tree.members(sid, owner);
-    if (members.length === 0) return { confirmed: true, killed: false, survivors: [] };
     const deadline = Date.now() + confirmMs;
-    while (members.length > 0 && Date.now() < deadline) {
+    let killed = false;
+    let members = await tree.members(sid, owner);
+    for (;;) {
+      if (members.length === 0) {
+        await sleep(POLL_MS);
+        members = await tree.members(sid, owner);
+        if (members.length === 0) return { confirmed: true, killed, survivors: [] };
+      }
+      if (killed && Date.now() >= deadline) return { confirmed: false, killed, survivors: members };
       tree.killAll(members);
+      killed = true;
       await sleep(POLL_MS);
       members = await tree.members(sid, owner);
     }
-    return { confirmed: members.length === 0, killed: true, survivors: members };
   }
 
   return {
