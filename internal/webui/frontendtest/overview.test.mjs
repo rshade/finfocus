@@ -206,6 +206,16 @@ test('server-formatted totals render verbatim without browser currency formattin
   t.mounted.unmount();
 });
 
+test('totals notes render verbatim after the totals', async () => {
+  const t = await setup();
+  const notes = ['Actual MTD: 1 of 3 resources priced', 'Projected: 2 of 3 resources priced'];
+  t.calls[0].resolve(page([row('alpha')], { totals: { totalActualDisplay: 'n/a', totalProjectedDisplay: '$25.00', notes, currency: 'USD' } }));
+  await flush();
+  assert.deepEqual(t.container.querySelectorAll('.totals-value').map((node) => node.textContent), ['n/a', '$25.00']);
+  assert.deepEqual(t.container.querySelectorAll('.totals-note').map((node) => node.textContent), notes);
+  t.mounted.unmount();
+});
+
 test('spot exposure renders the server-built display text', async () => {
   const t = await setup();
   const display = '30.00 USD (30.0% of 100.00 USD), weighted risk 0.18';

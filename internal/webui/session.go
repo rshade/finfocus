@@ -229,9 +229,15 @@ type OverviewTotalsPayload struct {
 	TotalProjectedDisplay string `json:"totalProjectedDisplay"`
 	TotalDeltaDisplay     string `json:"totalDeltaDisplay"`
 	TotalSavingsDisplay   string `json:"totalSavingsDisplay"`
+	// Notes are engine.OverviewTotals.Display notes: why a total is "n/a",
+	// or how many resources a partial total covers.
+	Notes []string `json:"notes,omitempty"`
 }
 
-func totalsPayload(t engine.OverviewTotals) OverviewTotalsPayload {
+// totalsPayload builds the totals the page renders. Until ready, rows are the
+// pre-enrichment copy, so a missing cost means not priced yet: the payload
+// then carries the running sums and no coverage notes.
+func totalsPayload(t engine.OverviewTotals, ready bool) OverviewTotalsPayload {
 	if t.MixedCurrencies {
 		t.TotalActual, t.TotalProjected, t.TotalDelta, t.TotalSavings = 0, 0, 0, 0
 		t.Spot = nil
@@ -240,12 +246,23 @@ func totalsPayload(t engine.OverviewTotals) OverviewTotalsPayload {
 			UnavailableReason: "Totals unavailable: resources use different currencies.",
 		}
 	}
+	if !ready {
+		return OverviewTotalsPayload{
+			OverviewTotals:        t,
+			TotalActualDisplay:    engine.FormatOverviewCurrency(t.TotalActual),
+			TotalProjectedDisplay: engine.FormatOverviewCurrency(t.TotalProjected),
+			TotalDeltaDisplay:     engine.FormatOverviewDelta(t.TotalDelta),
+			TotalSavingsDisplay:   engine.FormatOverviewCurrency(t.TotalSavings),
+		}
+	}
+	display := t.Display()
 	return OverviewTotalsPayload{
 		OverviewTotals:        t,
-		TotalActualDisplay:    engine.FormatOverviewCurrency(t.TotalActual),
-		TotalProjectedDisplay: engine.FormatOverviewCurrency(t.TotalProjected),
-		TotalDeltaDisplay:     engine.FormatOverviewDelta(t.TotalDelta),
-		TotalSavingsDisplay:   engine.FormatOverviewCurrency(t.TotalSavings),
+		TotalActualDisplay:    display.Actual,
+		TotalProjectedDisplay: display.Projected,
+		TotalDeltaDisplay:     display.Delta,
+		TotalSavingsDisplay:   display.Savings,
+		Notes:                 display.Notes,
 	}
 }
 
@@ -443,7 +460,7 @@ func (s *Session) Ready(rows []engine.OverviewRow) {
 	for _, phase := range s.phases {
 		s.completePhaseLocked(phase.Phase)
 	}
-	s.publishLocked("ready", map[string]any{"totals": totalsPayload(s.resultLocked().Summary)})
+	s.publishLocked("ready", map[string]any{"totals": totalsPayload(s.resultLocked().Summary, true)})
 }
 
 // IsReady reports whether enrichment finished and Rows holds final priced rows.
@@ -564,7 +581,7 @@ func (s *Session) snapshotLocked() OverviewSnapshot {
 	return OverviewSnapshot{
 		Phases:             s.phases,
 		Rows:               result.Rows,
-		Totals:             totalsPayload(result.Summary),
+		Totals:             totalsPayload(result.Summary, s.ready),
 		Budget:             s.budget,
 		Progress:           s.progress,
 		Ready:              s.ready,
@@ -686,7 +703,7 @@ func (s *Session) runPreview() {
 		s.runStatus = s.runStatus.WithPreviewLoaded()
 		s.completePhaseLocked(previewPhase)
 		s.preview.Rows = s.resultLocked().Rows
-		s.publishLocked("ready", map[string]any{"totals": totalsPayload(s.resultLocked().Summary)})
+		s.publishLocked("ready", map[string]any{"totals": totalsPayload(s.resultLocked().Summary, true)})
 		s.publishLocked("run_status", s.runStatusLocked())
 	}
 	s.publishLocked("preview", s.preview)

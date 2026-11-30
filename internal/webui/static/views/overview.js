@@ -272,6 +272,7 @@ export function mount(container, ctx) {
       ['Potential savings', display('totalSavings')],
       ['Spot exposure', pick(pick(t, 'spot'), 'display')],
     ];
+    const notes = pick(t, 'notes');
     totalsBar.replaceChildren(
       ...parts
         .filter(([, value]) => value !== undefined)
@@ -280,6 +281,7 @@ export function mount(container, ctx) {
             el('span', { class: 'totals-label', text: `${label}: ` }),
             el('span', { class: 'totals-value', text: String(value) })),
         ),
+      ...(Array.isArray(notes) ? notes : []).map((note) => el('span', { class: 'totals-note', text: String(note) })),
     );
     totalsBar.hidden = false;
   }

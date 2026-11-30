@@ -136,9 +136,10 @@ values:
   `actual`, `delta`, `status`), so a consumer formats nothing.
 
 `summary.display` holds the table footer strings (`projected`, `actual`,
-`delta`). `budgetDisplay` is the budget display the dashboard serves
-(`healthDisplay`, `amountsDisplay`, `footerDisplay`, `details`); it is present,
-with empty `details`, when there is no budget.
+`delta`), plus `notes` when a total leaves resources out. `budgetDisplay` is
+the budget display the dashboard serves (`healthDisplay`, `amountsDisplay`,
+`footerDisplay`, `details`); it is present, with empty `details`, when there
+is no budget.
 
 When no plugin returns a budget, JSON output applies the budget from
 `cost.budgets.global` in the config, the same fallback the interactive
@@ -408,6 +409,19 @@ my-db        aws:rds/instance:Inst...  ✓ active     $48.20       $50.00      -
 SUMMARY      prod                      3 resources  $61.43 USD   $66.00 USD  -$2.20 USD
 ```
 
+A total covers only the resources that have a price on its basis. When none
+does, the footer prints `n/a` instead of `$0.00`. When neither total has a
+priced resource, a note says that no plugin returned a price and how to install
+one. When some resources have no
+price, the total stays and a note says how many it covers, for example
+`Projected: 40 of 52 resources priced`. A resource that a plugin prices at $0
+counts as priced, so a stack of free resources still totals `$0.00`. Unpriced
+`pulumi:` bookkeeping resources, such as providers, aren't counted, and neither
+are unpriced creating resources for the actual total or unpriced deleting
+resources for the projected one. Live cluster allocation rows are left out of
+the totals and the counts. The web overview shows the same values and notes in
+its totals bar.
+
 A live terminal capture needs a Pulumi stack and a cost plugin. Use the
 sample above, or run `finfocus overview --plain --yes` in a project.
 
@@ -451,6 +465,8 @@ Structured JSON object:
     "projectedDelta": 4444.34,
     "potentialSavings": 500.00,
     "currency": "USD",
+    "actualCoverage": { "priced": 48, "unpriced": 0 },
+    "projectedCoverage": { "priced": 47, "unpriced": 2 },
     "spot": {
       "spotCost": 2000.00,
       "totalCost": 5678.90,
@@ -475,6 +491,13 @@ Structured JSON object:
   "errors": [ ... ]
 }
 ```
+
+`summary.actualCoverage` and `summary.projectedCoverage` count the resources
+`totalActualMTD` and `projectedMonthly` cover (`priced`) and leave out
+(`unpriced`), with the same exclusions as the table footer. A `priced` count of
+0 with an `unpriced` count above 0 means that total is unavailable, not that the
+stack is free, and its `summary.display` string reads `n/a`. When both counts
+are 0 there was nothing to price, and the total is a real `$0.00`.
 
 `summary.spot` is present only when a projected row is spot. `weightedRisk` is
 absent when no spot row has a risk score, or when every spot row that has one

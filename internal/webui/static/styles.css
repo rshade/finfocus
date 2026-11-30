@@ -634,6 +634,11 @@ button:disabled {
   font-weight: 600;
 }
 
+.totals-note {
+  flex-basis: 100%;
+  color: var(--fg-muted);
+}
+
 .pager {
   display: flex;
   align-items: center;
