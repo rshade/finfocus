@@ -16,7 +16,7 @@ Get FinFocus running and see your first cost dashboard in just 5 minutes.
 ### Option A: Install script (recommended)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 ```
 
 ### Option B: From source

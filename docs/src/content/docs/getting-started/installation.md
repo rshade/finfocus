@@ -55,13 +55,20 @@ The install script automatically detects your platform, downloads the correct
 binary, verifies its checksum, and installs it.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 ```
 
 Or with `wget`:
 
 ```bash
-wget -qO- https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+wget -qO- https://finfocus.dev/install.sh | sh
+```
+
+`https://finfocus.dev/install.sh` serves this repository's `scripts/install.sh`
+unchanged. If finfocus.dev is unreachable, run the same script from GitHub:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
 ```
 
 #### Environment Variables
@@ -77,14 +84,14 @@ wget -qO- https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install
 ```bash
 # Install a specific version (export so the piped shell inherits the variable)
 export FINFOCUS_VERSION=v0.2.0
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 
 # Or pass the variable inline to the shell that runs the script
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | FINFOCUS_VERSION=v0.2.0 sh
+curl -fsSL https://finfocus.dev/install.sh | FINFOCUS_VERSION=v0.2.0 sh
 
 # Install to a custom directory
 export FINFOCUS_INSTALL_DIR=$HOME/bin
-curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+curl -fsSL https://finfocus.dev/install.sh | sh
 ```
 
 ### Option 3: Docker

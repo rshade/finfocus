@@ -138,7 +138,7 @@ bash: ./finfocus: Permission denied
    `macos-amd64` and Apple Silicon is `macos-arm64`.
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+   curl -fsSL https://finfocus.dev/install.sh | sh
    ```
 
 ## Pulumi Integration

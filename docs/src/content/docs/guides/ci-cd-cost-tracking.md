@@ -106,7 +106,7 @@ jobs:
 
       - name: Install finfocus
         run: |
-          curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh
+          curl -fsSL https://finfocus.dev/install.sh | sh
 
       - name: Record cost snapshot
         run: |
