@@ -24,6 +24,14 @@ import (
 
 const preloadedCloudURN = "urn:pulumi:dev::test::aws:ec2/instance:Instance::cloud-destroyed"
 
+// cloudHistoryTimingModes is the order of each timing round. The timing tests
+// alternate the modes within a round rather than timing every off run before
+// every auto run, so a slow stretch on a loaded runner lands on both medians
+// instead of only the auto one.
+func cloudHistoryTimingModes() []config.PulumiCloudMode {
+	return []config.PulumiCloudMode{config.Off, config.Auto}
+}
+
 func preloadInteractiveCloudHistory(
 	t *testing.T,
 ) (*cobra.Command, *config.Config, engine.DateRange, string, *atomic.Int64) {
@@ -98,9 +106,9 @@ func TestWebActualUsesPreloadedCloudHistoryWithoutRequests(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 	var offTimes, autoTimes []time.Duration
-	for _, mode := range []config.PulumiCloudMode{config.Off, config.Auto} {
-		cfg.Cost.History.PulumiCloud.Enabled = mode
-		for range 5 {
+	for range 5 {
+		for _, mode := range cloudHistoryTimingModes() {
+			cfg.Cost.History.PulumiCloud.Enabled = mode
 			client := &cloudHistoryWebActualClient{}
 			start := time.Now()
 			data := newWebData(
@@ -143,9 +151,9 @@ func TestOverviewCloudHistoryDoesNotFetchAndPreservesCurrentInventory(t *testing
 	for _, loader := range []OverviewPipelineLoader{plainOverviewLoader, tuiOverviewLoader, autoDetectOverviewLoader} {
 		var offTimes, autoTimes []time.Duration
 		var baselineURNs []string
-		for _, mode := range []config.PulumiCloudMode{config.Off, config.Auto} {
-			cfg.Cost.History.PulumiCloud.Enabled = mode
-			for range 5 {
+		for range 5 {
+			for _, mode := range cloudHistoryTimingModes() {
+				cfg.Cost.History.PulumiCloud.Enabled = mode
 				start := time.Now()
 				pipe := newOverviewPipeline(
 					overviewPipelineConfig{
