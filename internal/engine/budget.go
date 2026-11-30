@@ -686,6 +686,7 @@ func ConfigBudgetToProto(status *BudgetStatus, name, id string) *pbc.Budget {
 
 // BuildConfigBudgetResult evaluates the config-based global budget against a
 // total projected cost and returns a BudgetResult suitable for TUI rendering.
+// The projected cost is a full-month estimate, so its forecast is the cost itself.
 // Returns nil when no config budget is enabled.
 func BuildConfigBudgetResult(
 	ctx context.Context,
@@ -721,7 +722,7 @@ func BuildConfigBudgetResult(
 	currency := budgetConfig.Currency
 
 	eng := NewBudgetEngine()
-	status, err := eng.Evaluate(budgetConfig, totalProjectedCost, currency)
+	status, err := eng.Evaluate(budgetConfig, totalProjectedCost, currency, SpendBasisFullPeriod)
 	if err != nil {
 		log := logging.FromContext(ctx)
 		log.Warn().

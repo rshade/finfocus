@@ -150,8 +150,8 @@ func renderStyledBudget(w io.Writer, status *engine.BudgetStatus, highContrast b
 	content.WriteString(budgetLine)
 	content.WriteString("\n")
 
-	// Current spend with percentage
-	spendLine := p.Sprintf("Current Spend: %s%.2f (%.1f%%)",
+	spendLine := p.Sprintf("%s: %s%.2f (%.1f%%)",
+		budgetSpendLabel(status),
 		currencySymbol(status.Currency),
 		status.CurrentSpend,
 		status.Percentage)
@@ -172,8 +172,7 @@ func renderStyledBudget(w io.Writer, status *engine.BudgetStatus, highContrast b
 		content.WriteString(alertMessages)
 	}
 
-	// Forecasted spend (if applicable)
-	if status.ForecastedSpend > 0 {
+	if showsForecast(status) {
 		content.WriteString("\n")
 		forecastLine := p.Sprintf("Forecasted: %s%.2f (%.1f%%)",
 			currencySymbol(status.Currency),
@@ -213,7 +212,8 @@ func renderPlainBudget(w io.Writer, status *engine.BudgetStatus) error {
 		status.Budget.GetPeriod()); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "Current Spend: %s%.2f (%.1f%%)\n",
+	if _, err := fmt.Fprintf(w, "%s: %s%.2f (%.1f%%)\n",
+		budgetSpendLabel(status),
 		currencySymbol(status.Currency),
 		status.CurrentSpend,
 		status.Percentage); err != nil {
@@ -226,8 +226,7 @@ func renderPlainBudget(w io.Writer, status *engine.BudgetStatus) error {
 		return err
 	}
 
-	// Forecasted spend (if applicable)
-	if status.ForecastedSpend > 0 {
+	if showsForecast(status) {
 		if _, err := fmt.Fprintf(w, "Forecasted: %s%.2f (%.1f%%)\n",
 			currencySymbol(status.Currency),
 			status.ForecastedSpend,
@@ -237,6 +236,27 @@ func renderPlainBudget(w io.Writer, status *engine.BudgetStatus) error {
 	}
 
 	return nil
+}
+
+// budgetSpendLabel names the amount in the budget box: money spent so far, or
+// a full-month estimate, which is not spend.
+func budgetSpendLabel(status *engine.BudgetStatus) string {
+	return basisSpendLabel(status.Basis, "Current Spend")
+}
+
+// basisSpendLabel is the one rule for naming a budget amount: a full-month
+// estimate is "Projected", anything else keeps the caller's spend label.
+func basisSpendLabel(basis engine.SpendBasis, spendLabel string) string {
+	if basis == engine.SpendBasisFullPeriod {
+		return "Projected"
+	}
+	return spendLabel
+}
+
+// showsForecast reports whether the box has a separate forecast line. A
+// full-month estimate is its own forecast, so repeating it adds nothing.
+func showsForecast(status *engine.BudgetStatus) bool {
+	return status.Basis != engine.SpendBasisFullPeriod && status.ForecastedSpend > 0
 }
 
 // renderProgressBar renders a colored ASCII progress bar representing the given budget status.
@@ -427,12 +447,42 @@ func calculateProgressBarWidth(boxWidth int) int {
 	return barWidth
 }
 
+// budgetSpend is what a cost command hands to budget evaluation.
+type budgetSpend struct {
+	// Results are allocated to scoped budgets, each counted by Basis.CostOf.
+	Results []engine.CostResult
+	// Total is the amount the global-only budget is compared with.
+	Total float64
+	// Basis says whether Total and Results are month-to-date spend or a
+	// full-month estimate.
+	Basis engine.SpendBasis
+	// Period names the budget window above the banner when it differs from
+	// the window the command shows; empty otherwise.
+	Period string
+}
+
+// budgetConfigured reports whether any budget (global or scoped) is enabled.
+func budgetConfigured() bool {
+	cfg := config.GetGlobalConfig()
+	return cfg != nil && cfg.Cost.HasBudget()
+}
+
+// writeBudgetPreamble separates the budget banner from the command output and
+// names the budget window when it differs from the one shown.
+func writeBudgetPreamble(cmd *cobra.Command, spend budgetSpend) {
+	cmd.Println()
+	if spend.Period != "" {
+		cmd.Println("Budget period: " + spend.Period)
+	}
+}
+
 // evaluateBudgetIfConfigured checks whether a global budget is configured and,
-// if so, evaluates it against totalCost/currency without rendering any output.
-// It returns nil,nil when no budget is configured.
+// if so, evaluates it against totalCost/currency on basis without rendering
+// any output. It returns nil,nil when no budget is configured.
 func evaluateBudgetIfConfigured(
 	totalCost float64,
 	currency string,
+	basis engine.SpendBasis,
 	overrides BudgetFlagOverrides,
 ) (*engine.BudgetStatus, error) {
 	// Get the global configuration
@@ -451,7 +501,7 @@ func evaluateBudgetIfConfigured(
 
 	// Create budget engine and evaluate
 	budgetEngine := engine.NewBudgetEngine()
-	status, err := budgetEngine.Evaluate(budgetConfig, totalCost, currency)
+	status, err := budgetEngine.Evaluate(budgetConfig, totalCost, currency, basis)
 	if err != nil {
 		// Budget evaluation failed (e.g., currency mismatch)
 		return nil, fmt.Errorf("evaluating budget: %w", err)
@@ -464,17 +514,16 @@ func evaluateBudgetIfConfigured(
 // It returns nil,nil when no budget is configured.
 func renderBudgetIfConfigured(
 	cmd *cobra.Command,
-	totalCost float64,
+	spend budgetSpend,
 	currency string,
 	overrides BudgetFlagOverrides,
 ) (*engine.BudgetStatus, error) {
-	status, err := evaluateBudgetIfConfigured(totalCost, currency, overrides)
+	status, err := evaluateBudgetIfConfigured(spend.Total, currency, spend.Basis, overrides)
 	if err != nil || status == nil {
 		return status, err
 	}
 
-	// Add a blank line before budget status
-	cmd.Println()
+	writeBudgetPreamble(cmd, spend)
 
 	// Render the budget status using this command's accessibility flags.
 	if renderErr := renderBudgetForAccess(cmd.OutOrStdout(), status, accessibilityFromCmd(cmd)); renderErr != nil {
@@ -502,8 +551,7 @@ type BudgetRenderResult struct {
 // together with the render error, so callers can still act on the result.
 func renderBudgetWithScope(
 	cmd *cobra.Command,
-	costs []engine.CostResult,
-	totalCost float64,
+	spend budgetSpend,
 	currency string,
 	scopeFilter string,
 	overrides BudgetFlagOverrides,
@@ -517,7 +565,7 @@ func renderBudgetWithScope(
 	budgetsCfg := cfg.Cost.Budgets
 	if budgetsCfg != nil && budgetsCfg.HasScopedBudgets() {
 		// Use scoped budget rendering
-		result, err := renderScopedBudgetIfConfigured(cmd, costs, scopeFilter, overrides)
+		result, err := renderScopedBudgetIfConfigured(cmd, spend, scopeFilter, overrides)
 		if result == nil {
 			return nil, err
 		}
@@ -525,7 +573,7 @@ func renderBudgetWithScope(
 	}
 
 	// Fall back to legacy budget rendering
-	status, err := renderBudgetIfConfigured(cmd, totalCost, currency, overrides)
+	status, err := renderBudgetIfConfigured(cmd, spend, currency, overrides)
 	if status == nil {
 		return nil, err
 	}
@@ -536,8 +584,7 @@ func renderBudgetWithScope(
 // It supports both scoped and legacy budget configurations.
 func evaluateBudgetWithScope(
 	cmd *cobra.Command,
-	costs []engine.CostResult,
-	totalCost float64,
+	spend budgetSpend,
 	currency string,
 	overrides BudgetFlagOverrides,
 ) (*BudgetRenderResult, error) {
@@ -548,11 +595,11 @@ func evaluateBudgetWithScope(
 
 	budgetsCfg := cfg.Cost.Budgets
 	if budgetsCfg != nil && budgetsCfg.HasScopedBudgets() {
-		result := evaluateScopedBudgetIfConfigured(cmd, costs, overrides)
+		result := evaluateScopedBudgetIfConfigured(cmd, spend, overrides)
 		return &BudgetRenderResult{ScopedResult: result}, nil
 	}
 
-	status, err := evaluateBudgetIfConfigured(totalCost, currency, overrides)
+	status, err := evaluateBudgetIfConfigured(spend.Total, currency, spend.Basis, overrides)
 	if err != nil {
 		return nil, err
 	}
@@ -626,7 +673,7 @@ func checkScopedBudgetExit(cmd *cobra.Command, scopedResult *engine.ScopedBudget
 // Returns nil when scoped budgets are not configured.
 func evaluateScopedBudgetIfConfigured(
 	cmd *cobra.Command,
-	costs []engine.CostResult,
+	spend budgetSpend,
 	overrides BudgetFlagOverrides,
 ) *engine.ScopedBudgetResult {
 	cfg := config.GetGlobalConfig()
@@ -650,7 +697,7 @@ func evaluateScopedBudgetIfConfigured(
 	eval := engine.NewScopedBudgetEvaluator(budgetsCfg)
 
 	// Allocate costs and evaluate all scopes
-	result := evaluateScopedBudgets(cmd.Context(), eval, budgetsCfg, costs, overrides)
+	result := evaluateScopedBudgets(cmd.Context(), eval, budgetsCfg, spend.Results, spend.Basis, overrides)
 
 	return result
 }
@@ -665,17 +712,16 @@ func evaluateScopedBudgetIfConfigured(
 // Returns the ScopedBudgetResult for exit code evaluation, or nil if no budgets configured.
 func renderScopedBudgetIfConfigured(
 	cmd *cobra.Command,
-	costs []engine.CostResult,
+	spend budgetSpend,
 	scopeFilter string,
 	overrides BudgetFlagOverrides,
 ) (*engine.ScopedBudgetResult, error) {
-	result := evaluateScopedBudgetIfConfigured(cmd, costs, overrides)
+	result := evaluateScopedBudgetIfConfigured(cmd, spend, overrides)
 	if result == nil {
 		return nil, nil //nolint:nilnil // intentionally returns nil,nil when no scoped budget configured
 	}
 
-	// Add a blank line before budget status
-	cmd.Println()
+	writeBudgetPreamble(cmd, spend)
 
 	// Render the scoped budget status
 	filter := NewBudgetScopeFilter(scopeFilter)
@@ -691,12 +737,15 @@ func renderScopedBudgetIfConfigured(
 	return result, nil
 }
 
-// evaluateScopedBudgets allocates costs to scopes and calculates budget statuses.
+// evaluateScopedBudgets allocates costs to scopes and calculates budget
+// statuses. basis decides which amount of each cost counts (engine.SpendBasis.CostOf)
+// and how each scope is forecast.
 func evaluateScopedBudgets(
 	ctx context.Context,
 	eval *engine.ScopedBudgetEvaluator,
 	cfg *config.BudgetsConfig,
 	costs []engine.CostResult,
+	basis engine.SpendBasis,
 	overrides BudgetFlagOverrides,
 ) *engine.ScopedBudgetResult {
 	result := &engine.ScopedBudgetResult{
@@ -717,13 +766,15 @@ func evaluateScopedBudgets(
 			return result // Return partial result on cancellation
 		}
 
+		amount := basis.CostOf(cost)
+
 		// All costs count toward global
-		globalSpend += cost.Monthly
+		globalSpend += amount
 
 		// Allocate to provider
-		allocation := eval.AllocateCostToProvider(ctx, cost.ResourceType, cost.Monthly)
+		allocation := eval.AllocateCostToProvider(ctx, cost.ResourceType, amount)
 		if allocation.Provider != "" {
-			providerSpend[allocation.Provider] += cost.Monthly
+			providerSpend[allocation.Provider] += amount
 		}
 
 		// NOTE: Tag budget allocation is not implemented here because CostResult
@@ -734,14 +785,14 @@ func evaluateScopedBudgets(
 
 		// Allocate to type (if type budget exists)
 		if eval.GetTypeBudget(cost.ResourceType) != nil {
-			typeSpend[cost.ResourceType] += cost.Monthly
+			typeSpend[cost.ResourceType] += amount
 		}
 	}
 
 	// Calculate global status
 	if cfg.Global != nil {
 		globalBudget := withBudgetFlagOverrides(cfg.Global, overrides)
-		result.Global = engine.CalculateProviderBudgetStatus("", globalBudget, globalSpend)
+		result.Global = engine.CalculateProviderBudgetStatus("", globalBudget, globalSpend, basis)
 		result.Global.ScopeType = engine.ScopeTypeGlobal
 		result.Global.ScopeKey = ""
 	}
@@ -755,7 +806,7 @@ func evaluateScopedBudgets(
 			continue
 		}
 		spend := providerSpend[resourcetype.NormalizeProvider(provider)]
-		status := engine.CalculateProviderBudgetStatus(provider, budget, spend)
+		status := engine.CalculateProviderBudgetStatus(provider, budget, spend, basis)
 		result.ByProvider[provider] = status
 	}
 
@@ -765,7 +816,7 @@ func evaluateScopedBudgets(
 			continue
 		}
 		spend := tagSpend[tagBudget.Selector]
-		status := engine.CalculateTagBudgetStatus(&tagBudget, spend)
+		status := engine.CalculateTagBudgetStatus(&tagBudget, spend, basis)
 		result.ByTag = append(result.ByTag, status)
 	}
 
@@ -775,10 +826,7 @@ func evaluateScopedBudgets(
 			continue
 		}
 		spend := typeSpend[resourceType]
-		status := engine.CalculateProviderBudgetStatus(resourceType, budget, spend)
-		status.ScopeType = engine.ScopeTypeType
-		status.ScopeKey = resourceType
-		result.ByType[resourceType] = status
+		result.ByType[resourceType] = engine.CalculateTypeBudgetStatus(resourceType, budget, spend, basis)
 	}
 
 	// Calculate overall health (worst wins)

@@ -723,13 +723,8 @@ func printTimingOutput(cmd *cobra.Command, start time.Time, resourceCount int, o
 }
 
 // evaluateBudgetStatus evaluates budgets and renders budget status output.
-func evaluateBudgetStatus(
-	cmd *cobra.Command,
-	results []engine.CostResult,
-	totalCost float64,
-	overrides BudgetFlagOverrides,
-) error {
-	return evaluateBudgetStatusWithRender(cmd, results, totalCost, true, overrides)
+func evaluateBudgetStatus(cmd *cobra.Command, spend budgetSpend, overrides BudgetFlagOverrides) error {
+	return evaluateBudgetStatusWithRender(cmd, spend, true, overrides)
 }
 
 // evaluateBudgetStatusForOutput evaluates budgets and renders the budget status
@@ -737,24 +732,18 @@ func evaluateBudgetStatus(
 // JSON/NDJSON payload would make the payload unparseable.
 func evaluateBudgetStatusForOutput(
 	cmd *cobra.Command,
-	results []engine.CostResult,
-	totalCost float64,
+	spend budgetSpend,
 	output string,
 	overrides BudgetFlagOverrides,
 ) error {
 	render := engine.OutputFormat(config.GetOutputFormat(output)) == engine.OutputTable
-	return evaluateBudgetStatusWithRender(cmd, results, totalCost, render, overrides)
+	return evaluateBudgetStatusWithRender(cmd, spend, render, overrides)
 }
 
 // evaluateBudgetStatusWithoutRender evaluates budgets for exit-code behavior
 // without rendering budget status output.
-func evaluateBudgetStatusWithoutRender(
-	cmd *cobra.Command,
-	results []engine.CostResult,
-	totalCost float64,
-	overrides BudgetFlagOverrides,
-) error {
-	return evaluateBudgetStatusWithRender(cmd, results, totalCost, false, overrides)
+func evaluateBudgetStatusWithoutRender(cmd *cobra.Command, spend budgetSpend, overrides BudgetFlagOverrides) error {
+	return evaluateBudgetStatusWithRender(cmd, spend, false, overrides)
 }
 
 // evaluateBudgetStatusWithRender evaluates budgets and optionally renders status output.
@@ -762,12 +751,11 @@ func evaluateBudgetStatusWithoutRender(
 // check, even when rendering the banner failed; they never change the returned error.
 func evaluateBudgetStatusWithRender(
 	cmd *cobra.Command,
-	results []engine.CostResult,
-	totalCost float64,
+	spend budgetSpend,
 	render bool,
 	overrides BudgetFlagOverrides,
 ) error {
-	currency, mixedCurrencies := extractCurrencyFromResults(results)
+	currency, mixedCurrencies := extractCurrencyFromResults(spend.Results)
 	if mixedCurrencies {
 		return nil
 	}
@@ -778,9 +766,9 @@ func evaluateBudgetStatusWithRender(
 	)
 	if render {
 		scopeFilter := getBudgetScopeFilter(cmd)
-		budgetResult, budgetErr = renderBudgetWithScope(cmd, results, totalCost, currency, scopeFilter, overrides)
+		budgetResult, budgetErr = renderBudgetWithScope(cmd, spend, currency, scopeFilter, overrides)
 	} else {
-		budgetResult, budgetErr = evaluateBudgetWithScope(cmd, results, totalCost, currency, overrides)
+		budgetResult, budgetErr = evaluateBudgetWithScope(cmd, spend, currency, overrides)
 	}
 	if budgetResult != nil {
 		notifyBudgetAlerts(cmd, budgetResult, currency)

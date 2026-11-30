@@ -37,7 +37,7 @@ func TestCloudHistoryRequestUnavailableContext(t *testing.T) {
 	now := time.Now()
 	_, _, err = cloudHistoryRequest(cmd, cfg, cloudHistoryStoreWithoutCache{Store: store}, now.Add(-time.Hour), now)
 	require.ErrorContains(t, err, "does not support Cloud cache")
-	_, err = importActualCloudHistory(cmd, cloudHistoryStoreWithoutCache{Store: store}, now.Add(-time.Hour), now)
+	_, err = importActualCloudHistory(cmd, cloudHistoryStoreWithoutCache{Store: store}, now.Add(-time.Hour), now, now)
 	require.ErrorContains(t, err, "does not support Cloud cache")
 	t.Chdir(t.TempDir())
 	_, req, err := cloudHistoryRequest(cmd, cfg, store, now.Add(-time.Hour), now)
@@ -118,6 +118,33 @@ func TestCloudHistoryReportOutputFailure(t *testing.T) {
 	writeErr := errors.New("summary output unavailable")
 	cmd.SetErr(errWriter{err: writeErr})
 	now := time.Now()
-	_, err = runActualCloudHistory(cmd, store, now.Add(-time.Hour), now, nil, true)
+	_, err = runActualCloudHistory(cmd, store, now.Add(-time.Hour), now, now, nil, true)
 	require.ErrorIs(t, err, writeErr)
+}
+
+// Uses process-wide project configuration and Pulumi login environment.
+func TestCloudHistoryImportClampsWithTheCallersClock(t *testing.T) {
+	setupCloudModeProject(t, "auto")
+	cfg := config.New()
+	cfg.Cost.History.PulumiCloud.Enabled = config.Auto
+	config.SetGlobalConfig(cfg)
+	t.Cleanup(config.ResetGlobalConfigForTest)
+	t.Setenv(config.HistoryEnvRetentionDays, "7")
+	server := httptest.NewServer(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"updates":[]}`)) }),
+	)
+	t.Cleanup(server.Close)
+	t.Setenv("PULUMI_BACKEND_URL", server.URL)
+	store, err := history.NewBoltStore(context.Background(), t.TempDir(), true, 90)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
+	cmd := membershipCommand()
+	cmd.SetContext(context.Background())
+	now := time.Now().Add(-time.Second)
+	cutoff := now.AddDate(0, 0, -7)
+
+	result, err := importActualCloudHistory(cmd, store, cutoff, now, now)
+
+	require.NoError(t, err)
+	assert.False(t, result.Clamped, "a start at the caller's own cutoff is inside retention")
 }

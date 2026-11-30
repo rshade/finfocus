@@ -64,7 +64,9 @@ func TestEvaluateScopedBudgets_ProviderKeys(t *testing.T) {
 			}
 			eval := engine.NewScopedBudgetEvaluator(cfg)
 
-			result := evaluateScopedBudgets(context.Background(), eval, cfg, costs, BudgetFlagOverrides{})
+			result := evaluateScopedBudgets(
+				context.Background(), eval, cfg, costs, engine.SpendBasisFullPeriod, BudgetFlagOverrides{},
+			)
 
 			require.Len(t, result.ByProvider, len(tt.wantSpend))
 			for key, want := range tt.wantSpend {

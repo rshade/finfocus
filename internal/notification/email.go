@@ -230,7 +230,10 @@ func writeEmail(writer io.Writer, headers string, event BudgetAlertEvent) error 
 	}
 	body := quotedprintable.NewWriter(writer)
 	spendLabel := "Current Spend"
-	if event.AlertType == config.AlertTypeForecasted {
+	switch {
+	case event.Projected:
+		spendLabel = "Projected Monthly Cost"
+	case event.AlertType == config.AlertTypeForecasted:
 		spendLabel = "Forecasted Spend"
 	}
 	period := event.Period

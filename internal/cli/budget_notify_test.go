@@ -288,9 +288,13 @@ func TestBannerRenderErrorStillNotifies(t *testing.T) {
 			var stderr bytes.Buffer
 			cmd.SetErr(&stderr)
 
-			err := evaluateBudgetStatusWithRender(cmd, []engine.CostResult{{
-				ResourceType: "aws:ec2/instance:Instance", Monthly: 90, Currency: "USD",
-			}}, 90, true, BudgetFlagOverrides{})
+			err := evaluateBudgetStatusWithRender(cmd, budgetSpend{
+				Results: []engine.CostResult{{
+					ResourceType: "aws:ec2/instance:Instance", Monthly: 90, Currency: "USD",
+				}},
+				Total: 90,
+				Basis: engine.SpendBasisFullPeriod,
+			}, true, BudgetFlagOverrides{})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "banner write failed")
 			assert.Equal(t, int32(1), hits.Load(), "stderr: %s", stderr.String())

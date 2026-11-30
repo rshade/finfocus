@@ -59,10 +59,37 @@ type ThresholdStatus struct {
 	Notifications []config.NotificationDestination `json:"-"`
 }
 
+// SpendBasis says what an amount handed to budget evaluation measures. It
+// decides how the end-of-month forecast follows from that amount.
+type SpendBasis int
+
+const (
+	// SpendBasisMonthToDate is spend so far in the current calendar month, as
+	// `cost actual` reports it. The forecast extrapolates it linearly to the
+	// end of the month.
+	SpendBasisMonthToDate SpendBasis = iota
+	// SpendBasisFullPeriod is an estimate for a whole month, as `cost projected`
+	// and `overview` report it. It is already the end-of-month figure, so the
+	// forecast is the amount itself and does not depend on the date.
+	SpendBasisFullPeriod
+)
+
+// CostOf returns the amount of result that counts toward a budget on this
+// basis: the window total for month-to-date spend, the monthly estimate for a
+// full-period estimate.
+func (b SpendBasis) CostOf(result CostResult) float64 {
+	if b == SpendBasisFullPeriod {
+		return result.Monthly
+	}
+	return result.TotalCost
+}
+
 // BudgetStatus represents the result of evaluating a budget against current spend.
 type BudgetStatus struct {
 	// EvaluatedAt records the clock sample used to calculate the forecast.
 	EvaluatedAt time.Time `json:"-" yaml:"-"`
+	// Basis says whether CurrentSpend is month-to-date spend or a full-month estimate.
+	Basis SpendBasis `json:"-" yaml:"-"`
 	// Budget is the original budget configuration.
 	Budget config.BudgetConfig
 	// CurrentSpend is the actual spend amount.
@@ -81,9 +108,14 @@ type BudgetStatus struct {
 
 // BudgetEngine defines the interface for budget evaluation operations.
 type BudgetEngine interface {
-	// Evaluate compares current spend against the configured budget and alerts.
-	// It returns a BudgetStatus or an error if evaluation fails.
-	Evaluate(budget config.BudgetConfig, currentSpend float64, currency string) (*BudgetStatus, error)
+	// Evaluate compares current spend on the given basis against the configured
+	// budget and alerts. It returns a BudgetStatus or an error if evaluation fails.
+	Evaluate(
+		budget config.BudgetConfig,
+		currentSpend float64,
+		currency string,
+		basis SpendBasis,
+	) (*BudgetStatus, error)
 }
 
 // DefaultBudgetEngine implements BudgetEngine with standard evaluation logic.
@@ -114,6 +146,7 @@ func NewBudgetEngineWithTime(nowFunc func() time.Time) *DefaultBudgetEngine {
 }
 
 // Evaluate compares current spend against the configured budget and alerts.
+// basis says what currentSpend measures and therefore how it is forecast.
 // It returns a BudgetStatus with threshold evaluations or an error if validation fails.
 //
 // Errors are returned when:
@@ -124,6 +157,7 @@ func (e *DefaultBudgetEngine) Evaluate(
 	budget config.BudgetConfig,
 	currentSpend float64,
 	currency string,
+	basis SpendBasis,
 ) (*BudgetStatus, error) {
 	// Validate budget is enabled
 	if budget.IsDisabled() {
@@ -143,15 +177,15 @@ func (e *DefaultBudgetEngine) Evaluate(
 	// Calculate percentage of budget consumed
 	percentage := (currentSpend / budget.Amount) * percentFull
 
-	// Calculate forecasted spend using linear extrapolation
 	now := e.now()
-	forecastedSpend, forecastPercentage := calculateForecast(budget.Amount, currentSpend, now)
+	forecastedSpend, forecastPercentage := forecastFor(basis, budget.Amount, currentSpend, now)
 
 	// Evaluate all configured alerts
 	alerts := e.evaluateAlerts(budget.Alerts, percentage, forecastPercentage)
 
 	return &BudgetStatus{
 		EvaluatedAt:        now,
+		Basis:              basis,
 		Budget:             budgetWithoutDestinations(budget),
 		CurrentSpend:       currentSpend,
 		Percentage:         percentage,
@@ -160,6 +194,16 @@ func (e *DefaultBudgetEngine) Evaluate(
 		Alerts:             alerts,
 		Currency:           currency,
 	}, nil
+}
+
+// forecastFor returns the end-of-month spend implied by currentSpend on basis,
+// and the percentage of budgetAmount it represents. A full-period estimate is
+// its own forecast; month-to-date spend is extrapolated by calculateForecast.
+func forecastFor(basis SpendBasis, budgetAmount, currentSpend float64, now time.Time) (float64, float64) {
+	if basis == SpendBasisFullPeriod {
+		return currentSpend, (currentSpend / budgetAmount) * percentFull
+	}
+	return calculateForecast(budgetAmount, currentSpend, now)
 }
 
 // calculateForecast calculates the forecasted monthly spend using linear extrapolation.

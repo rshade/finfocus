@@ -61,6 +61,9 @@ type ScopedBudgetStatus struct {
 	// EvaluatedAt records the clock sample used to calculate the forecast.
 	EvaluatedAt time.Time `json:"-" yaml:"-"`
 
+	// Basis says whether CurrentSpend is month-to-date spend or a full-month estimate.
+	Basis SpendBasis `json:"-" yaml:"-"`
+
 	// ScopeType identifies the budget scope category.
 	ScopeType ScopeType `json:"scope_type"`
 
@@ -497,8 +500,9 @@ func CalculateProviderBudgetStatus(
 	provider string,
 	budget *config.ScopedBudget,
 	currentSpend float64,
+	basis SpendBasis,
 ) *ScopedBudgetStatus {
-	return newScopedBudgetStatus(ScopeTypeProvider, provider, budget, currentSpend)
+	return newScopedBudgetStatus(ScopeTypeProvider, provider, budget, currentSpend, basis)
 }
 
 // newScopedBudgetStatus is the only constructor of a ScopedBudgetStatus. It
@@ -510,6 +514,7 @@ func newScopedBudgetStatus(
 	key string,
 	budget *config.ScopedBudget,
 	currentSpend float64,
+	basis SpendBasis,
 ) *ScopedBudgetStatus {
 	var percentage float64
 	if budget.Amount > 0 {
@@ -518,6 +523,7 @@ func newScopedBudgetStatus(
 
 	status := &ScopedBudgetStatus{
 		EvaluatedAt:  time.Now(),
+		Basis:        basis,
 		ScopeType:    scope,
 		ScopeKey:     key,
 		Budget:       scopedBudgetWithoutDestinations(*budget),
@@ -590,8 +596,9 @@ func (e *ScopedBudgetEvaluator) AllocateCostToTag(
 func CalculateTagBudgetStatus(
 	tagBudget *config.TagBudget,
 	currentSpend float64,
+	basis SpendBasis,
 ) *ScopedBudgetStatus {
-	return newScopedBudgetStatus(ScopeTypeTag, tagBudget.Selector, &tagBudget.ScopedBudget, currentSpend)
+	return newScopedBudgetStatus(ScopeTypeTag, tagBudget.Selector, &tagBudget.ScopedBudget, currentSpend, basis)
 }
 
 // AllocateCostToType allocates a resource's cost to its resource type budget.
@@ -631,8 +638,9 @@ func CalculateTypeBudgetStatus(
 	resourceType string,
 	budget *config.ScopedBudget,
 	currentSpend float64,
+	basis SpendBasis,
 ) *ScopedBudgetStatus {
-	return newScopedBudgetStatus(ScopeTypeType, resourceType, budget, currentSpend)
+	return newScopedBudgetStatus(ScopeTypeType, resourceType, budget, currentSpend, basis)
 }
 
 // AllocateCosts allocates a resource's cost to all applicable budget scopes.
@@ -714,22 +722,15 @@ func (e *ScopedBudgetEvaluator) AllocateCosts(
 
 // enrichScopedBudgetStatus populates ForecastedSpend, ForecastPercentage,
 // and Alerts on a ScopedBudgetStatus using the budget's alert configuration
-// and linear extrapolation forecasting.
+// and the forecast rule of the status's spend basis.
 func enrichScopedBudgetStatus(status *ScopedBudgetStatus, budget *config.ScopedBudget) {
 	if status == nil || budget == nil || budget.Amount <= 0 {
 		return
 	}
 
-	// Forecast: linear extrapolation from current spend.
-	now := status.EvaluatedAt
-	currentDay := now.Day()
-	totalDays := daysInMonth(now)
-	if currentDay == 0 {
-		currentDay = 1
-	}
-	dailyRate := status.CurrentSpend / float64(currentDay)
-	status.ForecastedSpend = dailyRate * float64(totalDays)
-	status.ForecastPercentage = (status.ForecastedSpend / budget.Amount) * percentageMultiplier
+	status.ForecastedSpend, status.ForecastPercentage = forecastFor(
+		status.Basis, budget.Amount, status.CurrentSpend, status.EvaluatedAt,
+	)
 
 	// Evaluate alerts from budget config
 	alerts := budget.Alerts

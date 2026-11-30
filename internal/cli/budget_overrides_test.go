@@ -119,10 +119,11 @@ func TestEvaluateBudgetStatus_FlagOverrideBeatsConfig(t *testing.T) {
 
 	on := true
 	cliCode := 9
-	err := evaluateBudgetStatus(cmd, []engine.CostResult{{
-		Monthly:  200,
-		Currency: "USD",
-	}}, 200, BudgetFlagOverrides{
+	err := evaluateBudgetStatus(cmd, budgetSpend{
+		Results: []engine.CostResult{{Monthly: 200, Currency: "USD"}},
+		Total:   200,
+		Basis:   engine.SpendBasisFullPeriod,
+	}, BudgetFlagOverrides{
 		ExitOnThreshold: &on,
 		ExitCode:        &cliCode,
 	})

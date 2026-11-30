@@ -214,9 +214,11 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 		recordDescriptorHistory(ctx, historyStore, resources)
 	}
 
-	resources, request, historyImport, err := actualCostQuery(
-		ctx, cmd, params, audit, resources, historyStore, historyErr, clients, cacheStore, otherStack,
-	)
+	window := actualWindow{
+		params: params, base: resources, historyStore: historyStore, skipHistory: otherStack,
+		clients: clients, cacheStore: cacheStore,
+	}
+	resources, request, historyImport, err := actualCostQuery(ctx, cmd, audit, window, historyErr)
 	if err != nil {
 		return err
 	}
@@ -243,9 +245,13 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 	log.Info().Ctx(ctx).Str("operation", "cost_actual").Int("result_count", len(resultWithErrors.Results)).
 		Dur("duration_ms", time.Since(audit.start)).Msg("actual cost calculation complete")
 
+	spend, spendErr := actualBudgetSpend(ctx, cmd, eng, window, request, resultWithErrors.Results)
+	if spendErr != nil {
+		audit.logFailure(ctx, spendErr)
+		return toAxExitError(ctx, checkBudgetExit(cmd, nil, spendErr))
+	}
 	if budgetErr := evaluateBudgetStatusForOutput(
-		cmd, resultWithErrors.Results, sumTotalCosts(resultWithErrors.Results), params.output,
-		storedBudgetFlagOverrides(cmd),
+		cmd, spend, params.output, storedBudgetFlagOverrides(cmd),
 	); budgetErr != nil {
 		audit.logFailure(ctx, budgetErr)
 		return toAxExitError(ctx, budgetErr)
@@ -597,17 +603,13 @@ func resolveFromDate(
 func actualCostQuery(
 	ctx context.Context,
 	cmd *cobra.Command,
-	params costActualParams,
 	audit *auditContext,
-	resources []engine.ResourceDescriptor,
-	historyStore history.Store,
+	window actualWindow,
 	historyErr error,
-	clients []*pluginhost.Client,
-	cacheStore cache.Cache,
-	skipHistory bool,
 ) ([]engine.ResourceDescriptor, engine.ActualCostRequest, cloudhistory.Result, error) {
 	log := logging.FromContext(ctx)
-	fromStr, err := resolveFromDate(ctx, params, resources)
+	params := window.params
+	fromStr, err := resolveFromDate(ctx, params, window.base)
 	if err != nil {
 		return nil, engine.ActualCostRequest{}, cloudhistory.Result{}, toValidationError(ctx, err)
 	}
@@ -620,26 +622,59 @@ func actualCostQuery(
 		)
 	}
 	var historyImport cloudhistory.Result
-	if !skipHistory {
+	if !window.skipHistory {
+		now := time.Now()
+		importFrom, importTo := from, to
+		if budgetConfigured() {
+			// The budget prices the month to date from the same store.
+			cutoff := now.AddDate(0, 0, -resolvedHistoryRetention(ctx, config.GetGlobalConfig()))
+			importFrom, importTo = coverMonthToDate(from, to, now, cutoff)
+		}
 		var importErr error
-		historyImport, importErr = runActualCloudHistory(cmd, historyStore, from, to, historyErr, params.verbose)
+		historyImport, importErr = runActualCloudHistory(
+			cmd, window.historyStore, importFrom, importTo, now, historyErr, params.verbose,
+		)
 		if importErr != nil {
 			return nil, engine.ActualCostRequest{}, cloudhistory.Result{}, importErr
 		}
-		// Enrich before filtering so merged entries are also subject to filter criteria.
-		resources = enrichWithHistoricalResources(ctx, historyStore, resources, from, to)
 	}
-	resources, err = ApplyFilters(ctx, resources, params.filter)
+	request, err := window.request(ctx, from, to)
 	if err != nil {
 		log.Error().Ctx(ctx).Err(err).Msg("invalid filter expression")
 		audit.logFailure(ctx, err)
-		return nil, engine.ActualCostRequest{}, cloudhistory.Result{}, toValidationError(
-			ctx, fmt.Errorf("applying filters: %w", err),
-		)
+		return nil, engine.ActualCostRequest{}, cloudhistory.Result{}, toValidationError(ctx, err)
 	}
-	// Resolve raw Terraform types after filtering so type filters match the raw token.
-	resources = resolveResourceTypes(ctx, clients, cacheStore, resources)
-	return resources, buildActualCostRequest(params, resources, from, to), historyImport, nil
+	return request.Resources, request, historyImport, nil
+}
+
+// actualWindow builds the actual-cost request for one billing window from the
+// loaded resources. The window decides which deleted resources history adds,
+// so a request for another window (the budget's month to date) is built again
+// here rather than by changing the dates of an existing request.
+type actualWindow struct {
+	params       costActualParams
+	base         []engine.ResourceDescriptor
+	historyStore history.Store
+	skipHistory  bool
+	clients      []*pluginhost.Client
+	cacheStore   cache.Cache
+}
+
+// request enriches the resources from history for [from, to], applies the
+// filters, and resolves raw Terraform types after filtering so type filters
+// match the raw token.
+func (w actualWindow) request(ctx context.Context, from, to time.Time) (engine.ActualCostRequest, error) {
+	resources := w.base
+	if !w.skipHistory {
+		// Enrich before filtering so merged entries are also subject to filter criteria.
+		resources = enrichWithHistoricalResources(ctx, w.historyStore, resources, from, to)
+	}
+	resources, err := ApplyFilters(ctx, resources, w.params.filter)
+	if err != nil {
+		return engine.ActualCostRequest{}, fmt.Errorf("applying filters: %w", err)
+	}
+	resources = resolveResourceTypes(ctx, w.clients, w.cacheStore, resources)
+	return buildActualCostRequest(w.params, resources, from, to), nil
 }
 
 // inputBelongsToOtherStack keeps a saved input from acquiring the cloud IDs of

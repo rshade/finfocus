@@ -34,6 +34,7 @@ checks into your CI/CD pipelines.
 
 - [Quick Start](#quick-start)
 - [Configuration Reference](#configuration-reference)
+  - [Budget Amount by Command](#budget-amount-by-command)
 - [Examples](#examples)
   - [Single Budget Threshold](#example-1-single-budget-threshold)
   - [Multiple Alert Thresholds](#example-2-multiple-alert-thresholds)
@@ -152,6 +153,48 @@ Each budget scope (`cost.budgets.global`, `providers.<name>`, `tags[]`, and
 | `type`          | string | `"actual"` | No       | Alert type (actual, forecasted)                              |
 | `notifications` | list   | `[]`       | No       | Destinations to notify (see [Notifications](#budget-notifications)) |
 
+### Budget Amount by Command
+
+Budgets are monthly. `cost actual` compares month-to-date spend with the
+budget, and the other commands compare a monthly estimate:
+
+| Command                                                  | Amount compared with the budget             | `forecasted` alerts compare                         |
+| -------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------- |
+| `cost projected`, `overview`, the TUI, and the dashboard | The plan's monthly estimate                 | The same monthly estimate                           |
+| `cost actual`                                            | Spend in the current calendar month to date | Month-to-date spend extrapolated to the month's end |
+
+- **Projected cost** is already a full-month figure, so an `actual` and a
+  `forecasted` alert at the same threshold give the same result on every day
+  of the month. A `forecasted` alert at 100% fails when the plan's monthly
+  estimate is at or over the budget. The budget box labels the amount
+  `Projected:` and doesn't repeat it on a forecast line.
+- **Actual cost** always covers the current month, from local midnight on the
+  first day to now, whatever `--from` and `--to` are. The cost table still
+  shows the window you asked for. When that window isn't the month to date,
+  FinFocus prices the month to date in one extra query. A line before the
+  budget box names that window:
+  `Budget period: 2026-11-01 to 2026-11-19 (month to date)`. The forecast is
+  that spend divided by the day of the month, times the days in the month.
+  Scoped budgets use the same month-to-date spend. `--from` set to the first of
+  the month as a date, with no `--to`, already counts as the month to date and
+  is reused. Date-only flags start at UTC midnight, so that window differs
+  from local midnight by your UTC offset.
+
+When only a global budget is configured and its `exit_on_threshold` is on,
+every configured global alert is a gate. An exceeded alert fails the run with
+the configured `exit_code` (default 1), so an 80% `actual` alert fails it at
+80%. An `exit_code` of 0 only warns: the run prints `WARNING:` and exits 0.
+
+Once any provider, tag, or type budget is configured, the run checks each
+scope's health instead, the global one included. A scope fails the run only
+when its amount reaches `CRITICAL` (90%) or `EXCEEDED` (100%) of its budget
+and its own `exit_on_threshold`, or `cost.budgets.exit_on_threshold` when
+that's unset, is on. It exits with that scope's `exit_code`, or
+`cost.budgets.exit_code`, default 1. This check has no warning-only mode: an
+`exit_code` of 0 still fails the run with exit code 1. Configured alerts,
+including `forecasted` ones, don't each fail the run. FinFocus doesn't
+allocate cost to tag budgets yet, so they report $0 and never fail the run.
+
 ### Environment Variables
 
 Override configuration with environment variables:
@@ -233,7 +276,9 @@ cost:
 **Explanation:**
 
 This setup provides early visibility. You'll get notified when you hit 50% of budget, if you're _projected_ to hit
-80%, and finally when you breach 100%.
+80%, and finally when you breach 100%. With `cost actual`, the `forecasted` alert extrapolates this month's spend to
+the end of the month. With `cost projected`, it compares the plan's monthly estimate, as the `actual` alerts do
+(see [Budget Amount by Command](#budget-amount-by-command)).
 
 See [complete example](https://github.com/rshade/finfocus/blob/main/docs/src/content/docs/examples/config-budgets/multiple-thresholds.yaml).
 
@@ -269,7 +314,9 @@ finfocus cost projected --pulumi-json plan.json || {
 **Explanation:**
 
 By using `type: forecasted` at 100% threshold, FinFocus checks if the _new_ infrastructure plan will push total costs
-over budget. If yes, it returns a non-zero exit code, stopping the deployment.
+over budget: it compares the plan's monthly estimate with the budget, and the result doesn't depend on the day of the
+month. With `exit_on_threshold` on, or `--exit-on-threshold`, it returns a non-zero exit code when the estimate is at
+or over the budget, stopping the deployment.
 
 See [complete example](https://github.com/rshade/finfocus/blob/main/docs/src/content/docs/examples/config-budgets/cicd-integration.yaml).
 
@@ -419,6 +466,10 @@ Overall Health: WARNING
 | `key:*`     | Wildcard match on any value for the key | `env:*` matches `env=prod`, `env=dev`, `env=staging`   |
 
 **Priority-Based Allocation:**
+
+FinFocus validates tag budgets but doesn't allocate cost to them yet. Each
+one reports $0 and never fails the run. The rules below describe how
+allocation is designed to choose a budget.
 
 When a resource matches multiple tag budgets, cost is allocated to the highest priority budget only:
 
@@ -682,7 +733,9 @@ Email lines also show To and Cc addresses with any SMTP credentials masked.
 ### What the Receivers Get
 
 Slack receives a message with the budget, current (or forecasted) spend and
-percentage, the threshold, and the status. A `webhook` destination receives a
+percentage, the threshold, and the status. For `cost projected` and `overview`,
+Slack and email label the amount `Projected monthly cost`, because it's an
+estimate rather than money spent. A `webhook` destination receives a
 JSON event:
 
 ```json
@@ -787,7 +840,9 @@ Common issues and solutions for budget configuration.
 - `amount`, `currency`, or `alerts` placed directly under `cost.budgets` instead
   of `cost.budgets.global` (run `finfocus config validate` to find them)
 - Mismatch between `currency` in config and cost data
-- Using `actual` alert type for projected costs (or vice versa)
+- Expecting `cost actual` to compare the window you queried: budget status for
+  `cost actual` always covers the current month to date (see
+  [Budget Amount by Command](#budget-amount-by-command))
 
 **Solution:**
 
@@ -797,7 +852,8 @@ Check your currency matches your cloud provider data:
 currency: USD # Ensure this matches plugin output
 ```
 
-And ensure you're using the right alert type. Use `forecasted` for `cost projected` commands.
+For `cost projected`, `actual` and `forecasted` alerts both compare the plan's
+monthly estimate, so either type works.
 
 ### Issue: Schema validation errors
 

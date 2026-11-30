@@ -144,7 +144,7 @@ func TestBudgetEngine_EvaluationIntegration(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			status, err := budgetEngine.Evaluate(tc.budget, tc.currentSpend, "USD")
+			status, err := budgetEngine.Evaluate(tc.budget, tc.currentSpend, "USD", engine.SpendBasisMonthToDate)
 			require.NoError(t, err)
 			require.NotNil(t, status)
 
@@ -198,7 +198,7 @@ func TestBudgetEngine_ForecastingIntegration(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			status, err := budgetEngine.Evaluate(budget, tc.currentSpend, "USD")
+			status, err := budgetEngine.Evaluate(budget, tc.currentSpend, "USD", engine.SpendBasisMonthToDate)
 			require.NoError(t, err)
 
 			assert.Greater(t, status.ForecastedSpend, tc.wantForecastAbove)
@@ -540,7 +540,7 @@ func TestBudgetEngine_ErrorHandling(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := budgetEngine.Evaluate(tc.budget, tc.spend, tc.currency)
+			_, err := budgetEngine.Evaluate(tc.budget, tc.spend, tc.currency, engine.SpendBasisMonthToDate)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tc.errContains)
 		})

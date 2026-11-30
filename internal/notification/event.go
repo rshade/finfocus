@@ -36,6 +36,10 @@ type BudgetAlertInput struct {
 	// ForecastedSpend and ForecastPercent are the end-of-period forecast.
 	ForecastedSpend float64
 	ForecastPercent float64
+	// Projected marks CurrentSpend as a full-month cost estimate (cost
+	// projected, overview) rather than money already spent. Its forecast is the
+	// same amount.
+	Projected bool
 	// Time is the evaluation time. Zero means now.
 	Time time.Time
 }
@@ -58,8 +62,10 @@ type BudgetAlertEvent struct {
 	// Spend and SpendPercent are the forecast for a forecasted alert, otherwise current spend.
 	Spend        float64
 	SpendPercent float64
-	Timestamp    time.Time
-	Version      string
+	// Projected marks Spend as a full-month cost estimate, not money spent.
+	Projected bool
+	Timestamp time.Time
+	Version   string
 }
 
 // NewBudgetAlertEvent builds the event for one exceeded threshold. A forecasted
@@ -93,6 +99,7 @@ func NewBudgetAlertEvent(in BudgetAlertInput) BudgetAlertEvent {
 		ThresholdValue:   in.Amount * in.Threshold / percentFull,
 		Spend:            spend,
 		SpendPercent:     percent,
+		Projected:        in.Projected,
 		Timestamp:        when.UTC(),
 		BudgetMonth:      when.Format("2006-01"),
 		Version:          version.GetVersion(),

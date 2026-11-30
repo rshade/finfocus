@@ -109,7 +109,7 @@ func TestDefaultBudgetEngine_Evaluate(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			status, err := engine.Evaluate(tc.budget, tc.currentSpend, tc.currency)
+			status, err := engine.Evaluate(tc.budget, tc.currentSpend, tc.currency, SpendBasisMonthToDate)
 
 			if tc.wantErr {
 				require.Error(t, err)
@@ -211,7 +211,7 @@ func TestDefaultBudgetEngine_EvaluateAlerts(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			status, err := engine.Evaluate(tc.budget, tc.currentSpend, "USD")
+			status, err := engine.Evaluate(tc.budget, tc.currentSpend, "USD", SpendBasisMonthToDate)
 			require.NoError(t, err)
 
 			// Check exceeded alerts
@@ -252,7 +252,7 @@ func TestDefaultBudgetEngine_Forecasting(t *testing.T) {
 	t.Run("forecast under budget", func(t *testing.T) {
 		t.Parallel()
 		// Spend $300 by day 15 = $20/day * 31 days = $620 forecast (62%)
-		status, err := engine.Evaluate(budget, 300.0, "USD")
+		status, err := engine.Evaluate(budget, 300.0, "USD", SpendBasisMonthToDate)
 		require.NoError(t, err)
 
 		// Expected: 300/15 * 31 = 620
@@ -268,7 +268,7 @@ func TestDefaultBudgetEngine_Forecasting(t *testing.T) {
 	t.Run("forecast over budget", func(t *testing.T) {
 		t.Parallel()
 		// Spend $600 by day 15 = $40/day * 31 days = $1240 forecast (124%)
-		status, err := engine.Evaluate(budget, 600.0, "USD")
+		status, err := engine.Evaluate(budget, 600.0, "USD", SpendBasisMonthToDate)
 		require.NoError(t, err)
 
 		assert.InDelta(t, 1240.0, status.ForecastedSpend, 0.1)
@@ -284,7 +284,7 @@ func TestDefaultBudgetEngine_Forecasting(t *testing.T) {
 		t.Parallel()
 		// Spend $475 by day 15 = ~$31.67/day * 31 days = ~$981.67 forecast (~98.2%)
 		// This is within 5% of 100% threshold
-		status, err := engine.Evaluate(budget, 475.0, "USD")
+		status, err := engine.Evaluate(budget, 475.0, "USD", SpendBasisMonthToDate)
 		require.NoError(t, err)
 
 		assert.InDelta(t, 98.2, status.ForecastPercentage, 0.5)
@@ -314,7 +314,7 @@ func TestDefaultBudgetEngine_MixedAlertTypes(t *testing.T) {
 	}
 
 	// Spend $450 by day 15 = 45% actual, but 93% forecast (450/15*31 = 930)
-	status, err := engine.Evaluate(budget, 450.0, "USD")
+	status, err := engine.Evaluate(budget, 450.0, "USD", SpendBasisMonthToDate)
 	require.NoError(t, err)
 
 	assert.InDelta(t, 45.0, status.Percentage, 1e-9)        // 45% actual
@@ -766,7 +766,7 @@ func TestEvaluateCopiesAlertNotifications(t *testing.T) {
 		},
 	}
 
-	status, err := NewBudgetEngine().Evaluate(budget, 85, "USD")
+	status, err := NewBudgetEngine().Evaluate(budget, 85, "USD", SpendBasisMonthToDate)
 	require.NoError(t, err)
 	require.Len(t, status.Alerts, 2)
 	assert.Equal(t, dests, status.Alerts[0].Notifications)
@@ -795,11 +795,13 @@ func TestScopedBudgetResultJSONOmitsNotifications(t *testing.T) {
 	tagBudget := &config.TagBudget{Selector: "team:x", ScopedBudget: *budget}
 
 	result := &ScopedBudgetResult{
-		Global:     CalculateProviderBudgetStatus("", budget, 90),
-		ByProvider: map[string]*ScopedBudgetStatus{"aws": CalculateProviderBudgetStatus("aws", budget, 90)},
-		ByTag:      []*ScopedBudgetStatus{CalculateTagBudgetStatus(tagBudget, 90)},
+		Global: CalculateProviderBudgetStatus("", budget, 90, SpendBasisMonthToDate),
+		ByProvider: map[string]*ScopedBudgetStatus{
+			"aws": CalculateProviderBudgetStatus("aws", budget, 90, SpendBasisMonthToDate),
+		},
+		ByTag: []*ScopedBudgetStatus{CalculateTagBudgetStatus(tagBudget, 90, SpendBasisMonthToDate)},
 		ByType: map[string]*ScopedBudgetStatus{
-			"aws:s3/bucket": CalculateTypeBudgetStatus("aws:s3/bucket", budget, 90),
+			"aws:s3/bucket": CalculateTypeBudgetStatus("aws:s3/bucket", budget, 90, SpendBasisMonthToDate),
 		},
 	}
 	for _, scope := range result.AllScopes() {
@@ -829,12 +831,16 @@ func TestNoStatusTypeSerializesDestinations(t *testing.T) {
 	}}
 	scoped := &config.ScopedBudget{Amount: 100, Currency: "USD", Alerts: alerts}
 	legacy, err := NewBudgetEngine().Evaluate(
-		config.BudgetConfig{Amount: 100, Currency: "USD", Alerts: alerts}, 50, "USD")
+		config.BudgetConfig{Amount: 100, Currency: "USD", Alerts: alerts}, 50, "USD", SpendBasisMonthToDate)
 	require.NoError(t, err)
 
-	provider := CalculateProviderBudgetStatus("aws", scoped, 50)
-	tag := CalculateTagBudgetStatus(&config.TagBudget{Selector: "team:x", ScopedBudget: *scoped}, 50)
-	typ := CalculateTypeBudgetStatus("aws:s3/bucket", scoped, 50)
+	provider := CalculateProviderBudgetStatus("aws", scoped, 50, SpendBasisMonthToDate)
+	tag := CalculateTagBudgetStatus(
+		&config.TagBudget{Selector: "team:x", ScopedBudget: *scoped},
+		50,
+		SpendBasisMonthToDate,
+	)
+	typ := CalculateTypeBudgetStatus("aws:s3/bucket", scoped, 50, SpendBasisMonthToDate)
 	values := map[string]any{
 		"BudgetStatus":       legacy,
 		"ThresholdStatus":    legacy.Alerts[0],

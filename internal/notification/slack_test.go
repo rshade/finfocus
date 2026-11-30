@@ -160,6 +160,21 @@ func TestSlackMessageVariants(t *testing.T) {
 			},
 		},
 		{
+			name: "projected cost names the estimate, not spend",
+			in: notification.BudgetAlertInput{
+				Amount: 90, Currency: "USD", Threshold: 100, AlertType: config.AlertTypeForecasted,
+				CurrentSpend: 95, CurrentPercent: 105.6, ForecastedSpend: 95, ForecastPercent: 105.6,
+				Projected: true,
+			},
+			wantText: "Budget alert: global budget crossed its 100% forecasted threshold",
+			wantFields: []string{
+				"*Budget:*\nglobal, $90.00/month",
+				"*Projected monthly cost:*\n$95.00 (105.6%)",
+				"*Threshold:*\n100% forecasted",
+				"*Status:*\nExceeded",
+			},
+		},
+		{
 			name: "type scope",
 			in: notification.BudgetAlertInput{
 				Scope: notification.ScopeType, ScopeKey: "aws:ec2/instance", Amount: 10, Currency: "GBP",

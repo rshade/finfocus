@@ -38,10 +38,13 @@ func resolvedHistoryRetention(ctx context.Context, cfg *config.Config) int {
 	return days
 }
 
+// importActualCloudHistory imports Cloud history for [from, to]. now is the
+// instant the caller chose the window at; the retention clamp uses it too, so
+// a window the caller kept inside retention is not clamped a moment later.
 func importActualCloudHistory(
 	cmd *cobra.Command,
 	store history.Store,
-	from, to time.Time,
+	from, to, now time.Time,
 	storeErrors ...error,
 ) (cloudhistory.Result, error) {
 	cfg := config.GetGlobalConfig()
@@ -55,6 +58,7 @@ func importActualCloudHistory(
 	if err != nil {
 		return cloudhistory.Result{}, err
 	}
+	deps.Now = func() time.Time { return now }
 	return cloudhistory.Import(cmd.Context(), deps, req)
 }
 
@@ -194,11 +198,11 @@ func actualHistoryContext(cmd *cobra.Command) context.Context {
 func runActualCloudHistory(
 	cmd *cobra.Command,
 	store history.Store,
-	from, to time.Time,
+	from, to, now time.Time,
 	storeErr error,
 	verbose bool,
 ) (cloudhistory.Result, error) {
-	result, err := importActualCloudHistory(cmd, store, from, to, storeErr)
+	result, err := importActualCloudHistory(cmd, store, from, to, now, storeErr)
 	if err != nil {
 		var required *cloudhistory.RequiredError
 		if errors.As(err, &required) && required.Validation {

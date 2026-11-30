@@ -423,9 +423,10 @@ func renderScopedStatusLine(status *engine.ScopedBudgetStatus, highContrast bool
 	var content strings.Builder
 
 	// Budget and spend info
-	budgetLine := p.Sprintf("  Budget: %s%.2f  |  Spend: %s%.2f (%.1f%%)",
+	budgetLine := p.Sprintf("  Budget: %s%.2f  |  %s: %s%.2f (%.1f%%)",
 		currencySymbol(status.Currency),
 		status.Budget.Amount,
+		basisSpendLabel(status.Basis, "Spend"),
 		currencySymbol(status.Currency),
 		status.CurrentSpend,
 		status.Percentage)
@@ -451,9 +452,10 @@ func renderScopedStatusLine(status *engine.ScopedBudgetStatus, highContrast bool
 func renderPlainScopedStatusLine(w io.Writer, status *engine.ScopedBudgetStatus) error {
 	p := message.NewPrinter(language.English)
 
-	if _, err := p.Fprintf(w, "  Budget: %s%.2f | Spend: %s%.2f (%.1f%%) | Status: %s\n",
+	if _, err := p.Fprintf(w, "  Budget: %s%.2f | %s: %s%.2f (%.1f%%) | Status: %s\n",
 		currencySymbol(status.Currency),
 		status.Budget.Amount,
+		basisSpendLabel(status.Basis, "Spend"),
 		currencySymbol(status.Currency),
 		status.CurrentSpend,
 		status.Percentage,

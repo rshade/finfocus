@@ -47,9 +47,19 @@ Full schema, scoped examples, and validation errors:
 
 ```bash
 finfocus cost projected --pulumi-json plan.json
-finfocus cost actual --pulumi-json plan.json --from 2026-10-01
+finfocus cost actual --pulumi-state state.json
 finfocus overview
 ```
+
+What a budget is compared with depends on the command:
+
+- `cost projected`, `overview`, and the dashboards compare the plan's monthly
+  estimate. The forecast is that estimate, so `actual` and `forecasted` alerts
+  agree and do not depend on the date. The box labels it `Projected:`.
+- `cost actual` compares spend in the current calendar month to date, whatever
+  `--from` and `--to` are. `--from` sets the table's window, not the budget
+  period. When the window is not the month to date, one extra query prices the
+  month to date and a `Budget period:` line names it.
 
 Table output prints a `BUDGET STATUS` section. JSON and NDJSON cost documents
 do not include that banner. Health bands:

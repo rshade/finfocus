@@ -63,7 +63,7 @@ func TestCloudHistorySkippedImportLatency(t *testing.T) {
 			samples := make([]time.Duration, 0, 5)
 			for range 5 {
 				start := time.Now()
-				_, importErr := importActualCloudHistory(cmd, store, now.Add(-time.Hour), now)
+				_, importErr := importActualCloudHistory(cmd, store, now.Add(-time.Hour), now, now)
 				samples = append(samples, time.Since(start))
 				require.NoError(t, importErr)
 			}
