@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -145,7 +146,7 @@ func buildPage(globalPath, projectDir string, environ []string) (Page, error) {
 			return Page{}, err
 		}
 	}
-	envValues := collectEnv(environ)
+	envValues := collectEnv(environ, pageEnvNames(globalDoc, projectDoc))
 	settings := pageSettings(globalDoc, projectDoc, envValues)
 	for _, setting := range settings {
 		page.Settings = append(page.Settings, settingView(setting, globalDoc, projectDoc, envValues))
@@ -534,7 +535,7 @@ func decodeDocument(data []byte) (map[string]any, error) {
 	return doc, nil
 }
 
-func collectEnv(environ []string) map[string]any {
+func collectEnv(environ []string, pluginNames pluginEnvNames) map[string]any {
 	env := environMap(environ)
 	out := map[string]any{}
 	compat := env["FINFOCUS_COMPAT"] == "1" || env["FINFOCUS_COMPAT"] == envBoolTrue
@@ -543,7 +544,7 @@ func collectEnv(environ []string) map[string]any {
 		putEnvInt(out, "output.precision", env["PULUMICOST_OUTPUT_PRECISION"])
 		putEnvString(out, "logging.level", env["PULUMICOST_LOG_LEVEL"])
 		putEnvString(out, keyLoggingFile, env["PULUMICOST_LOG_FILE"])
-		scanPluginEnv(environ, "PULUMICOST_PLUGIN_", out)
+		scanPluginEnv(environ, pluginNames, legacyPluginEnvPrefix, out)
 	}
 	putEnvString(out, "output.default_format", env["FINFOCUS_OUTPUT_FORMAT"])
 	putEnvInt(out, "output.precision", env["FINFOCUS_OUTPUT_PRECISION"])
@@ -559,7 +560,7 @@ func collectEnv(environ []string) map[string]any {
 			out["web.logs.enabled"] = enabled
 		}
 	}
-	scanPluginEnv(environ, "FINFOCUS_PLUGIN_", out)
+	scanPluginEnv(environ, pluginNames, PluginEnvPrefix, out)
 	return out
 }
 
@@ -590,23 +591,26 @@ func putEnvInt(out map[string]any, key, value string) {
 	}
 }
 
-func scanPluginEnv(environ []string, prefix string, out map[string]any) {
-	for _, entry := range environ {
-		if !strings.HasPrefix(entry, prefix) {
-			continue
+func scanPluginEnv(environ []string, pluginNames pluginEnvNames, prefix string, out map[string]any) {
+	pluginNames.each(environ, prefix, func(plugin, key, value string) {
+		out[keyPluginsPrefix+plugin+"."+key] = value
+	})
+}
+
+// pageEnvNames resolves plugin variables the way the loader does, from the
+// plugins and keys the two files set and the global plugin_dir (a project
+// file cannot set plugin_dir).
+func pageEnvNames(globalDoc, projectDoc map[string]any) pluginEnvNames {
+	stored := map[string][]string{}
+	for _, doc := range []map[string]any{globalDoc, projectDoc} {
+		plugins, _ := doc[keyPlugins].(map[string]any)
+		for name, raw := range plugins {
+			plugin, _ := raw.(map[string]any)
+			stored[name] = append(stored[name], slices.Collect(maps.Keys(plugin))...)
 		}
-		key, value, ok := strings.Cut(entry, "=")
-		if !ok {
-			continue
-		}
-		parts := strings.Split(strings.TrimPrefix(key, prefix), "_")
-		if len(parts) < minPluginKeyParts {
-			continue
-		}
-		name := strings.ToLower(parts[0])
-		configKey := strings.ToLower(strings.Join(parts[1:], "_"))
-		out[keyPluginsPrefix+name+"."+configKey] = value
 	}
+	pluginDir, _ := globalDoc[keyPluginDir].(string)
+	return newPluginEnvNames(slices.Collect(maps.Keys(knownPluginNames(pluginDir))), stored)
 }
 
 func readOnlyRows(globalDoc, projectDoc map[string]any) []ReadOnlyRow {

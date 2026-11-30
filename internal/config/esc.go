@@ -35,23 +35,26 @@ type ESCPluginConfig struct {
 	Credentials map[string]string `json:"credentials,omitempty" yaml:"credentials,omitempty"`
 }
 
-// escCatalogNames, when set, adds catalog plugin names to the unknown-plugin check.
-var escCatalogNames atomic.Pointer[func() []string] //nolint:gochecknoglobals // Set by the CLI before validation.
+// catalogPluginNames, when set, adds catalog plugin names to the plugins core
+// knows without a local install: the ESC unknown-plugin check and the
+// FINFOCUS_PLUGIN_<NAME>_<KEY> name resolution.
+var catalogPluginNames atomic.Pointer[func() []string] //nolint:gochecknoglobals // Set by the CLI before validation.
 
-// SetESCCatalogNames installs the source of catalog plugin names that ESC
-// validation accepts without a local install.
-func SetESCCatalogNames(names func() []string) {
-	escCatalogNames.Store(&names)
+// SetCatalogPluginNames installs the source of catalog plugin names that ESC
+// validation and plugin environment variable parsing accept without a local
+// install. Set it before the config loads.
+func SetCatalogPluginNames(names func() []string) {
+	catalogPluginNames.Store(&names)
 }
 
-// SetESCCatalogNamesForTest installs fixed catalog names for ESC validation
-// and returns a restore function.
-func SetESCCatalogNamesForTest(names []string) func() {
-	previous := escCatalogNames.Load()
+// SetCatalogPluginNamesForTest installs fixed catalog names and returns a
+// restore function.
+func SetCatalogPluginNamesForTest(names []string) func() {
+	previous := catalogPluginNames.Load()
 	copied := append([]string(nil), names...)
 	fixed := func() []string { return copied }
-	escCatalogNames.Store(&fixed)
-	return func() { escCatalogNames.Store(previous) }
+	catalogPluginNames.Store(&fixed)
+	return func() { catalogPluginNames.Store(previous) }
 }
 
 func (c *Config) ensureESC() *ESCConfig {
@@ -173,7 +176,7 @@ func (c *Config) escFindings() ([]escFinding, []escFinding) {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	known := c.knownESCPluginNames()
+	known := c.knownPluginNames()
 	for _, name := range names {
 		plugin := c.ESC.Plugins[name]
 		base := "esc.plugins." + name
@@ -267,9 +270,18 @@ func reservedEnvName(name string) bool {
 	}
 }
 
-func (c *Config) knownESCPluginNames() map[string]struct{} {
+func (c *Config) knownPluginNames() map[string]struct{} {
+	if c == nil {
+		return knownPluginNames("")
+	}
+	return knownPluginNames(c.PluginDirOverride)
+}
+
+// knownPluginNames is the catalog plus the installed plugin directories.
+// pluginDirOverride is the plugin_dir config value, below FINFOCUS_PLUGIN_DIR.
+func knownPluginNames(pluginDirOverride string) map[string]struct{} {
 	names := map[string]struct{}{}
-	if source := escCatalogNames.Load(); source != nil && *source != nil {
+	if source := catalogPluginNames.Load(); source != nil && *source != nil {
 		for _, name := range (*source)() {
 			if name != "" {
 				names[name] = struct{}{}
@@ -277,8 +289,8 @@ func (c *Config) knownESCPluginNames() map[string]struct{} {
 		}
 	}
 	dir := os.Getenv("FINFOCUS_PLUGIN_DIR")
-	if dir == "" && c != nil && c.PluginDirOverride != "" {
-		dir = c.PluginDirOverride
+	if dir == "" {
+		dir = pluginDirOverride
 	}
 	if dir == "" {
 		dir = filepath.Join(ResolveConfigDir(), "plugins")

@@ -301,3 +301,38 @@ func TestProjectShadowsKeyIgnoresOverlaysThatDoNotApply(t *testing.T) {
 		assert.False(t, shadowed)
 	})
 }
+
+func TestBuildPageHyphenatedPluginEnv(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Cleanup(SetCatalogPluginNamesForTest([]string{"aws-ce"}))
+	global := filepath.Join(t.TempDir(), "config.hujson")
+	require.NoError(t, os.WriteFile(global, []byte(`{"plugins": {"aws-ce": {"region": "us-east-1"}}}`), 0o600))
+
+	page, err := buildPage(global, "", []string{"FINFOCUS_PLUGIN_AWS_CE_REGION=us-west-2"})
+	require.NoError(t, err)
+
+	region := findSetting(t, page, "plugins.aws-ce.region")
+	assert.Equal(t, SourceEnv, region.Effective.Source)
+	assert.Equal(t, "us-west-2", region.Effective.Value)
+	assert.True(t, region.Tiers[SourceEnv].Set)
+	assert.Equal(t, "us-east-1", region.Tiers[SourceGlobal].Value)
+	for _, setting := range page.Settings {
+		assert.NotEqual(t, "plugins.aws.ce_region", setting.Key)
+	}
+}
+
+func TestBuildPageInstalledPluginEnv(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("FINFOCUS_HOME", home)
+	t.Cleanup(SetCatalogPluginNamesForTest(nil))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, "plugins", "aws-public", "v1.0.0"), 0o700))
+
+	page, err := buildPage("", "", []string{"FINFOCUS_PLUGIN_AWS_PUBLIC_REGION=eu-west-1"})
+	require.NoError(t, err)
+
+	region := findSetting(t, page, "plugins.aws-public.region")
+	assert.Equal(t, SourceEnv, region.Effective.Source)
+	for _, setting := range page.Settings {
+		assert.NotEqual(t, "plugins.aws.public_region", setting.Key)
+	}
+}

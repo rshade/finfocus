@@ -13,8 +13,8 @@ func TestEmbeddedCatalogNamesSatisfyESCValidation(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	assert.Contains(t, embeddedCatalogNames(), "aws-public")
 
-	config.SetESCCatalogNames(embeddedCatalogNames)
-	t.Cleanup(func() { config.SetESCCatalogNames(nil) })
+	config.SetCatalogPluginNames(embeddedCatalogNames)
+	t.Cleanup(func() { config.SetCatalogPluginNames(nil) })
 	result, _ := config.ValidateConfigSource("config.hujson", []byte(`{
 		"esc": {"plugins": {"aws-public": {"environments": ["billing/aws"]}}}
 	}`))

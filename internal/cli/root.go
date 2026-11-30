@@ -110,6 +110,9 @@ Projection commands accept --terraform-plan for saved show -json output and
 			resolvedDir := config.ResolveProjectDir(cmd.Context(), projectDirFlag, cwd)
 			config.SetResolvedProjectDir(resolvedDir)
 
+			// Catalog names resolve FINFOCUS_PLUGIN_<NAME>_<KEY> while the config
+			// loads, so they must be installed first.
+			config.SetCatalogPluginNames(embeddedCatalogNames)
 			// Initialize global config with project overlay
 			config.InitGlobalConfigWithProject(cmd.Context(), resolvedDir)
 
