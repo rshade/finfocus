@@ -39,6 +39,7 @@ pins the flags and field names.
 | `summary.totalActualMTD` | Actual spend over the window, summed. Not a monthly figure. |
 | `summary.projectedMonthly` | Projected spend for a full month, summed. |
 | `summary.currency` | Currency code. |
+| `summary.actualCoverage`, `summary.projectedCoverage` | `priced` and `unpriced` resource counts behind each total. `priced` 0 with `unpriced` above 0 means that total is unavailable, not free: say no plugin priced it. Both at 0 is a real `$0.00`. |
 | `errors[]` | Fetch errors: `urn`, `errorType`, `message`, `retryable`. |
 | `resources[]` | One row per resource: `urn`, `type`, `status`. |
 | `resources[].actualCost.mtdCost` | Actual spend over the window. |

@@ -1456,6 +1456,14 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
 - TUI diff values are truncated to 40 characters (`truncateDiffValue`). State-only
   mode marks projected costs with `*`; `p` runs a preview and updates rows in
   place.
+- Totals text comes only from `OverviewTotals.Display()` (#2298): the table
+  footer, JSON `summary.display`, and the web totals bar. A total is `n/a` when
+  `ActualCoverage`/`ProjectedCoverage` count unpriced rows and no priced one;
+  a `$0` plugin price counts as priced. Coverage counts exactly the rows the
+  sums include; unpriced `pulumi:` types, creating (actual), and deleting
+  (projected) rows are not counted as unpriced, and live children never
+  count (a priced one only suppresses the no-price note). The TUI overview
+  shows no totals.
 
 ### Cluster Allocation (`internal/engine/cluster*.go`, `plugins/`)
 

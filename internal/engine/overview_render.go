@@ -203,12 +203,13 @@ func renderSummaryFooter(tw *tabwriter.Writer, summary OverviewTotals, stackCtx 
 		return err
 	}
 
+	display := summary.Display()
 	if _, writeErr := fmt.Fprintf(tw, "SUMMARY\t%s\t%d resources\t%s\t%s\t%s\t\t\t\n",
 		stackCtx.StackName,
 		stackCtx.TotalResources,
-		FormatOverviewCurrency(summary.TotalActual)+" "+summary.Currency,
-		FormatOverviewCurrency(summary.TotalProjected)+" "+summary.Currency,
-		FormatOverviewDelta(summary.TotalDelta)+" "+summary.Currency,
+		withCurrency(display.Actual, summary.Currency),
+		withCurrency(display.Projected, summary.Currency),
+		withCurrency(display.Delta, summary.Currency),
 	); writeErr != nil {
 		return writeErr
 	}
@@ -236,7 +237,23 @@ func renderSummaryFooter(tw *tabwriter.Writer, summary OverviewTotals, stackCtx 
 		}
 	}
 
+	// A note is the only cell on its line, so tabwriter does not widen a
+	// column to fit it.
+	for _, note := range display.Notes {
+		if _, writeErr := fmt.Fprintln(tw, note); writeErr != nil {
+			return writeErr
+		}
+	}
+
 	return nil
+}
+
+// withCurrency appends the currency to a footer amount; "n/a" has none.
+func withCurrency(amount, currency string) string {
+	if amount == overviewTotalUnavailable {
+		return amount
+	}
+	return amount + " " + currency
 }
 
 // OverviewMetadata holds metadata information for the JSON output.
@@ -259,10 +276,14 @@ type OverviewRowDisplay struct {
 
 // OverviewSummaryDisplay carries the footer strings of the overview table,
 // without the currency suffix (Currency is a separate field).
+// Projected, Actual, and Delta are "n/a" when nothing they cover has a price.
 type OverviewSummaryDisplay struct {
 	Projected string `json:"projected"`
 	Actual    string `json:"actual"`
 	Delta     string `json:"delta"`
+	// Notes are the footer notes: why a total is "n/a", or how many
+	// resources a partial total covers.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // OverviewJSONRow is one element of the JSON resources array: the full
@@ -281,8 +302,12 @@ type OverviewSummary struct {
 	PotentialSavings float64 `json:"potentialSavings"`
 	Currency         string  `json:"currency"`
 	// Spot is omitted when no projected row is DYNAMIC.
-	Spot    *SpotExposure          `json:"spot,omitempty"`
-	Display OverviewSummaryDisplay `json:"display"`
+	Spot *SpotExposure `json:"spot,omitempty"`
+	// ActualCoverage and ProjectedCoverage count the resources the totals
+	// cover. A zero total with a zero priced count is unavailable, not free.
+	ActualCoverage    TotalCoverage          `json:"actualCoverage"`
+	ProjectedCoverage TotalCoverage          `json:"projectedCoverage"`
+	Display           OverviewSummaryDisplay `json:"display"`
 }
 
 // OverviewJSONOutput is the top-level JSON output structure.
@@ -337,6 +362,8 @@ func BuildOverviewJSONOutput(
 		errs = []OverviewRowError{}
 	}
 
+	display := result.Summary.Display()
+
 	// Use caller-provided GeneratedAt if set, otherwise fall back to time.Now().
 	if stackCtx.GeneratedAt.IsZero() {
 		stackCtx.GeneratedAt = time.Now()
@@ -352,16 +379,19 @@ func BuildOverviewJSONOutput(
 		Metadata:  OverviewMetadata{StackContext: stackCtx},
 		Resources: resources,
 		Summary: OverviewSummary{
-			TotalActualMTD:   result.Summary.TotalActual,
-			ProjectedMonthly: result.Summary.TotalProjected,
-			ProjectedDelta:   result.Summary.TotalDelta,
-			PotentialSavings: result.Summary.TotalSavings,
-			Currency:         result.Summary.Currency,
-			Spot:             result.Summary.Spot,
+			TotalActualMTD:    result.Summary.TotalActual,
+			ProjectedMonthly:  result.Summary.TotalProjected,
+			ProjectedDelta:    result.Summary.TotalDelta,
+			PotentialSavings:  result.Summary.TotalSavings,
+			Currency:          result.Summary.Currency,
+			Spot:              result.Summary.Spot,
+			ActualCoverage:    result.Summary.ActualCoverage,
+			ProjectedCoverage: result.Summary.ProjectedCoverage,
 			Display: OverviewSummaryDisplay{
-				Projected: FormatOverviewCurrency(result.Summary.TotalProjected),
-				Actual:    FormatOverviewCurrency(result.Summary.TotalActual),
-				Delta:     FormatOverviewDelta(result.Summary.TotalDelta),
+				Projected: display.Projected,
+				Actual:    display.Actual,
+				Delta:     display.Delta,
+				Notes:     display.Notes,
 			},
 		},
 		Budgets: budgets,

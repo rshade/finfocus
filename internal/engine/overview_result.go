@@ -95,6 +95,14 @@ type OverviewTotals struct {
 	// (MonthlyCost basis). Nil, and omitted, when no counted row is DYNAMIC or
 	// the currencies are mixed.
 	Spot *SpotExposure `json:"spot,omitempty"`
+	// ActualCoverage and ProjectedCoverage count the resources TotalActual
+	// and TotalProjected cover. A zero total with no priced resource is
+	// unavailable, not free; Display reports it as "n/a".
+	ActualCoverage    TotalCoverage `json:"actualCoverage"`
+	ProjectedCoverage TotalCoverage `json:"projectedCoverage"`
+	// livePriced records a priced live allocation child. Those rows are left
+	// out of the totals, so a price there does not mean no plugin answered.
+	livePriced bool
 }
 
 // OverviewResult holds all pre-computed display values for the overview.
@@ -304,6 +312,7 @@ func rowSavingsResource(row *OverviewRow, rec Recommendation) string {
 // Live allocation children re-allocate node cost already represented by the
 // cluster's node rows, so their costs are skipped to avoid double counting.
 func (s *OverviewTotals) accumulateRow(row *OverviewRow, savings *SavingsGrouper) error {
+	s.countCoverage(row)
 	if row.Error != nil {
 		s.Errors = append(s.Errors, *row.Error)
 		return nil
@@ -330,6 +339,21 @@ func (s *OverviewTotals) accumulateRow(row *OverviewRow, savings *SavingsGrouper
 		}
 	}
 	return nil
+}
+
+// countCoverage counts the row toward ActualCoverage and ProjectedCoverage
+// with the same inclusions as the totals: a live allocation child is skipped,
+// a row with an error is unpriced because its costs are left out, and any
+// other row with a cost is priced, whatever its status.
+func (s *OverviewTotals) countCoverage(row *OverviewRow) {
+	actualPriced := row.Error == nil && row.ActualCost != nil
+	projectedPriced := row.Error == nil && row.ProjectedCost != nil
+	if row.ExpansionSource == ExpansionSourceLive {
+		s.livePriced = s.livePriced || actualPriced || projectedPriced
+		return
+	}
+	s.ActualCoverage.count(row, actualPriced, row.Status != StatusCreating)
+	s.ProjectedCoverage.count(row, projectedPriced, row.Status != StatusDeleting)
 }
 
 // overviewResourceDisplay returns the RESOURCE column text: the URN, or for

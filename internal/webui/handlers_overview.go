@@ -118,7 +118,7 @@ func (s *Server) overviewPage(w http.ResponseWriter, q OverviewQuery) (OverviewP
 	}
 	return OverviewPage{
 		Rows:       display,
-		Totals:     totalsPayload(result.Summary),
+		Totals:     totalsPayload(result.Summary, s.session.IsReady()),
 		Page:       pagination.Page,
 		TotalPages: pagination.TotalPages,
 		Expanded:   q.Expanded,

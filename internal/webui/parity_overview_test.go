@@ -39,6 +39,7 @@ func TestOverviewQueryParityWithCLIJSON(t *testing.T) {
 	require.NoError(t, json.Unmarshal(cli.Bytes(), &canonical))
 	session := NewSession(context.Background(), SessionOptions{DayOfMonth: 7})
 	session.SetData(nil, rows, engine.DateRange{}, "fixture")
+	session.Ready(rows)
 	s := newRunningServer(t, Options{Session: session})
 	page := decodeOverviewPage(t, overviewRequest(t, s, "POST", "/api/overview/query", `{"sort":"name"}`))
 	require.Len(t, page.Rows, len(canonical.Resources))
@@ -54,4 +55,79 @@ func TestOverviewQueryParityWithCLIJSON(t *testing.T) {
 	assert.InDelta(t, canonical.Summary.ProjectedDelta, page.Totals.TotalDelta, 1e-9)
 	assert.InDelta(t, canonical.Summary.PotentialSavings, page.Totals.TotalSavings, 1e-9)
 	assert.Equal(t, canonical.Summary.Currency, page.Totals.Currency)
+	assert.Equal(t, canonical.Summary.ActualCoverage, page.Totals.ActualCoverage)
+	assert.Equal(t, canonical.Summary.ProjectedCoverage, page.Totals.ProjectedCoverage)
+	assert.Equal(t, canonical.Summary.Display.Actual, page.Totals.TotalActualDisplay)
+	assert.Equal(t, canonical.Summary.Display.Projected, page.Totals.TotalProjectedDisplay)
+	assert.Equal(t, canonical.Summary.Display.Delta, page.Totals.TotalDeltaDisplay)
+	assert.Equal(t, canonical.Summary.Display.Notes, page.Totals.Notes)
+}
+
+// TestOverviewUnpricedTotalsParity pins one fixture where nothing is priced:
+// the CLI table, the CLI JSON, and the web totals all say "n/a" with the
+// same note instead of "$0.00".
+func TestOverviewUnpricedTotalsParity(t *testing.T) {
+	t.Parallel()
+	rows := []engine.OverviewRow{
+		{URN: "urn:a", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive},
+		{URN: "urn:b", Type: "aws:s3/bucket:Bucket", Status: engine.StatusCreating},
+		{URN: "urn:p", Type: "pulumi:providers:aws", Status: engine.StatusActive},
+	}
+	result := engine.ComputeOverviewResult(rows, 7)
+	stackCtx := engine.StackContext{StackName: "fixture", TotalResources: len(rows)}
+
+	var table bytes.Buffer
+	require.NoError(t, engine.RenderOverviewAsTable(&table, result, stackCtx))
+	var cli bytes.Buffer
+	require.NoError(t, engine.RenderOverviewAsJSON(context.Background(), &cli, result, stackCtx, nil))
+	var canonical engine.OverviewJSONOutput
+	require.NoError(t, json.Unmarshal(cli.Bytes(), &canonical))
+
+	session := NewSession(context.Background(), SessionOptions{DayOfMonth: 7})
+	session.SetData(nil, rows, engine.DateRange{}, "fixture")
+	session.Ready(rows)
+	s := newRunningServer(t, Options{Session: session})
+	totals := decodeOverviewPage(t, overviewRequest(t, s, "POST", "/api/overview/query", `{}`)).Totals
+
+	assert.Equal(t, "n/a", canonical.Summary.Display.Projected)
+	assert.Equal(t, "n/a", totals.TotalProjectedDisplay)
+	assert.Equal(t, "n/a", totals.TotalActualDisplay)
+	assert.Equal(t, "n/a", totals.TotalDeltaDisplay)
+	assert.Equal(t, "n/a", totals.TotalSavingsDisplay)
+	require.Len(t, totals.Notes, 1)
+	assert.Equal(t, canonical.Summary.Display.Notes, totals.Notes)
+	assert.Contains(t, table.String(), totals.Notes[0])
+	assert.NotContains(t, table.String(), "$0.00")
+	assert.Equal(t, engine.TotalCoverage{Unpriced: 2}, totals.ProjectedCoverage)
+	assert.Empty(t, totals.UnavailableReason)
+}
+
+// TestOverviewTotalsWhilePricing pins that rows installed before enrichment
+// are not reported as unpriced: until the session is ready the totals are the
+// running sums with no notes.
+func TestOverviewTotalsWhilePricing(t *testing.T) {
+	t.Parallel()
+	rows := []engine.OverviewRow{
+		{URN: "urn:a", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive},
+	}
+	session := NewSession(context.Background(), SessionOptions{DayOfMonth: 7})
+	session.SetData(nil, rows, engine.DateRange{}, "fixture")
+	s := newRunningServer(t, Options{Session: session})
+
+	totals := decodeOverviewPage(t, overviewRequest(t, s, "POST", "/api/overview/query", `{}`)).Totals
+	assert.Equal(t, "$0.00", totals.TotalProjectedDisplay)
+	assert.Empty(t, totals.Notes)
+	assert.Empty(t, snapshotTotals(session).Notes)
+
+	session.Ready(rows)
+	totals = decodeOverviewPage(t, overviewRequest(t, s, "POST", "/api/overview/query", `{}`)).Totals
+	assert.Equal(t, "n/a", totals.TotalProjectedDisplay)
+	assert.Len(t, totals.Notes, 1)
+	assert.Len(t, snapshotTotals(session).Notes, 1)
+}
+
+func snapshotTotals(session *Session) OverviewTotalsPayload {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	return session.snapshotLocked().Totals
 }
