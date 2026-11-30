@@ -469,9 +469,9 @@ Overall Health: WARNING
 Each tag budget is charged the cost of the resources its selector matches,
 counted the same way as provider and type budgets: the monthly estimate for
 `cost projected` and `overview`, and month-to-date spend for `cost actual`.
-FinFocus reads a resource's tags from its `tagsAll` property, or from `tags`
-when `tagsAll` is absent. Secret tag values and tags with credential-like
-names, such as `api_token`, never match a selector.
+FinFocus reads a resource's tags from its `tagsAll` property, with the
+values in its own `tags` taking precedence. Secret tag values and tags with
+credential-like names, such as `api_token`, never match a selector.
 
 When a resource matches multiple tag budgets, cost is allocated to the highest priority budget only:
 

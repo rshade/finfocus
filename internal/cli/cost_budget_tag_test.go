@@ -220,3 +220,21 @@ func TestOverviewBudgetSpendReadsProjectedTags(t *testing.T) {
 		"urn:active":  {"team": "platform"},
 	}, spend.Tags)
 }
+
+func TestMonthToDateSpendPricesGroupedWindowPerResource(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	fetcher := &windowFetcher{}
+	requestFor := windowRequest(func(_ context.Context, from, to time.Time) (engine.ActualCostRequest, error) {
+		return engine.ActualCostRequest{From: from, To: to, GroupBy: "type"}, nil
+	})
+	shown := engine.ActualCostRequest{From: startOfMonth(now), GroupBy: "type"}
+
+	_, err := monthToDateSpend(context.Background(), io.Discard, fetcher, costActualParams{},
+		requestFor, shown, []engine.CostResult{{ResourceID: "aggregated-2-resources"}}, now)
+
+	require.NoError(t, err)
+	require.Len(t, fetcher.requests, 1, "grouped shown results are not reused")
+	assert.Empty(t, fetcher.requests[0].GroupBy)
+}

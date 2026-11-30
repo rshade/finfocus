@@ -1459,6 +1459,12 @@ func ResourceTags(properties map[string]any) map[string]string {
 	return tags
 }
 
+// UserTags returns the resource's own tags input, without the provider
+// defaults that tagsAll adds. Pulumi secret values are left out.
+func UserTags(properties map[string]any) map[string]string {
+	return extractTagMap(properties, "tags")
+}
+
 // extractTagMap returns a map[string]string of tags stored under the given key in properties.
 // It looks up properties[key] and, if present and a map, copies its entries into a string map.
 // Non-string values are converted to their string representation; unsupported types or a missing key return an empty map.

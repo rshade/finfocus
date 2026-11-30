@@ -34,6 +34,14 @@ func TestBudgetTags(t *testing.T) {
 			want: map[string]string{"team": "platform", "env": "prod"},
 		},
 		{
+			name: "new tags win over a stale tagsAll",
+			properties: map[string]any{
+				"tags":    map[string]any{"team": "platform"},
+				"tagsAll": map[string]any{"team": "data", "ManagedBy": "pulumi"},
+			},
+			want: map[string]string{"team": "platform", "ManagedBy": "pulumi"},
+		},
+		{
 			name: "secret values and credential-named keys are left out",
 			properties: map[string]any{"tags": map[string]any{
 				"team": "platform", "owner": secret, "api_token": "abc", "DbPassword": "hunter2",
@@ -67,13 +75,17 @@ func TestBudgetTagIndex(t *testing.T) {
 	index := engine.BudgetTagIndex([]engine.ResourceDescriptor{
 		tagged("urn:web", "create", "platform"),
 		tagged("urn:old", "delete", "data"),
-		tagged("urn:swap", "delete-replaced", "before"),
 		tagged("urn:swap", "create-replacement", "after"),
+		tagged("urn:swap", "delete-replaced", "before"),
+		tagged("urn:swap2", "delete-replaced", "before"),
+		tagged("urn:swap2", "create-replacement", "after"),
 		{ID: "urn:bare", Type: "aws:s3/bucket:Bucket"},
 	})
 
 	assert.Equal(t, map[string]map[string]string{
-		"urn:web":  {"team": "platform"},
-		"urn:swap": {"team": "after"},
+		"urn:web":   {"team": "platform"},
+		"urn:old":   {"team": "data"},
+		"urn:swap":  {"team": "after"},
+		"urn:swap2": {"team": "after"},
 	}, index)
 }

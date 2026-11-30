@@ -1343,8 +1343,10 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   `budgetSpend.Tags` (resource ID to tags) beside its results, built by
   `engine.BudgetTagIndex` from the descriptors it priced (the month-to-date
   request for `cost actual`) or `engine.BudgetTags` per overview row. Tags are
-  `proto.ResourceTags` (`tagsAll`, else `tags`, no secrets) minus credential
-  names. A new command that evaluates scoped budgets must fill `Tags`, or its
+  `proto.ResourceTags` (`tagsAll`, else `tags`, no secrets) with
+  `proto.UserTags` laid over it (a preview can pair a stale `tagsAll` with new
+  `tags`), minus credential names. `cost actual` evaluates ungrouped results:
+  a grouped row's aggregate ID matches no tags. A new command that evaluates scoped budgets must fill `Tags`, or its
   tag budgets read $0.
 - Budget spend basis (#2271, #2275): every evaluation names an
   `engine.SpendBasis`. `SpendBasisFullPeriod` (cost projected, overview,
