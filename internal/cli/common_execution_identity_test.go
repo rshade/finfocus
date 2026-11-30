@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/rs/zerolog"
@@ -67,10 +68,11 @@ func TestCreateRouterForEngine_WarnsOnUnmatchedEntries(t *testing.T) {
 	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
 	installed := filepath.Join(home, "plugins", "cloudzero", "v0.1.1")
 	require.NoError(t, os.MkdirAll(installed, 0o755))
-	require.NoError(
-		t,
-		os.WriteFile(filepath.Join(installed, "finfocus-plugin-cloudzero"), []byte("#!/bin/sh\n"), 0o755),
-	)
+	binary := "finfocus-plugin-cloudzero"
+	if runtime.GOOS == "windows" {
+		binary += ".exe" // discovery looks for the .exe on Windows
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(installed, binary), []byte("#!/bin/sh\n"), 0o755))
 
 	cfg := config.New()
 	cfg.Routing = &config.RoutingConfig{Plugins: []config.PluginRouting{
