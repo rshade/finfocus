@@ -181,13 +181,18 @@ budget, and the other commands compare a monthly estimate:
   from local midnight by your UTC offset.
 
 When only a global budget is configured and its `exit_on_threshold` is on,
-every configured global alert is a gate: an 80% `actual` alert fails the run
-at 80%. Once any provider, tag, or type budget is configured, the run checks
-each scope's health instead, the global one included. A scope fails the run
-only when its amount reaches `CRITICAL` (90%) or `EXCEEDED` (100%) of its
-budget and its own `exit_on_threshold`, or `cost.budgets.exit_on_threshold`
-when that's unset, is on. Its configured alerts, including `forecasted` ones,
-don't each fail the run.
+every configured global alert is a gate. An exceeded alert fails the run with
+the configured `exit_code` (default 1), so an 80% `actual` alert fails it at
+80%. An `exit_code` of 0 only warns: the run prints `WARNING:` and exits 0.
+
+Once any provider, tag, or type budget is configured, the run checks each
+scope's health instead, the global one included. A scope fails the run only
+when its amount reaches `CRITICAL` (90%) or `EXCEEDED` (100%) of its budget
+and its own `exit_on_threshold`, or `cost.budgets.exit_on_threshold` when
+that's unset, is on. It exits with that scope's `exit_code`, or
+`cost.budgets.exit_code`, default 1. This check has no warning-only mode: an
+`exit_code` of 0 still fails the run with exit code 1. Configured alerts,
+including `forecasted` ones, don't each fail the run.
 
 ### Environment Variables
 
