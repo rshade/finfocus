@@ -199,7 +199,7 @@ or unparsable version is accepted with a warning in the output channel.
   | Cursor | 1.105.1 | mid-2026 | Pending (T073) |
   | Windsurf | 1.98 | 2025 | Pending (T073) |
   | VSCodium | 1.143 | October 2026 | Pending (T073) |
-  | VS Code (minimum) | 1.90 | declared | Pending (T072) |
+  | VS Code (minimum) | 1.90 | declared | CI on PR #2244 (1.90.0 and stable); local stable 1.147.0 on 2026-11-20 (T072) |
 
   The Windsurf figure is the oldest and least current; T073 replaces every
   row with the version each installed editor reports (Help > About), and the

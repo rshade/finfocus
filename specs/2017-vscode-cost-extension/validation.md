@@ -757,9 +757,9 @@ by file because they do not carry requirement IDs. Everything was run on Linux
 | FR-016, FR-017, FR-018 (annotations, side bar, open the declaration) | Verified | `test/unit/{annotations,dashboard}.test.js`, `test/editor/{annotations,dashboard}.test.js`; ISS-002 re-checked in the web workbench |
 | FR-019, FR-020 (stack choice, passphrase) | Verified | `test/unit/projects.test.js`, `test/unit/scheduler.test.js`, `test/editor/preview.test.js` |
 | FR-021 (CLI errors passed through, no secrets) | Verified | "Secret, error, and path safety (T083)", `test/unit/hover_safety.test.js` |
-| FR-023 (minimum finfocus version) | Partial | `test/unit/version.test.js`, `test/editor/readiness.test.js`. `minFinfocusVersion` is not yet confirmed against a released core (T072) |
-| FR-024, FR-024a (one package, own release line) | Partial | VSIX contents inspected locally (T072); the release workflow has not run on CI |
-| FR-025 (supported editor API level) | Partial | The editor job runs both `minimum-api` (1.90.0) and `stable` through `pnpm run test:editor`, and passes on Linux, macOS and Windows in CI (PR #2244). Open: the other editors and the .NET fixture (T072, T073), and `minFinfocusVersion` against a released core |
+| FR-023 (minimum finfocus version) | Verified | `test/unit/version.test.js`, `test/editor/readiness.test.js`, and "Released core minimum (T072, 2026-11-20)": `minFinfocusVersion` is 0.5.10, checked against the published binary |
+| FR-024, FR-024a (one package, own release line) | Verified | VSIX contents inspected locally (T072), and "First extension release (2026-11-20)": the release workflow published `vscode-finfocus-v0.1.0` on CI, and the core release workflows skipped the tag |
+| FR-025 (supported editor API level) | Partial | The editor job runs both `minimum-api` (1.90.0) and `stable` through `pnpm run test:editor`, and passes on Linux, macOS and Windows in CI (PR #2244). Open: the other editors (T073) |
 | FR-026 (renaming a JSON field fails a test) | Verified | `test/unit/result.test.js` mutates every path in `contract/overview-fields.json`; Go `RemovingAnyRequiredFieldIsDetected` and `RetypingAnyRequiredFieldIsDetected` |
 | FR-027 (keyboard and screen reader) | Partial | Labels and keyboard paths are tested in `test/unit/dashboard.test.js` and `test/editor/dashboard.test.js`. NVDA and VoiceOver, high contrast and zoom are open (T067, owner) |
 | FR-028 (stop owned processes, bounded shutdown) | Partial | `test/integration/shutdown.test.js`, `test/unit/{runner,scheduler,processTree}.test.js` and the real-CLI shutdown tests; the fixture-based tests pass on Linux, macOS and Windows in CI (ISS-003), and the real-CLI tests with a Pulumi child and a plugin pass on all three (2026-11-19, "Cross-OS process ownership and .NET"), as do T016's process tests on macOS and a Windows job-object kill test |
@@ -770,11 +770,11 @@ by file because they do not carry requirement IDs. Everything was run on Linux
 | SC-005 (field rename fails the build) | Verified | see FR-026 |
 | SC-006 (typing stays responsive during a preview) | Verified, one run | "Real-CLI performance run": the extension added no pause over 100 ms; one run, stable only |
 
-Open gates, none checked off here (2026-11-19): T067 (assistive technology),
-T072 (`minFinfocusVersion` against a released core), T073 (four editors on
-three OSes) and T074 (WSL, SSH, dev container), tracked in
-<https://github.com/rshade/finfocus/issues/2267>; T029, T058 and T086 are
-closed by "Cross-OS process ownership and .NET". The follow-up issue
+Open gates, none checked off here (2026-11-20): T067 (assistive technology),
+T073 (four editors on three OSes) and T074 (WSL, SSH, dev container), tracked in
+<https://github.com/rshade/finfocus/issues/2267>; T072 is closed by "Released
+core minimum", and T029, T058 and T086 are closed by "Cross-OS process
+ownership and .NET". The follow-up issue
 <https://github.com/rshade/finfocus/issues/2199> was checked on 2026-11-18: it
 is open, labeled `enhancement`, `web-ui`, `effort/small`, and holds layout
 only.
@@ -888,6 +888,43 @@ below.
   125 of 132 exported declarations, 94.7% (an AST count; the gaps are in
   fixture programs under `testdata/`, two fixture-plugin methods and
   `internal/pulumi.Run`).
+
+## Released core minimum (T072, 2026-11-20)
+
+The earlier T072 notes stay as the record of those days. This section is the
+close-out.
+
+- **Binary**: the published `finfocus` 0.5.10 linux-amd64 archive, with its
+  checksum checked against the release `checksums.txt`. `finfocus --version`
+  prints `finfocus version 0.5.10`. This is the first release whose changelog
+  includes the editor location work (`#2244`).
+- **Locations**: a state-only overview of the deployed Node.js fixture
+  (`testdata/sourcepos/nodejs/program`, stack `dev`, local file backend,
+  Pulumi 3.272.0) returned 9 resources. Eight have `location` (one example is
+  `lib/box.js` line 14, column 5) and one does not.
+- **Real CLI**: `test/integration/real_cli_shutdown.test.js` passed both cases
+  against that binary and the recorder plugin built from this tree. Each stop
+  left no plugin or Pulumi child. `vscode-test --label stable --grep
+  'annotations against the real CLI'` passed on VS Code 1.147.0: display
+  strings, counts, and the missing location matched the CLI JSON.
+- **Floor**: `packages/vscode-finfocus/package.json` sets
+  `minFinfocusVersion` to `0.5.10`. The published `vscode-finfocus` 0.1.0
+  still declares 0.5.8; this floor applies to the next extension release.
+- **Already recorded**: the Python fixture was captured, and the .NET fixture
+  records no source positions, so neither still blocks this gate. The VS Code
+  1.90.0 and stable editor suites remain the CI evidence from PR #2244. This
+  session did not re-run the 1.90 editor job.
+
+## First extension release (2026-11-20)
+
+- **Release run**: `Release VS Code extension` succeeded for the tag
+  `vscode-finfocus-v0.1.0`
+  (<https://github.com/rshade/finfocus/actions/runs/44673496660>). The release
+  holds `vscode-finfocus-0.1.0.vsix` and `SHA256SUMS`, which records
+  `81d88d3981125f9cec4ff32d2d867d69a25f109f9c952a2f70aabdfc97e28b81`.
+- **Tag guards**: for that tag, `GoReleaser`, `Nightly Tests` and
+  `Release monorepo plugin` were skipped, so the `vscode-finfocus-` exclusions
+  from the 2026-11-17 packaging work held.
 
 ## Completion gates
 
