@@ -374,6 +374,10 @@ func (r *DefaultRouter) SelectPlugins(
 		if r.hasMatch(matches, client) {
 			continue
 		}
+		// A plugin whose entry lists patterns is routed only by them.
+		if pcfg, ok := r.configFor[client]; ok && len(pcfg.Patterns) > 0 {
+			continue
+		}
 
 		// Check if this client matches the provider
 		matchReason := r.matchesProvider(client, provider)

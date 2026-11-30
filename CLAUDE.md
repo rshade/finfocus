@@ -1083,6 +1083,9 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   `createRouterForEngine` warns about unless they name an installed plugin
   that was not loaded. With one plugin, a feature rule cannot keep it off a
   feature: an empty router result falls back to every client.
+- A plugin whose effective entry lists `patterns` is routed only by them:
+  the automatic provider pass skips it. The engine's empty-route fallback
+  can still reach it when no other plugin matches.
 - Higher priority number wins. No routing config means no router. The engine
   then asks every client whose advertised providers include the resource, or
   that advertise none. The same filter applies when a configured router returns
