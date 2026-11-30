@@ -194,10 +194,10 @@ func TestSelectPlugins_PatternRouting(t *testing.T) {
 			wantReasons: []MatchReason{MatchReasonPattern, MatchReasonAutomatic},
 		},
 		{
-			name:        "EC2 resource matches only the plugin without patterns",
+			name:        "EC2 resource matches both AWS plugins by provider (sorted by priority)",
 			resource:    engine.ResourceDescriptor{Type: "aws:ec2/instance:Instance"},
-			wantPlugins: []string{"aws-public"}, // eks-costs is routed only by its pattern
-			wantReasons: []MatchReason{MatchReasonAutomatic},
+			wantPlugins: []string{"eks-costs", "aws-public"}, // eks-costs has priority 30, aws-public has 10
+			wantReasons: []MatchReason{MatchReasonAutomatic, MatchReasonAutomatic},
 		},
 	}
 
@@ -345,10 +345,10 @@ func TestSelectPlugins_SourceAttribution(t *testing.T) {
 		resource := engine.ResourceDescriptor{Type: "aws:ec2:Instance"}
 		matches := router.SelectPlugins(ctx, resource, "ProjectedCosts")
 
-		// eks-costs is routed only by its pattern, so only aws-public matches
-		require.Len(t, matches, 1)
-		assert.Equal(t, "aws-public", matches[0].Client.Name)
-		assert.Equal(t, "automatic", matches[0].Source)
+		// Both plugins support AWS, so both match via automatic routing
+		require.Len(t, matches, 2)
+		assert.Equal(t, "automatic", matches[0].Source) // eks-costs (priority 30)
+		assert.Equal(t, "automatic", matches[1].Source) // aws-public (priority 10)
 	})
 }
 

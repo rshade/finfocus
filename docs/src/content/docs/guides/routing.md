@@ -240,6 +240,8 @@ patterns:
 
 **Pattern Precedence**: Patterns override automatic provider matching. If a
 pattern matches, the resource routes to that plugin regardless of provider.
+A resource that matches none of a plugin's patterns can still reach that
+plugin through automatic provider matching.
 
 #### `priority` (optional)
 
@@ -367,6 +369,14 @@ routing:
 - `aws:eks:Cluster` → eks-costs (pattern match)
 - `aws:rds:Instance` → rds-optimizer (pattern match)
 - `aws:ec2:Instance` → aws-public (provider match)
+
+Patterns add matches; they don't limit a plugin to them. A plugin with
+patterns still gets automatic provider matching for every other resource type
+it advertises, at its own priority. If eks-costs advertises `aws`,
+`aws:ec2:Instance` goes to eks-costs (priority 30) first and to aws-public
+second. To have the general plugin answer those types first, give the
+specialized plugin a lower priority. To keep it off them entirely, use a plugin
+that advertises only the types it prices.
 
 ### Pattern 4: Priority Chain with Fallback
 
