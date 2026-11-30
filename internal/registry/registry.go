@@ -74,6 +74,9 @@ func (r *Registry) ListPlugins() ([]PluginInfo, error) {
 		}
 
 		for _, version := range versions {
+			if isInstallWorkDir(version.Name()) {
+				continue
+			}
 			versionPath := filepath.Join(pluginPath, version.Name())
 			// Use os.Stat (not version.IsDir) so symlinks-to-directories are followed (#750).
 			versionInfo, versionStatErr := os.Stat(versionPath)

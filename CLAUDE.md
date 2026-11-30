@@ -1008,6 +1008,21 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   `ListLatestPlugins` order, sorted by name (router priority ties rely on it).
 - With `region` in `plugin.metadata.json`, discovery looks for
   `finfocus-plugin-<name>-<region>` first.
+- Installs are atomic (`stage.go`, #2294): `installRelease` extracts, finds the
+  binary, and writes metadata in `<plugins>/<name>/.finfocus-staging-*`, then
+  renames it to the version directory. `--force` moves the old version to
+  `.finfocus-replaced-<version>` first and puts it back if the rename fails, so
+  a forced reinstall replaces the whole directory (old files are not merged).
+  With no `--metadata`, it keeps the installed `plugin.metadata.json`
+  (`installMetadata`), so a region pin survives a reinstall or dashboard retry.
+  Discovery, `RemoveOtherVersions`, and the filesystem fallback of `Remove`
+  skip both names (`isInstallWorkDir`). Install, `Remove`, and
+  `RemoveOtherVersions` run recovery first under the plugin lock: staging is
+  removed, and a replaced directory is restored when its version is missing
+  (never deleted then). Deleting a version deletes its replaced copy first
+  (`removeVersionDir`) and stops if that fails, so a removed version cannot
+  come back. Provenance is saved after the rename, so the provenance-failure
+  rule below is unchanged.
 - Only a confirmed checksum mismatch is fatal, unless secure plugin mode is on
   (see "Secure plugin mode" above); `--skip-checksum` exists.
   The dashboard catalog path does not offer that flag. A missing
