@@ -322,7 +322,8 @@ func TestGetWithForeignOriginRejected(t *testing.T) {
 
 // TestFetchMetadataRejectsOtherSites covers requests a browser sends without
 // an Origin header, such as an <img> on another localhost port: the session
-// cookie is still attached, so only Sec-Fetch-Site tells them apart.
+// cookie is still attached, so only the Sec-Fetch headers tell them apart. A
+// link followed to the root shell is a top-level navigation and is admitted.
 func TestFetchMetadataRejectsOtherSites(t *testing.T) {
 	t.Parallel()
 	s := newRunningServer(t, Options{})
@@ -330,11 +331,32 @@ func TestFetchMetadataRejectsOtherSites(t *testing.T) {
 
 	tests := []struct {
 		name string
+		path string
 		site string
+		mode string
+		dest string
 		want int
 	}{
 		{name: "other localhost port", site: "same-site", want: http.StatusForbidden},
 		{name: "other website", site: "cross-site", want: http.StatusForbidden},
+		{
+			name: "image on other localhost port",
+			site: "same-site",
+			mode: "no-cors",
+			dest: "image",
+			want: http.StatusForbidden,
+		},
+		{
+			name: "link from other localhost port",
+			site: "same-site",
+			mode: "navigate",
+			dest: "document",
+			want: http.StatusOK,
+		},
+		{
+			name: "link to an api path", path: "/api/config",
+			site: "same-site", mode: "navigate", dest: "document", want: http.StatusForbidden,
+		},
 		{name: "spa request", site: "same-origin", want: http.StatusOK},
 		{name: "user navigation", site: "none", want: http.StatusOK},
 		{name: "non-browser client", site: "", want: http.StatusOK},
@@ -342,11 +364,21 @@ func TestFetchMetadataRejectsOtherSites(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, s.BaseURL()+"/", nil)
+			path := tt.path
+			if path == "" {
+				path = "/"
+			}
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, s.BaseURL()+path, nil)
 			require.NoError(t, err)
 			req.AddCookie(cookie)
-			if tt.site != "" {
-				req.Header.Set("Sec-Fetch-Site", tt.site)
+			for key, value := range map[string]string{
+				"Sec-Fetch-Site": tt.site,
+				"Sec-Fetch-Mode": tt.mode,
+				"Sec-Fetch-Dest": tt.dest,
+			} {
+				if value != "" {
+					req.Header.Set(key, value)
+				}
 			}
 			resp, err := noRedirectClient().Do(req)
 			require.NoError(t, err)

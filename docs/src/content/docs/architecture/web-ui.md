@@ -225,7 +225,7 @@ plugin calls and `pulumi preview`, so it defends against each of those paths.
 | Token leaking through history, logs, or referrers | The token is exchanged once for an `HttpOnly` cookie, followed by a redirect to `/`. Request logs omit query strings. `Referrer-Policy: no-referrer` is set. | A token in every URL would end up in browser history and logs on each reconnect. `EventSource` can't send custom headers, so the cookie carries authentication for the event stream. |
 | DNS rebinding (a hostile domain resolving to `127.0.0.1`) | The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`, or an exact `--allowed-host` | A rebinding page sends its own domain as `Host`, so the check rejects it. An allowed host is an exact, normalized name: no wildcards, no IP literals, no suffix matching. |
 | A web page submitting forms or `fetch` calls | `POST` requires the server's own `Origin` and `Content-Type: application/json` | Browsers don't let a cross-origin page send JSON without a preflight, and they always attach `Origin` to such requests. |
-| A page on another localhost port | `SameSite=Strict`, plus refusal of any request whose `Sec-Fetch-Site` isn't `same-origin` or `none` | `SameSite` treats all localhost ports as one site, so it doesn't help here. Some read requests call plugins and record history, and an `<img>` tag on another port could send one with the cookie and no `Origin`. `Sec-Fetch-Site` tells the server where the request really came from. |
+| A page on another localhost port | `SameSite=Strict`, plus refusal of any request whose `Sec-Fetch-Site` isn't `same-origin` or `none`. The one exception is a followed link to the root page: `GET /` with `Sec-Fetch-Mode: navigate` and `Sec-Fetch-Dest: document`. | `SameSite` treats all localhost ports as one site, so it doesn't help here. Some read requests call plugins and record history, and an `<img>` tag on another port could send one with the cookie and no `Origin`. `Sec-Fetch-Site` records where the request really came from. The browser sets the `Sec-Fetch-*` headers itself, so only a top-level page load can claim to be a navigation, and the root page starts nothing on the server. `/s/<stack>/` stays refused because loading it starts that stack. |
 | Two `finfocus --web` sessions overwriting each other | The cookie name includes the port: `finfocus_session_<port>` | Cookies aren't isolated by port. |
 | Injected or third-party script | `Content-Security-Policy: default-src 'self'` and no CDN assets | The page runs only the scripts the binary ships. |
 
@@ -244,9 +244,11 @@ tightens the cookie.
 token cookie when the TCP peer is loopback, the `Host` is allowed, and the
 `Tailscale-User-Login` header appears once and names an `--allowed-user`. It
 issues no cookie, and the Origin, `Sec-Fetch-Site`, and Content-Type checks
-still run. Because the port is loopback, any local process can send that
-header, so identity mode trades the token barrier against local processes for
-convenience. Both are opt-in. Without them the middleware is unchanged.
+still run. Those checks admit a top-level link to the root page from another
+site, so a shared proxy URL opens the dashboard. Because the port is loopback,
+any local process can send that header, so identity mode trades the token
+barrier against local processes for convenience. Both are opt-in. Without them
+the middleware is unchanged.
 
 ### What the browser can see
 

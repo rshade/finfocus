@@ -433,7 +433,7 @@ called with the wrong method, gets `404` / `not_found` (`unknown path`).
 | `GET /?token=<wrong>` | 401 | `unauthorized` | `invalid session token; open the URL printed in the terminal` |
 | Any other request without the session cookie | 401 | `unauthorized` | `valid session cookie required; open the URL printed in the terminal` |
 | `Host` other than `127.0.0.1:<port>` or `localhost:<port>` | 403 | `forbidden` | `host header is not this server` |
-| `Sec-Fetch-Site` present and other than `same-origin` or `none` | 403 | `forbidden` | `request is not from this server` |
+| `Sec-Fetch-Site` present and other than `same-origin` or `none`, except a followed link to the root page (`GET /` with `Sec-Fetch-Site` `same-site` or `cross-site`, `Sec-Fetch-Mode: navigate`, and `Sec-Fetch-Dest: document`) | 403 | `forbidden` | `request is not from this server` |
 | `Origin` other than the server's own | 403 | `forbidden` | `origin is not this server` |
 | `POST` without `Origin` | 403 | `forbidden` | `origin header required` |
 | `POST` whose `Content-Type` isn't `application/json` | 415 | `unsupported_media_type` | `Content-Type must be application/json` |

@@ -467,11 +467,17 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 // Content-Type; a GET that carries an Origin header must match too. Some GETs
 // call plugins and record history, and a page on another localhost port can
 // send one with the cookie and no Origin (an <img>), so browser requests whose
-// Sec-Fetch-Site is neither same-origin nor a direct navigation are refused.
+// Sec-Fetch-Site is neither same-origin nor a direct navigation are refused,
+// except a followed link to the root shell (isShellNavigation).
 func (s *Server) requestHardening(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Header.Get("Sec-Fetch-Site") {
 		case "", "same-origin", "none":
+		case "same-site", "cross-site":
+			if !isShellNavigation(r) {
+				s.writeError(w, http.StatusForbidden, "forbidden", "request is not from this server")
+				return
+			}
 		default:
 			s.writeError(w, http.StatusForbidden, "forbidden", "request is not from this server")
 			return
@@ -498,6 +504,18 @@ func (s *Server) requestHardening(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// isShellNavigation reports whether r is a top-level page load of the root
+// shell, as a browser sends when a user follows a link from another site. The
+// root shell starts nothing on the server, and the browser sets the Sec-Fetch
+// headers itself, so no page can send them from an <img>, a fetch, or a frame.
+// /s/<name>/ is excluded because loading it activates that stack.
+func isShellNavigation(r *http.Request) bool {
+	return r.Method == http.MethodGet &&
+		r.URL.Path == "/" &&
+		r.Header.Get("Sec-Fetch-Mode") == "navigate" &&
+		r.Header.Get("Sec-Fetch-Dest") == "document"
 }
 
 // isOwnOrigin reports whether origin is this server's own origin on either

@@ -437,6 +437,10 @@ URL and the proxy URL on stdout.
 > loopback port and send the header itself. Use it only on a machine whose
 > local users you trust.
 
+- A link to `https://dash.example.ts.net/` opens the dashboard from chat, an
+  issue, or another site. A link to one stack's address (`/s/<stack>/`) is
+  refused with 403 when followed from another site, because opening it starts
+  that stack. Open the root page and pick the stack's tab instead.
 - Tailscale Serve sets `Tailscale-User-Login` for tailnet traffic only and
   strips client-supplied copies. Tailscale Funnel traffic and tagged devices
   carry no login, so use the token URL there.
