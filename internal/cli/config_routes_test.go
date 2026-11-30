@@ -468,6 +468,37 @@ func TestConfigRoutesTestPatternPluginKeepsProviderMatches(t *testing.T) {
 	assert.Contains(t, output, "automatic")
 }
 
+// TestConfigRoutesTestUncataloguedPatternPluginMatchesOnlyItsPatterns checks
+// that a pattern-only plugin the catalog does not list is simulated by its
+// patterns alone: with no catalog providers, a type outside them matches nothing.
+//
+//nolint:paralleltest // t.Setenv changes the process-wide environment (via setupConfigRoutesTest)
+func TestConfigRoutesTestUncataloguedPatternPluginMatchesOnlyItsPatterns(t *testing.T) {
+	setupConfigRoutesTest(t, "my-local-plugin")
+
+	cfg := config.New()
+	cfg.Routing = &config.RoutingConfig{
+		Plugins: []config.PluginRouting{
+			{
+				Name:     "my-local-plugin",
+				Priority: 10,
+				Patterns: []config.ResourcePattern{{Type: "glob", Pattern: "aws:eks:*"}},
+			},
+		},
+	}
+	require.NoError(t, cfg.Save())
+
+	routesCmd, buf := newTestConfigRoutesCmd(t)
+	routesCmd.SetArgs([]string{"test", "aws:ec2/instance:Instance"})
+	require.NoError(t, routesCmd.Execute())
+	assert.Contains(t, buf.String(), "No plugins match")
+
+	routesCmd, buf = newTestConfigRoutesCmd(t)
+	routesCmd.SetArgs([]string{"test", "aws:eks:Cluster"})
+	require.NoError(t, routesCmd.Execute())
+	assert.Contains(t, buf.String(), "my-local-plugin")
+}
+
 //nolint:paralleltest // t.Setenv changes the process-wide environment (via setupConfigRoutesTest)
 func TestConfigRoutesTestMissingArg(t *testing.T) {
 	setupConfigRoutesTest(t)
