@@ -1014,7 +1014,8 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   `.finfocus-replaced-<version>` first and puts it back if the rename fails, so
   a forced reinstall replaces the whole directory (old files are not merged).
   With no `--metadata`, it keeps the installed `plugin.metadata.json`
-  (`installMetadata`), so a region pin survives a reinstall or dashboard retry.
+  (`installMetadata`), so a region pin survives a reinstall or dashboard retry;
+  a failed write of those kept values fails the install and keeps the old one.
   Discovery, `RemoveOtherVersions`, and the filesystem fallback of `Remove`
   skip both names (`isInstallWorkDir`). Install, `Remove`, and
   `RemoveOtherVersions` run recovery first under the plugin lock: staging is

@@ -365,8 +365,8 @@ func (i *Installer) installRelease(
 	// Override region in asset hints if user supplied region via --metadata,
 	// or a forced reinstall keeps the installed version's region.
 	metadata := installMetadata(opts, installDir, report)
-	if metadata != nil {
-		if region, ok := metadata["region"]; ok && region != "" {
+	if metadata.values != nil {
+		if region, ok := metadata.values["region"]; ok && region != "" {
 			if hints == nil {
 				hints = &AssetNamingHints{}
 			}

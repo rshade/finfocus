@@ -97,21 +97,29 @@ func removeInstallWorkDir(path string, report progressReport) {
 	}
 }
 
+// stagedMetadata is what an install writes to plugin.metadata.json. kept
+// marks values read from the version being replaced: the staged directory
+// replaces that version whole, so losing them would drop a pin, such as a
+// region, that the user set on an earlier install.
+type stagedMetadata struct {
+	values map[string]string
+	kept   bool
+}
+
 // installMetadata is the metadata this install writes. A forced reinstall
-// without --metadata keeps the installed version's metadata, such as its
-// region pin, because the staged directory replaces the old one whole.
-func installMetadata(opts InstallOptions, installDir string, report progressReport) map[string]string {
+// without --metadata keeps the installed version's metadata.
+func installMetadata(opts InstallOptions, installDir string, report progressReport) stagedMetadata {
 	if len(opts.Metadata) > 0 || !opts.Force {
-		return opts.Metadata
+		return stagedMetadata{values: opts.Metadata}
 	}
 	existing, err := ReadPluginMetadata(installDir)
 	if err != nil {
 		if !errors.Is(err, ErrMetadataNotFound) {
 			report.msg(fmt.Sprintf("Warning: not keeping the installed plugin metadata: %v", err))
 		}
-		return nil
+		return stagedMetadata{}
 	}
-	return existing
+	return stagedMetadata{values: existing, kept: true}
 }
 
 // stageRelease extracts archivePath into a new staging directory beside
@@ -121,7 +129,7 @@ func installMetadata(opts InstallOptions, installDir string, report progressRepo
 func stageRelease(
 	ctx context.Context,
 	archivePath, installDir, name string,
-	metadata map[string]string,
+	metadata stagedMetadata,
 	report progressReport,
 ) (string, error) {
 	pluginPath := filepath.Dir(installDir)
@@ -142,7 +150,7 @@ func stageRelease(
 func fillStaged(
 	ctx context.Context,
 	archivePath, staged, name string,
-	metadata map[string]string,
+	metadata stagedMetadata,
 	report progressReport,
 ) error {
 	if err := os.Chmod(staged, dirPerm); err != nil {
@@ -162,8 +170,11 @@ func fillStaged(
 		return err
 	}
 
-	if len(metadata) > 0 {
-		if err := WritePluginMetadata(staged, metadata); err != nil {
+	if len(metadata.values) > 0 {
+		if err := WritePluginMetadata(staged, metadata.values); err != nil {
+			if metadata.kept {
+				return fmt.Errorf("failed to keep the installed plugin metadata: %w", err)
+			}
 			report.msg(fmt.Sprintf("Warning: failed to write plugin metadata: %v", err))
 		}
 	}

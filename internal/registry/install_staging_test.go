@@ -1,6 +1,8 @@
 package registry
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -526,5 +528,63 @@ func TestInstallReleaseForceWithCorruptArchiveKeepsPreviousVersion(t *testing.T)
 	installDir := filepath.Join(pluginDir, name, stagingTestVersion)
 	assert.DirExists(t, installDir)
 	requireCompleteOrAbsent(t, installDir, name, "old")
+	assert.Empty(t, installWorkEntries(t, filepath.Join(pluginDir, name)))
+}
+
+// blockedMetadataArchive builds a platform archive with the plugin binary and
+// a directory named plugin.metadata.json, so writing metadata into the
+// extracted tree fails.
+func blockedMetadataArchive(t *testing.T, name, content string) []byte {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "archive")
+	blocker := pluginMetadataFile + "/keep"
+	if runtime.GOOS == osWindows {
+		path += extZip
+		createTestZip(t, path, map[string]string{stagingBinaryName(name): content, blocker: "x"})
+	} else {
+		path += extTarGz
+		f, err := os.Create(path)
+		require.NoError(t, err)
+		gw := gzip.NewWriter(f)
+		tw := tar.NewWriter(gw)
+		for entry, mode := range map[string]int64{name: 0o755, blocker: 0o644} {
+			body := content
+			if entry == blocker {
+				body = "x"
+			}
+			require.NoError(t, tw.WriteHeader(&tar.Header{Name: entry, Mode: mode, Size: int64(len(body))}))
+			_, err = tw.Write([]byte(body))
+			require.NoError(t, err)
+		}
+		require.NoError(t, tw.Close())
+		require.NoError(t, gw.Close())
+		require.NoError(t, f.Close())
+	}
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return data
+}
+
+func TestInstallReleaseForceKeepsVersionWhenMetadataCannotBeKept(t *testing.T) {
+	t.Parallel()
+
+	name := "pinned-plugin"
+	installer, release, pluginDir := stagingInstaller(t, name, binaryArchive(t, name, "old"))
+	first := stagingOptions(pluginDir, false)
+	first.Metadata = map[string]string{"region": "us-west-2"}
+	_, err := installer.installRelease(context.Background(), name, release, "owner/"+name,
+		first, newProgressReport(nil, nil), nil)
+	require.NoError(t, err)
+
+	blocked, blockedRelease, _ := stagingInstaller(t, name, blockedMetadataArchive(t, name, "new"))
+	_, err = blocked.installRelease(context.Background(), name, blockedRelease, "owner/"+name,
+		stagingOptions(pluginDir, true), newProgressReport(nil, nil), nil)
+	require.Error(t, err, "a forced reinstall must not drop the metadata it keeps")
+
+	installDir := filepath.Join(pluginDir, name, stagingTestVersion)
+	requireCompleteOrAbsent(t, installDir, name, "old")
+	meta, err := ReadPluginMetadata(installDir)
+	require.NoError(t, err)
+	assert.Equal(t, "us-west-2", meta["region"])
 	assert.Empty(t, installWorkEntries(t, filepath.Join(pluginDir, name)))
 }
