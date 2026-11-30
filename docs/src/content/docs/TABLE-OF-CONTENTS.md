@@ -209,10 +209,9 @@ Welcome to FinFocus documentation. Use this page to navigate all available resou
 
 ### 📚 Meta Documentation
 
-| Page                          | Purpose                              |
-| ----------------------------- | ------------------------------------ |
-| [Documentation Plan](plan.md) | Documentation architecture strategy  |
-| [LLM Index](/finfocus/llms.txt)         | Machine-readable documentation index |
+| Page                            | Purpose                              |
+| ------------------------------- | ------------------------------------ |
+| [LLM Index](/finfocus/llms.txt) | Machine-readable documentation index |
 
 ---
 

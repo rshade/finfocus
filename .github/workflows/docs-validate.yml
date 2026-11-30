@@ -184,7 +184,6 @@ jobs:
         run: |
           required_files=(
             "docs/src/content/docs/README.md"
-            "docs/src/content/docs/plan.md"
             "docs/public/llms.txt"
             "docs/package.json"
             "docs/astro.config.mjs"
