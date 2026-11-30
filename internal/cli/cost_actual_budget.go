@@ -91,14 +91,11 @@ func startOfMonth(now time.Time) time.Time {
 
 // coverMonthToDate widens [from, to] to also cover the month to date, so one
 // Cloud history import serves both the shown query and the budget query. The
-// start never widens past the retention cutoff, where the import would clamp
-// it and report that the user's --from moved.
+// start widens only when the whole month is inside retention: a start at or
+// before the cutoff would be clamped by the import, which then reports that
+// the user's --from moved.
 func coverMonthToDate(from, to, now, cutoff time.Time) (time.Time, time.Time) {
-	start := startOfMonth(now)
-	if start.Before(cutoff) {
-		start = cutoff
-	}
-	if start.Before(from) {
+	if start := startOfMonth(now); start.After(cutoff) && start.Before(from) {
 		from = start
 	}
 	if now.After(to) {

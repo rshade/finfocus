@@ -189,7 +189,7 @@ func TestCoverMonthToDate(t *testing.T) {
 			"previous month only covers both", now.AddDate(0, -1, -5), now.AddDate(0, -1, 0), retention90,
 			now.AddDate(0, -1, -5), now,
 		},
-		{"short retention widens only to the cutoff", now.AddDate(0, 0, -1), now, retention7, retention7, now},
+		{"short retention keeps the start", now.AddDate(0, 0, -1), now, retention7, now.AddDate(0, 0, -1), now},
 		{
 			"a start before the cutoff is the user's",
 			now.AddDate(0, 0, -10),
