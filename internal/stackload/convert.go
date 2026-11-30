@@ -144,9 +144,9 @@ func diffInputs(oldState, newState *ingest.PulumiState) []engine.PropertyDiff {
 }
 
 // projectedPropertiesFromStep builds pricing properties for projected-cost calls
-// by deep-merging old state with new inputs:
+// by merging new inputs over old state with [ingest.MergeProperties]:
 //
-//	deepMerge(oldStateMerged, newState.inputs)
+//	MergeProperties(oldStateMerged, newState.inputs)
 //
 // This preserves unchanged state-derived fields while applying intended preview
 // changes, avoiding mispricing from "new inputs only" payloads.
@@ -164,67 +164,11 @@ func projectedPropertiesFromStep(step ingest.PulumiStep) map[string]any {
 		newInputs = step.Inputs
 	}
 
-	merged := deepMergeProperties(oldMerged, newInputs)
+	merged := ingest.MergeProperties(oldMerged, newInputs)
 	if len(merged) == 0 {
 		return nil
 	}
 	return merged
-}
-
-// deepMergeProperties recursively merges two maps and returns a fresh map.
-// Nested map[string]interface{} values are merged; all other override values
-// replace the base value.
-func deepMergeProperties(base, override map[string]any) map[string]any {
-	if len(base) == 0 && len(override) == 0 {
-		return nil
-	}
-	out := deepCopyProperties(base)
-	if out == nil {
-		out = make(map[string]any, len(override))
-	}
-	for k, v := range override {
-		existing, exists := out[k]
-		out[k] = deepMergeValue(exists, existing, v)
-	}
-	return out
-}
-
-func deepMergeValue(exists bool, baseValue, overrideValue any) any {
-	if !exists {
-		return deepCopyAny(overrideValue)
-	}
-	baseMap, baseIsMap := baseValue.(map[string]any)
-	overrideMap, overrideIsMap := overrideValue.(map[string]any)
-	if baseIsMap && overrideIsMap {
-		return deepMergeProperties(baseMap, overrideMap)
-	}
-	return deepCopyAny(overrideValue)
-}
-
-func deepCopyProperties(in map[string]any) map[string]any {
-	if in == nil {
-		return nil
-	}
-	out := make(map[string]any, len(in))
-	for k, v := range in {
-		out[k] = deepCopyAny(v)
-	}
-	return out
-}
-
-func deepCopyAny(v any) any {
-	switch t := v.(type) {
-	case map[string]any:
-		return deepCopyProperties(t)
-	case []any:
-		out := make([]any, len(t))
-		for i := range t {
-			out[i] = deepCopyAny(t[i])
-		}
-		return out
-	default:
-		return t
-	}
 }
 
 // formatDiffValue converts a property value to a human-readable string.

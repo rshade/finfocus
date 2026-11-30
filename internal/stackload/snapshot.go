@@ -67,7 +67,7 @@ func (s *Snapshot) Rows(ctx context.Context) ([]engine.OverviewRow, error) {
 	state := make([]engine.StateResource, len(s.State))
 	copy(state, s.State)
 	for i := range state {
-		state[i].Properties = deepCopyProperties(state[i].Properties)
+		state[i].Properties = ingest.CopyProperties(state[i].Properties)
 		state[i].CreatedAt = copyTime(state[i].CreatedAt)
 		state[i].ModifiedAt = copyTime(state[i].ModifiedAt)
 	}

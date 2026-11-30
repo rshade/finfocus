@@ -468,6 +468,11 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   must not update another engine's key. An empty digest omits the suffix.
   Tests of the process-wide helper must not run in parallel and must call
   `ResetPluginEnvDigestsForTest`.
+- `ingest.MergeProperties` (inputs over outputs) is the one merge rule for
+  state, preview, and projected step properties: nested maps merge key by key
+  (inputs win at any depth), while lists, scalars, and secret envelopes replace
+  whole. A shallow merge dropped output-only fields such as
+  `rootBlockDevice.volumeId` (#2258).
 - `__`-prefixed inputs (`__defaults`, `__provider`) are Pulumi internals; filter
   them from anything shown to users.
 - Analyzer import: `pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"`

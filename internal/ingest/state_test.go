@@ -835,3 +835,73 @@ func TestMapStateResource_SourcePositionIsNotAPricingProperty(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, want, got, "a recorded position must not change what a plugin is asked to price")
 }
+
+func TestMapStateResource_RootBlockDeviceKeepsVolumeID(t *testing.T) {
+	t.Parallel()
+
+	resource := ingest.StackExportResource{
+		URN:    "urn:pulumi:dev::project::aws:ec2/instance:Instance::win",
+		Type:   "aws:ec2/instance:Instance",
+		ID:     "i-0123456789abcdef0",
+		Custom: true,
+		Inputs: map[string]any{
+			"instanceType": "t3.large",
+			"rootBlockDevice": map[string]any{
+				"volumeSize": float64(50),
+				"volumeType": "gp3",
+			},
+		},
+		Outputs: map[string]any{
+			"instanceType": "t3.large",
+			"rootBlockDevice": map[string]any{
+				"volumeId":   "vol-0abc123",
+				"volumeSize": float64(50),
+				"volumeType": "gp3",
+				"iops":       float64(3000),
+				"throughput": float64(125),
+			},
+		},
+	}
+
+	desc, err := ingest.MapStateResource(resource)
+	require.NoError(t, err)
+
+	root, ok := desc.Properties["rootBlockDevice"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "vol-0abc123", root["volumeId"])
+	assert.InDelta(t, 50, root["volumeSize"], 0)
+
+	attrs := engine.BuildAttributes(context.Background(), desc.Properties)
+	require.NotNil(t, attrs)
+	sent := attrs.GetFields()["rootBlockDevice"].GetStructValue().GetFields()
+	assert.Equal(t, "vol-0abc123", sent["volumeId"].GetStringValue())
+	assert.InDelta(t, 50, sent["volumeSize"].GetNumberValue(), 0)
+}
+
+func TestMapStateResource_SecretNestedBlockIsNotSent(t *testing.T) {
+	t.Parallel()
+
+	resource := ingest.StackExportResource{
+		URN:    "urn:pulumi:dev::project::aws:ec2/instance:Instance::web",
+		Type:   "aws:ec2/instance:Instance",
+		Custom: true,
+		Inputs: map[string]any{"rootBlockDevice": map[string]any{
+			"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270",
+			"ciphertext":                       "input",
+		}},
+		Outputs: map[string]any{"rootBlockDevice": map[string]any{
+			"volumeId":   "vol-0abc123",
+			"volumeSize": float64(50),
+		}},
+	}
+
+	desc, err := ingest.MapStateResource(resource)
+	require.NoError(t, err)
+
+	root, ok := desc.Properties["rootBlockDevice"].(map[string]any)
+	require.True(t, ok)
+	assert.NotContains(t, root, "volumeId", "a secret input must not be merged with plain outputs")
+
+	attrs := engine.BuildAttributes(context.Background(), desc.Properties)
+	assert.NotContains(t, attrs.GetFields(), "rootBlockDevice")
+}

@@ -2,24 +2,10 @@ package ingest
 
 import (
 	"fmt"
-	"maps"
 
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/resourcetype"
 )
-
-// MergeProperties merges two property maps into a single map. Keys from the
-// inputs map override keys from the outputs map when they conflict. If both
-// inputs and outputs are nil, MergeProperties returns nil.
-func MergeProperties(outputs, inputs map[string]any) map[string]any {
-	if outputs == nil && inputs == nil {
-		return nil
-	}
-	result := make(map[string]any, len(outputs)+len(inputs))
-	maps.Copy(result, outputs)
-	maps.Copy(result, inputs)
-	return result
-}
 
 // MapResource converts a PulumiResource into an engine.ResourceDescriptor.
 // The returned descriptor contains the resource Type, URN as ID, the provider
