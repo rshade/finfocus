@@ -506,11 +506,24 @@ func (s *Server) requestHardening(next http.Handler) http.Handler {
 	})
 }
 
+// fromOtherSite reports whether the browser says r came from another site,
+// including another port on the same host.
+func fromOtherSite(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "same-site", "cross-site":
+		return true
+	default:
+		return false
+	}
+}
+
 // isShellNavigation reports whether r is a top-level page load of the root
 // shell, as a browser sends when a user follows a link from another site. The
 // root shell starts nothing on the server, and the browser sets the Sec-Fetch
 // headers itself, so no page can send them from an <img>, a fetch, or a frame.
-// /s/<name>/ is excluded because loading it activates that stack.
+// /s/<name>/ is excluded because loading it activates that stack. On a
+// multi-stack dashboard the shell would activate a stack from the address
+// fragment, so handleRoot marks such a page to wait for a tab pick.
 func isShellNavigation(r *http.Request) bool {
 	return r.Method == http.MethodGet &&
 		r.URL.Path == "/" &&
@@ -572,8 +585,14 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 	if s.parent != nil {
 		s.activateSelf()
 	}
-	data = bytes.Replace(data, []byte(basePlaceholder),
-		[]byte(`<meta name="finfocus-base" content="`+html.EscapeString(s.prefix)+`">`+s.stacksMeta()), 1)
+	data = bytes.Replace(
+		data,
+		[]byte(basePlaceholder),
+		[]byte(
+			`<meta name="finfocus-base" content="`+html.EscapeString(s.prefix)+`">`+s.stacksMeta(fromOtherSite(r)),
+		),
+		1,
+	)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(data))
 }

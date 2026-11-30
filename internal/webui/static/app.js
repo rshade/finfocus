@@ -84,7 +84,9 @@ const STACK_NAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
 // stackState is the multi-stack shell state. multi is true only for a page
 // served at the root when the server lists two or more stacks. streaming is the
 // stack the open overview stream belongs to, or null while none is running.
-const stackState = { multi: false, active: '', entries: [], streaming: null };
+// held is true on a page opened from a link on another site: no stack starts,
+// whatever the address names, until the user picks a tab.
+const stackState = { multi: false, active: '', entries: [], streaming: null, held: false };
 
 // base is the path prefix requests go under: empty at the root, /s/<stack>
 // under a stack. A page served under a stack declares it in a meta tag because
@@ -501,6 +503,8 @@ let stackPollTimer = null;
 // without waiting on a request. Anything short of two valid names leaves the
 // single-stack page, and a page served under /s/<name>/ never shows tabs.
 // Every stack starts idle; the stack list endpoint supplies the live states.
+// The server adds finfocus-stack-pick when a link on another site opened the
+// page, so a stack named in that link's fragment is not started for it.
 function readStackList() {
   if (base()) return;
   const meta = document.querySelector('meta[name="finfocus-stacks"]');
@@ -510,6 +514,7 @@ function readStackList() {
   stackState.entries = list.map((name) => ({ name, state: 'idle' }));
   stackState.multi = true;
   stackState.active = list[0];
+  stackState.held = document.querySelector('meta[name="finfocus-stack-pick"]')?.content === 'required';
 }
 
 const tabId = (name) => `stack-tab-${name}`;
@@ -548,6 +553,7 @@ function buildStackChrome() {
   });
   stackTabs.replaceChildren(...links);
   stackTabs.addEventListener('keydown', onTabKey);
+  stackTabs.addEventListener('click', onTabClick);
   for (const event of ['error', 'passphrase_required', 'snapshot', 'ready']) {
     stream.on(event, refreshStackList);
   }
@@ -741,7 +747,50 @@ function onTabKey(event) {
   else next = from === 0 ? last : from - 1;
   event.preventDefault();
   tabNodes.get(names[next]).link.focus();
-  location.hash = `#/s/${names[next]}/${currentView}`;
+  const hash = `#/s/${names[next]}/${currentView}`;
+  if (!pickStack(hash)) location.hash = hash;
+}
+
+// onTabClick ends the wait for a pick when a tab is clicked. A tab link to the
+// address already shown changes nothing, so the shell routes that pick itself.
+function onTabClick(event) {
+  const tab = event.target?.closest?.('[role="tab"]') ?? event.target;
+  if (tab?.getAttribute?.('role') !== 'tab') return;
+  if (pickStack(tab.getAttribute('href'))) event.preventDefault();
+}
+
+// pickStack ends the wait for a tab pick on a page opened from another site.
+// It reports true when it routed the pick itself, because the pick names the
+// address already shown and no hashchange will follow.
+function pickStack(hash) {
+  if (!stackState.held) return false;
+  stackState.held = false;
+  if (location.hash !== hash) return false;
+  renderRoute();
+  return true;
+}
+
+// showStackPick is the view of a page opened from another site before a pick:
+// the tabs with none selected and a line asking for one. Nothing is activated
+// and no stream opens.
+function showStackPick(focusGainsAtStart) {
+  stackLabel.textContent = '';
+  viewContainer.removeAttribute('aria-labelledby');
+  stackState.entries.forEach((entry, index) => {
+    const { link } = tabNodes.get(entry.name);
+    link.setAttribute('aria-selected', 'false');
+    link.setAttribute('tabindex', index === 0 ? '0' : '-1');
+    link.setAttribute('href', stackHref(entry.name));
+  });
+  viewContainer.replaceChildren(
+    el('section', { class: 'view-unavailable' },
+      el('h2', { tabindex: '-1', text: 'Choose a stack' }),
+      el('p', {
+        text: 'This dashboard was opened from a link on another site, so no stack has started. Pick a stack above to load it.',
+      }),
+    ),
+  );
+  focusHeading(focusGainsAtStart);
 }
 
 // switchStack moves the shell to another stack: stop the old stream and drop
@@ -807,7 +856,9 @@ async function renderRoute() {
   const focusGainsAtStart = focusGains;
   const route = resolveRoute();
   const name = route.view;
-  if (stackState.multi) {
+  if (stackState.held) {
+    // The address stays as the link wrote it until a tab is picked.
+  } else if (stackState.multi) {
     const canonical = `#/s/${route.stack}/${name}`;
     if (location.hash !== canonical) history.replaceState(null, '', canonical);
   } else if (!location.hash) {
@@ -826,6 +877,10 @@ async function renderRoute() {
     }
   }
   activeView = null;
+  if (stackState.held) {
+    showStackPick(focusGainsAtStart);
+    return;
+  }
   viewContainer.replaceChildren(
     el('p', { class: 'view-loading', role: 'status' }, 'Loading view…'),
   );

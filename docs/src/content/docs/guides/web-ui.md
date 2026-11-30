@@ -438,9 +438,11 @@ URL and the proxy URL on stdout.
 > local users you trust.
 
 - A link to `https://dash.example.ts.net/` opens the dashboard from chat, an
-  issue, or another site. A link to one stack's address (`/s/<stack>/`) is
-  refused with 403 when followed from another site, because opening it starts
-  that stack. Open the root page and pick the stack's tab instead.
+  issue, or another site. With several stacks, a page opened this way doesn't
+  start a stack until you pick one of the stack tabs, even when the link ends
+  in `#/s/<stack>/`. A link to one stack's address (`/s/<stack>/`) is refused
+  with 403 when followed from another site, because opening it starts that
+  stack. Open the root page and pick the stack's tab instead.
 - Tailscale Serve sets `Tailscale-User-Login` for tailnet traffic only and
   strips client-supplied copies. Tailscale Funnel traffic and tagged devices
   carry no login, so use the token URL there.

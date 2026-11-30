@@ -224,6 +224,68 @@ func TestShellListsStacksOnlyOnTheRootWithTwoOrMore(t *testing.T) {
 	}
 }
 
+// A shell loaded by following a link from another site must not start a stack
+// on its own, so the root page of a multi-stack dashboard tells the browser to
+// wait for a tab pick (#2292). A typed address, the SPA's own requests, a
+// single-stack page, and a stack's own page carry no such marker.
+func TestShellAsksForAStackPickOnlyAfterALinkFromAnotherSite(t *testing.T) {
+	t.Parallel()
+	const pickMeta = `<meta name="finfocus-stack-pick" content="required">`
+
+	single := newRunningServer(t, Options{Session: readySession(t, "urn::root"), StackName: "dev"})
+	several := newRunningServer(t, Options{Session: readySession(t, "urn::root")})
+	for _, name := range []string{"dev", "prod"} {
+		require.NoError(t, several.AddStack(name, StackOptions{}))
+	}
+
+	tests := []struct {
+		name   string
+		server *Server
+		path   string
+		site   string
+		want   bool
+	}{
+		{name: "link from another site", server: several, path: "/", site: "cross-site", want: true},
+		{name: "link from another localhost port", server: several, path: "/", site: "same-site", want: true},
+		{name: "typed address", server: several, path: "/", site: "none"},
+		{name: "same origin", server: several, path: "/", site: "same-origin"},
+		{name: "no fetch metadata", server: several, path: "/"},
+		{name: "single stack from another site", server: single, path: "/", site: "cross-site"},
+		{name: "a stack's own page", server: several, path: "/s/dev/", site: "none"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cookie := bootstrapSession(t, tt.server)
+			req, err := http.NewRequestWithContext(
+				context.Background(),
+				http.MethodGet,
+				tt.server.BaseURL()+tt.path,
+				nil,
+			)
+			require.NoError(t, err)
+			req.AddCookie(cookie)
+			req.Header.Set("Sec-Fetch-Mode", "navigate")
+			req.Header.Set("Sec-Fetch-Dest", "document")
+			if tt.site != "" {
+				req.Header.Set("Sec-Fetch-Site", tt.site)
+			}
+			resp, err := noRedirectClient().Do(req)
+			require.NoError(t, err)
+			defer func() { assert.NoError(t, resp.Body.Close()) }()
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+			data, err := io.ReadAll(resp.Body)
+			require.NoError(t, err)
+			if tt.want {
+				assert.Contains(t, string(data), pickMeta)
+				return
+			}
+			assert.NotContains(t, string(data), `finfocus-stack-pick`)
+		})
+	}
+}
+
 // The single-stack page names the Pulumi stack it prices, so the browser shows
 // a one-tab bar at boot without a request (#2088). A plan file, state file, or
 // Terraform run has no stack name and shows no tab. The name is display text,
