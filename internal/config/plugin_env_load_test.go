@@ -16,6 +16,7 @@ import (
 
 func TestEnv_HyphenatedCatalogPluginOverride(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
 	t.Cleanup(config.SetCatalogPluginNamesForTest([]string{"aws-ce", "aws-public"}))
 	t.Setenv("FINFOCUS_PLUGIN_AWS_CE_REGION", "us-west-2")
 	t.Setenv("FINFOCUS_PLUGIN_AWS_PUBLIC_MAX_RETRY_COUNT", "5")
@@ -33,6 +34,7 @@ func TestEnv_HyphenatedCatalogPluginOverride(t *testing.T) {
 func TestEnv_HyphenatedPluginOverridesConfigFile(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("FINFOCUS_HOME", home)
+	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
 	t.Cleanup(config.SetCatalogPluginNamesForTest(nil))
 	require.NoError(t, os.WriteFile(filepath.Join(home, "config.hujson"),
 		[]byte(`{"plugins": {"aws-ce": {"region": "us-east-1"}}}`), 0o600))
@@ -49,6 +51,7 @@ func TestEnv_HyphenatedPluginOverridesConfigFile(t *testing.T) {
 func TestEnv_HyphenatedInstalledPluginOverride(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("FINFOCUS_HOME", home)
+	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
 	t.Cleanup(config.SetCatalogPluginNamesForTest(nil))
 	require.NoError(t, os.MkdirAll(filepath.Join(home, "plugins", "my-plugin", "v1.0.0"), 0o700))
 	t.Setenv("FINFOCUS_PLUGIN_MY_PLUGIN_ENDPOINT", "https://example.test")
@@ -67,6 +70,7 @@ func TestEnv_SymlinkedPluginOverride(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("FINFOCUS_HOME", home)
+	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
 	t.Cleanup(config.SetCatalogPluginNamesForTest(nil))
 	target := filepath.Join(t.TempDir(), "linked-plugin")
 	require.NoError(t, os.MkdirAll(filepath.Join(target, "v1.0.0"), 0o700))
@@ -82,6 +86,7 @@ func TestEnv_SymlinkedPluginOverride(t *testing.T) {
 
 func TestEnv_LegacyHyphenatedPluginOverride(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
 	t.Cleanup(config.SetCatalogPluginNamesForTest([]string{"aws-ce"}))
 	t.Setenv("FINFOCUS_COMPAT", "1")
 	t.Setenv("PULUMICOST_PLUGIN_AWS_CE_REGION", "eu-west-1")
@@ -99,6 +104,7 @@ func TestEnv_GenericPluginEnvRoundTripsForCatalog(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, catalog)
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
 	t.Cleanup(config.SetCatalogPluginNamesForTest(catalog))
 	for _, name := range catalog {
 		t.Setenv(pluginhost.GenericPluginEnv(name, "max_retry_count"), name+"-value")

@@ -304,6 +304,7 @@ func TestProjectShadowsKeyIgnoresOverlaysThatDoNotApply(t *testing.T) {
 
 func TestBuildPageHyphenatedPluginEnv(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
 	t.Cleanup(SetCatalogPluginNamesForTest([]string{"aws-ce"}))
 	global := filepath.Join(t.TempDir(), "config.hujson")
 	require.NoError(t, os.WriteFile(global, []byte(`{"plugins": {"aws-ce": {"region": "us-east-1"}}}`), 0o600))
@@ -324,6 +325,7 @@ func TestBuildPageHyphenatedPluginEnv(t *testing.T) {
 func TestBuildPageInstalledPluginEnv(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("FINFOCUS_HOME", home)
+	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
 	t.Cleanup(SetCatalogPluginNamesForTest(nil))
 	require.NoError(t, os.MkdirAll(filepath.Join(home, "plugins", "aws-public", "v1.0.0"), 0o700))
 
