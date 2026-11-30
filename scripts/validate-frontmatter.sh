@@ -39,7 +39,7 @@ find "$DOCS_DIR" -type f -name "*.md" ! -path "*/_site/*" ! -path "*/node_module
     else
         # File doesn't have frontmatter
         # This is OK for index files and coming-soon files, but warn
-        if [[ "$filename" != "README.md" && "$filename" != "coming-soon.md" && "$filename" != "llms.txt" && "$filename" != "plan.md" ]]; then
+        if [[ "$filename" != "README.md" && "$filename" != "coming-soon.md" && "$filename" != "llms.txt" ]]; then
             echo "⚠ WARNING: $rel_path - No frontmatter found"
             ((WARNINGS++))
         else

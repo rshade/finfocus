@@ -100,7 +100,6 @@ All links are deployed documentation URLs and resolve directly.
 - [Use the browser dashboard](https://finfocus.dev/docs/guides/web-ui/)
 - [FinFocus: Estimate Pulumi Costs Before You Deploy](https://finfocus.dev/docs/)
 - [Installation Guide](https://finfocus.dev/docs/installation/)
-- [Documentation Architecture Plan](https://finfocus.dev/docs/plan/)
 - [Plugin System Guide](https://finfocus.dev/docs/plugin-system/)
 - [AWS Cost Explorer Plugin](https://finfocus.dev/docs/plugins/aws-ce/)
 - [AWS Public Plugin](https://finfocus.dev/docs/plugins/aws-public/)

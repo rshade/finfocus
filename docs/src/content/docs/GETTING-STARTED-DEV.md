@@ -194,9 +194,7 @@ git push origin docs/my-feature
    EOF
    ```
 
-3. Update `docs/plan.md` to reference new section
-
-4. Update `docs/llms.txt`:
+3. Update `docs/llms.txt`:
 
    ```bash
    ./scripts/update-llms-txt.sh
