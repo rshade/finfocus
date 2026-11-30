@@ -601,16 +601,19 @@ func scanPluginEnv(environ []string, pluginNames pluginEnvNames, prefix string, 
 // plugins and keys the two files set and the global plugin_dir (a project
 // file cannot set plugin_dir).
 func pageEnvNames(globalDoc, projectDoc map[string]any) pluginEnvNames {
-	stored := map[string][]string{}
-	for _, doc := range []map[string]any{globalDoc, projectDoc} {
-		plugins, _ := doc[keyPlugins].(map[string]any)
-		for name, raw := range plugins {
-			plugin, _ := raw.(map[string]any)
-			stored[name] = append(stored[name], slices.Collect(maps.Keys(plugin))...)
-		}
-	}
+	stored := layeredPluginKeys(docPluginKeys(globalDoc), docPluginKeys(projectDoc))
 	pluginDir, _ := globalDoc[keyPluginDir].(string)
 	return newPluginEnvNames(slices.Collect(maps.Keys(knownPluginNames(pluginDir))), stored)
+}
+
+func docPluginKeys(doc map[string]any) map[string][]string {
+	keys := map[string][]string{}
+	plugins, _ := doc[keyPlugins].(map[string]any)
+	for name, raw := range plugins {
+		plugin, _ := raw.(map[string]any)
+		keys[name] = slices.Collect(maps.Keys(plugin))
+	}
+	return keys
 }
 
 func readOnlyRows(globalDoc, projectDoc map[string]any) []ReadOnlyRow {

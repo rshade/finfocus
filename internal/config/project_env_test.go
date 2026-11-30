@@ -261,3 +261,50 @@ func TestNewWithProjectDir_MatchesConfigPage(t *testing.T) {
 	}
 	assert.Len(t, seen, len(want))
 }
+
+// TestNewWithProjectDir_SurvivingKeySpelling files a variable under the key
+// spelling of the file that wins the plugins section when the replaced file
+// spells the same key differently, and the Config page agrees.
+func TestNewWithProjectDir_SurvivingKeySpelling(t *testing.T) {
+	t.Setenv("FINFOCUS_PLUGIN_CUSTOM_BILLING_LOG_LEVEL", "env")
+	t.Setenv("FINFOCUS_PLUGIN_CUSTOM_BILLING_ZONE_ID", "env-zone")
+	home := t.TempDir()
+	t.Setenv("FINFOCUS_HOME", home)
+	t.Setenv("PULUMI_HOME", "")
+	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
+	t.Cleanup(config.SetCatalogPluginNamesForTest(nil))
+	globalPath := filepath.Join(home, "config.hujson")
+	require.NoError(t, os.WriteFile(globalPath,
+		[]byte(`{"plugins": {"custom-billing": {"log_level": "global", "zone-id": "global"}}}`), 0o600))
+	projectDir := filepath.Join(t.TempDir(), ".finfocus")
+	require.NoError(t, os.MkdirAll(projectDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(projectDir, "config.hujson"),
+		[]byte(`{"plugins": {"custom-billing": {"log-level": "project"}}}`), 0o600))
+
+	cfg := config.NewWithProjectDir(context.Background(), projectDir)
+
+	assert.Equal(t, map[string]any{"log-level": "env", "zone-id": "env-zone"},
+		cfg.Plugins["custom-billing"].Config)
+
+	page, err := config.BuildPage(globalPath, projectDir)
+	require.NoError(t, err)
+	sources := map[string]string{}
+	for _, setting := range page.Settings {
+		sources[setting.Key] = setting.Effective.Source
+	}
+	assert.Equal(t, config.SourceEnv, sources["plugins.custom-billing.log-level"])
+	assert.Equal(t, config.SourceEnv, sources["plugins.custom-billing.zone-id"])
+	assert.NotEqual(t, config.SourceEnv, sources["plugins.custom-billing.log_level"])
+}
+
+// TestNewWithProjectDir_CorruptProjectKeepsEnv keeps environment overrides
+// when the project file cannot be merged and the global config is used.
+func TestNewWithProjectDir_CorruptProjectKeepsEnv(t *testing.T) {
+	t.Setenv("FINFOCUS_OUTPUT_FORMAT", "ndjson")
+	t.Setenv("FINFOCUS_PLUGIN_CUSTOM_BILLING_REGION", "env")
+
+	cfg := loadWithProject(t, `{"plugins": {"custom-billing": {"zone": "global"}}}`, `{"output": {`)
+
+	assert.Equal(t, "ndjson", cfg.Output.DefaultFormat)
+	assert.Equal(t, map[string]any{"zone": "global", "region": "env"}, cfg.Plugins["custom-billing"].Config)
+}

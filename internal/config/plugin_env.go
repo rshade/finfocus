@@ -156,13 +156,46 @@ func hasPluginEnv(environ []string) bool {
 // the plugins of a file tier whose section the project file replaced, so a
 // plugin either file names resolves as the dashboard Config page resolves it.
 func (c *Config) pluginEnvNames(replaced map[string]PluginConfig) pluginEnvNames {
-	stored := make(map[string][]string, len(c.Plugins)+len(replaced))
-	for _, tier := range []map[string]PluginConfig{replaced, c.Plugins} {
-		for name, plugin := range tier {
-			stored[name] = append(stored[name], slices.Collect(maps.Keys(plugin.Config))...)
+	stored := layeredPluginKeys(pluginConfigKeys(replaced), pluginConfigKeys(c.Plugins))
+	return newPluginEnvNames(slices.Collect(maps.Keys(c.knownPluginNames())), stored)
+}
+
+func pluginConfigKeys(plugins map[string]PluginConfig) map[string][]string {
+	keys := make(map[string][]string, len(plugins))
+	for name, plugin := range plugins {
+		keys[name] = slices.Collect(maps.Keys(plugin.Config))
+	}
+	return keys
+}
+
+// layeredPluginKeys combines each plugin's stored keys from file tiers given
+// lowest precedence first. A key whose segment a higher tier also sets is
+// dropped, so a variable is filed under the spelling of the file whose value
+// it overrides (log-level from the project, not log_level from a global
+// section the project replaced). Every plugin a tier names stays known.
+func layeredPluginKeys(tiers ...map[string][]string) map[string][]string {
+	out := map[string][]string{}
+	taken := map[string]map[string]bool{}
+	for _, tier := range slices.Backward(tiers) {
+		for name, keys := range tier {
+			kept := out[name]
+			for _, key := range keys {
+				if !taken[name][pluginEnvSegment(key)] {
+					kept = append(kept, key)
+				}
+			}
+			out[name] = kept
+		}
+		for name, keys := range out {
+			if taken[name] == nil {
+				taken[name] = map[string]bool{}
+			}
+			for _, key := range keys {
+				taken[name][pluginEnvSegment(key)] = true
+			}
 		}
 	}
-	return newPluginEnvNames(slices.Collect(maps.Keys(c.knownPluginNames())), stored)
+	return out
 }
 
 // applyPluginEnv files every plugin setting variable under prefix into c.Plugins.

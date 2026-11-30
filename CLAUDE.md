@@ -171,9 +171,10 @@ malformed input files, bad dates) exit 2 through `toValidationError`
   read; a legacy project `config.yaml` is read as an overlay and left as it is.
 - Environment overrides apply once, after that merge (`NewWithProjectDir`,
   `resolveEnv`), so they beat both files. `FINFOCUS_PLUGIN_*` names resolve
-  against the plugins either file names, as the Config page does. Never apply
-  them to the global tier before the merge: a project section would replace
-  them (#2318).
+  against the plugins either file names, as the Config page does; a key
+  spelling the winning file sets beats the replaced file's spelling of the same
+  segment (`layeredPluginKeys`). Never apply them to the global tier before the
+  merge: a project section would replace them (#2318).
 
 ## Key Patterns
 
