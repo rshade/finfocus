@@ -227,8 +227,10 @@ func TestActualWindowEnrichesHistoryForItsOwnWindow(t *testing.T) {
 	store, err := history.NewBoltStore(ctx, t.TempDir(), true, 90)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
-	now := time.Now()
-	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	// Fixed: the shown window must start after the entry's LastSeen, which a
+	// wall clock in the first hour of a month does not guarantee.
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.Local)
+	monthStart := startOfMonth(now)
 	require.NoError(t, store.Upsert(stack.Hash(), history.ResourceHistoryEntry{
 		URN: "urn:pulumi:dev::demo::aws:ec2/instance:Instance::gone", CloudID: "i-gone",
 		Type: "aws:ec2/instance:Instance", Provider: "aws",
@@ -346,6 +348,25 @@ func TestBudgetBoxLabelsProjectedCost(t *testing.T) {
 	assert.Contains(t, styled.String(), "Projected: $60.74 (67.5%)")
 	assert.NotContains(t, styled.String(), "Current Spend")
 	assert.NotContains(t, styled.String(), "Forecasted")
+}
+
+func TestScopedStatusLinesLabelProjectedCost(t *testing.T) {
+	t.Parallel()
+
+	for basis, label := range map[engine.SpendBasis]string{
+		engine.SpendBasisFullPeriod:  "Projected: $60.74 (60.7%)",
+		engine.SpendBasisMonthToDate: "Spend: $60.74 (60.7%)",
+	} {
+		status := &engine.ScopedBudgetStatus{
+			Basis: basis, Budget: config.ScopedBudget{Amount: 100}, Currency: "USD",
+			CurrentSpend: planMonthlyCLI, Percentage: planMonthlyCLI,
+		}
+
+		var plain bytes.Buffer
+		require.NoError(t, renderPlainScopedStatusLine(&plain, status))
+		assert.Contains(t, plain.String(), "| "+label+" |")
+		assert.Contains(t, renderScopedStatusLine(status, false), "|  "+label)
+	}
 }
 
 func TestWriteBudgetPreambleNamesBudgetPeriod(t *testing.T) {

@@ -241,10 +241,16 @@ func renderPlainBudget(w io.Writer, status *engine.BudgetStatus) error {
 // budgetSpendLabel names the amount in the budget box: money spent so far, or
 // a full-month estimate, which is not spend.
 func budgetSpendLabel(status *engine.BudgetStatus) string {
-	if status.Basis == engine.SpendBasisFullPeriod {
+	return basisSpendLabel(status.Basis, "Current Spend")
+}
+
+// basisSpendLabel is the one rule for naming a budget amount: a full-month
+// estimate is "Projected", anything else keeps the caller's spend label.
+func basisSpendLabel(basis engine.SpendBasis, spendLabel string) string {
+	if basis == engine.SpendBasisFullPeriod {
 		return "Projected"
 	}
-	return "Current Spend"
+	return spendLabel
 }
 
 // showsForecast reports whether the box has a separate forecast line. A

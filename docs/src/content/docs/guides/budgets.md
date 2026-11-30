@@ -180,8 +180,14 @@ budget, and the other commands compare a monthly estimate:
   is reused. Date-only flags start at UTC midnight, so that window differs
   from local midnight by your UTC offset.
 
-With `exit_on_threshold` on, every configured alert is a gate: an 80% `actual`
-alert fails the run at 80%.
+When only a global budget is configured and its `exit_on_threshold` is on,
+every configured global alert is a gate: an 80% `actual` alert fails the run
+at 80%. Once any provider, tag, or type budget is configured, the run checks
+each scope's health instead, the global one included. A scope fails the run
+only when its amount reaches `CRITICAL` (90%) or `EXCEEDED` (100%) of its
+budget and its own `exit_on_threshold`, or `cost.budgets.exit_on_threshold`
+when that's unset, is on. Its configured alerts, including `forecasted` ones,
+don't each fail the run.
 
 ### Environment Variables
 
