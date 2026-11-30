@@ -9,8 +9,9 @@
 //
 //  1. CLI flags (highest priority)
 //  2. Environment variables (FINFOCUS_*)
-//  3. Config file (~/.finfocus/config.yaml)
-//  4. Built-in defaults (lowest priority)
+//  3. Project config file ($PROJECT/.finfocus/config.hujson)
+//  4. Global config file (~/.finfocus/config.hujson)
+//  5. Built-in defaults (lowest priority)
 //
 // # Strict Mode
 //

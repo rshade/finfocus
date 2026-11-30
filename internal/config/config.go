@@ -260,7 +260,6 @@ func resolveConfigDir() (string, bool) {
 	return filepath.Join(homeDir, ".finfocus"), false
 }
 
-// New creates a new configuration with defaults.
 // New creates and returns a Config populated with sensible defaults and, if a config file exists,
 // values loaded from that file. It falls back to defaults when the file is missing, applies
 // environment variable overrides, and normalizes analyzer threshold values (e.g., MaxMonthlyCost
@@ -270,6 +269,15 @@ func resolveConfigDir() (string, bool) {
 // config file or detection of a corrupted config file cause a panic; otherwise such conditions
 // emit warnings and the defaults are used.
 func New() *Config {
+	cfg := newFromGlobalFile()
+	cfg.resolveEnv(nil)
+	return cfg
+}
+
+// newFromGlobalFile returns the defaults with the global config file applied,
+// before any environment override. NewWithProjectDir merges the project file
+// onto it first, so the environment wins over both file tiers.
+func newFromGlobalFile() *Config {
 	finfocusDir := ResolveConfigDir()
 
 	cfg := &Config{
@@ -356,13 +364,6 @@ func New() *Config {
 		cfg.PluginDir = cfg.PluginDirOverride
 	}
 
-	// Apply environment variable overrides
-	cfg.applyEnvOverrides()
-
-	// Normalize analyzer threshold values that may have been set by env vars
-	// (e.g., negative FINFOCUS_MAX_MONTHLY_COST or invalid FINFOCUS_ENFORCEMENT)
-	cfg.validateAnalyzerThreshold()
-
 	return cfg
 }
 
@@ -443,7 +444,7 @@ func NewStrict() (*Config, error) {
 	}
 
 	// Apply environment variable overrides
-	cfg.applyEnvOverrides()
+	cfg.applyEnvOverrides(nil)
 
 	// Validate the configuration
 	if validateErr := cfg.Validate(); validateErr != nil {
@@ -1001,14 +1002,24 @@ func (c *Config) SetPluginConfig(pluginName string, config map[string]any) {
 	c.Plugins[pluginName] = PluginConfig{Config: config}
 }
 
-// applyEnvOverrides applies environment variable overrides.
+// resolveEnv applies the environment over the file tiers already loaded into
+// c, then normalizes analyzer threshold values the environment may have set
+// (a negative FINFOCUS_MAX_MONTHLY_COST or an unknown FINFOCUS_ENFORCEMENT).
+// replaced is the plugins section of a file tier the project merge replaced.
+func (c *Config) resolveEnv(replaced map[string]PluginConfig) {
+	c.applyEnvOverrides(replaced)
+	c.validateAnalyzerThreshold()
+}
+
+// applyEnvOverrides applies environment variable overrides. Plugin variables
+// resolve against the plugins c names and those in replaced (see resolveEnv).
 //
 //nolint:gocognit // Complexity is inherent to handling multiple env overrides
-func (c *Config) applyEnvOverrides() {
+func (c *Config) applyEnvOverrides(replaced map[string]PluginConfig) {
 	environ := os.Environ()
 	var pluginNames pluginEnvNames
 	if hasPluginEnv(environ) {
-		pluginNames = c.pluginEnvNames()
+		pluginNames = c.pluginEnvNames(replaced)
 	}
 
 	// Compatibility layer for legacy PULUMICOST_ variables
