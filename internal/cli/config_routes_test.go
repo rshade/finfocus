@@ -438,6 +438,36 @@ func TestConfigRoutesTestNoMatches(t *testing.T) {
 	assert.Contains(t, output, "No plugins match")
 }
 
+// TestConfigRoutesTestPatternPluginKeepsProviderMatches checks that the
+// simulator agrees with the router (spec 126): a plugin whose entry has
+// patterns still matches, by its catalog providers, a type its patterns miss.
+//
+//nolint:paralleltest // t.Setenv changes the process-wide environment (via setupConfigRoutesTest)
+func TestConfigRoutesTestPatternPluginKeepsProviderMatches(t *testing.T) {
+	setupConfigRoutesTest(t)
+
+	cfg := config.New()
+	cfg.Routing = &config.RoutingConfig{
+		Plugins: []config.PluginRouting{
+			{
+				Name:     "aws-public",
+				Priority: 10,
+				Patterns: []config.ResourcePattern{{Type: "glob", Pattern: "aws:eks:*"}},
+			},
+		},
+	}
+	require.NoError(t, cfg.Save())
+
+	routesCmd, buf := newTestConfigRoutesCmd(t)
+	routesCmd.SetArgs([]string{"test", "aws:ec2/instance:Instance"})
+	require.NoError(t, routesCmd.Execute())
+
+	output := buf.String()
+	assert.NotContains(t, output, "No plugins match")
+	assert.Contains(t, output, "aws-public")
+	assert.Contains(t, output, "automatic")
+}
+
 //nolint:paralleltest // t.Setenv changes the process-wide environment (via setupConfigRoutesTest)
 func TestConfigRoutesTestMissingArg(t *testing.T) {
 	setupConfigRoutesTest(t)

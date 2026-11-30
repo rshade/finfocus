@@ -278,8 +278,9 @@ type routesSimulation struct {
 // installedRoutePlugin is an installed plugin as routes test sees it without
 // launching it: its install name and its catalog aliases.
 type installedRoutePlugin struct {
-	name    string
-	aliases []string
+	name      string
+	aliases   []string
+	providers []string
 }
 
 // installedRoutePlugins lists the installed plugins (latest version of each)
@@ -293,16 +294,33 @@ func installedRoutePlugins() ([]installedRoutePlugin, error) {
 	for _, plugin := range plugins {
 		installed = append(
 			installed,
-			installedRoutePlugin{name: plugin.Name, aliases: registry.CatalogAliases(plugin.Name)},
+			installedRoutePlugin{
+				name:      plugin.Name,
+				aliases:   registry.CatalogAliases(plugin.Name),
+				providers: catalogProviders(plugin.Name),
+			},
 		)
 	}
 	return installed, nil
 }
 
+// catalogProviders is the catalog's supported_providers for an installed
+// plugin, or nil when the catalog does not list it.
+func catalogProviders(installName string) []string {
+	entry, err := registry.GetPlugin(installName)
+	if err != nil || entry == nil {
+		return nil
+	}
+	return slices.Clone(entry.SupportedProviders)
+}
+
 // buildSyntheticClients builds one stand-in client per installed plugin that a
 // routing entry names, by install name or catalog alias, and a warning for
 // every other entry. A stand-in serves every provider unless all entries
-// naming it use patterns.
+// naming it use patterns. Then it advertises the catalog's providers, because
+// the router still offers such a plugin the other types of those providers
+// through automatic matching (spec 126); a plugin missing from the catalog is
+// simulated by its patterns alone.
 func buildSyntheticClients(
 	routing *config.RoutingConfig,
 	installed []installedRoutePlugin,
@@ -340,7 +358,7 @@ func buildSyntheticClients(
 				Aliases:     plugin.aliases,
 				Metadata: &proto.PluginMetadata{
 					Name:               plugin.name,
-					SupportedProviders: []string{providerPatternOnly},
+					SupportedProviders: patternEntryProviders(plugin.providers),
 					Metadata:           map[string]string{},
 				},
 			}
@@ -353,6 +371,15 @@ func buildSyntheticClients(
 	}
 
 	return clients, warnings
+}
+
+// patternEntryProviders is what a stand-in advertises while only pattern
+// entries name it: its catalog providers, or a provider no resource has.
+func patternEntryProviders(providers []string) []string {
+	if len(providers) == 0 {
+		return []string{providerPatternOnly}
+	}
+	return slices.Clone(providers)
 }
 
 // findInstalledRoutePlugin finds the installed plugin a routing entry names by
