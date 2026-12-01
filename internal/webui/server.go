@@ -365,13 +365,18 @@ func (s *Server) buildMux() *http.ServeMux {
 }
 
 // securityHeaders sets the contract response headers on every response,
-// including rejections: no caching, no referrer, and a self-only CSP (the SPA
-// loads no inline script and nothing from a CDN).
+// including rejections: no caching, no referrer, a self-only CSP (the SPA
+// loads no inline script and nothing from a CDN), and a same-origin opener
+// policy. Without that policy, a page on another site that opened the
+// dashboard with window.open keeps a handle to it and can change its address
+// fragment, which starts the stack the fragment names, with no request the
+// server could refuse.
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'")
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -467,11 +472,17 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 // Content-Type; a GET that carries an Origin header must match too. Some GETs
 // call plugins and record history, and a page on another localhost port can
 // send one with the cookie and no Origin (an <img>), so browser requests whose
-// Sec-Fetch-Site is neither same-origin nor a direct navigation are refused.
+// Sec-Fetch-Site is neither same-origin nor a direct navigation are refused,
+// except a followed link to the root shell (isShellNavigation).
 func (s *Server) requestHardening(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Header.Get("Sec-Fetch-Site") {
 		case "", "same-origin", "none":
+		case "same-site", "cross-site":
+			if !isShellNavigation(r) {
+				s.writeError(w, http.StatusForbidden, "forbidden", "request is not from this server")
+				return
+			}
 		default:
 			s.writeError(w, http.StatusForbidden, "forbidden", "request is not from this server")
 			return
@@ -498,6 +509,47 @@ func (s *Server) requestHardening(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// fromOtherSite reports whether the browser says r came from another site,
+// including another port on the same host.
+func fromOtherSite(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "same-site", "cross-site":
+		return true
+	default:
+		return false
+	}
+}
+
+// otherSiteMeta tells the root shell it was opened from a link on another
+// site. The browser then ignores the route in the address, opens Overview,
+// which only reads data the server already loaded, and with several stacks
+// starts none until the user picks a tab.
+const otherSiteMeta = `<meta name="finfocus-opened-from" content="other-site">`
+
+// openedFromMeta is otherSiteMeta for a root page requested from another site,
+// and empty otherwise. A page under /s/<name>/ is never admitted from another
+// site.
+func (s *Server) openedFromMeta(r *http.Request) string {
+	if s.parent != nil || !fromOtherSite(r) {
+		return ""
+	}
+	return otherSiteMeta
+}
+
+// isShellNavigation reports whether r is a top-level page load of the root
+// shell, as a browser sends when a user follows a link from another site. The
+// root shell starts nothing on the server, and the browser sets the Sec-Fetch
+// headers itself, so no page can send them from an <img>, a fetch, or a frame.
+// /s/<name>/ is excluded because loading it activates that stack. The shell
+// would otherwise act on the route in the address fragment, so handleRoot
+// marks such a page (openedFromMeta).
+func isShellNavigation(r *http.Request) bool {
+	return r.Method == http.MethodGet &&
+		r.URL.Path == "/" &&
+		r.Header.Get("Sec-Fetch-Mode") == "navigate" &&
+		r.Header.Get("Sec-Fetch-Dest") == "document"
 }
 
 // isOwnOrigin reports whether origin is this server's own origin on either
@@ -554,8 +606,14 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 	if s.parent != nil {
 		s.activateSelf()
 	}
-	data = bytes.Replace(data, []byte(basePlaceholder),
-		[]byte(`<meta name="finfocus-base" content="`+html.EscapeString(s.prefix)+`">`+s.stacksMeta()), 1)
+	data = bytes.Replace(
+		data,
+		[]byte(basePlaceholder),
+		[]byte(
+			`<meta name="finfocus-base" content="`+html.EscapeString(s.prefix)+`">`+s.stacksMeta()+s.openedFromMeta(r),
+		),
+		1,
+	)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(data))
 }

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/rs/zerolog"
@@ -363,6 +364,124 @@ func TestTrustedProxyIdentityAdmission(t *testing.T) {
 				rec.Result().Cookies(),
 				"identity admission must not issue a session cookie",
 			)
+		})
+	}
+}
+
+// TestTrustedProxyCrossSiteNavigation covers a dashboard link followed from
+// another site: only a top-level document navigation to the root shell is
+// admitted, and every subresource, API, static, and stack path stays refused.
+func TestTrustedProxyCrossSiteNavigation(t *testing.T) {
+	t.Parallel()
+	const loopbackPeer = "127.0.0.1:50000"
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		site   string
+		mode   string
+		dest   string
+		origin string
+		want   int
+	}{
+		{
+			name: "cross-site link",
+			path: "/",
+			site: "cross-site",
+			mode: "navigate",
+			dest: "document",
+			want: http.StatusOK,
+		},
+		{name: "same-site link", path: "/", site: "same-site", mode: "navigate", dest: "document", want: http.StatusOK},
+		{
+			name: "head navigation", method: http.MethodHead, path: "/",
+			site: "cross-site", mode: "navigate", dest: "document", want: http.StatusForbidden,
+		},
+		{
+			name: "post navigation", method: http.MethodPost, path: "/",
+			site: "cross-site", mode: "navigate", dest: "document", want: http.StatusForbidden,
+		},
+		{name: "iframe", path: "/", site: "cross-site", mode: "navigate", dest: "iframe", want: http.StatusForbidden},
+		{name: "image", path: "/", site: "cross-site", mode: "no-cors", dest: "image", want: http.StatusForbidden},
+		{name: "no mode or dest", path: "/", site: "cross-site", want: http.StatusForbidden},
+		{name: "no dest", path: "/", site: "cross-site", mode: "navigate", want: http.StatusForbidden},
+		{name: "no mode", path: "/", site: "cross-site", dest: "document", want: http.StatusForbidden},
+		{
+			name: "foreign origin", path: "/", site: "cross-site", mode: "navigate", dest: "document",
+			origin: "https://evil.example", want: http.StatusForbidden,
+		},
+		{
+			name: "api path",
+			path: "/api/config",
+			site: "cross-site",
+			mode: "navigate",
+			dest: "document",
+			want: http.StatusForbidden,
+		},
+		{
+			name: "static path",
+			path: "/static/app.js",
+			site: "cross-site",
+			mode: "navigate",
+			dest: "document",
+			want: http.StatusForbidden,
+		},
+		{
+			name: "stack page",
+			path: "/s/dev/",
+			site: "cross-site",
+			mode: "navigate",
+			dest: "document",
+			want: http.StatusForbidden,
+		},
+		{
+			name: "stack page same-site",
+			path: "/s/dev/",
+			site: "same-site",
+			mode: "navigate",
+			dest: "document",
+			want: http.StatusForbidden,
+		},
+		{
+			name: "unknown site value",
+			path: "/",
+			site: "elsewhere",
+			mode: "navigate",
+			dest: "document",
+			want: http.StatusForbidden,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s, err := New(trustedOptions())
+			require.NoError(t, err)
+			var activations atomic.Int32
+			require.NoError(t, s.AddStack("dev", StackOptions{Activate: func() { activations.Add(1) }}))
+
+			method := tt.method
+			if method == "" {
+				method = http.MethodGet
+			}
+			req := httptest.NewRequestWithContext(context.Background(), method, tt.path, nil)
+			req.Host = proxyHost
+			req.Header.Set(identityLoginHeader, proxyUser)
+			req.Header.Set("Sec-Fetch-Site", tt.site)
+			for key, value := range map[string]string{
+				"Sec-Fetch-Mode": tt.mode,
+				"Sec-Fetch-Dest": tt.dest,
+				"Origin":         tt.origin,
+			} {
+				if value != "" {
+					req.Header.Set(key, value)
+				}
+			}
+			rec := serve(t, s, req, loopbackPeer)
+			assert.Equal(t, tt.want, rec.Code)
+			assert.Zero(t, activations.Load(), "a request from another site must not activate a stack")
+			if tt.want == http.StatusOK {
+				assert.Contains(t, rec.Body.String(), `<meta name="finfocus-base"`)
+			}
 		})
 	}
 }

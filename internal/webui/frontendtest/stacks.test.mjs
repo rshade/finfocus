@@ -90,7 +90,7 @@ class FakeNode {
   }
 }
 
-async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse, stackNames, stackName } = {}) {
+async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse, stackNames, stackName, openedFrom } = {}) {
   // The server lists the stacks in the shell page only for two or more, so the
   // page carries a meta tag exactly when it has them.
   if (stackNames === undefined && stacks.length > 0) stackNames = stacks.map((entry) => entry.name).join(',');
@@ -128,6 +128,7 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
       if (selector === 'meta[name="finfocus-base"]' && prefix !== undefined) return { content: prefix };
       if (selector === 'meta[name="finfocus-stacks"]' && stackNames !== undefined) return { content: stackNames };
       if (selector === 'meta[name="finfocus-stack"]' && stackName !== undefined) return { content: stackName };
+      if (selector === 'meta[name="finfocus-opened-from"]' && openedFrom !== undefined) return { content: openedFrom };
       return null;
     },
     querySelectorAll: (selector) => (selector === '.app-nav a[data-route]' ? navLinks : []),
@@ -859,4 +860,107 @@ test('reloading a ready single stack never marks or announces loading', async ()
   t.emit(t.lastSource(), 'snapshot', { passphraseRequired: false, ready: true, failed: false });
   assert.deepEqual(markOf(tab), ['', undefined, null]);
   assert.deepEqual(writes, [], 'the accessible name never changed');
+});
+
+// ---- a page opened from another site waits for a tab pick (#2292) ----------
+
+const click = (t, tab, modifiers = {}) => {
+  let prevented = false;
+  t.nodes.tablist.listeners.get('click')({ target: tab, button: 0, ...modifiers, preventDefault() { prevented = true; } });
+  return prevented;
+};
+const activations = (t) => t.fetches.filter((f) => f.method === 'POST' && /\/activate$/.test(f.url)).map((f) => f.url);
+const viewText = (t) => JSON.stringify(t.nodes.view.children, (key, value) => (key === 'doc' ? undefined : value));
+
+test('a page opened from another site starts no stack, even one named in the address', async () => {
+  const t = await setup({ stacks: entries('dev', 'prod'), hash: '#/s/prod/overview', openedFrom: 'other-site' });
+  assert.deepEqual(activations(t), []);
+  assert.equal(t.EventSource.all.length, 0, 'no stack stream opens');
+  assert.equal(t.mounts.length, 0, 'no view mounts');
+  assert.equal(t.loc.hash, '#/overview', 'the route the link named is dropped');
+  assert.equal(t.nodes.tablist.hidden, false);
+  assert.deepEqual(t.names(), ['dev', 'prod']);
+  const tabs = t.nodes.tablist.tabs;
+  assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-selected')), ['false', 'false']);
+  assert.deepEqual(tabs.map((tab) => tab.getAttribute('tabindex')), ['0', '-1']);
+  assert.deepEqual(tabs.map((tab) => tab.getAttribute('href')), ['#/s/dev/overview', '#/s/prod/overview']);
+  assert.equal(t.nodes.label.textContent, '');
+  assert.equal(t.nodes.view.getAttribute('aria-labelledby'), null);
+  assert.match(viewText(t), /Pick a stack/);
+});
+
+test('moving between views before a pick still starts no stack', async () => {
+  const t = await setup({ stacks: entries('dev', 'prod'), hash: '#/s/prod/overview', openedFrom: 'other-site' });
+  await t.hashchange('#/cost');
+  await t.hashchange('#/s/dev/cost');
+  assert.deepEqual(activations(t), []);
+  assert.equal(t.EventSource.all.length, 0);
+  assert.deepEqual(t.nodes.tablist.tabs.map((tab) => tab.getAttribute('href')), ['#/s/dev/cost', '#/s/prod/cost']);
+});
+
+test('picking the tab the address already names starts that stack', async () => {
+  const t = await setup({ stacks: entries('dev', 'prod'), hash: '#/s/prod/overview', openedFrom: 'other-site' });
+  await t.hashchange('#/s/prod/overview');
+  assert.deepEqual(activations(t), []);
+  const tabs = t.nodes.tablist.tabs;
+  assert.equal(click(t, tabs[1]), true, 'the same address would fire no hashchange, so the shell routes itself');
+  await settle();
+  assert.deepEqual(activations(t), ['/api/stacks/prod/activate']);
+  assert.equal(t.lastSource().url, '/s/prod/api/overview/stream');
+  assert.equal(t.mounts.at(-1).view, 'overview');
+  assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
+  assert.equal(t.nodes.label.textContent, 'prod');
+});
+
+test('picking another tab starts that stack through the address', async () => {
+  const t = await setup({ stacks: entries('dev', 'prod'), hash: '#/s/prod/overview', openedFrom: 'other-site' });
+  const tabs = t.nodes.tablist.tabs;
+  assert.equal(click(t, tabs[0]), false, 'the link changes the address itself');
+  await t.hashchange('#/s/dev/overview');
+  assert.deepEqual(activations(t), ['/api/stacks/dev/activate']);
+  assert.equal(t.lastSource().url, '/s/dev/api/overview/stream');
+  await t.hashchange('#/s/prod/overview');
+  assert.deepEqual(activations(t), ['/api/stacks/dev/activate', '/api/stacks/prod/activate'], 'after a pick, tabs switch as usual');
+});
+
+test('a tab key counts as a pick', async () => {
+  const t = await setup({ stacks: entries('dev', 'prod'), hash: '#/s/dev/overview', openedFrom: 'other-site' });
+  const tabs = t.nodes.tablist.tabs;
+  keydown(t, tabs[0], 'ArrowRight');
+  await t.hashchange();
+  assert.deepEqual(activations(t), ['/api/stacks/prod/activate']);
+  assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
+});
+
+test('a click outside the tabs is not a pick', async () => {
+  const t = await setup({ stacks: entries('dev', 'prod'), openedFrom: 'other-site' });
+  click(t, t.nodes.tablist);
+  await settle();
+  assert.deepEqual(activations(t), []);
+});
+
+test('a single-stack page opened from another site opens Overview, not the linked view', async () => {
+  const t = await setup({ stackName: 'dev', hash: '#/recommendations', openedFrom: 'other-site' });
+  assert.equal(t.loc.hash, '#/overview');
+  assert.deepEqual(t.mounts.map((m) => m.view), ['overview']);
+  assert.equal(t.EventSource.all[0].url, '/api/overview/stream');
+  assert.match(viewText(t), /another site/);
+  await t.hashchange('#/recommendations');
+  assert.equal(t.mounts.at(-1).view, 'recommendations', 'in-app navigation works as usual');
+  assert.doesNotMatch(viewText(t), /another site/, 'the note shows once');
+});
+
+test('a page without the marker keeps the view its address names', async () => {
+  const t = await setup({ stackName: 'dev', hash: '#/recommendations' });
+  assert.equal(t.mounts.at(-1).view, 'recommendations');
+});
+
+test('a modified tab click is not a pick', async () => {
+  const t = await setup({ stacks: entries('dev', 'prod'), openedFrom: 'other-site' });
+  const tabs = t.nodes.tablist.tabs;
+  for (const modifiers of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+    assert.equal(click(t, tabs[1], modifiers), false, JSON.stringify(modifiers));
+  }
+  await t.hashchange('#/s/prod/overview');
+  assert.deepEqual(activations(t), [], 'the page still waits for a pick');
 });
