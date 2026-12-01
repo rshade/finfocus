@@ -372,7 +372,7 @@ Tag-based budgets for team/project cost allocation.
 | ---------- | ------ | --------------- | --------------------------------------------------- |
 | `selector` | string | -               | **Required**. Tag pattern (`key:value` or `key:*`). |
 | `priority` | number | 0               | Priority for overlapping tags (higher wins).        |
-| `amount`   | number | -               | **Required**. Tag budget limit.                     |
+| `amount`   | number | -               | **Required**. Budget limit for the tag.             |
 | `currency` | string | Global currency | Must match global budget currency.                  |
 
 #### `cost.budgets.types`
