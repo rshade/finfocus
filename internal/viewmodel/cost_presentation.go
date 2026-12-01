@@ -147,18 +147,11 @@ func CostDeltaDisplay(delta float64) string {
 	return fmt.Sprintf("%s%s %s", sign, FormatMoneyShort(rounded), icon)
 }
 
-// LinkedCostRecommendations preserves the TUI's savings ordering and optional savings.
+// LinkedCostRecommendations lists a resource's recommendations in the canonical
+// order, which leads with savings, and shows savings only when positive.
 func LinkedCostRecommendations(recs []engine.Recommendation) []CostRecommendation {
-	sorted := append([]engine.Recommendation(nil), recs...)
-	slices.SortStableFunc(sorted, func(a, b engine.Recommendation) int {
-		if a.EstimatedSavings > b.EstimatedSavings {
-			return -1
-		}
-		if a.EstimatedSavings < b.EstimatedSavings {
-			return 1
-		}
-		return 0
-	})
+	sorted := slices.Clone(recs)
+	engine.SortRecommendations(sorted)
 	result := make([]CostRecommendation, 0, len(sorted))
 	for _, rec := range sorted {
 		savings := ""

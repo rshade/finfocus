@@ -250,5 +250,44 @@ func TestMergeDismissalRecordsIntoResult_ResourceIDIsNotRecommendationID(t *test
 	mergeDismissalRecordsIntoResult(records, result)
 
 	require.Len(t, result.Recommendations, 2)
-	assert.Equal(t, "rec-7", result.Recommendations[1].ID)
+	assert.Equal(t, "rec-7", result.Recommendations[0].ID, "i-999 sorts before rec-7")
+	assert.Equal(t, "rec-1", result.Recommendations[1].ID)
+}
+
+// Dismissed records come from a map, so the merged list is put in the
+// canonical order rather than map order, dismissed and active together.
+func TestMergeDismissalRecordsIntoResult_AppendsInCanonicalOrder(t *testing.T) {
+	t.Parallel()
+
+	dismissed := func(id, resource string, savings float64) *config.DismissalRecord {
+		return &config.DismissalRecord{
+			RecommendationID: id,
+			Status:           config.StatusDismissed,
+			LastKnown: &config.LastKnownRecommendation{
+				ResourceID: "urn:pulumi:dev::proj::aws:ec2/instance:Instance::" + resource,
+				Type:       "MODIFY", Description: "Move to t4g.micro", EstimatedSavings: savings,
+			},
+		}
+	}
+	records := map[string]*config.DismissalRecord{
+		"rec-a": dismissed("rec-a", "webServer", 1.46),
+		"rec-b": dismissed("rec-b", "exitNode", 1.46),
+		"rec-c": dismissed("rec-c", "appConnector", 1.46),
+		"rec-d": dismissed("rec-d", "windowsClient", 5.84),
+		"rec-e": {RecommendationID: "rec-e", Status: config.StatusSnoozed},
+		"rec-f": {RecommendationID: "rec-f", Status: config.StatusDismissed},
+	}
+
+	for range 20 {
+		result := &engine.RecommendationsResult{
+			Recommendations: []engine.Recommendation{{ID: "active", ResourceID: "i-1", EstimatedSavings: 0.5}},
+		}
+		mergeDismissalRecordsIntoResult(records, result)
+
+		ids := make([]string, 0, len(result.Recommendations))
+		for _, rec := range result.Recommendations {
+			ids = append(ids, rec.ID)
+		}
+		require.Equal(t, []string{"rec-d", "rec-c", "rec-b", "rec-a", "active", "rec-e", "rec-f"}, ids)
+	}
 }

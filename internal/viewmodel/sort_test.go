@@ -1,6 +1,7 @@
 package viewmodel
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -201,5 +202,53 @@ func TestSortRecommendations(t *testing.T) {
 			}
 			assert.Equal(t, tt.want, ids)
 		})
+	}
+}
+
+// Ties under the chosen field fall back to the engine's canonical order, so the
+// arrival order never shows through.
+func TestSortRecommendations_TiesUseCanonicalOrder(t *testing.T) {
+	t.Parallel()
+
+	recs := []engine.Recommendation{
+		{ResourceID: "stack::exitNode", Type: "MODIFY", Description: "t4g", EstimatedSavings: 1.46},
+		{ResourceID: "stack::appConnector", Type: "MODIFY", Description: "t3a", EstimatedSavings: 0.73},
+		{ResourceID: "stack::exitNode", Type: "MODIFY", Description: "t3a", EstimatedSavings: 0.73},
+		{ResourceID: "stack::appConnector", Type: "MODIFY", Description: "t4g", EstimatedSavings: 1.46},
+		{ResourceID: "stack::appConnector", Type: "RIGHTSIZE", Description: "t3a", EstimatedSavings: 0.73},
+	}
+	reversed := slices.Clone(recs)
+	slices.Reverse(reversed)
+
+	tests := []struct {
+		field RecommendationSortField
+		want  []string
+	}{
+		{SortBySavings, []string{
+			"appConnector/MODIFY/t4g", "exitNode/MODIFY/t4g",
+			"appConnector/MODIFY/t3a", "appConnector/RIGHTSIZE/t3a", "exitNode/MODIFY/t3a",
+		}},
+		{SortByResourceID, []string{
+			"appConnector/MODIFY/t4g", "appConnector/MODIFY/t3a", "appConnector/RIGHTSIZE/t3a",
+			"exitNode/MODIFY/t4g", "exitNode/MODIFY/t3a",
+		}},
+		{SortByActionType, []string{
+			"appConnector/MODIFY/t4g", "exitNode/MODIFY/t4g",
+			"appConnector/MODIFY/t3a", "exitNode/MODIFY/t3a", "appConnector/RIGHTSIZE/t3a",
+		}},
+	}
+	label := func(recs []engine.Recommendation) []string {
+		out := make([]string, 0, len(recs))
+		for _, r := range recs {
+			out = append(out, engine.ExtractResourceDisplayName(r.ResourceID)+"/"+r.Type+"/"+r.Description)
+		}
+		return out
+	}
+	for _, tt := range tests {
+		for _, input := range [][]engine.Recommendation{recs, reversed} {
+			got := slices.Clone(input)
+			SortRecommendations(got, tt.field)
+			assert.Equal(t, tt.want, label(got), "field %d", tt.field)
+		}
 	}
 }

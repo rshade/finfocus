@@ -3735,6 +3735,7 @@ func (e *Engine) getRecommendationsForResources(
 	for _, target := range e.routeRecommendationTargets(ctx, resources) {
 		e.fetchRecommendationsFromTarget(ctx, target, result, excludedIDs, includeDismissed)
 	}
+	SortRecommendations(result.Recommendations)
 	result.TotalSavings = AchievableSavings(result.Recommendations)
 
 	// Store result in cache if enabled. A result with plugin errors is not stored: a
@@ -3798,6 +3799,7 @@ func (e *Engine) cachedRecommendations(ctx context.Context, key string) *Recomme
 			Msg("bypassing cached recommendations that recorded plugin errors")
 		return nil
 	}
+	SortRecommendations(cached.Recommendations)
 	cached.TotalSavings = AchievableSavings(cached.Recommendations)
 	return &cached
 }

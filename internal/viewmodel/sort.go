@@ -1,6 +1,8 @@
 package viewmodel
 
 import (
+	"cmp"
+	"slices"
 	"sort"
 
 	"github.com/rshade/finfocus/internal/engine"
@@ -98,20 +100,21 @@ func SortCostResults(results []engine.CostResult, field SortField, isActual bool
 	})
 }
 
-// SortRecommendations sorts recommendations in place by the given field.
+// SortRecommendations sorts recommendations in place by the given field. Ties
+// fall back to engine.CompareRecommendations, so equal rows never keep the
+// order a plugin happened to answer in.
 func SortRecommendations(recs []engine.Recommendation, field RecommendationSortField) {
-	sort.Slice(recs, func(i, j int) bool {
-		a, b := recs[i], recs[j]
+	slices.SortStableFunc(recs, func(a, b engine.Recommendation) int {
+		var primary int
 		switch field {
 		case SortBySavings:
-			return a.EstimatedSavings > b.EstimatedSavings
+			// engine.CompareRecommendations already leads with savings.
 		case SortByResourceID:
-			return a.ResourceID < b.ResourceID
+			primary = cmp.Compare(a.ResourceID, b.ResourceID)
 		case SortByActionType:
-			return a.Type < b.Type
-		default:
-			return false
+			primary = cmp.Compare(a.Type, b.Type)
 		}
+		return cmp.Or(primary, engine.CompareRecommendations(a, b))
 	})
 }
 

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -111,12 +112,9 @@ func NewRecommendationsSummary(recs []engine.Recommendation) *RecommendationsSum
 
 	summary.TotalSavings = engine.AchievableSavings(recs)
 
-	// Sort by savings descending and take top 5.
-	sorted := make([]engine.Recommendation, len(recs))
-	copy(sorted, recs)
-	sort.Slice(sorted, func(i, j int) bool {
-		return sorted[i].EstimatedSavings > sorted[j].EstimatedSavings
-	})
+	// Take the top 5 in the canonical order, which leads with savings.
+	sorted := slices.Clone(recs)
+	engine.SortRecommendations(sorted)
 
 	if len(sorted) > topRecommendationsLimit {
 		summary.TopRecommendations = sorted[:topRecommendationsLimit]
