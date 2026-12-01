@@ -28,3 +28,30 @@ test('on Windows a live process that taskkill cannot end is not confirmed', asyn
   const result = await shutdown.stop({ pid: 7, exited: new Promise(() => {}), terminate() {} });
   assert.deepEqual(result, { confirmed: false, forced: true, survivors: [7] });
 });
+
+test('a descendant missing from the first empty listing is still killed before the stop confirms', async () => {
+  const listings = [[], [9], [], []];
+  const killed = [];
+  const tree = {
+    members: async () => listings.shift() ?? [],
+    killAll: (pids) => killed.push(...pids),
+    taskkill: async () => false,
+  };
+  const shutdown = createShutdown({ tree, platform: 'darwin', graceMs: 20, confirmMs: 500 });
+  const result = await shutdown.stop({ pid: 7, exited: Promise.resolve(), terminate() {}, owner: 'token' });
+  assert.deepEqual(killed, [9]);
+  assert.deepEqual(result, { confirmed: true, forced: true, survivors: [] });
+  assert.deepEqual(listings, [], 'the confirmation took two empty listings after the kill');
+});
+
+test('a clean exit is confirmed after two empty listings without a kill', async () => {
+  let listed = 0;
+  const tree = {
+    members: async () => (listed++, []),
+    killAll: () => assert.fail('nothing to kill'),
+    taskkill: async () => false,
+  };
+  const shutdown = createShutdown({ tree, platform: 'linux', confirmMs: 500 });
+  assert.deepEqual(await shutdown.reap(7), { confirmed: true, forced: false, survivors: [] });
+  assert.equal(listed, 2);
+});
