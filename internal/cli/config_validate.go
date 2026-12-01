@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rshade/finfocus/internal/config"
+	"github.com/rshade/finfocus/internal/logging"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/registry"
 	"github.com/rshade/finfocus/internal/router"
@@ -39,7 +40,10 @@ The report includes:
 - Syntax errors, with line numbers
 - Budget amount, currency, period, alert, and exit-code checks
 - Unknown fields, with a "Did you mean?" suggestion when a known field is close
-- Routing configuration, when plugins can be loaded`,
+- Routing configuration, when plugins can be loaded
+- Without --file, plugin names that two config files spell differently and
+  FINFOCUS_PLUGIN_* variables that match no plugin. Other commands print these
+  as warnings; config validate lists them and exits 2`,
 		Example: `  # Validate the active configuration
   finfocus config validate
 
@@ -55,6 +59,7 @@ The report includes:
 		},
 	}
 
+	cmd.Annotations = map[string]string{annotationReportsPluginEnv: "true"}
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "show detailed validation information")
 	cmd.Flags().StringVar(&file, "file", "", "configuration file to validate (default: active config)")
 	cmd.Flags().StringVar(&output, "output", configOutputText, "output format: text or json")
@@ -78,12 +83,32 @@ func runConfigValidate(cmd *cobra.Command, file, output string, verbose bool) er
 	} else {
 		result, cfg = validateConfigDocument(path, data)
 	}
+	pluginEnvIssues := 0
 	if file == "" {
 		if projectErr := appendProjectValidation(&result, path); projectErr != nil {
 			return projectErr
 		}
+		pluginEnvIssues = appendPluginEnvValidation(cmd, &result)
 	}
-	return finishConfigValidate(cmd, result, cfg, output, verbose)
+	return finishConfigValidate(cmd, result, cfg, output, verbose, pluginEnvIssues)
+}
+
+// appendPluginEnvValidation adds the plugin naming findings for the active
+// config files and environment to result and returns how many there are.
+func appendPluginEnvValidation(cmd *cobra.Command, result *config.ValidationResult) int {
+	globalPath := filepath.Join(config.ResolveConfigDir(), "config.hujson")
+	found, err := config.ValidatePluginEnv(globalPath, config.GetResolvedProjectDir(), os.Environ())
+	if err != nil {
+		// A file that does not load is already reported by the syntax check.
+		logging.FromContext(cmd.Context()).Debug().Err(err).
+			Str("component", "cli").
+			Str("operation", "check_plugin_env").
+			Msg("plugin naming check skipped")
+		return 0
+	}
+	result.Errors = append(result.Errors, found.Errors...)
+	result.Warnings = append(result.Warnings, found.Warnings...)
+	return len(found.Errors) + len(found.Warnings)
 }
 
 // validateConfigDocument validates data, applying the project config rules when
@@ -167,6 +192,7 @@ func finishConfigValidate(
 	cfg *config.Config,
 	output string,
 	verbose bool,
+	pluginEnvIssues int,
 ) error {
 	if cfg != nil && len(result.Errors) == 0 {
 		mergeRoutingIssues(cmd, cfg, &result)
@@ -178,7 +204,9 @@ func finishConfigValidate(
 	if verbose && result.Valid && output == configOutputText && cfg != nil {
 		printVerboseDetails(cmd, cfg)
 	}
-	if !result.Valid {
+	// Plugin naming findings are warnings elsewhere (config.ValidatePluginEnv),
+	// but config validate is the check a person or CI runs to find them.
+	if !result.Valid || pluginEnvIssues > 0 {
 		return toValidationError(cmd.Context(), errConfigurationInvalid)
 	}
 	return nil

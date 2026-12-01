@@ -383,10 +383,18 @@ export function mount(container, { api }) {
       class: 'config-note',
       text: page.projectUnavailableReason || 'no project directory is available',
     });
+    const pluginWarnings = page.warnings ?? [];
+    const warnings = pluginWarnings.length === 0 ? null : el('section', { id: 'config-warnings', 'aria-labelledby': 'config-warnings-title' },
+      el('h3', { id: 'config-warnings-title', text: 'Plugin setting warnings' }),
+      el('ul', { class: 'detail-warnings' },
+        ...pluginWarnings.map((warning) => el('li', { text: `${warning.message} ${warning.suggestion}` })),
+      ),
+    );
     const nodes = [
       el('h2', { text: 'Config' }),
       el('p', { class: 'config-note', text: 'Choose a tier, review the diff, then confirm. Environment values still override the file. A save does not reload this session.' }),
       unavailable,
+      warnings,
       el('div', { class: 'toolbar' },
         el('label', { class: 'filter-label', text: 'Edit tier' }, tierSelect),
         save,

@@ -217,3 +217,26 @@ test('Pulumi Cloud history mode is explained without changing its values', async
     { key: 'cost.history.pulumi_cloud.enabled', value: 'auto' },
   ]);
 });
+
+test('plugin setting warnings render as text, and none render without findings', async () => {
+  const t = await setup('config');
+  const page = configPage();
+  page.warnings = [{
+    path: 'plugins.custom.billing_region',
+    message: 'FINFOCUS_PLUGIN_CUSTOM_BILLING_REGION matches more than one plugin spelling (custom-billing, custom_billing), <b>so</b> it is unknown.',
+    suggestion: 'Spell the plugin one way in every config file.',
+  }];
+  t.calls[0].resolve(page);
+  await flush();
+  const section = t.container.querySelector('#config-warnings');
+  assert.ok(section);
+  const items = section.querySelectorAll('li');
+  assert.equal(items.length, 1);
+  assert.match(items[0].textContent, /FINFOCUS_PLUGIN_CUSTOM_BILLING_REGION.*<b>so<\/b>.*Spell the plugin one way/);
+  assert.equal(items[0].children.length, 0);
+
+  const clean = await setup('config');
+  clean.calls[0].resolve({ ...configPage(), warnings: [] });
+  await flush();
+  assert.equal(clean.container.querySelector('#config-warnings'), undefined);
+});

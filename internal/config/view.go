@@ -117,6 +117,9 @@ type Page struct {
 	Versions                 map[string]string `json:"versions"`
 	Settings                 []SettingView     `json:"settings"`
 	ReadOnly                 []ReadOnlyRow     `json:"readOnly"`
+	// Warnings are the plugin naming problems ValidatePluginEnv reports,
+	// naming the tiers instead of file paths.
+	Warnings []PluginEnvIssue `json:"warnings"`
 }
 
 // BuildPage loads the global and project files and reports each known setting.
@@ -152,6 +155,7 @@ func buildPage(globalPath, projectDir string, environ []string) (Page, error) {
 		page.Settings = append(page.Settings, settingView(setting, globalDoc, projectDoc, envValues))
 	}
 	page.ReadOnly = readOnlyRows(globalDoc, projectDoc)
+	page.Warnings = pageEnvIssues(globalDoc, projectDoc, environ)
 	return page, nil
 }
 

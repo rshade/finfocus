@@ -21,6 +21,9 @@ The report includes:
 - Budget amount, currency, period, alert, and exit-code checks
 - Unknown fields, with a "Did you mean?" suggestion when a known field is close
 - Routing configuration, when plugins can be loaded
+- Without --file, plugin names that two config files spell differently and
+  FINFOCUS_PLUGIN_* variables that match no plugin. Other commands print these
+  as warnings; config validate lists them and exits 2
 ```
 
 ```text

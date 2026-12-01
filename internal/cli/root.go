@@ -102,24 +102,7 @@ Projection commands accept --terraform-plan for saved show -json output and
 				}
 			}
 
-			// Resolve project directory for config and dismissals
-			cwd, err := os.Getwd()
-			if err != nil {
-				return fmt.Errorf("determining current directory: %w", err)
-			}
-			resolvedDir := config.ResolveProjectDir(cmd.Context(), projectDirFlag, cwd)
-			config.SetResolvedProjectDir(resolvedDir)
-
-			// Catalog names resolve FINFOCUS_PLUGIN_<NAME>_<KEY> while the config
-			// loads, so they must be installed first.
-			config.SetCatalogPluginNames(embeddedCatalogNames)
-			// Initialize global config with project overlay
-			config.InitGlobalConfigWithProject(cmd.Context(), resolvedDir)
-
-			if logErr := lifecycle.startLogging(cmd); logErr != nil {
-				return logErr
-			}
-			return attachESCSource(cmd, cwd)
+			return lifecycle.loadConfig(cmd, projectDirFlag)
 		},
 		PersistentPostRunE: func(_ *cobra.Command, _ []string) error {
 			return lifecycle.stopLogging()
@@ -152,6 +135,31 @@ Projection commands accept --terraform-plan for saved show -json output and
 	closeLoggingOnFailure(cmd, &lifecycle)
 
 	return cmd
+}
+
+// loadConfig resolves the project directory, loads the global config with
+// the project overlay, starts logging, reports plugin naming problems, and
+// attaches the ESC source. It is the root pre-run's config step.
+func (lc *commandLifecycle) loadConfig(cmd *cobra.Command, projectDirFlag string) error {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("determining current directory: %w", err)
+	}
+	resolvedDir := config.ResolveProjectDir(cmd.Context(), projectDirFlag, cwd)
+	config.SetResolvedProjectDir(resolvedDir)
+
+	// Catalog names resolve FINFOCUS_PLUGIN_<NAME>_<KEY> while the config
+	// loads, so they must be installed first.
+	config.SetCatalogPluginNames(embeddedCatalogNames)
+	config.InitGlobalConfigWithProject(cmd.Context(), resolvedDir)
+
+	if logErr := lc.startLogging(cmd); logErr != nil {
+		return logErr
+	}
+	if envErr := lc.reportPluginEnvIssues(cmd, resolvedDir); envErr != nil {
+		return envErr
+	}
+	return attachESCSource(cmd, cwd)
 }
 
 // rootRunE builds the root command's RunE. A dispatched MCP tools/call
