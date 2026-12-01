@@ -38,8 +38,8 @@ and will not appear in configuration files.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
 
-			// NewWithProjectDir loads the global tier (with env overrides) and
-			// shallow-merges the project tier over it, as run time does.
+			// NewWithProjectDir shallow-merges the project tier over the global
+			// tier and applies env overrides last, as run time does.
 			cfg := config.NewWithProjectDir(cmd.Context(), config.GetResolvedProjectDir()).MaskedForDisplay()
 
 			// Get the value

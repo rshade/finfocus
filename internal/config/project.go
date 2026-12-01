@@ -67,23 +67,23 @@ func ResolveProjectDir(ctx context.Context, flagValue, startDir string) string {
 	return toAbsFinfocusDir(ctx, projectRoot)
 }
 
-// NewWithProjectDir creates a Config by loading global config then
-// shallow-merging project-local config on top. If projectDir is empty,
-// behaves identically to New().
+// NewWithProjectDir creates a Config by loading global config, shallow-merging
+// project-local config on top, and then applying environment overrides, so
+// the environment wins over both file tiers. If projectDir is empty or holds
+// no config file, it behaves identically to New().
 func NewWithProjectDir(ctx context.Context, projectDir string) *Config {
-	cfg := New()
-
 	if projectDir == "" {
-		return cfg
+		return New()
 	}
 
 	overlayPath := ProjectConfigPath(projectDir)
 	if _, err := os.Stat(overlayPath); err != nil {
-		return cfg
+		return New()
 	}
 
-	cfgCopy := New()
-	if err := ShallowMergeYAML(cfgCopy, overlayPath); err != nil {
+	global := newFromGlobalFile()
+	merged := newFromGlobalFile()
+	if err := ShallowMergeYAML(merged, overlayPath); err != nil {
 		logger := logging.FromContext(ctx)
 		logger.Warn().
 			Str("component", "config").
@@ -91,10 +91,12 @@ func NewWithProjectDir(ctx context.Context, projectDir string) *Config {
 			Err(err).
 			Str("overlay_path", overlayPath).
 			Msg("failed to merge project config, using global defaults")
-		return cfg
+		global.resolveEnv(nil)
+		return global
 	}
 
-	return cfgCopy
+	merged.resolveEnv(global.Plugins)
+	return merged
 }
 
 // ProjectConfigPath returns the project config file that NewWithProjectDir

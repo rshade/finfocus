@@ -36,8 +36,8 @@ func NewConfigListCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			style := resolveOutputFormat(cmd, "as", as)
 
-			// NewWithProjectDir loads the global tier (with env overrides) and
-			// shallow-merges the project tier over it, as run time does.
+			// NewWithProjectDir shallow-merges the project tier over the global
+			// tier and applies env overrides last, as run time does.
 			cfg := config.NewWithProjectDir(cmd.Context(), config.GetResolvedProjectDir()).MaskedForDisplay()
 
 			// Get all configuration

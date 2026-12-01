@@ -99,7 +99,8 @@ func keySegments(keys []string) map[string]string {
 }
 
 // parse splits a variable that starts with prefix into its plugin and key.
-// It reports false for any other variable and for one with no key.
+// It reports false for any other variable and for one with no key, including
+// a known plugin's name followed by an empty key (FINFOCUS_PLUGIN_AWS_CE_).
 func (n pluginEnvNames) parse(prefix, variable string) (string, string, bool) {
 	rest, ok := strings.CutPrefix(variable, prefix)
 	if !ok {
@@ -111,8 +112,11 @@ func (n pluginEnvNames) parse(prefix, variable string) (string, string, bool) {
 			return "", "", false
 		}
 		keySegment, found := strings.CutPrefix(upper, plugin.segment+"_")
-		if !found || keySegment == "" {
+		if !found {
 			continue
+		}
+		if keySegment == "" {
+			return "", "", false
 		}
 		if stored, known := plugin.keys[keySegment]; known {
 			return plugin.name, stored, true
@@ -148,13 +152,50 @@ func hasPluginEnv(environ []string) bool {
 }
 
 // pluginEnvNames is the resolver for this config: the catalog, the installed
-// plugin directories, and the plugins and keys its files set.
-func (c *Config) pluginEnvNames() pluginEnvNames {
-	stored := make(map[string][]string, len(c.Plugins))
-	for name, plugin := range c.Plugins {
-		stored[name] = slices.Collect(maps.Keys(plugin.Config))
-	}
+// plugin directories, and the plugins and keys its files set. replaced holds
+// the plugins of a file tier whose section the project file replaced, so a
+// plugin either file names resolves as the dashboard Config page resolves it.
+func (c *Config) pluginEnvNames(replaced map[string]PluginConfig) pluginEnvNames {
+	stored := layeredPluginKeys(pluginConfigKeys(replaced), pluginConfigKeys(c.Plugins))
 	return newPluginEnvNames(slices.Collect(maps.Keys(c.knownPluginNames())), stored)
+}
+
+func pluginConfigKeys(plugins map[string]PluginConfig) map[string][]string {
+	keys := make(map[string][]string, len(plugins))
+	for name, plugin := range plugins {
+		keys[name] = slices.Collect(maps.Keys(plugin.Config))
+	}
+	return keys
+}
+
+// layeredPluginKeys combines each plugin's stored keys from file tiers given
+// lowest precedence first. A key whose segment a higher tier also sets is
+// dropped, so a variable is filed under the spelling of the file whose value
+// it overrides (log-level from the project, not log_level from a global
+// section the project replaced). Every plugin a tier names stays known.
+func layeredPluginKeys(tiers ...map[string][]string) map[string][]string {
+	out := map[string][]string{}
+	taken := map[string]map[string]bool{}
+	for _, tier := range slices.Backward(tiers) {
+		for name, keys := range tier {
+			kept := out[name]
+			for _, key := range keys {
+				if !taken[name][pluginEnvSegment(key)] {
+					kept = append(kept, key)
+				}
+			}
+			out[name] = kept
+		}
+		for name, keys := range out {
+			if taken[name] == nil {
+				taken[name] = map[string]bool{}
+			}
+			for _, key := range keys {
+				taken[name][pluginEnvSegment(key)] = true
+			}
+		}
+	}
+	return out
 }
 
 // applyPluginEnv files every plugin setting variable under prefix into c.Plugins.

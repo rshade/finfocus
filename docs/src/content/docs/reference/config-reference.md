@@ -93,6 +93,11 @@ output:
 # Effective config: output from project, logging from global
 ```
 
+Environment variables such as `FINFOCUS_OUTPUT_FORMAT`, `FINFOCUS_LOG_LEVEL`,
+`FINFOCUS_CACHE_TTL`, and `FINFOCUS_PLUGIN_<NAME>_<KEY>` apply after the merge,
+so they override both the project and the global file. A section the project
+file replaces doesn't hide them.
+
 ## Sections
 
 ### Output

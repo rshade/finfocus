@@ -32,6 +32,8 @@ func TestPluginEnvNamesParse(t *testing.T) {
 		{"lowercase variable", "FINFOCUS_PLUGIN_aws_ce_region", "aws-ce", "region", true},
 		{"colliding names fall back to first segment", "FINFOCUS_PLUGIN_FOO_BAR_KEY", "foo", "bar_key", true},
 		{"known plugin without key", "FINFOCUS_PLUGIN_AWS_CE", "", "", false},
+		{"known plugin with empty key", "FINFOCUS_PLUGIN_AWS_CE_", "", "", false},
+		{"known plugin with empty key is not a shorter plugin's key", "FINFOCUS_PLUGIN_AWS_PUBLIC_", "", "", false},
 		{"name only", "FINFOCUS_PLUGIN_AWS", "", "", false},
 		{"empty plugin segment", "FINFOCUS_PLUGIN__KEY", "", "", false},
 		{"other prefix", "FINFOCUS_OUTPUT_FORMAT", "", "", false},
