@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.11](https://github.com/rshade/finfocus/compare/v0.5.10...v0.5.11) (2026-12-01)
+
+
+### Added
+
+* **estimate:** show pricing inputs first in What-If ([#2288](https://github.com/rshade/finfocus/issues/2288)) ([088f547](https://github.com/rshade/finfocus/commit/088f547724adaac6a5e1565d926345c0a33da950))
+* **pluginhost:** pool opted-in plugins and pass per-request credentials ([#2291](https://github.com/rshade/finfocus/issues/2291)) ([6a48675](https://github.com/rshade/finfocus/commit/6a486757a6c655c774761050881fbb26f38a3570))
+* **router:** match plugins by install name, catalog alias, or reported name ([#2287](https://github.com/rshade/finfocus/issues/2287)) ([a9ce486](https://github.com/rshade/finfocus/commit/a9ce48684539121b9b096a61e34f3bc43fbf1a0f))
+* **webui:** add a Cluster view for cost cluster allocation ([#2285](https://github.com/rshade/finfocus/issues/2285)) ([a008af0](https://github.com/rshade/finfocus/commit/a008af08a95ac81867f72f39fd8be5720fac021f))
+
+
+### Fixed
+
+* **budget:** allocate cost to tag budgets ([#2331](https://github.com/rshade/finfocus/issues/2331)) ([18ab757](https://github.com/rshade/finfocus/commit/18ab7572d36b605339c05964413f5142d7577b8a))
+* **budget:** compare budgets with month-to-date spend or the monthly estimate ([#2317](https://github.com/rshade/finfocus/issues/2317)) ([c2f6084](https://github.com/rshade/finfocus/commit/c2f6084d06b30c798baa538db6361ae45d77c649))
+* **budget:** let scoped budgets warn on exit_code 0 like the global one ([#2324](https://github.com/rshade/finfocus/issues/2324)) ([fd79882](https://github.com/rshade/finfocus/commit/fd7988224f0671b6799fd4bedd7fca6fd291dd92))
+* check overlay aliases and batch verdicts per install ([#2301](https://github.com/rshade/finfocus/issues/2301)) ([976e5a6](https://github.com/rshade/finfocus/commit/976e5a681f2b91ce192f22f05297a85c135912cc))
+* **config:** apply environment overrides after the project config merge ([#2328](https://github.com/rshade/finfocus/issues/2328)) ([d5eee31](https://github.com/rshade/finfocus/commit/d5eee319e05bea01dea0c2fc5f719675adcd5109))
+* **config:** file FINFOCUS_PLUGIN_* overrides under hyphenated plugin names ([#2307](https://github.com/rshade/finfocus/issues/2307)) ([1598ce2](https://github.com/rshade/finfocus/commit/1598ce2d212e930eb659b7ce8faee1ea8cc036d8))
+* **config:** warn about plugin settings that match no plugin ([#2333](https://github.com/rshade/finfocus/issues/2333)) ([846b474](https://github.com/rshade/finfocus/commit/846b4749ea6ead4a256487dd09fac54dc2311c49))
+* **docker:** stamp the release version into the container image ([#2327](https://github.com/rshade/finfocus/issues/2327)) ([68fbdf6](https://github.com/rshade/finfocus/commit/68fbdf623148627dbaecfec9df61f655d5ec45bd))
+* **engine:** show n/a overview totals when nothing is priced ([#2311](https://github.com/rshade/finfocus/issues/2311)) ([40b74c0](https://github.com/rshade/finfocus/commit/40b74c0a57b431e5f1c332a31384f9d8f46c4223))
+* **ingest:** deep-merge nested properties so output-only fields survive ([#2329](https://github.com/rshade/finfocus/issues/2329)) ([3892e7a](https://github.com/rshade/finfocus/commit/3892e7aeea17a23f4b46894499407c6f45d23ed5))
+* **registry:** install plugin versions atomically ([#2316](https://github.com/rshade/finfocus/issues/2316)) ([55153cd](https://github.com/rshade/finfocus/commit/55153cdb041382e275eb7ee563c8be524aa43902))
+* **router,engine:** keep two installs that report one plugin name apart ([#2306](https://github.com/rshade/finfocus/issues/2306)) ([916b514](https://github.com/rshade/finfocus/commit/916b5146f7f16add4d70309776e8fba64a411f4a))
+* **router:** let a plugin with patterns keep automatic provider matches ([#2322](https://github.com/rshade/finfocus/issues/2322)) ([b5c4f15](https://github.com/rshade/finfocus/commit/b5c4f15c4a427888995a2832e610aa7687d348c7))
+* **vscode:** confirm a stop on two empty listings and ignore reused Windows pids ([#2330](https://github.com/rshade/finfocus/issues/2330)) ([65e43b6](https://github.com/rshade/finfocus/commit/65e43b619b74d0ccb2efd7c1061359fed5f7dd2c))
+* **vscode:** require finfocus 0.5.10 ([#2302](https://github.com/rshade/finfocus/issues/2302)) ([3110b69](https://github.com/rshade/finfocus/commit/3110b69f542bd7ec8c943cfc000a61fae14b7d47))
+* **webui:** open the dashboard from links on other sites ([#2334](https://github.com/rshade/finfocus/issues/2334)) ([759fe37](https://github.com/rshade/finfocus/commit/759fe37cc6b36a93b931b1fba1869734ba1cd29d))
+
+
+### Documentation
+
+* **budgets:** rename Tag Budgets to Budgets by Tag ([#2343](https://github.com/rshade/finfocus/issues/2343)) ([317a925](https://github.com/rshade/finfocus/commit/317a92534537085dd3e33bd54b00b581c8dabec1))
+* install from finfocus.dev/install.sh ([#2326](https://github.com/rshade/finfocus/issues/2326)) ([9497e10](https://github.com/rshade/finfocus/commit/9497e102dce502576ed894b704142d570527b91b))
+* stop publishing the internal documentation plan ([#2323](https://github.com/rshade/finfocus/issues/2323)) ([a6f22b6](https://github.com/rshade/finfocus/commit/a6f22b638ab02fadc627c895ff84dc346932547c))
+
 ## [0.5.10](https://github.com/rshade/finfocus/compare/v0.5.9...v0.5.10) (2026-11-20)
 
 

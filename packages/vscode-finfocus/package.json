@@ -2,7 +2,7 @@
   "name": "vscode-finfocus",
   "displayName": "FinFocus",
   "description": "Shows each Pulumi resource's cost where it is declared in the editor.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "finfocus",
   "license": "Apache-2.0",
   "repository": {
