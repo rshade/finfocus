@@ -325,6 +325,11 @@ func NewScopedBudgetEvaluator(cfg *config.BudgetsConfig) *ScopedBudgetEvaluator 
 	parsedTags := make([]parsedTagEntry, 0, len(tagBudgets))
 	logger := logging.FromContext(context.Background())
 	for _, tb := range tagBudgets {
+		if tb.IsDisabled() {
+			// A disabled budget reports nothing, so it must not take cost
+			// from a lower-priority budget the same resource matches.
+			continue
+		}
 		parsed, err := config.ParseTagSelector(tb.Selector)
 		if err != nil {
 			// Log invalid selector at warn level so users see configuration issues

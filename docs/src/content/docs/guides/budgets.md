@@ -192,8 +192,7 @@ and its own `exit_on_threshold`, or `cost.budgets.exit_on_threshold` when
 that's unset, is on. It exits with that scope's `exit_code`, or
 `cost.budgets.exit_code`, default 1. This check has no warning-only mode: an
 `exit_code` of 0 still fails the run with exit code 1. Configured alerts,
-including `forecasted` ones, don't each fail the run. FinFocus doesn't
-allocate cost to tag budgets yet, so they report $0 and never fail the run.
+including `forecasted` ones, don't each fail the run.
 
 ### Environment Variables
 
@@ -467,15 +466,19 @@ Overall Health: WARNING
 
 **Priority-Based Allocation:**
 
-FinFocus validates tag budgets but doesn't allocate cost to them yet. Each
-one reports $0 and never fails the run. The rules below describe how
-allocation is designed to choose a budget.
+Each tag budget is charged the cost of the resources its selector matches,
+counted the same way as provider and type budgets: the monthly estimate for
+`cost projected` and `overview`, and month-to-date spend for `cost actual`.
+FinFocus reads a resource's tags from its `tagsAll` property, with the
+values in its own `tags` taking precedence. Secret tag values and tags with
+credential-like names, such as `api_token`, never match a selector.
 
 When a resource matches multiple tag budgets, cost is allocated to the highest priority budget only:
 
 - Higher priority values take precedence (100 > 50 > 10)
 - If multiple budgets share the same priority, the first alphabetically wins
 - A warning is emitted when priority ties occur
+- A tag budget with `amount: 0` is turned off and never takes a resource's cost
 
 **Configuration Tips:**
 

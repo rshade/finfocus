@@ -1406,7 +1406,7 @@ func resolveActualCostIdentifiers(
 	arn = ActualCostARN(properties)
 
 	// Extract tags from properties (prefer tagsAll for AWS completeness)
-	tags = extractResourceTags(properties)
+	tags = ResourceTags(properties)
 
 	return cloudID, arn, tags
 }
@@ -1440,9 +1440,10 @@ func firstNonEmptyValue(m map[string]string, keys ...string) string {
 	return ""
 }
 
-// extractResourceTags extracts a flat map[string]string of tags from resource properties.
+// ResourceTags extracts a flat map[string]string of tags from resource properties.
+// Pulumi secret values are left out.
 // It checks "tagsAll" first (AWS complete tag set), then "tags".
-func extractResourceTags(properties map[string]any) map[string]string {
+func ResourceTags(properties map[string]any) map[string]string {
 	tags := make(map[string]string)
 
 	// Try tagsAll first (AWS-specific: includes default tags + resource tags)
@@ -1456,6 +1457,12 @@ func extractResourceTags(properties map[string]any) map[string]string {
 	}
 
 	return tags
+}
+
+// UserTags returns the resource's own tags input, without the provider
+// defaults that tagsAll adds. Pulumi secret values are left out.
+func UserTags(properties map[string]any) map[string]string {
+	return extractTagMap(properties, "tags")
 }
 
 // extractTagMap returns a map[string]string of tags stored under the given key in properties.

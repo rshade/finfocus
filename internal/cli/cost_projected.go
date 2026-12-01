@@ -393,7 +393,12 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 		Dur("duration_ms", time.Since(audit.start)).Msg("projected cost calculation complete")
 
 	totalCost := diff.Summary.TotalAfter
-	spend := budgetSpend{Results: diff.AfterCosts(), Total: totalCost, Basis: engine.SpendBasisFullPeriod}
+	spend := budgetSpend{
+		Results: diff.AfterCosts(),
+		Total:   totalCost,
+		Basis:   engine.SpendBasisFullPeriod,
+		Tags:    engine.BudgetTagIndex(resources),
+	}
 	if budgetErr := evaluateBudgetStatusForOutput(
 		cmd, spend, params.output, storedBudgetFlagOverrides(cmd),
 	); budgetErr != nil {

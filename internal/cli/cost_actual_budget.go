@@ -38,34 +38,43 @@ func actualBudgetSpend(
 		return budgetSpend{Results: shown, Total: sumTotalCosts(shown), Basis: engine.SpendBasisMonthToDate}, nil
 	}
 	return monthToDateSpend(ctx, cmd.ErrOrStderr(), fetcher, window.params, window.request,
-		shownRequest.From, shown, time.Now())
+		shownRequest, shown, time.Now())
 }
 
 // monthToDateSpend reuses shown when the shown window already covers the month
-// to date, and otherwise prices a request built for [first of the month at
+// to date and is not grouped, and otherwise prices a request built for [first of the month at
 // local midnight, now]. The local zone is the one the budget forecast takes
 // the day of month from. Resources the month-to-date query could not price
 // are reported on warn, as the shown query's are in its table, and the budget
-// is still evaluated.
+// is still evaluated. Tag budgets match the tags of the resources the priced
+// request held.
 func monthToDateSpend(
 	ctx context.Context,
 	warn io.Writer,
 	fetcher actualCostFetcher,
 	params costActualParams,
 	requestFor windowRequest,
-	shownFrom time.Time,
+	shownRequest engine.ActualCostRequest,
 	shown []engine.CostResult,
 	now time.Time,
 ) (budgetSpend, error) {
 	monthStart := startOfMonth(now)
-	if isMonthToDateWindow(params, shownFrom, monthStart) {
-		return budgetSpend{Results: shown, Total: sumTotalCosts(shown), Basis: engine.SpendBasisMonthToDate}, nil
+	// Grouped rows carry an aggregate ID that matches no resource's tags, so
+	// tag budgets need the per-resource results.
+	if shownRequest.GroupBy == "" && isMonthToDateWindow(params, shownRequest.From, monthStart) {
+		return budgetSpend{
+			Results: shown,
+			Total:   sumTotalCosts(shown),
+			Basis:   engine.SpendBasisMonthToDate,
+			Tags:    engine.BudgetTagIndex(shownRequest.Resources),
+		}, nil
 	}
 
 	request, err := requestFor(ctx, monthStart, now)
 	if err != nil {
 		return budgetSpend{}, fmt.Errorf("building the month-to-date budget query: %w", err)
 	}
+	request.GroupBy = ""
 	priced, err := fetcher.GetActualCostWithOptionsAndErrors(ctx, request)
 	if err != nil {
 		return budgetSpend{}, fmt.Errorf("fetching month-to-date actual costs for the budget: %w", err)
@@ -78,6 +87,7 @@ func monthToDateSpend(
 		Results: priced.Results,
 		Total:   sumTotalCosts(priced.Results),
 		Basis:   engine.SpendBasisMonthToDate,
+		Tags:    engine.BudgetTagIndex(request.Resources),
 		Period: fmt.Sprintf("%s to %s (month to date)",
 			monthStart.Format(time.DateOnly), now.Format(time.DateOnly)),
 	}, nil
