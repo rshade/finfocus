@@ -190,8 +190,8 @@ scope's health instead, the global one included. A scope fails the run only
 when its amount reaches `CRITICAL` (90%) or `EXCEEDED` (100%) of its budget
 and its own `exit_on_threshold`, or `cost.budgets.exit_on_threshold` when
 that's unset, is on. It exits with that scope's `exit_code`, or
-`cost.budgets.exit_code`, default 1. This check has no warning-only mode: an
-`exit_code` of 0 still fails the run with exit code 1. Configured alerts,
+`cost.budgets.exit_code`, default 1. An `exit_code` of 0 only warns here too:
+the run prints `WARNING:` and exits 0. Configured alerts,
 including `forecasted` ones, don't each fail the run.
 
 ### Environment Variables

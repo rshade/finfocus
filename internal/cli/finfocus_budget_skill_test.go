@@ -2,6 +2,7 @@ package cli
 
 import (
 	"archive/zip"
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -243,6 +244,81 @@ func TestScopedBudgetExitFollowsParentFlag(t *testing.T) {
 	err = checkScopedBudgetExit(cmd, result)
 	require.ErrorAs(t, err, &budgetErr)
 	assert.Equal(t, parentCode, budgetErr.ExitCode)
+}
+
+// TestScopedBudgetExitCodeZeroOnlyWarns checks that a scoped budget whose
+// effective exit code is 0 warns and succeeds, as a global budget does (#2320).
+//
+//nolint:paralleltest // SetGlobalConfig replaces the process-wide global config singleton
+func TestScopedBudgetExitCodeZeroOnlyWarns(t *testing.T) {
+	zero := 0
+	cfg := &config.Config{
+		Cost: config.CostConfig{
+			Budgets: &config.BudgetsConfig{ExitOnThreshold: true, ExitCode: &zero},
+		},
+	}
+	config.SetGlobalConfig(cfg)
+	t.Cleanup(config.ResetGlobalConfigForTest)
+
+	status := engine.CalculateProviderBudgetStatus("aws", &config.ScopedBudget{
+		Amount: 100, Currency: "USD",
+	}, 120, engine.SpendBasisMonthToDate)
+	result := &engine.ScopedBudgetResult{
+		ByProvider:     map[string]*engine.ScopedBudgetStatus{"aws": status},
+		OverallHealth:  status.Health,
+		CriticalScopes: []string{"provider:aws"},
+	}
+	cmd := &cobra.Command{}
+	var stderr bytes.Buffer
+	cmd.SetErr(&stderr)
+
+	require.NoError(t, checkScopedBudgetExit(cmd, result))
+	assert.Contains(t, stderr.String(), "WARNING: budget exceeded")
+
+	scopeCode := 3
+	status.Budget.ExitCode = &scopeCode
+	err := checkScopedBudgetExit(cmd, result)
+	var budgetErr *BudgetExitError
+	require.ErrorAs(t, err, &budgetErr)
+	assert.Equal(t, scopeCode, budgetErr.ExitCode, "a scope's own nonzero exit_code still fails the run")
+}
+
+// TestScopedBudgetWarningScopeDoesNotHideLaterFailure checks that a breached
+// scope with exit code 0 only warns and the scan goes on, so a later breached
+// scope with its own nonzero exit_code still fails the run.
+//
+//nolint:paralleltest // SetGlobalConfig replaces the process-wide global config singleton
+func TestScopedBudgetWarningScopeDoesNotHideLaterFailure(t *testing.T) {
+	zero := 0
+	cfg := &config.Config{
+		Cost: config.CostConfig{
+			Budgets: &config.BudgetsConfig{ExitOnThreshold: true, ExitCode: &zero},
+		},
+	}
+	config.SetGlobalConfig(cfg)
+	t.Cleanup(config.ResetGlobalConfigForTest)
+
+	warnOnly := engine.CalculateProviderBudgetStatus("aws", &config.ScopedBudget{
+		Amount: 100, Currency: "USD",
+	}, 120, engine.SpendBasisMonthToDate)
+	gcpCode := 2
+	hardFail := engine.CalculateProviderBudgetStatus("gcp", &config.ScopedBudget{
+		Amount: 100, Currency: "USD", ExitCode: &gcpCode,
+	}, 120, engine.SpendBasisMonthToDate)
+	result := &engine.ScopedBudgetResult{
+		ByProvider:     map[string]*engine.ScopedBudgetStatus{"aws": warnOnly, "gcp": hardFail},
+		OverallHealth:  hardFail.Health,
+		CriticalScopes: []string{"provider:aws", "provider:gcp"},
+	}
+	cmd := &cobra.Command{}
+	var stderr bytes.Buffer
+	cmd.SetErr(&stderr)
+
+	err := checkScopedBudgetExit(cmd, result)
+	var budgetErr *BudgetExitError
+	require.ErrorAs(t, err, &budgetErr)
+	assert.Equal(t, gcpCode, budgetErr.ExitCode)
+	assert.NotContains(t, stderr.String(), "WARNING:", "a failing run does not also print the warning")
 }
 
 func TestFinfocusBudgetSkillArchive(t *testing.T) {
