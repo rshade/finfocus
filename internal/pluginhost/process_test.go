@@ -55,20 +55,20 @@ func TestProcessLauncher_AllocateMultiplePorts(t *testing.T) {
 	launcher := NewProcessLauncher()
 	ctx := context.Background()
 
-	var ports []int
+	// Ports are distinct only while they are held: allocatePort releases its
+	// listener at once, so the OS may hand the same ephemeral port out again
+	// (about 1 run in 300 did). Hold each listener, as a launch does until its
+	// plugin binds, and check uniqueness then.
+	seen := make(map[int]bool)
 	for i := range 5 {
-		port, err := launcher.allocatePort(ctx)
-		if err != nil {
-			t.Fatalf("allocatePort %d failed: %v", i, err)
-		}
-
-		// Check for duplicates
-		for _, existingPort := range ports {
-			if port == existingPort {
-				t.Errorf("got duplicate port %d", port)
-			}
-		}
-		ports = append(ports, port)
+		port, _, err := launcher.allocatePortWithListener(ctx)
+		require.NoError(t, err, "allocation %d", i)
+		t.Cleanup(func() {
+			launcher.releasePendingPort(port)
+			_ = launcher.releasePortListener(port)
+		})
+		assert.False(t, seen[port], "port %d allocated twice while held", port)
+		seen[port] = true
 	}
 }
 
