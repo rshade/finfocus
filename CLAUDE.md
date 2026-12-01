@@ -1379,6 +1379,12 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
 - Recommendations: `Recommendation.ID` is the dismissal id. The cache key hashes
   inputs plus dismissed ids; `--include-dismissed` still sends excluded ids and
   adds `/include-dismissed`.
+- Recommendation order (#2340) is `engine.CompareRecommendations`: savings
+  descending, then logical name, resource ID, action type, description; never
+  the id (aws-public mints one per call). The engine sorts fresh and cached
+  results, and the `--include-dismissed` merge re-sorts after appending map
+  entries. A user-chosen sort (`--sort`, `viewmodel.SortRecommendations`) must
+  be stable and break ties with it; never add a second savings sort.
 - `dismiss` and `snooze` with `--pulumi-json` look the id up before saving
   (`findDismissedRecommendation`, #2057) so the record carries `LastKnown`,
   which `--include-dismissed` and the overview dismissed count need. The match

@@ -190,6 +190,23 @@ unchanged.
 The `id` value is the identifier to pass to `dismiss`, `snooze`, `undismiss` and
 `history`.
 
+### Order
+
+Every output lists recommendations in one order. The same input gives the same order on
+every run, whatever order the plugins answer in. Each key decides only when the keys
+before it are equal:
+
+1. `estimated_savings`, largest first
+2. the resource's logical name, the last `::` segment of its URN
+3. the full resource ID
+4. the action type
+5. the description
+
+The `id` value plays no part, because some plugins issue a new one on every call. With
+`--include-dismissed`, dismissed and snoozed recommendations take their place in that
+same order. A `--sort` expression, and the sort control in the interactive and web
+views, keep that order for ties.
+
 ### Scores
 
 When the optional [scoring step](./recommendation-scoring.md) is enabled, each recommendation also carries a `scores`

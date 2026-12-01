@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"sort"
+	"slices"
 
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
@@ -164,19 +164,10 @@ func MergeDismissedRecommendationsForTest(
 	return toTestableRecommendations(result.Recommendations), nil
 }
 
-// sortRecommendationsBySavings sorts recommendations by estimated savings in descending order.
+// sortRecommendationsBySavings returns a copy of recs in the canonical
+// recommendation order, which leads with estimated savings descending.
 func sortRecommendationsBySavings(recs []engine.Recommendation) []engine.Recommendation {
-	if len(recs) == 0 {
-		return recs
-	}
-
-	// Create a copy to avoid modifying the original
-	sorted := make([]engine.Recommendation, len(recs))
-	copy(sorted, recs)
-
-	sort.SliceStable(sorted, func(i, j int) bool {
-		return sorted[i].EstimatedSavings > sorted[j].EstimatedSavings
-	})
-
+	sorted := slices.Clone(recs)
+	engine.SortRecommendations(sorted)
 	return sorted
 }

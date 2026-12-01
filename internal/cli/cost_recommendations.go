@@ -1061,7 +1061,8 @@ func mergeDismissedRecommendations(ctx context.Context, result *engine.Recommend
 // recommendation id, or by resource, action type, and description together,
 // which is the same recommendation returned under a new id (aws-public mints a
 // new id on every call). Another recommendation on the same resource, even
-// one with the same action type, does not hide the record.
+// one with the same action type, does not hide the record. The merged list is
+// put back in the canonical order, as every other surface shows it.
 func mergeDismissalRecordsIntoResult(records map[string]*config.DismissalRecord, result *engine.RecommendationsResult) {
 	type sameRecommendation struct{ resourceID, actionType, description string }
 	activeRecommendations := make(map[sameRecommendation]bool, len(result.Recommendations))
@@ -1110,6 +1111,7 @@ func mergeDismissalRecordsIntoResult(records map[string]*config.DismissalRecord,
 
 		result.Recommendations = append(result.Recommendations, rec)
 	}
+	engine.SortRecommendations(result.Recommendations)
 }
 
 // JSON output structures for recommendations.
