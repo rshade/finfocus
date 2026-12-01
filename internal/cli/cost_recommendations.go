@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"text/tabwriter"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
@@ -386,6 +387,9 @@ func buildRecommendationsView(
 		Currency:        result.Currency,
 		Scoring:         result.Scoring,
 		Profile:         result.Profile,
+	}
+	if params.sort != "" {
+		view.SortedBy, _, _ = pagination.ParseSortExpression(params.sort)
 	}
 	if field := scoreSortField(params.sort); field != "" && view.Scoring != nil {
 		summary := *view.Scoring
@@ -765,6 +769,35 @@ func sortActionTypes(actionTypes []string) {
 	slices.Sort(actionTypes)
 }
 
+// userSortField returns the sort field a user chose for result, or "" for the canonical order.
+func userSortField(result *engine.RecommendationsResult) string {
+	if result.SortedBy != "" {
+		return result.SortedBy
+	}
+	if result.Scoring != nil {
+		return result.Scoring.OrderedBy
+	}
+	return ""
+}
+
+// sortFieldLabel renders a sort field name as a header word: resourceType and
+// worth_acting become RESOURCE TYPE and WORTH ACTING.
+func sortFieldLabel(field string) string {
+	var label strings.Builder
+	for i, r := range field {
+		switch {
+		case r == '_':
+			label.WriteRune(' ')
+		case i > 0 && unicode.IsUpper(r):
+			label.WriteRune(' ')
+			label.WriteRune(r)
+		default:
+			label.WriteRune(unicode.ToUpper(r))
+		}
+	}
+	return label.String()
+}
+
 // renderRecommendationsTableWithVerbose renders recommendations in table format.
 // When verbose is false: shows summary section and top 5 recommendations sorted by savings.
 // When verbose is true: shows summary section and ALL recommendations sorted by savings.
@@ -791,12 +824,12 @@ func renderRecommendationsTableWithVerbose(
 		return nil
 	}
 
-	// Sort by savings unless the user asked for a score order
+	// Keep a user-chosen order; otherwise use the canonical one, which leads with savings.
 	sortLabel := "SAVINGS"
 	sorted := sortRecommendationsBySavings(result.Recommendations)
-	if result.Scoring != nil && result.Scoring.OrderedBy != "" {
+	if field := userSortField(result); field != "" {
 		sorted = result.Recommendations
-		sortLabel = strings.ToUpper(strings.ReplaceAll(result.Scoring.OrderedBy, "_", " "))
+		sortLabel = sortFieldLabel(field)
 	}
 	displayRecs := sorted
 	showMoreHint := false

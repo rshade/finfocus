@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -289,5 +290,49 @@ func TestMergeDismissalRecordsIntoResult_AppendsInCanonicalOrder(t *testing.T) {
 			ids = append(ids, rec.ID)
 		}
 		require.Equal(t, []string{"rec-d", "rec-c", "rec-b", "rec-a", "active", "rec-e", "rec-f"}, ids)
+	}
+}
+
+// An explicit --sort decides the table order, ties included; the canonical
+// order the engine returns is only the default.
+func TestRenderTable_KeepsExplicitSort(t *testing.T) {
+	t.Parallel()
+
+	result := &engine.RecommendationsResult{Recommendations: []engine.Recommendation{
+		{ResourceID: "stack::exitNode", Type: "MODIFY", Description: "t3a", EstimatedSavings: 0.73},
+		{ResourceID: "stack::appConnector", Type: "MODIFY", Description: "t3a", EstimatedSavings: 0.73},
+		{ResourceID: "stack::webServer", Type: "MODIFY", Description: "t3a", EstimatedSavings: 0.73},
+		{ResourceID: "stack::windowsClient", Type: "MODIFY", Description: "t4g", EstimatedSavings: 5.84},
+	}}
+	order := func(out string, names ...string) {
+		t.Helper()
+		for i := 1; i < len(names); i++ {
+			before, after := names[i-1], names[i]
+			assert.Less(t, strings.Index(out, before), strings.Index(out, after), "%s before %s", before, after)
+		}
+	}
+
+	tests := []struct {
+		sort, header string
+		want         []string
+	}{
+		{"", "SORTED BY SAVINGS", []string{"windowsClient", "appConnector", "exitNode", "webServer"}},
+		{"name:desc", "SORTED BY NAME", []string{"windowsClient", "webServer", "exitNode", "appConnector"}},
+		{"resourceType", "SORTED BY RESOURCE TYPE", []string{"windowsClient", "appConnector", "exitNode", "webServer"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.sort, func(t *testing.T) {
+			t.Parallel()
+			input := &engine.RecommendationsResult{Recommendations: slices.Clone(result.Recommendations)}
+			engine.SortRecommendations(input.Recommendations)
+			view, _, _, err := buildRecommendationsView(t.Context(), input, costRecommendationsParams{sort: tt.sort})
+			require.NoError(t, err)
+
+			var buf bytes.Buffer
+			require.NoError(t, renderRecommendationsTableWithVerbose(&buf, view, true))
+			out := buf.String()
+			assert.Contains(t, out, tt.header)
+			order(out, tt.want...)
+		})
 	}
 }

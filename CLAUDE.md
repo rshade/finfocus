@@ -1403,7 +1403,9 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   the id (aws-public mints one per call). The engine sorts fresh and cached
   results, and the `--include-dismissed` merge re-sorts after appending map
   entries. A user-chosen sort (`--sort`, `viewmodel.SortRecommendations`) must
-  be stable and break ties with it; never add a second savings sort.
+  be stable and break ties with it; never add a second savings sort. The table
+  renderer re-sorts only when `RecommendationsResult.SortedBy` (display only,
+  `json:"-"`) and `Scoring.OrderedBy` are empty, so a `--sort` order survives.
 - `dismiss` and `snooze` with `--pulumi-json` look the id up before saving
   (`findDismissedRecommendation`, #2057) so the record carries `LastKnown`,
   which `--include-dismissed` and the overview dismissed count need. The match
