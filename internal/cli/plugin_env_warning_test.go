@@ -122,7 +122,7 @@ func TestConfigValidateReportsPluginEnvIssuesAsErrors(t *testing.T) {
 	assert.NotContains(t, string(result.Stdout)+string(result.Stderr), pluginEnvSecret)
 }
 
-// Not parallel: sets env and the global config singleton.
+//nolint:paralleltest // notifyHome sets FINFOCUS_HOME and the global config singleton.
 func TestConfigValidatePluginEnvErrorsKeepRoutingProblems(t *testing.T) {
 	// The routing check runs only on an otherwise valid config, so the plugin
 	// naming errors must be added after it or they would hide routing problems.
