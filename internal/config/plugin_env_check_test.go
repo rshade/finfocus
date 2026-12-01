@@ -12,10 +12,27 @@ import (
 	"github.com/rshade/finfocus/internal/config"
 )
 
+// clearInheritedPluginEnv unsets every plugin setting variable the test
+// process inherited, under both prefixes and the compatibility switch, so a
+// developer's own FINFOCUS_PLUGIN_* values cannot add warnings. t.Setenv
+// restores each one after the test.
+func clearInheritedPluginEnv(t *testing.T) {
+	t.Helper()
+	for _, entry := range os.Environ() {
+		name, value, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(name, "FINFOCUS_PLUGIN_") || strings.HasPrefix(name, "PULUMICOST_PLUGIN_") ||
+			name == "FINFOCUS_COMPAT" {
+			t.Setenv(name, value)
+			require.NoError(t, os.Unsetenv(name))
+		}
+	}
+}
+
 // pluginEnvFiles writes the global and project config files (an empty body
 // skips that file) and returns the global path and the project directory.
 func pluginEnvFiles(t *testing.T, catalog []string, global, project string) (string, string) {
 	t.Helper()
+	clearInheritedPluginEnv(t)
 	home := t.TempDir()
 	t.Setenv("FINFOCUS_HOME", home)
 	t.Setenv("PULUMI_HOME", "")

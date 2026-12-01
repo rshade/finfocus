@@ -3,6 +3,7 @@ package cli_test
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -20,6 +21,29 @@ const (
 	pluginEnvSecret  = "sekret-value"
 )
 
+// pluginEnvHome is notifyHome with no inherited plugin setting variables.
+func pluginEnvHome(t *testing.T, cfg string) {
+	t.Helper()
+	clearInheritedPluginEnv(t)
+	notifyHome(t, cfg)
+}
+
+// clearInheritedPluginEnv unsets every plugin setting variable the test
+// process inherited, under both prefixes and the compatibility switch, so a
+// developer's own FINFOCUS_PLUGIN_* values cannot add warnings. t.Setenv
+// restores each one after the test.
+func clearInheritedPluginEnv(t *testing.T) {
+	t.Helper()
+	for _, entry := range os.Environ() {
+		name, value, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(name, "FINFOCUS_PLUGIN_") || strings.HasPrefix(name, "PULUMICOST_PLUGIN_") ||
+			name == "FINFOCUS_COMPAT" {
+			t.Setenv(name, value)
+			require.NoError(t, os.Unsetenv(name))
+		}
+	}
+}
+
 // pluginEnvWarningLines returns the stderr lines that report plugin naming
 // problems.
 func pluginEnvWarningLines(stderr []byte) []string {
@@ -34,7 +58,7 @@ func pluginEnvWarningLines(stderr []byte) []string {
 
 // Not parallel: sets env and the global config singleton.
 func TestPluginEnvWarningCrossTierSpelling(t *testing.T) {
-	notifyHome(t, crossTierGlobal)
+	pluginEnvHome(t, crossTierGlobal)
 	project := writeProject(t, "config.hujson", crossTierProject)
 	t.Setenv("FINFOCUS_PLUGIN_CUSTOM_BILLING_REGION", pluginEnvSecret)
 
@@ -53,7 +77,7 @@ func TestPluginEnvWarningCrossTierSpelling(t *testing.T) {
 
 // Not parallel: sets env and the global config singleton.
 func TestPluginEnvWarningUnknownVariable(t *testing.T) {
-	notifyHome(t, `{}`)
+	pluginEnvHome(t, `{}`)
 	t.Setenv("FINFOCUS_PLUGIN_NOPE_REGION", pluginEnvSecret)
 
 	result := runCLI(t, "config", "get", "output.default_format")
@@ -68,7 +92,7 @@ func TestPluginEnvWarningUnknownVariable(t *testing.T) {
 
 // Not parallel: sets env and the global config singleton.
 func TestPluginEnvWarningLeavesJSONStdout(t *testing.T) {
-	notifyHome(t, `{}`)
+	pluginEnvHome(t, `{}`)
 	args := projectedArgs("--output", "json")
 
 	clean := runCLI(t, args...)
@@ -85,7 +109,7 @@ func TestPluginEnvWarningLeavesJSONStdout(t *testing.T) {
 
 // Not parallel: sets env and the global config singleton.
 func TestPluginEnvWarningPrintsOncePerRoot(t *testing.T) {
-	notifyHome(t, `{}`)
+	pluginEnvHome(t, `{}`)
 	t.Setenv("FINFOCUS_PLUGIN_NOPE_REGION", pluginEnvSecret)
 	config.ResetGlobalConfigForTest()
 	root := cli.NewRootCmd("test")
@@ -100,7 +124,7 @@ func TestPluginEnvWarningPrintsOncePerRoot(t *testing.T) {
 
 // Not parallel: sets env and the global config singleton.
 func TestConfigValidateReportsPluginEnvIssuesAsErrors(t *testing.T) {
-	notifyHome(t, crossTierGlobal)
+	pluginEnvHome(t, crossTierGlobal)
 	project := writeProject(t, "config.hujson", crossTierProject)
 	t.Setenv("FINFOCUS_PLUGIN_CUSTOM_BILLING_REGION", pluginEnvSecret)
 
@@ -126,7 +150,7 @@ func TestConfigValidateReportsPluginEnvIssuesAsErrors(t *testing.T) {
 func TestConfigValidatePluginEnvErrorsKeepRoutingProblems(t *testing.T) {
 	// The routing check runs only on an otherwise valid config, so the plugin
 	// naming errors must be added after it or they would hide routing problems.
-	notifyHome(t, `{"plugins":{"custom_billing":{"zone":"global"}},`+
+	pluginEnvHome(t, `{"plugins":{"custom_billing":{"zone":"global"}},`+
 		`"routing":{"plugins":[{"name":"no-such-plugin"}]}}`)
 	project := writeProject(t, "config.hujson", crossTierProject)
 
@@ -145,7 +169,7 @@ func TestConfigValidatePluginEnvErrorsKeepRoutingProblems(t *testing.T) {
 
 // Not parallel: sets env and the global config singleton.
 func TestPluginEnvWarningNoneForHyphenatedPlugin(t *testing.T) {
-	notifyHome(t, `{"plugins":{"aws-ce":{"region":"us-east-1"}}}`)
+	pluginEnvHome(t, `{"plugins":{"aws-ce":{"region":"us-east-1"}}}`)
 	project := writeProject(t, "config.hujson", `{"plugins":{"aws-ce":{"region":"us-west-2"}}}`)
 	t.Setenv("FINFOCUS_PLUGIN_AWS_CE_REGION", "eu-west-1")
 	t.Setenv("FINFOCUS_PLUGIN_AWS_PUBLIC_REGION", "eu-west-1")
