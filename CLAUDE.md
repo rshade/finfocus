@@ -181,14 +181,15 @@ malformed input files, bad dates) exit 2 through `toValidationError`
   segment (`layeredPluginKeys`). Never apply them to the global tier before the
   merge: a project section would replace them (#2318).
 - A broken plugin name is reported, never resolved (#2332): one plugin spelled
-  two ways (`custom_billing` and `custom-billing`, or a file name against a
+  two ways (`custom_billing` and `custom-billing`, or a filename against a
   catalog or install name) and a `FINFOCUS_PLUGIN_*` variable that matches no
   known plugin come from `config.ValidatePluginEnv` (the scaffold's health
   variables are exempt, `isPluginRuntimeEnv`). The root pre-run prints
   them to stderr once per root command (`reportPluginEnvIssues`), the Config page
   lists them (`Page.Warnings`, tiers instead of paths), and `config validate`
-  lists them and exits 2. `pluginEnvSeverity` is the one switch that turns them
-  into errors. Never add code that picks a spelling.
+  always reports them as errors (`valid: false`, exit 2) because the config is
+  misconfigured. `pluginEnvSeverity` is the one switch that makes every other
+  command fail on them too. Never add code that picks a spelling.
 
 ## Key Patterns
 

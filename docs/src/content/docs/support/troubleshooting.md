@@ -206,20 +206,20 @@ cat ~/.finfocus/specs/*.yaml | grep -i currency
 # docs/deployment/configuration.md
 ```
 
-### "Warning: ... the plugin may not receive that setting"
+### "Warning: the plugin may not receive that setting"
 
-finfocus prints this on stderr when a plugin setting can't reach its plugin.
-It names the variable or key and the files involved, never a value. There
+FinFocus prints this on stderr when a plugin setting can't reach its plugin.
+It lists the variable or key and the files involved, never a value. There
 are two causes:
 
-- One plugin is spelled two ways, for example `custom_billing` in
+- One plugin is spelled two ways: `custom_billing` in
   `~/.finfocus/config.hujson` and `custom-billing` in the project's
   `.finfocus/config.hujson`, or `aws_ce` for the installed `aws-ce`. Both
-  spellings share the `FINFOCUS_PLUGIN_CUSTOM_BILLING_` prefix, so a variable
-  such as `FINFOCUS_PLUGIN_CUSTOM_BILLING_REGION` matches neither.
-- A `FINFOCUS_PLUGIN_<PLUGIN>_<KEY>` variable names no installed, catalog, or
-  configured plugin. finfocus stores it under the variable's first word, such as
-  `plugins.nope.region`.
+  spellings share the `FINFOCUS_PLUGIN_CUSTOM_BILLING_` prefix. A variable such
+  as `FINFOCUS_PLUGIN_CUSTOM_BILLING_REGION` then matches neither.
+- A `FINFOCUS_PLUGIN_<PLUGIN>_<KEY>` variable doesn't match any installed,
+  catalog, or configured plugin. FinFocus stores it under the variable's first
+  word, such as `plugins.nope.region`.
 
 Solution:
 
@@ -231,7 +231,7 @@ finfocus config validate
 finfocus plugin list
 ```
 
-finfocus doesn't guess which spelling you meant. Rename one spelling or fix
+FinFocus doesn't guess which spelling you meant. Rename one spelling or fix
 the variable name.
 
 ## Getting More Help

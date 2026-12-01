@@ -99,24 +99,48 @@ func TestPluginEnvWarningPrintsOncePerRoot(t *testing.T) {
 }
 
 // Not parallel: sets env and the global config singleton.
-func TestConfigValidateReportsPluginEnvWarnings(t *testing.T) {
+func TestConfigValidateReportsPluginEnvIssuesAsErrors(t *testing.T) {
 	notifyHome(t, crossTierGlobal)
 	project := writeProject(t, "config.hujson", crossTierProject)
 	t.Setenv("FINFOCUS_PLUGIN_CUSTOM_BILLING_REGION", pluginEnvSecret)
 
 	result := runCLI(t, "config", "validate", "--project-dir", project, "--output", "json")
 
+	// Other commands only warn, but config validate treats a setting that
+	// can't reach its plugin as a misconfiguration: invalid, exit 2.
 	assert.Equal(t, 2, result.ExitCode, string(result.Stderr))
 	var report config.ValidationResult
 	require.NoError(t, json.Unmarshal(result.Stdout, &report), string(result.Stdout))
-	paths := make([]string, 0, len(report.Warnings))
-	for _, warning := range report.Warnings {
-		paths = append(paths, warning.Path)
+	assert.False(t, report.Valid, "the report must say invalid when the command fails")
+	paths := make([]string, 0, len(report.Errors))
+	for _, item := range report.Errors {
+		paths = append(paths, item.Path)
 	}
 	assert.Contains(t, paths, "plugins.custom-billing")
 	assert.Contains(t, paths, "plugins.custom.billing_region")
 	assert.Empty(t, pluginEnvWarningLines(result.Stderr), "config validate reports them once, in its report")
 	assert.NotContains(t, string(result.Stdout)+string(result.Stderr), pluginEnvSecret)
+}
+
+// Not parallel: sets env and the global config singleton.
+func TestConfigValidatePluginEnvErrorsKeepRoutingProblems(t *testing.T) {
+	// The routing check runs only on an otherwise valid config, so the plugin
+	// naming errors must be added after it or they would hide routing problems.
+	notifyHome(t, `{"plugins":{"custom_billing":{"zone":"global"}},`+
+		`"routing":{"plugins":[{"name":"no-such-plugin"}]}}`)
+	project := writeProject(t, "config.hujson", crossTierProject)
+
+	result := runCLI(t, "config", "validate", "--project-dir", project, "--output", "json")
+
+	assert.Equal(t, 2, result.ExitCode, string(result.Stderr))
+	var report config.ValidationResult
+	require.NoError(t, json.Unmarshal(result.Stdout, &report), string(result.Stdout))
+	paths := make([]string, 0, len(report.Errors))
+	for _, item := range report.Errors {
+		paths = append(paths, item.Path)
+	}
+	assert.Contains(t, paths, "routing", "a routing problem is still reported")
+	assert.Contains(t, paths, "plugins.custom-billing")
 }
 
 // Not parallel: sets env and the global config singleton.
