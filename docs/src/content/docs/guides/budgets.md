@@ -41,7 +41,7 @@ checks into your CI/CD pipelines.
   - [CI/CD Integration](#example-3-cicd-integration)
 - [Scoped Budgets](#scoped-budgets)
   - [Provider Budgets](#provider-budgets)
-  - [Tag Budgets](#tag-budgets)
+  - [Budgets by Tag](#budgets-by-tag)
   - [Resource Type Budgets](#resource-type-budgets)
 - [Budget Notifications](#budget-notifications)
   - [Security: Project Config and Pull Requests](#security-project-config-and-pull-requests)
@@ -397,7 +397,7 @@ Overall Health: OK
 - All provider budgets must use the same currency as the global budget
 - Each resource's cost counts toward both its provider budget AND the global budget
 
-### Tag Budgets
+### Budgets by Tag
 
 Track costs by resource tags (e.g., `team:platform`, `env:prod`) with priority-based allocation.
 
@@ -434,7 +434,7 @@ cost:
 # View all budgets including tag breakdown
 finfocus cost projected --pulumi-json plan.json
 
-# Filter to show only tag budgets
+# Filter to show only budgets by tag
 finfocus cost projected --pulumi-json plan.json --budget-scope=tag
 ```
 
@@ -466,19 +466,19 @@ Overall Health: WARNING
 
 **Priority-Based Allocation:**
 
-Each tag budget is charged the cost of the resources its selector matches,
+Each budget by tag is charged the cost of the resources its selector matches,
 counted the same way as provider and type budgets: the monthly estimate for
 `cost projected` and `overview`, and month-to-date spend for `cost actual`.
 FinFocus reads a resource's tags from its `tagsAll` property, with the
 values in its own `tags` taking precedence. Secret tag values and tags with
 credential-like names, such as `api_token`, never match a selector.
 
-When a resource matches multiple tag budgets, cost is allocated to the highest priority budget only:
+When a resource matches several budgets by tag, cost is allocated to the highest priority budget only:
 
 - Higher priority values take precedence (100 > 50 > 10)
 - If multiple budgets share the same priority, the first alphabetically wins
 - A warning is emitted when priority ties occur
-- A tag budget with `amount: 0` is turned off and never takes a resource's cost
+- A budget by tag with `amount: 0` is turned off and never takes a resource's cost
 
 **Configuration Tips:**
 
