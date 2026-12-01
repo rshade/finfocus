@@ -11,16 +11,17 @@ import (
 // The returned descriptor contains the resource Type, URN as ID, the provider
 // derived from the resource type, and Properties produced by merging the
 // resource's outputs with its inputs (inputs take precedence). OldProperties is
-// built the same way from the outputs and the old inputs, so a diff prices both
-// sides from the same kinds of property; it stays nil when the step has no old
-// inputs.
+// built the same way from the old state's outputs and inputs, so a diff prices
+// both sides from the same kinds of property and the before side carries no
+// value from the new state. Without old outputs it is the old inputs alone; it
+// stays nil when the step has no old inputs.
 // The function does not currently produce an error; the returned error is nil.
 func MapResource(pulumiResource PulumiResource) (engine.ResourceDescriptor, error) {
 	provider := resourcetype.ExtractProvider(pulumiResource.Type)
 
 	var oldProperties map[string]any
 	if pulumiResource.OldInputs != nil {
-		oldProperties = MergeProperties(pulumiResource.Outputs, pulumiResource.OldInputs)
+		oldProperties = MergeProperties(pulumiResource.OldOutputs, pulumiResource.OldInputs)
 	}
 
 	return engine.ResourceDescriptor{

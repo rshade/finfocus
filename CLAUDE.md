@@ -472,7 +472,9 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   state, preview, and projected step properties: nested maps merge key by key
   (inputs win at any depth), while lists, scalars, and secret envelopes replace
   whole. A shallow merge dropped output-only fields such as
-  `rootBlockDevice.volumeId` (#2258).
+  `rootBlockDevice.volumeId` (#2258). A preview step's `OldProperties` merges
+  `OldState` inputs over `OldState` outputs only (old inputs alone without
+  them); the step's resolved outputs can be the new state's.
 - `__`-prefixed inputs (`__defaults`, `__provider`) are Pulumi internals; filter
   them from anything shown to users.
 - Analyzer import: `pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"`

@@ -37,12 +37,13 @@ func TestMapResource_OldPropertiesKeepOutputs(t *testing.T) {
 	t.Parallel()
 
 	resource := ingest.PulumiResource{
-		URN:       "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
-		Type:      "aws:ec2/instance:Instance",
-		Operation: "update",
-		Outputs:   map[string]any{"availabilityZone": "us-east-1a", "instanceType": "stale"},
-		Inputs:    map[string]any{"instanceType": "m5.large", "iops": 3000},
-		OldInputs: map[string]any{"instanceType": "t3.micro"},
+		URN:        "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+		Type:       "aws:ec2/instance:Instance",
+		Operation:  "update",
+		Outputs:    map[string]any{"availabilityZone": "us-east-1b", "instanceType": "stale"},
+		Inputs:     map[string]any{"instanceType": "m5.large", "iops": 3000},
+		OldInputs:  map[string]any{"instanceType": "t3.micro"},
+		OldOutputs: map[string]any{"availabilityZone": "us-east-1a", "instanceType": "stale"},
 	}
 
 	descriptor, err := ingest.MapResource(resource)
@@ -50,6 +51,90 @@ func TestMapResource_OldPropertiesKeepOutputs(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"availabilityZone": "us-east-1a",
 		"instanceType":     "t3.micro",
+	}, descriptor.OldProperties)
+}
+
+func TestMapResource_PreviewUpdateOldPropertiesComeFromOldState(t *testing.T) {
+	t.Parallel()
+
+	const unknown = "04da6b54-80e4-46f7-96ec-b56ff0331ba9"
+	plan, err := ingest.ParsePulumiPlan([]byte(`{"steps":[{
+		"op": "update",
+		"urn": "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+		"oldState": {
+			"type": "aws:ec2/instance:Instance",
+			"urn": "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+			"inputs": {"instanceType": "t3.micro", "rootBlockDevice": {"volumeSize": 8}},
+			"outputs": {
+				"availabilityZone": "us-east-1a",
+				"instanceType": "t3.micro",
+				"rootBlockDevice": {"volumeId": "vol-old", "volumeSize": 8, "volumeType": "gp2"}
+			}
+		},
+		"newState": {
+			"type": "aws:ec2/instance:Instance",
+			"urn": "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+			"inputs": {"instanceType": "m5.large", "rootBlockDevice": {"volumeSize": 100, "iops": 4000}},
+			"outputs": {
+				"availabilityZone": "us-east-1b",
+				"instanceType": "m5.large",
+				"rootBlockDevice": {"volumeId": "` + unknown + `", "volumeSize": 100, "iops": 4000}
+			}
+		}
+	}]}`))
+	require.NoError(t, err)
+	resources := plan.GetResources()
+	require.Len(t, resources, 1)
+
+	descriptor, err := ingest.MapResource(resources[0])
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{
+		"availabilityZone": "us-east-1a",
+		"instanceType":     "t3.micro",
+		"rootBlockDevice": map[string]any{
+			"volumeId":   "vol-old",
+			"volumeSize": float64(8),
+			"volumeType": "gp2",
+		},
+	}, descriptor.OldProperties)
+	assert.Equal(t, map[string]any{
+		"availabilityZone": "us-east-1b",
+		"instanceType":     "m5.large",
+		"rootBlockDevice": map[string]any{
+			"volumeId":   unknown,
+			"volumeSize": float64(100),
+			"iops":       float64(4000),
+		},
+	}, descriptor.Properties)
+}
+
+func TestMapResource_OldPropertiesWithoutOldOutputsAreOldInputs(t *testing.T) {
+	t.Parallel()
+
+	plan, err := ingest.ParsePulumiPlan([]byte(`{"steps":[{
+		"op": "update",
+		"urn": "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+		"oldState": {
+			"type": "aws:ec2/instance:Instance",
+			"urn": "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+			"inputs": {"instanceType": "t3.micro", "rootBlockDevice": {"volumeSize": 8}}
+		},
+		"newState": {
+			"type": "aws:ec2/instance:Instance",
+			"urn": "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+			"inputs": {"instanceType": "m5.large"},
+			"outputs": {"availabilityZone": "us-east-1b", "rootBlockDevice": {"volumeId": "vol-new", "iops": 4000}}
+		}
+	}]}`))
+	require.NoError(t, err)
+	resources := plan.GetResources()
+	require.Len(t, resources, 1)
+
+	descriptor, err := ingest.MapResource(resources[0])
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{
+		"instanceType":    "t3.micro",
+		"rootBlockDevice": map[string]any{"volumeSize": float64(8)},
 	}, descriptor.OldProperties)
 }
 
