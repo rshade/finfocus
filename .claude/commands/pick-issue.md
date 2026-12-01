@@ -71,13 +71,77 @@ can select an issue outside `roadmap/current`, but cannot override another
 worker's claim. Report any overlap before implementation.
 
 Otherwise present a table of eligible issues: number, type, affected packages,
-priority (if supplied), effort, and title. Order by explicit priority, then
-`spec-first`, `bug`, and maintenance work. Mark missing metadata as unknown.
-Ask the user to choose unless they already asked you to choose autonomously.
+priority (if supplied), effort, and title. Keep only issues that match the
+release cycle (below). List the cycle's own type first, then work that fits
+either cycle; within each group, order by explicit priority, `spec-first`, and
+maintenance work. Mark missing metadata as unknown. Ask the user to choose
+unless they already asked you to choose autonomously.
 
 If no eligible `roadmap/current` issues remain, report whether the queue is
 empty, blocked, or claimed. Ask before widening to `roadmap/next` unless the
 user already authorized it. Do not change roadmap labels to promote work.
+
+### Match the release cycle
+
+Core releases alternate between features and bug fixes. A release with an even
+patch number (v0.5.12, v0.5.14) ships features; one with an odd patch number
+(v0.5.13, v0.5.15) ships fixes. Pick only work that belongs in the next core
+release:
+
+```bash
+LAST="$(git show origin/main:.release-please-manifest.json | jq -r '."."')"
+if [[ "$LAST" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  NEXT_PATCH=$(( ${LAST##*.} + 1 ))
+  if (( NEXT_PATCH % 2 == 0 )); then CYCLE=feature; else CYCLE=fix; fi
+  echo "next core release: v${LAST%.*}.$NEXT_PATCH ($CYCLE cycle)"
+  CORE=(-- . ':(exclude)plugins/carbon' ':(exclude)plugins/kubernetes'
+    ':(exclude)plugins/prometheus' ':(exclude)plugins/scorer'
+    ':(exclude)packages/vscode-finfocus')
+  git log --format=%s "v$LAST..origin/main" "${CORE[@]}"
+  git log --format=%B "v$LAST..origin/main" "${CORE[@]}" |
+    grep -E '^BREAKING[ -]CHANGE' || true
+else
+  echo "cannot read the core version from the manifest: stop and report"
+fi
+```
+
+The first `git log` lists the core commits already waiting for the next release;
+the second prints any breaking-change footer among them. The pathspecs leave
+out the separately released packages below, as release-please does. If a
+subject has `!:` or a footer is printed, the next release is a minor and this
+check is wrong; if a subject is `feat:`, `perf:`, or `fix:` of the other
+cycle's type, the release is already mixed. Report either case and ask before
+picking.
+
+Types match with any scope or `!`: `feat(cli):` and `fix(engine)!:` count as
+`feat:` and `fix:`.
+
+- **Feature cycle:** issues whose pull request will be titled `feat:` or
+  `perf:`, usually labeled `enhancement`.
+- **Fix cycle:** issues whose pull request will be titled `fix:`, usually
+  labeled `bug`.
+- **Either cycle:** issues whose pull request will be titled `test:`, `ci:`,
+  `build:`, `chore:`, `docs:`, `refactor:`, or `deps:`. The first four never
+  reach the release notes. `docs:`, `refactor:`, and `deps:` do, and can open a
+  core release on their own, which would take the cycle's number. If the
+  waiting commits are only of these types, say so: they should ship with the
+  cycle's work, not alone.
+- **Separately released paths:** work confined to a path that has its own
+  package in `release-please-config.json` (`plugins/carbon`,
+  `plugins/kubernetes`, `plugins/prometheus`, `plugins/scorer`,
+  `packages/vscode-finfocus`) fits either cycle, whatever its type. Other paths,
+  including `plugins/recorder`, release with core.
+- Classify an issue with neither `bug` nor `enhancement` by reading it, and mark
+  the type as inferred in the table. Ask when it could go either way.
+- Title the pull request by what the change is. Never retitle a fix as `chore:`
+  or a feature as `fix:` to fit the cycle.
+- A security fix, or a fix for a broken install, release, or `plugin install`,
+  may be picked in a feature cycle only when the user says so. Call it an
+  out-of-cycle fix in the pull request body.
+- An issue number the user named is their choice, but report a cycle mismatch
+  before implementation.
+- If no issue matches the cycle, report that and ask. Do not switch to the other
+  type to stay busy.
 
 ### Claim and verify ownership
 
