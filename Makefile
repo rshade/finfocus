@@ -427,6 +427,14 @@ docs-vale: docs-vale-setup
 docs-vale-staged:
 	@python3 scripts/vale_staged.py "$(VALE)"
 
+# Lines this branch adds since its merge base with BASE, at every alert level.
+# Fails on any finding: run it before opening a pull request, because CI posts
+# warnings and suggestions on added lines as review comments.
+BASE ?= origin/main
+.PHONY: docs-vale-branch
+docs-vale-branch:
+	@python3 scripts/vale_staged.py "$(VALE)" "$(BASE)"
+
 .PHONY: docs-sync
 docs-sync:
 	@echo "Syncing root documentation..."

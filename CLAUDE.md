@@ -64,6 +64,7 @@ make validate          # go mod tidy -diff, go vet
 make docs-cli          # Regenerate the CLI reference (docs/.../reference/cli/)
 make docs-lint
 make docs-vale         # Vale prose lint; VALE_FILES=<paths> (full tree has a backlog)
+make docs-vale-branch  # Vale on lines this branch adds, every level (BASE=origin/main); clean before a PR
 make docs-serve        # Astro site at http://localhost:4321/finfocus/
 make check-plugin-boundaries
 make test-kubernetes   # Also test-scorer, test-prometheus (nested plugin modules)
@@ -183,6 +184,11 @@ malformed input files, bad dates) exit 2 through `toValidationError`
 
 ## Key Patterns
 
+- A broken or ambiguous user config is reported, never resolved by guessing.
+  The message states the key or variable, the files, what it breaks, and how
+  to fix it, never a value. Print it on stderr where it happens, and make `config validate`
+  report it as an error. Keep the severity in one place so a warning can become
+  an error later. #2332 is the pattern (`config.ValidatePluginEnv`).
 - `RunE`, not `Run`. `cmd.Printf`, not `fmt.Printf`. Defer cleanup right after
   acquiring a resource. Dates accept `2006-01-02` and RFC3339.
 - Pre-flight validation (`internal/proto/`, `pluginsdk` validators) returns a

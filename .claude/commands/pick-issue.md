@@ -244,8 +244,14 @@ or recorder-plugin checks when those boundaries change. Follow the setup and
 authorization requirements for E2E tests involving real infrastructure.
 
 For Markdown changes, run `make docs-lint` and lint changed Markdown outside
-`docs/` explicitly, since the docs target excludes it. Use testify assertions
-in Go tests and render and inspect affected TUI views when presentation changes.
+`docs/` explicitly, since the docs target excludes it. Then run
+`make docs-vale-branch` (base `origin/main`, or `BASE=<parent>` for a stacked
+branch) and fix every finding it prints before the pull request opens and
+before each later push. It reports the lines the branch adds at every alert
+level, the way CI's reviewdog comments do. A clean run exits 0 without
+output. Running Vale at error level only isn't enough. In a fresh worktree,
+run `make docs-vale-setup` first. Use testify assertions in Go tests and
+render and inspect affected TUI views when presentation changes.
 
 Review the implementation against the recorded base commit and issue
 acceptance criteria. Use the available `code-review` skill (or the local
@@ -281,6 +287,21 @@ populated stack, such as `initial-30` or `../finfocus-demo`, with Playwright.
 Start `finfocus --web --no-browser --port <port>` from that project, then
 compare the page with the spec's `Web UI Fit` section. Run `make test-e2e-web`
 when the hook, view, or shared layout changed. Stop the server afterward.
+
+When the change can alter what a command prints or prices (`engine`,
+`router`, `ingest`, `stackload`, config resolution, budgets, the web views),
+compare the
+real binary on a populated live stack, such as `initial-30` or
+`../finfocus-demo`, built from `origin/main` and from the branch. Build each
+in a throwaway detached worktree. Run them one at a time, because they share
+the history store, with `FINFOCUS_CACHE_ENABLED=false`. Normalize ids, trace
+ids, timestamps, and month-to-date windows, then diff. Explain each
+remaining difference in the pull request body. A one-resource fixture
+proves a claim but doesn't show what else changed.
+
+Gates and reviews you start in the background write their results to files.
+When one should have finished, read its output (`status.tsv`, logs, test
+output) rather than waiting for a completion notice, which can fail to arrive.
 
 Report actual failures and unavailable tools. Do not import ax-go's build-tag
 matrix, surface/size gates, or assumptions about environmental lint failures.

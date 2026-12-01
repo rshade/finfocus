@@ -68,9 +68,9 @@ class StagedValeTest(unittest.TestCase):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
 
-    def check(self, vale=VALE):
+    def check(self, vale=VALE, *extra):
         return subprocess.run(
-            [sys.executable, SCRIPTS / "vale_staged.py", vale or ""],
+            [sys.executable, SCRIPTS / "vale_staged.py", vale or "", *extra],
             cwd=self.repo,
             capture_output=True,
             text=True,
@@ -127,6 +127,28 @@ class StagedValeTest(unittest.TestCase):
         result = self.check()
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn(f"{page}:1:", result.stdout)
+
+    @unittest.skipUnless(VALE, "Vale is required")
+    def test_branch_mode_fails_on_any_added_finding(self):
+        self.git("branch", "base")
+        self.write(self.doc, "backlogerror\n\nBefore.\n\nstagedwarning stagedsuggestion.\n")
+        self.git("add", "--", self.doc)
+        self.commit("branch change")
+        result = self.check(VALE, "base")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"{self.doc}:5:", result.stdout)
+        self.assertIn("suggestion", result.stdout)
+        self.assertNotIn("backlogerror", result.stdout)
+
+    @unittest.skipUnless(VALE, "Vale is required")
+    def test_branch_mode_passes_with_clean_added_lines(self):
+        self.git("branch", "base")
+        self.write(self.doc, "backlogerror\n\nBefore.\n\nClean addition.\n")
+        self.git("add", "--", self.doc)
+        self.commit("clean branch change")
+        result = self.check(VALE, "base")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "")
 
     def test_staged_docs_with_missing_vale_explain_setup(self):
         self.write(self.doc, "stagederror.\n")

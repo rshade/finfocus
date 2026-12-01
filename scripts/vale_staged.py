@@ -1,4 +1,11 @@
-"""Report Vale findings on added lines in the staged documentation."""
+"""Report Vale findings on added lines in the documentation.
+
+With one argument (the Vale binary) it checks the staged changes and fails only
+on an error, as CI does. With a second argument, a base ref, it checks the
+lines the current branch adds since its merge base with that ref and fails on
+any finding, so a branch is clean at every alert level before its pull request
+opens (CI posts warnings and suggestions as review comments too).
+"""
 
 import json
 import os
@@ -27,9 +34,13 @@ def added_lines(old_blob, new_blob):
         yield range(start, start + int(hunk[2] or b"1"))
 
 
-def staged_pages():
+def staged_pages(base=None):
     # Include paths outside the docs tree so Git can detect cross-directory renames.
-    diff = git("diff", "--cached", "--raw", "-z", "--no-abbrev", "--find-renames", "--")
+    if base:
+        merge_base = git("merge-base", base, "HEAD").strip().decode()
+        diff = git("diff", "--raw", "-z", "--no-abbrev", "--find-renames", merge_base, "HEAD", "--")
+    else:
+        diff = git("diff", "--cached", "--raw", "-z", "--no-abbrev", "--find-renames", "--")
     entries = iter(diff.split(b"\0")[:-1])
     for header in entries:
         old_mode, new_mode, old_blob, new_blob, status = header.split()
@@ -69,8 +80,8 @@ def lint_pages(vale, pages):
         return json.loads(run.stdout)
 
 
-def main(vale):
-    pages = {path: (blob, ranges) for path, blob, ranges in staged_pages()}
+def main(vale, base=None):
+    pages = {path: (blob, ranges) for path, blob, ranges in staged_pages(base)}
     if not pages:
         return 0
     if not vale:
@@ -79,7 +90,7 @@ def main(vale):
 
     # Vale checks complete pages for markup context. Filter its findings to
     # the ranges Git reports on the new side of each hunk, as CI does.
-    has_errors = False
+    failed = False
     for path, findings in sorted(lint_pages(vale, pages).items()):
         path = Path(path).as_posix()
         _, ranges = pages[path]
@@ -90,13 +101,13 @@ def main(vale):
             severity = finding["Severity"]
             column = finding["Span"][0]
             print(f"{path}:{line}:{column}: {severity}: {finding['Message']} ({finding['Check']})")
-            has_errors |= severity == "error"
-    return int(has_errors)
+            failed |= severity == "error" or bool(base)
+    return int(failed)
 
 
 if __name__ == "__main__":
     try:
-        sys.exit(main(sys.argv[1]))
+        sys.exit(main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None))
     except (OSError, subprocess.CalledProcessError, ValueError) as error:
-        print(f"Staged Vale check failed ({error}). Run make docs-vale-setup.", file=sys.stderr)
+        print(f"Vale check failed ({error}). Run make docs-vale-setup.", file=sys.stderr)
         sys.exit(2)
