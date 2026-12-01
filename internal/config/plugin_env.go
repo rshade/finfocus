@@ -102,32 +102,49 @@ func keySegments(keys []string) map[string]string {
 // It reports false for any other variable and for one with no key, including
 // a known plugin's name followed by an empty key (FINFOCUS_PLUGIN_AWS_CE_).
 func (n pluginEnvNames) parse(prefix, variable string) (string, string, bool) {
+	match, ok := n.match(prefix, variable)
+	return match.plugin, match.key, ok
+}
+
+// pluginEnvMatch is where a plugin setting variable is filed. known is false
+// when no known plugin's name prefixes the variable and the first segment was
+// taken as the plugin, which is how a misspelled or ambiguous name ends up as
+// a phantom plugin entry.
+type pluginEnvMatch struct {
+	plugin string
+	key    string
+	known  bool
+}
+
+// match is parse with the known flag (see pluginEnvMatch).
+func (n pluginEnvNames) match(prefix, variable string) (pluginEnvMatch, bool) {
 	rest, ok := strings.CutPrefix(variable, prefix)
 	if !ok {
-		return "", "", false
+		return pluginEnvMatch{}, false
 	}
 	upper := strings.ToUpper(rest)
 	for _, plugin := range n.plugins {
 		if upper == plugin.segment {
-			return "", "", false
+			return pluginEnvMatch{}, false
 		}
 		keySegment, found := strings.CutPrefix(upper, plugin.segment+"_")
 		if !found {
 			continue
 		}
 		if keySegment == "" {
-			return "", "", false
+			return pluginEnvMatch{}, false
 		}
-		if stored, known := plugin.keys[keySegment]; known {
-			return plugin.name, stored, true
+		key, stored := plugin.keys[keySegment]
+		if !stored {
+			key = strings.ToLower(keySegment)
 		}
-		return plugin.name, strings.ToLower(keySegment), true
+		return pluginEnvMatch{plugin: plugin.name, key: key, known: true}, true
 	}
 	name, key, found := strings.Cut(rest, "_")
 	if !found || name == "" || key == "" {
-		return "", "", false
+		return pluginEnvMatch{}, false
 	}
-	return strings.ToLower(name), strings.ToLower(key), true
+	return pluginEnvMatch{plugin: strings.ToLower(name), key: strings.ToLower(key)}, true
 }
 
 // each calls fn for every environ entry that names a plugin setting under prefix.

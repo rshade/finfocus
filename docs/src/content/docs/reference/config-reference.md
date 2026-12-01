@@ -98,6 +98,16 @@ Environment variables such as `FINFOCUS_OUTPUT_FORMAT`, `FINFOCUS_LOG_LEVEL`,
 so they override both the project and the global file. A section the project
 file replaces doesn't hide them.
 
+A `FINFOCUS_PLUGIN_<NAME>_<KEY>` variable belongs to the plugin whose name it
+starts with, in upper case with each `-` written as `_`. Spell each plugin the
+same way in both files, using its install name. `custom_billing` in one file
+and `custom-billing` in the other share one prefix, and the variable then
+matches neither. Each command prints a warning on stderr that lists the
+variable or key and the files. `finfocus config validate` reports them as
+errors and exits 2. A variable that doesn't match any installed, catalog, or
+configured plugin gets the same warning. FinFocus reports these and doesn't
+guess which plugin you meant.
+
 ## Sections
 
 ### Output

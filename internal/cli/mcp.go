@@ -99,6 +99,9 @@ func cancelOnShutdownSignal(cmd *cobra.Command) context.CancelFunc {
 type commandLifecycle struct {
 	session *loggingSession
 	serving bool
+	// pluginEnvReported is set once reportPluginEnvIssues has printed, so an
+	// MCP server's per-call pre-runs do not repeat the warnings.
+	pluginEnvReported bool
 }
 
 // newMCPServerCmd returns ax-go's reserved mcp-server command with finfocus
