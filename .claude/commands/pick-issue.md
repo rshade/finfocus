@@ -244,12 +244,12 @@ or recorder-plugin checks when those boundaries change. Follow the setup and
 authorization requirements for E2E tests involving real infrastructure.
 
 For Markdown changes, run `make docs-lint` and lint changed Markdown outside
-`docs/` explicitly, since the docs target excludes it. Then run
-`make docs-vale-branch` (base `origin/main`, or `BASE=<parent>` for a stacked
-branch) and fix every finding it prints before the pull request opens and
-before each later push. It reports the lines the branch adds at every alert
-level, the way CI's reviewdog comments do. A clean run exits 0 without
-output. Running Vale at error level only isn't enough. In a fresh worktree,
+`docs/` explicitly, since the docs target excludes it. After committing,
+run `make docs-vale-branch` (base `origin/main`, or `BASE=<parent>` for a
+stacked branch). Fix every finding it prints before the pull request opens,
+and run it again before each later push. It reports the lines the branch adds
+at every alert level, the way CI's reviewdog comments do, and it refuses to
+run while docs changes are uncommitted. A clean run exits 0 without output. Running Vale at error level only isn't enough. In a fresh worktree,
 run `make docs-vale-setup` first. Use testify assertions in Go tests and
 render and inspect affected TUI views when presentation changes.
 

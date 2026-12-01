@@ -150,6 +150,38 @@ class StagedValeTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout, "")
 
+    @unittest.skipUnless(VALE, "Vale is required")
+    def test_branch_mode_refuses_uncommitted_docs(self):
+        self.git("branch", "base")
+        self.write(self.doc, "backlogerror\n\nBefore.\n\nstagedsuggestion.\n")
+        self.git("add", "--", self.doc)
+        result = self.check(VALE, "base")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("commit", result.stderr)
+
+    def test_branch_mode_rejects_an_empty_base(self):
+        result = self.check(VALE, "")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("base", result.stderr)
+
+    @unittest.skipUnless(VALE, "Vale is required")
+    def test_branch_mode_reports_only_the_branchs_own_lines(self):
+        self.git("branch", "base")
+        self.git("checkout", "-q", "-b", "feature")
+        self.write(self.doc, "backlogerror\n\nBefore.\n\nstagedsuggestion.\n")
+        self.git("add", "--", self.doc)
+        self.commit("feature line")
+        self.git("checkout", "-q", "base")
+        other = self.doc.with_name("Other page.md")
+        self.write(other, "stagedwarning on base only.\n")
+        self.git("add", "--", other)
+        self.commit("base moves on")
+        self.git("checkout", "-q", "feature")
+        result = self.check(VALE, "base")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"{self.doc}:5:", result.stdout)
+        self.assertNotIn("Other page", result.stdout)
+
     def test_staged_docs_with_missing_vale_explain_setup(self):
         self.write(self.doc, "stagederror.\n")
         self.git("add", "--", self.doc)

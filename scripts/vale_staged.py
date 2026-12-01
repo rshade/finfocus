@@ -81,6 +81,15 @@ def lint_pages(vale, pages):
 
 
 def main(vale, base=None):
+    if base is not None:
+        if not base:
+            print("Branch mode needs a base ref, such as origin/main.", file=sys.stderr)
+            return 2
+        # Branch mode reads committed blobs, so docs that are not committed yet
+        # would pass unchecked. Commit them first, then run it before pushing.
+        if git("status", "--porcelain", "--", DOCS).strip():
+            print(f"Uncommitted changes under {DOCS}: commit them, then run this check.", file=sys.stderr)
+            return 2
     pages = {path: (blob, ranges) for path, blob, ranges in staged_pages(base)}
     if not pages:
         return 0
@@ -101,7 +110,7 @@ def main(vale, base=None):
             severity = finding["Severity"]
             column = finding["Span"][0]
             print(f"{path}:{line}:{column}: {severity}: {finding['Message']} ({finding['Check']})")
-            failed |= severity == "error" or bool(base)
+            failed |= severity == "error" or base is not None
     return int(failed)
 
 
