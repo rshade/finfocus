@@ -369,6 +369,9 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
 
 ## Releases
 
+- Patch releases alternate: odd patch versions (v0.5.11, v0.5.13) are bug-fix
+  runs, and even ones (v0.5.12, v0.5.14) are feature releases. File a new bug
+  against the next odd milestone and a feature against the next even one.
 - release-please manages `CHANGELOG.md` and versions; never edit them by hand.
   A `feat` below 1.0 bumps the patch.
 - A new nested plugin goes into `release-please-config.json` with
