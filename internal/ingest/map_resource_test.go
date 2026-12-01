@@ -577,3 +577,116 @@ func TestMapResources(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeProperties_NestedMaps(t *testing.T) {
+	t.Parallel()
+
+	secret := func(ciphertext string) map[string]any {
+		return map[string]any{
+			"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270",
+			"ciphertext":                       ciphertext,
+		}
+	}
+
+	tests := []struct {
+		name     string
+		outputs  map[string]any
+		inputs   map[string]any
+		expected map[string]any
+	}{
+		{
+			name: "nested map keeps output-only fields",
+			outputs: map[string]any{"rootBlockDevice": map[string]any{
+				"volumeId": "vol-0abc", "volumeSize": float64(8), "volumeType": "gp2", "iops": float64(100),
+			}},
+			inputs: map[string]any{"rootBlockDevice": map[string]any{
+				"volumeSize": float64(50), "volumeType": "gp3",
+			}},
+			expected: map[string]any{"rootBlockDevice": map[string]any{
+				"volumeId": "vol-0abc", "volumeSize": float64(50), "volumeType": "gp3", "iops": float64(100),
+			}},
+		},
+		{
+			name: "inputs win at every depth",
+			outputs: map[string]any{"a": map[string]any{
+				"b": map[string]any{"c": "output", "d": "kept"},
+			}},
+			inputs: map[string]any{"a": map[string]any{
+				"b": map[string]any{"c": "input"},
+			}},
+			expected: map[string]any{"a": map[string]any{
+				"b": map[string]any{"c": "input", "d": "kept"},
+			}},
+		},
+		{
+			name: "input list replaces output list",
+			outputs: map[string]any{"ebsBlockDevices": []any{
+				map[string]any{"deviceName": "/dev/sdf", "volumeId": "vol-1"},
+				map[string]any{"deviceName": "/dev/sdg", "volumeId": "vol-2"},
+			}},
+			inputs: map[string]any{"ebsBlockDevices": []any{
+				map[string]any{"deviceName": "/dev/sdf"},
+			}},
+			expected: map[string]any{"ebsBlockDevices": []any{
+				map[string]any{"deviceName": "/dev/sdf"},
+			}},
+		},
+		{
+			name:     "input scalar replaces output map",
+			outputs:  map[string]any{"metadataOptions": map[string]any{"httpTokens": "required"}},
+			inputs:   map[string]any{"metadataOptions": "04da6b54-80e4-46f7-96ec-b56ff0331ba9"},
+			expected: map[string]any{"metadataOptions": "04da6b54-80e4-46f7-96ec-b56ff0331ba9"},
+		},
+		{
+			name:     "input secret replaces output map whole",
+			outputs:  map[string]any{"creds": map[string]any{"user": "admin", "region": "us-east-1"}},
+			inputs:   map[string]any{"creds": secret("input")},
+			expected: map[string]any{"creds": secret("input")},
+		},
+		{
+			name:     "plain input map replaces output secret whole",
+			outputs:  map[string]any{"creds": secret("output")},
+			inputs:   map[string]any{"creds": map[string]any{"user": "admin"}},
+			expected: map[string]any{"creds": map[string]any{"user": "admin"}},
+		},
+		{
+			name:     "input secret replaces output secret",
+			outputs:  map[string]any{"creds": secret("output")},
+			inputs:   map[string]any{"creds": secret("input")},
+			expected: map[string]any{"creds": secret("input")},
+		},
+		{
+			name:     "empty nested maps stay empty",
+			outputs:  map[string]any{"tags": map[string]any{}},
+			inputs:   map[string]any{"tags": map[string]any{}},
+			expected: map[string]any{"tags": map[string]any{}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.expected, ingest.MergeProperties(tt.outputs, tt.inputs))
+		})
+	}
+}
+
+func TestMergeProperties_ResultIsIndependent(t *testing.T) {
+	t.Parallel()
+
+	outputs := map[string]any{"rootBlockDevice": map[string]any{"volumeId": "vol-0abc"}}
+	inputs := map[string]any{
+		"rootBlockDevice": map[string]any{"volumeSize": float64(50)},
+		"tags":            map[string]any{"env": "dev"},
+		"ebsBlockDevices": []any{map[string]any{"deviceName": "/dev/sdf"}},
+	}
+
+	merged := ingest.MergeProperties(outputs, inputs)
+	merged["rootBlockDevice"].(map[string]any)["volumeId"] = "changed"
+	merged["tags"].(map[string]any)["env"] = "changed"
+	merged["ebsBlockDevices"].([]any)[0].(map[string]any)["deviceName"] = "changed"
+
+	assert.Equal(t, "vol-0abc", outputs["rootBlockDevice"].(map[string]any)["volumeId"])
+	assert.Equal(t, "dev", inputs["tags"].(map[string]any)["env"])
+	assert.Equal(t, "/dev/sdf", inputs["ebsBlockDevices"].([]any)[0].(map[string]any)["deviceName"])
+}

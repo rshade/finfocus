@@ -69,6 +69,6 @@ func (s *Snapshot) ActualDescriptors() []engine.ResourceDescriptor {
 }
 
 func copyDescriptorProperties(desc *engine.ResourceDescriptor) {
-	desc.Properties = deepCopyProperties(desc.Properties)
-	desc.OldProperties = deepCopyProperties(desc.OldProperties)
+	desc.Properties = ingest.CopyProperties(desc.Properties)
+	desc.OldProperties = ingest.CopyProperties(desc.OldProperties)
 }

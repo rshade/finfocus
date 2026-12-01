@@ -203,12 +203,9 @@ func (s *StackExport) GetCustomResourcesWithContext(ctx context.Context) []Stack
 	return resources
 }
 
-// MapStateResource converts a StackExportResource to a ResourceDescriptor.
-// Timestamps, cloud identifiers (ID, ARN), and outputs are injected into Properties.
-// Properties are built by merging Outputs (base) with Inputs (overlay), so provider-
-// computed values like size, iops, and tagsAll are included while user-declared inputs
 // MapStateResource converts a StackExportResource into an engine.ResourceDescriptor.
-// It merges the resource's outputs with its inputs (inputs take precedence on conflict),
+// It merges the resource's inputs over its outputs with [MergeProperties] (inputs take
+// precedence on conflict at any depth, and provider-computed nested fields survive),
 // injects Pulumi-specific metadata (created/modified timestamps as RFC3339 strings, external flag,
 // cloud resource ID, URN), and, if present, copies the merged "arn" property into the Pulumi ARN key.
 // The given resource's Type becomes the descriptor Type and the resource URN is used as the descriptor ID.
