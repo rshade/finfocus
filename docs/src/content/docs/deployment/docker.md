@@ -123,14 +123,33 @@ docker run --rm \
 
 ### Version Information
 
-The Dockerfile doesn't declare build arguments. The builder stage sets the
-version from `git describe`, the commit from `git rev-parse HEAD`, and the
-build date from `date`, and passes them to the binary through `-ldflags`.
-`.dockerignore` excludes `.git/`, so the build has no Git metadata: the
-binary reports version `docker` and commit `unknown`. Published images do
-the same (`finfocus --version` prints `finfocus version docker`), tracked in
-[#2237](https://github.com/rshade/finfocus/issues/2237). The image tag is the
-release version.
+The builder stage stamps the binary through `-ldflags` from three build
+arguments:
+
+| Argument | Default | Release value |
+| --- | --- | --- |
+| `VERSION` | `docker` | The release version without the `v` (`0.5.10`) |
+| `COMMIT` | `unknown` | The tagged commit SHA |
+| `BUILD_DATE` | The build time in UTC | The image's `org.opencontainers.image.created` label |
+
+The `Docker Build and Push` workflow passes the release values. A published
+image reports the same version as the release binary:
+
+```bash
+docker run --rm ghcr.io/rshade/finfocus:<version> --version
+# finfocus version <version>
+```
+
+`.dockerignore` excludes `.git/`, so the build can't read Git metadata itself.
+A local build without arguments reports version `docker`. To stamp a local
+build, pass the arguments yourself:
+
+```bash
+docker build -f docker/Dockerfile \
+  --build-arg VERSION="$(git describe --tags --match 'v[0-9]*' --always --dirty)" \
+  --build-arg COMMIT="$(git rev-parse HEAD)" \
+  -t finfocus:local .
+```
 
 ### Health Check
 

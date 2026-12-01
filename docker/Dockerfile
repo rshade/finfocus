@@ -19,13 +19,18 @@ RUN go mod download
 # Copy source code
 COPY . .
 
+# Version stamps. .dockerignore excludes .git/, so the build cannot ask Git;
+# the release workflow (.github/workflows/docker.yml) passes these in. Declared
+# after COPY so a new version does not invalidate the dependency layers.
+ARG VERSION=docker
+ARG COMMIT=unknown
+ARG BUILD_DATE
+
 # Build the application directly (avoid make dependency on external tools)
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     mkdir -p bin && \
-    VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo "docker") && \
-    COMMIT=$(git rev-parse HEAD 2>/dev/null || echo "unknown") && \
-    BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ") && \
+    BUILD_DATE=${BUILD_DATE:-$(date -u +"%Y-%m-%dT%H:%M:%SZ")} && \
     CGO_ENABLED=0 go build \
         -ldflags "-X github.com/rshade/finfocus/pkg/version.version=${VERSION} -X github.com/rshade/finfocus/pkg/version.gitCommit=${COMMIT} -X github.com/rshade/finfocus/pkg/version.buildDate=${BUILD_DATE}" \
         -o bin/finfocus ./cmd/finfocus
