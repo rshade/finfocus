@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.1](https://github.com/rshade/finfocus/compare/vscode-finfocus-v0.1.0...vscode-finfocus-v0.1.1) (2026-12-01)
+
+
+### Fixed
+
+* **vscode:** confirm a stop on two empty listings and ignore reused Windows pids ([#2330](https://github.com/rshade/finfocus/issues/2330)) ([65e43b6](https://github.com/rshade/finfocus/commit/65e43b619b74d0ccb2efd7c1061359fed5f7dd2c))
+* **vscode:** require finfocus 0.5.10 ([#2302](https://github.com/rshade/finfocus/issues/2302)) ([3110b69](https://github.com/rshade/finfocus/commit/3110b69f542bd7ec8c943cfc000a61fae14b7d47))
+
+
+### Dependencies
+
+* bump serialize-javascript to v7.1.4 in the VS Code extension ([#2335](https://github.com/rshade/finfocus/issues/2335)) ([3869da2](https://github.com/rshade/finfocus/commit/3869da2a1732d83d427735de5877d21069bb4097))
+
 ## 0.1.0 (2026-11-20)
 
 
