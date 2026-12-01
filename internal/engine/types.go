@@ -878,6 +878,10 @@ type RecommendationsResult struct {
 	Currency        string                `json:"currency"`
 	// Profile is the resolved usage profile. "default" is no preference.
 	Profile string `json:"profile,omitempty"`
+	// SortedBy names the sort field a user chose, when the list is already in
+	// that order. Empty means the canonical order (CompareRecommendations). It
+	// is display state for renderers and is never stored or serialized.
+	SortedBy string `json:"-"`
 }
 
 // HasErrors returns true if any errors were encountered.
