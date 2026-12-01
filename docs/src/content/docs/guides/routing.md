@@ -240,6 +240,8 @@ patterns:
 
 **Pattern Precedence**: Patterns override automatic provider matching. If a
 pattern matches, the resource routes to that plugin regardless of provider.
+A resource that matches none of a plugin's patterns can still reach that
+plugin through automatic provider matching.
 
 #### `priority` (optional)
 
@@ -364,9 +366,19 @@ routing:
 
 **Result**:
 
-- `aws:eks:Cluster` → eks-costs (pattern match)
-- `aws:rds:Instance` → rds-optimizer (pattern match)
-- `aws:ec2:Instance` → aws-public (provider match)
+- `aws:eks:Cluster` → eks-costs first (pattern match)
+- `aws:rds:Instance` → rds-optimizer first (pattern match)
+- `aws:ec2:Instance` → aws-public (provider match), after any specialized
+  plugin that also advertises `aws`
+
+Patterns add matches. They don't limit a plugin to them. A plugin with
+patterns still gets automatic provider matching for every other type of the
+providers it advertises, at its own priority. Internal Pulumi types
+(`pulumi:*`) are the exception: they reach a plugin only through a pattern. If eks-costs and rds-optimizer
+advertise `aws`, `aws:ec2:Instance` goes to them first (automatic match,
+priority 30) and to aws-public last. Priority decides the order across pattern
+and automatic matches alike. Routing config can't yet limit a plugin to its
+patterns.
 
 ### Pattern 4: Priority Chain with Fallback
 
