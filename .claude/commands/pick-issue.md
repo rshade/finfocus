@@ -248,8 +248,9 @@ For Markdown changes, run `make docs-lint` and lint changed Markdown outside
 run `make docs-vale-branch` (base `origin/main`, or `BASE=<parent>` for a
 stacked branch). Fix every finding it prints before the pull request opens,
 and run it again before each later push. It reports the lines the branch adds
-at every alert level, the way CI's reviewdog comments do, and it refuses to
-run while docs changes are uncommitted. A clean run exits 0 without output. Running Vale at error level only isn't enough. In a fresh worktree,
+under `docs/src/content/docs` at every alert level, the way CI's reviewdog
+comments do, and it refuses to run while docs changes there are uncommitted
+or untracked. It doesn't check `CLAUDE.md`, `.claude/`, or other Markdown. A clean run exits 0 without output. Running Vale at error level only isn't enough. In a fresh worktree,
 run `make docs-vale-setup` first. Use testify assertions in Go tests and
 render and inspect affected TUI views when presentation changes.
 

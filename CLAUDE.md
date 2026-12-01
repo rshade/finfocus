@@ -188,7 +188,7 @@ malformed input files, bad dates) exit 2 through `toValidationError`
   The message states the key or variable, the files, what it breaks, and how
   to fix it, never a value. Print it on stderr where it happens, and make `config validate`
   report it as an error. Keep the severity in one place so a warning can become
-  an error later. #2332 is the pattern (`config.ValidatePluginEnv`).
+  an error later. #2332 and #2333 are the pattern.
 - `RunE`, not `Run`. `cmd.Printf`, not `fmt.Printf`. Defer cleanup right after
   acquiring a resource. Dates accept `2006-01-02` and RFC3339.
 - Pre-flight validation (`internal/proto/`, `pluginsdk` validators) returns a

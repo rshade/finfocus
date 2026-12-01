@@ -159,6 +159,14 @@ class StagedValeTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("commit", result.stderr)
 
+    def test_branch_mode_refuses_untracked_docs_when_git_hides_them(self):
+        self.git("branch", "base")
+        self.git("config", "status.showUntrackedFiles", "no")
+        self.write(self.doc.parent / "draft.md", "stagedsuggestion.\n")
+        result = self.check(VALE, "base")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("commit", result.stderr)
+
     def test_branch_mode_rejects_an_empty_base(self):
         result = self.check(VALE, "")
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)

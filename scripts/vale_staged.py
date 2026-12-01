@@ -87,7 +87,7 @@ def main(vale, base=None):
             return 2
         # Branch mode reads committed blobs, so docs that are not committed yet
         # would pass unchecked. Commit them first, then run it before pushing.
-        if git("status", "--porcelain", "--", DOCS).strip():
+        if git("status", "--porcelain", "--untracked-files=all", "--", DOCS).strip():
             print(f"Uncommitted changes under {DOCS}: commit them, then run this check.", file=sys.stderr)
             return 2
     pages = {path: (blob, ranges) for path, blob, ranges in staged_pages(base)}
