@@ -68,7 +68,7 @@ func TestNewOverviewCmd_HelpFlag(t *testing.T) {
 	assert.Contains(t, output, "--no-pagination")
 	assert.Contains(t, output, "--exit-on-threshold")
 	assert.Contains(t, output, "--exit-code")
-	assert.Contains(t, output, "--budget-scope")
+	assert.NotContains(t, output, "--budget-scope")
 	assert.Contains(t, output, "--state-only")
 }
 
@@ -251,7 +251,7 @@ func TestNewOverviewCmd_AllFlagsAccepted(t *testing.T) {
 	assert.NotNil(t, cmd.Flags().Lookup("no-pagination"))
 	assert.NotNil(t, cmd.Flags().Lookup("exit-on-threshold"))
 	assert.NotNil(t, cmd.Flags().Lookup("exit-code"))
-	assert.NotNil(t, cmd.Flags().Lookup("budget-scope"))
+	assert.Nil(t, cmd.Flags().Lookup("budget-scope"))
 }
 
 func TestNewOverviewCmd_StackFlagExists(t *testing.T) {
@@ -333,8 +333,8 @@ func TestNewOverviewCmd_BudgetFlagRegistration(t *testing.T) {
 		"--exit-on-threshold flag should be registered on overview command")
 	assert.NotNil(t, cmd.Flags().Lookup("exit-code"),
 		"--exit-code flag should be registered on overview command")
-	assert.NotNil(t, cmd.Flags().Lookup("budget-scope"),
-		"--budget-scope flag should be registered on overview command")
+	assert.Nil(t, cmd.Flags().Lookup("budget-scope"),
+		"--budget-scope must not be registered on overview (no scoped budget render)")
 }
 
 //nolint:paralleltest // opens the default BoltDB file under ~/.finfocus, which is locked per process and shared by every test (via NewOverviewCmd)
@@ -350,11 +350,6 @@ func TestNewOverviewCmd_BudgetFlagDefaults(t *testing.T) {
 	exitCode, err := cmd.Flags().GetInt("exit-code")
 	require.NoError(t, err)
 	assert.Equal(t, 1, exitCode, "--exit-code should default to 1")
-
-	// --budget-scope defaults to empty
-	budgetScope, err := cmd.Flags().GetString("budget-scope")
-	require.NoError(t, err)
-	assert.Empty(t, budgetScope, "--budget-scope should default to empty")
 }
 
 //nolint:paralleltest // opens the default BoltDB file under ~/.finfocus, which is locked per process and shared by every test (via NewOverviewCmd)
@@ -364,15 +359,13 @@ func TestNewOverviewCmd_BudgetFlagParsing(t *testing.T) {
 		args              []string
 		wantThreshold     bool
 		wantExitCode      int
-		wantBudgetScope   string
 		wantThresholdFlag bool // whether the flag is marked as changed
 	}{
 		{
-			name:              "all budget flags set",
-			args:              []string{"--exit-on-threshold", "--exit-code=42", "--budget-scope=provider"},
+			name:              "exit flags set",
+			args:              []string{"--exit-on-threshold", "--exit-code=42"},
 			wantThreshold:     true,
 			wantExitCode:      42,
-			wantBudgetScope:   "provider",
 			wantThresholdFlag: true,
 		},
 		{
@@ -380,23 +373,13 @@ func TestNewOverviewCmd_BudgetFlagParsing(t *testing.T) {
 			args:              []string{"--exit-on-threshold=false"},
 			wantThreshold:     false,
 			wantExitCode:      1, // default
-			wantBudgetScope:   "",
 			wantThresholdFlag: true,
-		},
-		{
-			name:              "only budget-scope set",
-			args:              []string{"--budget-scope=provider=aws"},
-			wantThreshold:     false,
-			wantExitCode:      1,
-			wantBudgetScope:   "provider=aws",
-			wantThresholdFlag: false,
 		},
 		{
 			name:              "no budget flags",
 			args:              nil,
 			wantThreshold:     false,
 			wantExitCode:      1,
-			wantBudgetScope:   "",
 			wantThresholdFlag: false,
 		},
 	}
@@ -417,13 +400,17 @@ func TestNewOverviewCmd_BudgetFlagParsing(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantExitCode, exitCode)
 
-			scope, err := cmd.Flags().GetString("budget-scope")
-			require.NoError(t, err)
-			assert.Equal(t, tt.wantBudgetScope, scope)
-
 			assert.Equal(t, tt.wantThresholdFlag, cmd.Flags().Changed("exit-on-threshold"))
 		})
 	}
+}
+
+//nolint:paralleltest // opens the default BoltDB file under ~/.finfocus, which is locked per process and shared by every test (via NewOverviewCmd)
+func TestNewOverviewCmd_BudgetScopeRejected(t *testing.T) {
+	cmd := cli.NewOverviewCmd()
+	err := cmd.ParseFlags([]string{"--budget-scope=global"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unknown flag: --budget-scope")
 }
 
 //nolint:paralleltest // t.Setenv changes the process-wide environment
@@ -510,8 +497,8 @@ func TestNewOverviewCmd_HelpIncludesBudgetFlags(t *testing.T) {
 		"help should include --exit-on-threshold flag")
 	assert.Contains(t, output, "--exit-code",
 		"help should include --exit-code flag")
-	assert.Contains(t, output, "--budget-scope",
-		"help should include --budget-scope flag")
+	assert.NotContains(t, output, "--budget-scope",
+		"help must not list --budget-scope on overview")
 }
 
 //nolint:paralleltest // opens the default BoltDB file under ~/.finfocus, which is locked per process and shared by every test (via NewOverviewCmd)
@@ -521,7 +508,6 @@ func TestNewOverviewCmd_BudgetFlagsWithOtherFlags(t *testing.T) {
 	err := cmd.ParseFlags([]string{
 		"--exit-on-threshold",
 		"--exit-code=2",
-		"--budget-scope=global",
 		"--plain",
 		"--yes",
 		"--output=table",

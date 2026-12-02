@@ -26,13 +26,14 @@ func TestFinfocusBudgetSkillDocumentsLiveContract(t *testing.T) {
 
 	cost := newCostCmd()
 	overview := NewOverviewCmd()
-	assertBudgetFlags(t, cost, true)
-	assertBudgetFlags(t, overview, false)
+	assertBudgetFlags(t, cost, true, true)
+	assertBudgetFlags(t, overview, false, false)
 	assert.Equal(t,
 		cost.PersistentFlags().Lookup("exit-code").DefValue,
 		overview.Flags().Lookup("exit-code").DefValue,
 	)
 	assert.Contains(t, overview.Flags().Lookup("exit-on-threshold").Usage, "non-TTY")
+	assert.Nil(t, overview.Flags().Lookup("budget-scope"))
 
 	names := map[string]bool{}
 	for _, sub := range cost.Commands() {
@@ -50,6 +51,7 @@ func TestFinfocusBudgetSkillDocumentsLiveContract(t *testing.T) {
 	assert.Contains(t, docs, "| `--exit-on-threshold` | `"+thresholdDefault+"` |")
 	assert.Contains(t, docs, "| `--exit-code` | `"+codeDefault+"` |")
 	assert.Contains(t, docs, "--budget-scope")
+	assert.Contains(t, docs, "not accept `--budget-scope`")
 	assert.Contains(t, docs, "non-TTY")
 	assert.Contains(t, docs, "finfocus cost projected")
 	assert.Contains(t, docs, "finfocus cost actual")
@@ -356,7 +358,7 @@ func TestFinfocusBudgetSkillArchive(t *testing.T) {
 	}
 }
 
-func assertBudgetFlags(t *testing.T, cmd *cobra.Command, persistent bool) {
+func assertBudgetFlags(t *testing.T, cmd *cobra.Command, persistent, withScope bool) {
 	t.Helper()
 	flags := cmd.Flags()
 	if persistent {
@@ -369,6 +371,10 @@ func assertBudgetFlags(t *testing.T, cmd *cobra.Command, persistent bool) {
 	require.NotNil(t, code)
 	assert.Equal(t, "1", code.DefValue)
 	scope := flags.Lookup("budget-scope")
+	if !withScope {
+		assert.Nil(t, scope)
+		return
+	}
 	require.NotNil(t, scope)
 	assert.Empty(t, scope.DefValue)
 }
