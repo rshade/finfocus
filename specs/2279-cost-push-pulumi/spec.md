@@ -310,7 +310,11 @@ Pulumi Cloud stack, and read the stack's tags.
   confirmed and partial-failure (`502 push_failed`) `outcomes` on `.push-status`.
 - **Follow-up issue scope**: UX only (layout, rendering, interaction, copy,
   accessibility). No engine, API, redaction, or data-shape work. Filed as
-  [#2349](https://github.com/rshade/finfocus/issues/2349).
+  [#2349](https://github.com/rshade/finfocus/issues/2349). Rendered
+  2026-12-02 on `initial-30` stack `dev` at 1280 px and 360 px, light and
+  dark: the dialog lists the items as an Item and Value table without the
+  dry-run status, results appear in an Item, Result, and Detail table that
+  **Dismiss** clears, and focus returns to the push button on every exit.
 
 ## Success Criteria *(mandatory)*
 
