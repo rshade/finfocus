@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/viewmodel"
+	"github.com/rshade/finfocus/internal/writers"
 )
 
 const maxJSONBodyBytes = 1 << 20
@@ -45,6 +47,8 @@ func (s *Server) registerOverview(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/overview/query", s.handleOverviewQuery)
 	mux.HandleFunc("POST /api/overview/cluster/toggle", s.handleClusterToggle)
 	mux.HandleFunc("POST /api/overview/preview", s.handlePreview)
+	mux.HandleFunc("POST /api/overview/push/preview", s.handlePushPreview)
+	mux.HandleFunc("POST /api/overview/push", s.handlePushExecute)
 	mux.HandleFunc("GET /api/overview/budget", s.handleBudget)
 	mux.HandleFunc("GET /api/overview/resource", s.handleOverviewResource)
 	mux.HandleFunc("GET /api/overview/anomalies", s.handleAnomalies)
@@ -245,4 +249,113 @@ func (s *Server) handlePassphrase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.WriteJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
+}
+
+// pushResponse is a push result with the report text the page prints.
+type pushResponse struct {
+	writers.WriteResult
+
+	Display writers.ResultDisplay `json:"display"`
+}
+
+func newPushResponse(res writers.WriteResult) pushResponse {
+	return pushResponse{WriteResult: res, Display: res.Display()}
+}
+
+type pushFailedPayload struct {
+	pushResponse
+
+	Error string `json:"error"`
+	Code  string `json:"code"`
+}
+
+// pushOperation validates a push request and returns the session's operation
+// for it, or false after writing the refusal.
+func (s *Server) pushOperation(
+	w http.ResponseWriter,
+	r *http.Request,
+	op func(context.Context) (writers.WriteResult, error),
+) (func(context.Context) (writers.WriteResult, error), bool) {
+	var body struct{}
+	if !s.decodeJSON(w, r, &body) {
+		return nil, false
+	}
+	if !s.allowPush {
+		s.writeError(w, http.StatusForbidden, "push_disabled", "publishing to Pulumi Cloud requires --allow-push")
+		return nil, false
+	}
+	if !s.session.IsReady() {
+		s.writeError(w, http.StatusConflict, "not_ready", "overview costs are still loading")
+		return nil, false
+	}
+	available, reason := s.session.pushAvailability()
+	if !available || op == nil {
+		if reason == "" {
+			reason = "cost publishing is unavailable for this session"
+		}
+		s.writeError(w, http.StatusConflict, "push_unavailable", reason)
+		return nil, false
+	}
+	return op, true
+}
+
+func (s *Server) handlePushPreview(w http.ResponseWriter, r *http.Request) {
+	previewFn, ok := s.pushOperation(w, r, s.session.opts.PushPreview)
+	if !ok {
+		return
+	}
+	res, err := previewFn(r.Context())
+	if err != nil {
+		if !s.writePushRefusal(w, err) {
+			s.writeError(w, http.StatusBadGateway, "push_preview_failed", "unable to build cost push preview")
+		}
+		return
+	}
+	s.WriteJSON(w, http.StatusOK, newPushResponse(res))
+}
+
+func (s *Server) handlePushExecute(w http.ResponseWriter, r *http.Request) {
+	execFn, ok := s.pushOperation(w, r, s.session.opts.PushExecute)
+	if !ok {
+		return
+	}
+	if !s.session.tryStartPush() {
+		s.writeError(w, http.StatusConflict, "push_in_progress", "a cost push is already running for this stack")
+		return
+	}
+	defer s.session.finishPush()
+
+	res, err := execFn(r.Context())
+	if err != nil {
+		if !s.writePushRefusal(w, err) {
+			s.WriteJSON(w, http.StatusBadGateway, pushFailedPayload{
+				Error:        "one or more Pulumi Cloud writes failed",
+				Code:         "push_failed",
+				pushResponse: newPushResponse(res),
+			})
+		}
+		return
+	}
+	s.WriteJSON(w, http.StatusOK, newPushResponse(res))
+}
+
+// writePushRefusal answers a push error that refused the whole operation
+// before any write, and reports false for any other error.
+func (s *Server) writePushRefusal(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, writers.ErrPushUnavailable):
+		s.writeError(w, http.StatusConflict, "push_unavailable", err.Error())
+	case errors.Is(err, writers.ErrStackVersionChanged):
+		s.writeError(w, http.StatusConflict, "stack_changed",
+			"stack update version changed while gathering costs; reload before pushing")
+	case errors.Is(err, writers.ErrDeploymentInProgress):
+		s.writeError(w, http.StatusConflict, "deployment_in_progress",
+			"a Pulumi deployment is currently in progress on this stack")
+	case errors.Is(err, writers.ErrPermissionDenied):
+		s.writeError(w, http.StatusForbidden, "permission_denied",
+			"Pulumi Cloud token lacks stack write permission (requires stack write/admin access)")
+	default:
+		return false
+	}
+	return true
 }

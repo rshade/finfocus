@@ -46,7 +46,7 @@ func TestNewWebStacks_ShareOnePluginPool(t *testing.T) {
 	t.Cleanup(func() { webPipelineHook = func(*OverviewPipeline) {} })
 
 	stacks, stop := newWebStacks(context.Background(), cmd, []string{"dev", "prod"},
-		overviewParams{cfg: config.New()}, engine.DateRange{}, nil, nil)
+		overviewParams{cfg: config.New()}, engine.DateRange{}, nil, nil, false)
 	t.Cleanup(stop)
 	require.Len(t, stacks, 2)
 

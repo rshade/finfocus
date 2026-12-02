@@ -64,6 +64,19 @@ func (s *Snapshot) WithPlan(plan *ingest.PulumiPlan) *Snapshot {
 
 // Rows returns independent overview rows using the common engine merge.
 func (s *Snapshot) Rows(ctx context.Context) ([]engine.OverviewRow, error) {
+	if !s.PlanStatus.Loaded {
+		return s.DeployedRows(ctx), nil
+	}
+	return engine.MergeResourcesForOverview(ctx, s.copyState(), s.Steps)
+}
+
+// DeployedRows returns overview rows for the deployed state alone, ignoring
+// any loaded preview: the rows a state-only overview starts from.
+func (s *Snapshot) DeployedRows(ctx context.Context) []engine.OverviewRow {
+	return engine.NewRowsFromState(ctx, s.copyState())
+}
+
+func (s *Snapshot) copyState() []engine.StateResource {
 	state := make([]engine.StateResource, len(s.State))
 	copy(state, s.State)
 	for i := range state {
@@ -71,10 +84,7 @@ func (s *Snapshot) Rows(ctx context.Context) ([]engine.OverviewRow, error) {
 		state[i].CreatedAt = copyTime(state[i].CreatedAt)
 		state[i].ModifiedAt = copyTime(state[i].ModifiedAt)
 	}
-	if !s.PlanStatus.Loaded {
-		return engine.NewRowsFromState(ctx, state), nil
-	}
-	return engine.MergeResourcesForOverview(ctx, state, s.Steps)
+	return state
 }
 
 // PendingChanges reports the number of changing preview steps.

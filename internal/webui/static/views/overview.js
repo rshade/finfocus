@@ -100,6 +100,11 @@ export function mount(container, ctx) {
     expansionNotes: [],
     passphraseRequired: false,
     passphraseStack: '',
+    pushEnabled: false,
+    pushAvailable: false,
+    pushUnavailableReason: '',
+    pushRunning: false,
+    pushPreviewPending: false,
   };
 
   // --- Static DOM skeleton -------------------------------------------------
@@ -154,6 +159,16 @@ export function mount(container, ctx) {
   });
   const previewReason = el('span', { id: 'preview-reason', class: 'preview-reason' });
 
+  const pushButton = el('button', {
+    type: 'button',
+    class: 'push-button',
+    text: 'Push to Pulumi Cloud',
+    'aria-describedby': 'push-reason',
+  });
+  pushButton.hidden = true;
+  const pushReason = el('span', { id: 'push-reason', class: 'push-reason' });
+  pushReason.hidden = true;
+
   const toolbar = el(
     'div',
     { class: 'toolbar', role: 'group', 'aria-label': 'Overview controls' },
@@ -161,7 +176,11 @@ export function mount(container, ctx) {
     sortButton,
     previewButton,
     previewReason,
+    pushButton,
+    pushReason,
   );
+  const pushStatusLine = el('p', { class: 'push-status', role: 'status' });
+  pushStatusLine.hidden = true;
   const stateNote = el('p', { class: 'state-only-footnote' });
   stateNote.hidden = true;
   const detectHint = el('p', { class: 'state-only-hint' });
@@ -203,6 +222,7 @@ export function mount(container, ctx) {
   detailPanel.hidden = true;
 
   const passphraseDialog = buildPassphraseDialog();
+  const pushDialog = buildPushDialog();
 
   container.append(
     el('section', { class: 'overview-view', 'aria-labelledby': 'overview-heading' },
@@ -212,6 +232,7 @@ export function mount(container, ctx) {
       checklist,
       progressLine,
       toolbar,
+      pushStatusLine,
       stateNote,
       detectHint,
       sourceWarning,
@@ -222,6 +243,7 @@ export function mount(container, ctx) {
       budgetFooter,
       detailPanel,
       passphraseDialog.dialog,
+      pushDialog.dialog,
     ),
   );
   heading.id = 'overview-heading';
@@ -480,6 +502,60 @@ export function mount(container, ctx) {
 
   function renderUnlockPrompt() {
     unlockPrompt.hidden = !state.passphraseRequired || passphraseDialog.isOpen;
+  }
+
+  function renderPushButton() {
+    pushButton.hidden = !state.pushEnabled;
+    if (!state.pushEnabled) {
+      pushReason.hidden = true;
+      pushReason.textContent = '';
+      return;
+    }
+    const busy = state.pushRunning || state.pushPreviewPending;
+    const available = state.pushAvailable && state.ready && !state.loading;
+    pushButton.disabled = busy || !available;
+    pushButton.textContent = state.pushRunning
+      ? 'Pushing…'
+      : state.pushPreviewPending
+        ? 'Preparing push…'
+        : 'Push to Pulumi Cloud';
+
+    const reason = !state.ready || state.loading
+      ? (state.pushUnavailableReason || 'Available once loading finishes.')
+      : (!state.pushAvailable ? state.pushUnavailableReason : '');
+    pushReason.textContent = reason;
+    pushReason.hidden = reason === '';
+    if (reason) pushButton.setAttribute('title', reason);
+    else pushButton.removeAttribute('title');
+  }
+
+  function applyPushSnapshot(data) {
+    if (!data || typeof data !== 'object') return;
+    if (typeof data.pushEnabled === 'boolean') state.pushEnabled = data.pushEnabled;
+    if (typeof data.pushAvailable === 'boolean') state.pushAvailable = data.pushAvailable;
+    if (typeof data.pushUnavailableReason === 'string') state.pushUnavailableReason = data.pushUnavailableReason;
+    else if (data.pushAvailable === true) state.pushUnavailableReason = '';
+    if (typeof data.pushRunning === 'boolean') state.pushRunning = data.pushRunning;
+    renderPushButton();
+  }
+
+  // The server builds every push string (writers.ResultDisplay); the page only
+  // places them.
+  function pushDisplay(result) {
+    const display = pick(result, 'display');
+    return display && typeof display === 'object' ? display : {};
+  }
+
+  function outcomeLines(result) {
+    const outcomes = pick(pushDisplay(result), 'outcomes');
+    if (!Array.isArray(outcomes)) return [];
+    return outcomes.map((o) => `${pick(o, 'target') ?? ''}: ${pick(o, 'status') ?? ''} (${pick(o, 'detail') ?? ''})`);
+  }
+
+  function showPushStatus(message, isError = false) {
+    pushStatusLine.textContent = message;
+    pushStatusLine.className = isError ? 'push-status push-status-error' : 'push-status';
+    pushStatusLine.hidden = !message;
   }
 
   function showError(message) {
@@ -933,6 +1009,98 @@ export function mount(container, ctx) {
     };
   }
 
+  function buildPushDialog() {
+    const stackSummary = el('p', { class: 'push-dialog-stack' });
+    const coverageSummary = el('p', { class: 'push-dialog-coverage' });
+    const itemsList = el('ul', { class: 'push-dialog-items' });
+    const errorText = el('p', { class: 'dialog-error', role: 'alert' });
+    errorText.hidden = true;
+    const confirmBtn = el('button', { type: 'button', class: 'dialog-submit push-confirm', text: 'Confirm push' });
+    const cancelBtn = el('button', { type: 'button', class: 'dialog-cancel push-cancel', text: 'Cancel' });
+
+    const dialog = el(
+      'dialog',
+      { class: 'push-dialog', 'aria-labelledby': 'push-dialog-title' },
+      el('div', { class: 'push-dialog-content' },
+        el('h3', { id: 'push-dialog-title', text: 'Push deployed costs to Pulumi Cloud' }),
+        stackSummary,
+        coverageSummary,
+        itemsList,
+        errorText,
+        el('div', { class: 'dialog-actions' }, confirmBtn, cancelBtn)),
+    );
+
+    let submitting = false;
+    cancelBtn.addEventListener('click', () => {
+      if (!submitting) dialog.close();
+    });
+    confirmBtn.addEventListener('click', async () => {
+      if (submitting) return;
+      submitting = true;
+      state.pushRunning = true;
+      confirmBtn.disabled = true;
+      cancelBtn.disabled = true;
+      errorText.hidden = true;
+      renderPushButton();
+      showPushStatus('Pushing deployed costs to Pulumi Cloud…', false);
+      try {
+        const res = await api.post('/api/overview/push', {}, { signal: aborter.signal });
+        if (aborter.signal.aborted) return;
+        const summary = outcomeLines(res).join('; ');
+        showPushStatus(summary ? `Push complete: ${summary}` : 'Push complete.', false);
+        dialog.close();
+      } catch (err) {
+        if (err.name === 'AbortError' || aborter.signal.aborted) return;
+        const summary = outcomeLines(err?.data).join('; ');
+        const msg = summary ? `${err.message}: ${summary}` : err.message;
+        errorText.textContent = msg;
+        errorText.hidden = false;
+        showPushStatus(msg, true);
+      } finally {
+        submitting = false;
+        state.pushRunning = false;
+        confirmBtn.disabled = false;
+        cancelBtn.disabled = false;
+        renderPushButton();
+      }
+    });
+
+    return {
+      dialog,
+      open(preview) {
+        errorText.hidden = true;
+        errorText.textContent = '';
+        const display = pushDisplay(preview);
+        stackSummary.textContent = `Stack ${pick(display, 'stack') ?? ''}`;
+        coverageSummary.textContent = `Coverage: ${pick(display, 'coverage') ?? ''}`;
+        itemsList.replaceChildren(
+          ...outcomeLines(preview).map((line) => el('li', { text: line })),
+        );
+        if (!dialog.open) dialog.showModal();
+        confirmBtn.focus();
+      },
+      get isOpen() {
+        return dialog.open;
+      },
+    };
+  }
+
+  async function triggerPushPreview() {
+    if (state.pushPreviewPending || state.pushRunning) return;
+    state.pushPreviewPending = true;
+    renderPushButton();
+    try {
+      const preview = await api.post('/api/overview/push/preview', {}, { signal: aborter.signal });
+      if (!aborter.signal.aborted) pushDialog.open(preview);
+    } catch (err) {
+      if (err.name === 'AbortError' || aborter.signal.aborted) return;
+      showPushStatus(err.message, true);
+    } finally {
+      state.pushPreviewPending = false;
+      renderPushButton();
+    }
+  }
+
   // --- SSE event handlers ----------------------------------------------------
 
   function onSnapshot(data) {
@@ -982,6 +1150,7 @@ export function mount(container, ctx) {
       renderUnlockPrompt();
     }
     applyRunStatus(data);
+    applyPushSnapshot(data);
     runQuery();
   }
 
@@ -1093,6 +1262,7 @@ export function mount(container, ctx) {
     renderProgress();
     renderTotals();
     renderRunStatus();
+    renderPushButton();
     runQuery();
   }
 
@@ -1203,6 +1373,7 @@ export function mount(container, ctx) {
   });
 
   previewButton.addEventListener('click', triggerPreview);
+  pushButton.addEventListener('click', triggerPushPreview);
   unlockButton.addEventListener('click', () => passphraseDialog.open(state.passphraseStack));
 
   document.addEventListener('keydown', onEscape);
@@ -1215,6 +1386,7 @@ export function mount(container, ctx) {
   renderTable();
   renderPager();
   renderPreviewButton();
+  renderPushButton();
   if (stream.snapshot) onSnapshot(stream.snapshot);
   else runQuery();
   if (!state.budget) {
@@ -1241,6 +1413,7 @@ export function mount(container, ctx) {
       aborter.abort();
       historyAbort?.abort();
       if (passphraseDialog.isOpen) passphraseDialog.dialog.close();
+      if (pushDialog.isOpen) pushDialog.dialog.close();
     },
   };
 }

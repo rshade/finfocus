@@ -16,7 +16,7 @@ doesn't cover. Task guides are under Commands, for example the
 | --- | --- |
 | Root | [`finfocus`](./cli/finfocus.md) (`--web`, `--mcp`, `--import-cloud-history`) |
 | Overview | [`overview`](./cli/finfocus_overview.md) |
-| Cost | [`cost`](./cli/finfocus_cost.md): [`projected`](./cli/finfocus_cost_projected.md), [`actual`](./cli/finfocus_cost_actual.md), [`estimate`](./cli/finfocus_cost_estimate.md), [`forecast`](./cli/finfocus_cost_forecast.md), [`anomalies`](./cli/finfocus_cost_anomalies.md), [`cluster`](./cli/finfocus_cost_cluster.md) |
+| Cost | [`cost`](./cli/finfocus_cost.md): [`projected`](./cli/finfocus_cost_projected.md), [`actual`](./cli/finfocus_cost_actual.md), [`estimate`](./cli/finfocus_cost_estimate.md), [`forecast`](./cli/finfocus_cost_forecast.md), [`anomalies`](./cli/finfocus_cost_anomalies.md), [`cluster`](./cli/finfocus_cost_cluster.md), [`push`](./cli/finfocus_cost_push.md) |
 | Recommendations | [`cost recommendations`](./cli/finfocus_cost_recommendations.md): [`dismiss`](./cli/finfocus_cost_recommendations_dismiss.md), [`snooze`](./cli/finfocus_cost_recommendations_snooze.md), [`undismiss`](./cli/finfocus_cost_recommendations_undismiss.md), [`history`](./cli/finfocus_cost_recommendations_history.md) |
 | Cost history | [`cost history`](./cli/finfocus_cost_history.md): [`collect`](./cli/finfocus_cost_history_collect.md), [`collect-daily`](./cli/finfocus_cost_history_collect-daily.md), [`view`](./cli/finfocus_cost_history_view.md), [`list`](./cli/finfocus_cost_history_list.md), [`diff`](./cli/finfocus_cost_history_diff.md), [`export`](./cli/finfocus_cost_history_export.md), [`prune`](./cli/finfocus_cost_history_prune.md) |
 | Carbon | [`carbon`](./cli/finfocus_carbon.md): [`actual`](./cli/finfocus_carbon_actual.md) |
@@ -248,6 +248,25 @@ for a backend that isn't Pulumi Cloud or disabled resource history.
 A saved input (`--pulumi-state`, `--pulumi-json`) whose resource URNs name a
 different stack than the selected one gets no Cloud or local history. Its
 billing query keeps only its own resources, and stderr says so.
+
+## cost push
+
+Publish the deployed stack's projected and month-to-date costs to Pulumi Cloud
+as stack tags (`finfocus:projected`, `finfocus:mtd`, `finfocus:unpriced`) and a
+`finfocus-cost` stack annotation (`source=finfocus`). See
+[`finfocus cost push`](./cli/finfocus_cost_push.md) for flags and examples, and
+[Publish Stack Costs to Pulumi Cloud](../guides/pulumi-cloud-cost-push.md) for
+the guide.
+
+- Reads live deployed state only (equivalent to `finfocus overview --state-only`
+  over the UTC month-to-date window). Refuses `--pulumi-json`, `--pulumi-state`,
+  and `--terraform-state`, and exits `2` on non-cloud backends before pricing.
+- Captures the stack update version before pricing and re-checks it
+  immediately before the first write. If a deployment is in progress or the
+  stack update version changed, it stops before writing anything.
+- Supports `--dry-run` (computes exact tags and annotation byte size with zero
+  HTTP writes) and `--output text|json` / `--format json`.
+- Excluded from MCP (`tools/list`) because it writes metadata to Pulumi Cloud.
 
 Incomplete cost rows carry
 `"historyImport":{"incomplete":true,"unreadableUpdates":N}`. Incomplete JSON

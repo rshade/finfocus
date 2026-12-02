@@ -148,3 +148,16 @@ most five lines. It never runs `pulumi up`. Setup, triggers, and what each
 one shows the agent are in [references/hook.md](references/hook.md). The
 `hook:` keys of `.cost-check.yml` are in
 [references/thresholds.md](references/thresholds.md).
+
+## Reading published stack costs from Pulumi Cloud
+
+When `finfocus cost push` has been run on a Pulumi Cloud stack, deployed-state
+cost metadata is stored directly on the stack:
+
+- **Stack tags**: `finfocus:projected`, `finfocus:mtd`, and `finfocus:unpriced`.
+- **Stack annotation**: kind `finfocus-cost` with source `finfocus`. Because
+  Pulumi Cloud annotations cannot be listed, read it directly by kind and source:
+
+```bash
+pulumi api -X GET "/api/stacks/<org>/<project>/<stack>/annotations/finfocus-cost?source=finfocus&version=1"
+```

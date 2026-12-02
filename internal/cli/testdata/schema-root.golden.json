@@ -7,6 +7,12 @@
       "usage": "restrict to a specific adapter plugin (only valid with --web)"
     },
     {
+      "name": "allow-push",
+      "type": "bool",
+      "default": "false",
+      "usage": "allow publishing deployed stack costs to Pulumi Cloud from the Overview view (only valid with --web)"
+    },
+    {
       "name": "allowed-host",
       "type": "stringArray",
       "default": "[]",

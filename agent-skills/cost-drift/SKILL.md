@@ -133,3 +133,17 @@ COST_DRIFT_RESULT: PASS | DRIFTING | ERROR (<kind>)
 ```
 
 Then ask whether to investigate a resource or adjust thresholds.
+
+## Reading published stack costs from Pulumi Cloud
+
+When `finfocus cost push` has been run on a Pulumi Cloud stack, deployed-state
+cost totals and per-resource entries are published to the stack:
+
+- **Stack tags**: `finfocus:projected`, `finfocus:mtd`, and `finfocus:unpriced`.
+- **Stack annotation**: kind `finfocus-cost` with source `finfocus`. Because
+  Pulumi Cloud annotations cannot be listed, query it directly by kind and
+  source:
+
+```bash
+pulumi api -X GET "/api/stacks/<org>/<project>/<stack>/annotations/finfocus-cost?source=finfocus&version=1"
+```

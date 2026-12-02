@@ -2,6 +2,8 @@ package pulumicloud
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -494,4 +496,245 @@ func TestClientRetryAfterBeyondCapFailsFast(t *testing.T) {
 	require.ErrorAs(t, err, &throttled)
 	assert.Equal(t, 24*time.Hour, throttled.RetryAfter)
 	assert.Equal(t, int64(1), attempts.Load())
+}
+
+func TestMetadataClientGetStack(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodGet, r.Method)
+		assert.Equal(t, "/api/stacks/myorg/myproj/dev", r.URL.Path)
+		assert.Equal(t, "token secret", r.Header.Get("Authorization"))
+		if r.Header.Get("X-Op") == "active" {
+			_, _ = w.Write([]byte(`{
+				"orgName":"myorg","projectName":"myproj","stackName":"dev",
+				"version":42,
+				"currentOperation":{"kind":"update","author":"alice","started":1700000000},
+				"tags":{"env":"dev"}
+			}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{
+			"orgName":"myorg","projectName":"myproj","stackName":"dev",
+			"version":42,
+			"tags":{"env":"dev","finfocus:projected":"10.00 USD"}
+		}`))
+	}))
+	t.Cleanup(server.Close)
+
+	client := NewMetadataClient(esc.Session{Backend: server.URL, Token: "secret"}, server.Client())
+	meta, err := client.GetStack(context.Background(), StackRef{"myorg", "myproj", "dev"})
+	require.NoError(t, err)
+	assert.Equal(t, 42, meta.Version)
+	assert.False(t, meta.OperationInProgress)
+	assert.Equal(t, map[string]string{"env": "dev", "finfocus:projected": "10.00 USD"}, meta.Tags)
+
+	// Verify CurrentOperation != nil sets OperationInProgress.
+	activeClient := newRestClient(esc.Session{Backend: server.URL, Token: "secret"}, server.Client())
+	stack, err := activeClient.api.GetStack(
+		withCallState(context.Background(), &callState{}),
+		"myorg", "myproj", "dev",
+		http.Header{"X-Op": {"active"}},
+	)
+	require.NoError(t, err)
+	require.NotNil(t, stack.CurrentOperation)
+}
+
+func TestMetadataClientGetStackOperationInProgress(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{
+			"orgName":"myorg","projectName":"myproj","stackName":"dev",
+			"version":43,
+			"currentOperation":{"kind":"update","author":"alice","started":1700000000}
+		}`))
+	}))
+	t.Cleanup(server.Close)
+
+	client := NewMetadataClient(esc.Session{Backend: server.URL, Token: "secret"}, server.Client())
+	meta, err := client.GetStack(context.Background(), StackRef{"myorg", "myproj", "dev"})
+	require.NoError(t, err)
+	assert.Equal(t, 43, meta.Version)
+	assert.True(t, meta.OperationInProgress)
+}
+
+func TestMetadataClientSetStackTagAndFallbacks(t *testing.T) {
+	t.Parallel()
+	t.Run("create then update", func(t *testing.T) {
+		t.Parallel()
+		var seen []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			seen = append(seen, r.Method+" "+r.URL.Path+" "+string(body))
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		t.Cleanup(server.Close)
+
+		client := NewMetadataClient(esc.Session{Backend: server.URL, Token: "secret"}, server.Client())
+		stack := StackRef{"myorg", "myproj", "dev"}
+		require.NoError(t, client.SetStackTag(context.Background(), stack, "finfocus:projected", "10.00 USD", false))
+		require.NoError(t, client.SetStackTag(context.Background(), stack, "finfocus:projected", "12.00 USD", true))
+		require.Len(t, seen, 2)
+		assert.Contains(t, seen[0], "POST /api/stacks/myorg/myproj/dev/tags ")
+		assert.Contains(t, seen[0], `"finfocus:projected"`)
+		assert.Contains(t, seen[1], "PATCH /api/stacks/myorg/myproj/dev/tags/finfocus:projected ")
+		assert.Contains(t, seen[1], `"12.00 USD"`)
+	})
+
+	t.Run("PATCH 404 falls back to POST", func(t *testing.T) {
+		t.Parallel()
+		var methods []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			methods = append(methods, r.Method)
+			if r.Method == http.MethodPatch {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		t.Cleanup(server.Close)
+
+		client := NewMetadataClient(esc.Session{Backend: server.URL, Token: "secret"}, server.Client())
+		err := client.SetStackTag(
+			context.Background(),
+			StackRef{"o", "p", "s"},
+			"finfocus:mtd",
+			"1.00 USD as of 2026-12-01",
+			true,
+		)
+		require.NoError(t, err)
+		assert.Equal(t, []string{http.MethodPatch, http.MethodPost}, methods)
+	})
+
+	t.Run("POST 409 falls back to PATCH", func(t *testing.T) {
+		t.Parallel()
+		var methods []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			methods = append(methods, r.Method)
+			if r.Method == http.MethodPost {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		t.Cleanup(server.Close)
+
+		client := NewMetadataClient(esc.Session{Backend: server.URL, Token: "secret"}, server.Client())
+		err := client.SetStackTag(context.Background(), StackRef{"o", "p", "s"}, "finfocus:unpriced", "5", false)
+		require.NoError(t, err)
+		assert.Equal(t, []string{http.MethodPost, http.MethodPatch}, methods)
+	})
+}
+
+func TestMetadataClientDeleteStackTagIdempotent(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodDelete, r.Method)
+		if strings.HasSuffix(r.URL.Path, "/tags/finfocus:projected") {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+
+	client := NewMetadataClient(esc.Session{Backend: server.URL, Token: "secret"}, server.Client())
+	stack := StackRef{"o", "p", "s"}
+
+	removed, err := client.DeleteStackTag(context.Background(), stack, "finfocus:projected")
+	require.NoError(t, err)
+	assert.True(t, removed)
+
+	removed, err = client.DeleteStackTag(context.Background(), stack, "finfocus:mtd")
+	require.NoError(t, err)
+	assert.False(t, removed)
+}
+
+func TestMetadataClientUpsertAnnotationAndRetryBodyRewind(t *testing.T) {
+	t.Parallel()
+	var bodies []string
+	var queries []string
+	var paths []string
+	var attempts atomic.Int64
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := attempts.Add(1)
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		bodies = append(bodies, string(raw))
+		queries = append(queries, r.URL.RawQuery)
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		if n == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	rc := newRestClient(esc.Session{Backend: server.URL, Token: "secret"}, server.Client())
+	rc.sleep = func(context.Context, time.Duration) error { return nil }
+	payload := map[string]any{"schemaVersion": 1, "currency": "USD"}
+	err := rc.UpsertStackAnnotation(
+		context.Background(),
+		StackRef{"o", "p", "s"},
+		"finfocus-cost",
+		"finfocus",
+		1,
+		payload,
+	)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), attempts.Load())
+	assert.Equal(t, []string{
+		"PATCH /api/stacks/o/p/s/annotations/finfocus-cost",
+		"PATCH /api/stacks/o/p/s/annotations/finfocus-cost",
+	}, paths)
+	assert.Equal(t, []string{"source=finfocus&version=1", "source=finfocus&version=1"}, queries)
+	assert.NotEmpty(t, bodies[0])
+	assert.Equal(t, bodies[0], bodies[1], "retry must rewind request body identically")
+
+	var decoded map[string]any
+	require.NoError(t, json.Unmarshal([]byte(bodies[1]), &decoded))
+	assert.InDelta(t, 1.0, decoded["schemaVersion"], 1e-9)
+	assert.Equal(t, "USD", decoded["currency"])
+}
+
+func TestMetadataClientErrorMappingStripsBodyAndToken(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		code int
+		want error
+	}{
+		{http.StatusConflict, ErrConflict},
+		{http.StatusRequestEntityTooLarge, ErrPayloadTooLarge},
+		{http.StatusForbidden, ErrForbidden},
+	} {
+		t.Run(strconv.Itoa(tc.code), func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.code)
+				_, _ = w.Write([]byte("SECRET-BODY-LEAK"))
+			}))
+			t.Cleanup(server.Close)
+
+			client := NewMetadataClient(esc.Session{Backend: server.URL, Token: "SECRET-TOKEN"}, server.Client())
+			err := client.UpsertStackAnnotation(
+				context.Background(),
+				StackRef{"o", "p", "s"},
+				"finfocus-cost",
+				"finfocus",
+				1,
+				map[string]int{"v": 1},
+			)
+			require.ErrorIs(t, err, tc.want)
+			assert.NotContains(t, err.Error(), "SECRET")
+		})
+	}
 }

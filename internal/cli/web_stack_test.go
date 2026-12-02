@@ -57,7 +57,7 @@ func newPromptingStack(t *testing.T, cmd *cobra.Command, name string) *prompting
 	t.Helper()
 	got := make(chan string, 4)
 	stack := newWebStack(context.Background(), cmd, overviewParams{stack: name, cfg: config.New()},
-		engine.DateRange{}, nil, nil)
+		engine.DateRange{}, nil, nil, false)
 	stack.pipe.cfg.openPlugins = fakeOpenPlugins
 	stack.pipe.cfg.newEngine = fakeNewEngine
 	stack.pipe.cfg.loader = func(ctx context.Context, p *OverviewPipeline) (*OverviewPipelineData, error) {
@@ -131,7 +131,7 @@ func TestWebStacks_EachStackOwnsItsPassphraseChannel(t *testing.T) {
 	cmd.SetContext(context.Background())
 	build := func(name string) *webStack {
 		return newWebStack(context.Background(), cmd, overviewParams{stack: name, cfg: config.New()},
-			engine.DateRange{}, nil, nil)
+			engine.DateRange{}, nil, nil, false)
 	}
 
 	dev, prod := build("dev"), build("prod")
@@ -172,7 +172,7 @@ func newCountingStack(t *testing.T) (*webStack, *atomic.Int32) {
 	t.Cleanup(func() { webPipelineHook = func(*OverviewPipeline) {} })
 
 	stack := newWebStack(context.Background(), cmd, overviewParams{stack: "dev", cfg: config.New()},
-		engine.DateRange{}, nil, nil)
+		engine.DateRange{}, nil, nil, false)
 	t.Cleanup(stack.stop)
 	return stack, &runs
 }

@@ -14,6 +14,7 @@ the reasoning behind the security model, see
 finfocus --web [--port N] [--no-browser] [--pulumi-json FILE] [--pulumi-state FILE]
                [--stack NAME[,NAME]...] [--from DATE] [--to DATE] [--adapter NAME] [--filter EXPR]...
                [--allowed-host NAME]... [--trusted-proxy --allowed-user LOGIN...]
+               [--allow-push]
 ```
 
 - `--web` and its companion flags are root-local: they exist only on the root
@@ -33,6 +34,12 @@ finfocus --web [--port N] [--no-browser] [--pulumi-json FILE] [--pulumi-state FI
 - `--allowed-host`, `--trusted-proxy`, and `--allowed-user` serve the dashboard
   behind an HTTPS proxy on the same machine. See
   [Serve behind a proxy](../guides/web-ui.md#serve-behind-a-proxy).
+- `--allow-push` (default `false`) enables the **Push to Pulumi Cloud** action
+  in the Overview toolbar. Dashboard pushes always publish using the server
+  operator's Pulumi login or `PULUMI_ACCESS_TOKEN` (including in `--trusted-proxy`
+  mode, where any local process on loopback can present an allowed identity
+  header). Only enable `--allow-push` when admitted users are trusted to write
+  stack tags and annotations to the operator's Pulumi Cloud stacks.
 
 The flag table, with defaults, is in the
 [CLI Commands Reference](cli-commands.md#options-web).
@@ -82,6 +89,7 @@ The header links to ten views, and an eleventh, Logs, when you turn it on. Each 
 | Filter | Filters resources by name or type. `Escape` in the box clears it. |
 | **Sort** | Cycles the sort field: Cost, Name, Type, Delta. |
 | **Run preview** | Runs `pulumi preview` on demand and applies pending changes. One preview runs at a time. Elapsed time is shown while it runs. |
+| **Push to Pulumi Cloud** | Shown only when started with `--allow-push`. Opens a confirmation dialog showing the exact `finfocus:projected`, `finfocus:mtd`, and `finfocus:unpriced` tags, `finfocus-cost` annotation byte size, and coverage counts for the stack's deployed state (never preview rows, even after **Run preview**), then writes them after confirmation and reports per-item outcomes in the status line. Unavailable while loading, for non-cloud stacks, for plan/state/Terraform inputs, or when `--filter`, `--from`/`--to`, or `--adapter` is active. |
 | Cluster expand/collapse | Expands or collapses a Kubernetes cluster row. |
 | Resource row | Opens details: actual and projected breakdowns, current and after-change cost impact, cost drift, a **Declared at** row (`file:line` of the declaration, shown only when Pulumi recorded one inside the project), property changes, blast radius (dependents with count, monthly total, and what the total leaves out), recommendations, and budget status. Each blast-radius dependent opens its own detail, with a **Back to** button. |
 | **Previous** / **Next** | Pages through large tables. |
@@ -438,6 +446,8 @@ called with the wrong method, gets `404` / `not_found` (`unknown path`).
 | `Origin` other than the server's own | 403 | `forbidden` | `origin is not this server` |
 | `POST` without `Origin` | 403 | `forbidden` | `origin header required` |
 | `POST` whose `Content-Type` isn't `application/json` | 415 | `unsupported_media_type` | `Content-Type must be application/json` |
+| `POST /api/overview/push/preview` | 200 | - | Computes exact tags (`finfocus:projected`, `finfocus:mtd`, `finfocus:unpriced`), `annotationBytes`, coverage counts, simulated `outcomes`, and `display` strings for the confirmation dialog, for the stack's deployed state without writing. Rejects unknown fields (`400 invalid_request`), servers started without `--allow-push` (`403 push_disabled`), a missing stack write permission (`403 permission_denied`), loading sessions (`409 not_ready`), ineligible sessions (`409 push_unavailable`), and build failures (`502 push_preview_failed`). |
+| `POST /api/overview/push` | 200 | - | Executes a single-flight confirmed push to Pulumi Cloud for the deployed state snapshot and returns `WriteResult` with per-item `outcomes` and `display` strings. Errors: `400 invalid_request`, `403 push_disabled`, `403 permission_denied`, `409 not_ready`, `409 push_unavailable`, `409 push_in_progress`, `409 stack_changed`, `409 deployment_in_progress`, and `502 push_failed` (its body includes the full `outcomes` array). |
 | `GET /api/overview/resource?urn=<urn>` | 200 | - | Row details, `display.declaredAt` (`file:line`, omitted when unknown) and `row.location` (`file`, `line`, optional `column`), plus `blastRadius`: `available`, `dependents` (each with `depth`, `via`, `status`, `monthlyCost`, `priced`, `component`), `count`, `monthlyTotal` (omitted when `mixedCurrency`), `currency` and `leftOut` (`deleting`, `unpriced`, `unresolved`). Check `available` first. |
 | `GET /api/overview/anomalies` | 200 | - | The same list as `finfocus cost anomalies --output json`, read from the session's overview rows and the session stack's stored daily actuals with no new pricing run: `considered` and `anomalies` (`resource`, `type`, `period`, `baseline`, `observed`, `deviation`, `percentDrift`, `severity`, `method`, `currency`, and `baselineWindow` on `method: robust-median` rows). An `anomalies` item's `method` is `drift` (run-rate divergence) or `robust-median` (the most recent complete day against the median of the resource's own 14-or-more earlier days). An empty `anomalies` array with a nonzero `considered` means nothing qualified. Until enrichment finishes the answer is 503 `not_ready`. Each item also carries a `display` object (`baseline`, `observed`, `deviation`, `drift`, `period`) and the body a `summary` count line. The page shows those strings. |
 | `GET /api/stacks` | 200 | - | The registered stacks in order, `{"stacks":[{"name","state"}]}`. `state` is `idle`, `loading`, `locked`, `ready`, or `failed`. An empty list with no stacks registered. Root only: it doesn't exist under `/s/<stack>/`. |

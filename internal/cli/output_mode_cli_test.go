@@ -3,7 +3,13 @@ package cli_test
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/rshade/ax-go/axtest"
@@ -98,6 +104,7 @@ func TestInvalidOutputRejectedBeforeLoadingState(t *testing.T) {
 		args []string
 	}{
 		{name: "cost actual", args: []string{"cost", "actual", "--pulumi-json", missing, "--from", "2025-01-01"}},
+		{name: "cost push", args: []string{"cost", "push"}},
 		{name: "cost recommendations", args: []string{"cost", "recommendations", "--pulumi-json", missing}},
 		{name: "cost estimate", args: []string{"cost", "estimate", "--pulumi-json", missing}},
 		{name: "overview", args: []string{"overview", "--pulumi-state", missing}},
@@ -172,4 +179,62 @@ func TestPipedOutputRequiresExplicitMachineSignal(t *testing.T) {
 			assert.Equal(t, tc.wantJSON, json.Valid(result.Stdout), "stdout: %.200s", result.Stdout)
 		})
 	}
+}
+
+func TestFormatJSONDryRunCostPush(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake pulumi binary is POSIX-only")
+	}
+	home := t.TempDir()
+	project := t.TempDir()
+	binDir := t.TempDir()
+	t.Setenv("FINFOCUS_HOME", home)
+	t.Setenv("PULUMI_HOME", t.TempDir())
+	t.Chdir(project)
+
+	require.NoError(t, os.WriteFile(
+		filepath.Join(project, "Pulumi.yaml"),
+		[]byte("name: demo\nruntime: yaml\n"),
+		0o600,
+	))
+	require.NoError(t, os.WriteFile(filepath.Join(project, "Pulumi.dev.yaml"), []byte("{}\n"), 0o600))
+	fakePulumi := filepath.Join(binDir, "pulumi")
+	script := "#!/bin/sh\nif [ \"$1\" = \"stack\" ] && [ \"$2\" = \"export\" ]; then\n  echo '{\"version\":3,\"deployment\":{\"resources\":[]}}'\n  exit 0\nfi\necho 'v3.140.0'\n"
+	require.NoError(t, os.WriteFile(fakePulumi, []byte(script), 0o755))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	var writes atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			writes.Add(1)
+		}
+		switch {
+		case r.URL.Path == "/api/user":
+			_, _ = w.Write([]byte(`{"githubLogin":"tester","organizations":["myorg"]}`))
+		case strings.HasPrefix(r.URL.Path, "/api/stacks/"):
+			_, _ = w.Write([]byte(`{"orgName":"myorg","projectName":"demo","stackName":"dev","version":9}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("PULUMI_BACKEND_URL", server.URL)
+	t.Setenv("PULUMI_ACCESS_TOKEN", "test-token")
+
+	result := axtest.Run(
+		context.Background(),
+		t,
+		cli.NewRootCmd("test"),
+		[]string{"cost", "push", "--stack", "myorg/dev", "--dry-run", "--format", "json"},
+	)
+	require.Equal(t, 0, result.ExitCode, "stderr: %s", result.Stderr)
+	assert.Zero(t, writes.Load())
+
+	var payload struct {
+		Stack  string `json:"stack"`
+		DryRun bool   `json:"dryRun"`
+	}
+	require.NoError(t, json.Unmarshal(result.Stdout, &payload))
+	assert.Equal(t, "myorg/demo/dev", payload.Stack)
+	assert.True(t, payload.DryRun)
 }

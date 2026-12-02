@@ -41,6 +41,7 @@ func newWebStack(
 	dateRange engine.DateRange,
 	audit *auditContext,
 	stores *sharedStores,
+	allowPush bool,
 ) *webStack {
 	pipeCtx, cancel := context.WithCancel(ctx)
 	passphrases := make(chan string)
@@ -61,6 +62,9 @@ func newWebStack(
 	bindWebPipeline(ctx, pipe, session, dateRange)
 	data.publishGraph = session.SetDependencyGraph
 	data.bindPipelineSource(pipeCtx, pipe)
+	if allowPush {
+		data.enablePush(session.SetPushAvailability)
+	}
 	webPipelineHook(pipe)
 	return &webStack{data: data, pipe: pipe, session: session, pipeCtx: pipeCtx, cancel: cancel, pipeDone: pipeDone}
 }
@@ -74,6 +78,7 @@ func (s *webStack) start() {
 		s.started.Store(true)
 		go func() {
 			defer close(s.pipeDone)
+			s.data.initPushTarget(s.pipeCtx)
 			_ = s.pipe.Run(s.pipeCtx)
 			s.session.SetPipelineEnded()
 		}()

@@ -47,7 +47,7 @@ var wslBrowserOpenDelay = 1500 * time.Millisecond
 var webCompanionFlags = []string{
 	"port", "no-browser", flagPulumiJSON, flagPulumiState,
 	"stack", "from", "to", "adapter", "filter",
-	"allowed-host", "trusted-proxy", "allowed-user",
+	"allowed-host", "trusted-proxy", "allowed-user", "allow-push",
 }
 
 // webPipelineHook observes the pipeline a web session builds, just before it
@@ -101,6 +101,7 @@ type webFlagValues struct {
 	allowedHosts []string
 	trustedProxy bool
 	allowedUsers []string
+	allowPush    bool
 }
 
 // registerWebFlags defines --web and its companions as root-local flags on
@@ -138,6 +139,8 @@ func registerWebFlags(cmd *cobra.Command, flags *webFlagValues) {
 			"needs --allowed-host and --allowed-user (only valid with --web)")
 	cmd.Flags().StringArrayVar(&flags.allowedUsers, "allowed-user", nil,
 		"tailnet login admitted by --trusted-proxy; repeatable (only valid with --web)")
+	cmd.Flags().BoolVar(&flags.allowPush, "allow-push", false,
+		"allow publishing deployed stack costs to Pulumi Cloud from the Overview view (only valid with --web)")
 }
 
 // validate enforces the --web flag combination rules: --web and --mcp are
@@ -220,7 +223,7 @@ func runWebSession(cmd *cobra.Command, flags *webFlagValues) error {
 
 	stores := openSharedStores(ctx, cmd, params.cfg)
 	defer stores.Close(ctx)
-	stack := newWebStack(ctx, cmd, params, dateRange, audit, stores)
+	stack := newWebStack(ctx, cmd, params, dateRange, audit, stores, flags.allowPush)
 	defer stack.cancel()
 	defer stack.session.Close()
 	srv, err := listenAndPrintWeb(ctx, cmd, flags, stack.session, projectStack, audit)
@@ -412,6 +415,7 @@ func listenAndPrintWeb(
 		TrustedProxy: flags.trustedProxy,
 		AllowedUsers: flags.allowedUsers,
 		StackName:    stackName,
+		AllowPush:    flags.allowPush,
 	})
 	if err != nil {
 		return nil, toValidationError(ctx, err)
@@ -516,6 +520,8 @@ func webSessionOptions(
 		HistoryDiff:           data.historyDiff,
 		HistoryResource:       data.historyResource,
 		DailyPoints:           data.dailyPoints,
+		PushPreview:           data.pushPreview,
+		PushExecute:           data.pushExecute,
 		Preview: func(previewCtx context.Context) ([]engine.OverviewRow, error) {
 			pipe.emitPhase(OverviewPhaseRunPreview, overviewPhaseRunPreviewName)
 			rows, previewErr := previewWebRows(previewCtx, pipe, pipeDone)

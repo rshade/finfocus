@@ -29,6 +29,7 @@ To maintain its role as a lightweight orchestrator, the following are explicitly
     *   **Configuration files** (`config.hujson`, legacy `config.yaml`): Optional user settings. Editing them does not modify cloud infrastructure.
     *   The distinction: finfocus **functions correctly** without any persisted state, just with **degraded performance** (no cache) or **reduced accuracy** (no history for replaced/destroyed resources). No persistent state is a hard prerequisite for any command to succeed.
 *   **Infrastructure Management**: It is a "read-only" tool. While it may invoke `pulumi` CLI commands (like `state export`) to read infrastructure definitions, it MUST NOT perform `pulumi up`, `pulumi destroy`, or any operation that modifies cloud state.
+    *   **Exception (Pulumi Cloud cost metadata)**: On explicit opt-in, finfocus may write its own cost metadata (`finfocus:*` tags and the `finfocus-cost` annotation) to Pulumi Cloud. It never changes infrastructure, deployment state or configuration.
 *   **Baked-in Provider Logic**: The core engine MUST NOT contain hardcoded logic for specific cloud services (e.g., "how to calculate S3 pricing"). This logic is strictly delegated to plugins or YAML specs.
 *   **Financial Accounting**: The tool handles cost *estimation* and *projection*. It is NOT a ledger, invoice matching system, or tax calculation engine.
 
@@ -52,9 +53,10 @@ Accuracy and data ownership are distributed as follows:
 *   **Outbound**: 
     *   **gRPC**: Communication with provider plugins and as a Pulumi Analyzer service.
     *   **Standard Streams**: stdout (Results), stderr (Logs/Errors).
+    *   **HTTPS (opt-in)**: finfocus's own cost metadata to Pulumi Cloud, limited to the exception under Technical Boundaries.
 *   **User Interface**: 
     *   Static text/table output.
     *   Interactive terminal UI (TUI) for data exploration.
 
 ## Verification
-Any proposed feature that introduces provider-specific API clients, persistent databases, or direct infrastructure modification should be rejected as a violation of this project's core boundaries.
+Any proposed feature that introduces provider-specific API clients, persistent databases, or direct infrastructure modification should be rejected as a violation of this project's core boundaries. The Pulumi Cloud cost metadata exception above covers only what it names.

@@ -368,7 +368,7 @@ func newCostCmd() *cobra.Command {
 	cmd.PersistentFlags().String("profile", "", usageProfileFlagHelp)
 
 	cmd.AddCommand(NewCostProjectedCmd(), NewCostActualCmd(), NewCostRecommendationsCmd(), NewCostEstimateCmd(),
-		NewCostForecastCmd(), NewCostClusterCmd(), NewCostHistoryCmd(), NewCostAnomaliesCmd())
+		NewCostForecastCmd(), NewCostClusterCmd(), NewCostHistoryCmd(), NewCostAnomaliesCmd(), NewCostPushCmd())
 	return cmd
 }
 

@@ -73,6 +73,7 @@ finfocus [flags]
 
 ```text
       --adapter string                      restrict to a specific adapter plugin (only valid with --web)
+      --allow-push[=true|false]             allow publishing deployed stack costs to Pulumi Cloud from the Overview view (only valid with --web)
       --allowed-host stringArray            accept this public host name behind an HTTPS proxy on this machine, such as tailscale serve; repeatable, exact names only (only valid with --web)
       --allowed-user stringArray            tailnet login admitted by --trusted-proxy; repeatable (only valid with --web)
       --cache-ttl int                       cache TTL in seconds; when set, overrides FINFOCUS_CACHE_TTL and config (0 disables the cache)

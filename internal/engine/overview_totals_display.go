@@ -30,8 +30,9 @@ func (c *TotalCoverage) count(row *OverviewRow, priced, expected bool) {
 	}
 }
 
-// unavailable reports that resources were counted and none had a price.
-func (c *TotalCoverage) unavailable() bool { return c.Priced == 0 && c.Unpriced > 0 }
+// Unavailable reports that resources were counted and none had a price, so
+// the total is "n/a" rather than an amount.
+func (c *TotalCoverage) Unavailable() bool { return c.Priced == 0 && c.Unpriced > 0 }
 
 // OverviewTotalsDisplay is the totals text every overview renderer prints:
 // the table footer, the JSON summary display, and the web totals bar.
@@ -79,7 +80,7 @@ func (t *OverviewTotals) Display() OverviewTotalsDisplay {
 }
 
 func coveredTotal(c *TotalCoverage, total float64) string {
-	if c.unavailable() {
+	if c.Unavailable() {
 		return overviewTotalUnavailable
 	}
 	return FormatOverviewCurrency(total)

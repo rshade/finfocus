@@ -1419,7 +1419,7 @@ func bridgeEnrichmentToTUI(
 	}
 	pipe.OnAllRowsLoaded = func() { p.Send(tui.OverviewAllResourcesLoadedMsg{}) }
 	pipe.emitPhase(OverviewPhaseEnrichResources, overviewPhaseEnrichResourcesName)
-	pipe.enrich(enrichCtx, rows, eng)
+	pipe.enrich(enrichCtx, rows, eng, dateRange, true)
 }
 
 // loadDismissalRecordsForOverview loads dismissal records for the overview dismissal
