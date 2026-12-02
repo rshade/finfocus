@@ -86,13 +86,14 @@ account. `finfocus setup` does not install it; run
 |-------|-------|
 | Repository | `rshade/finfocus-plugin-cloudzero` |
 | Providers | `aws`, `azure`, `gcp` |
-| Capabilities | `cost_retrieval` |
+| Capabilities | `cost_retrieval`, `recommendations`, `budgets` |
 | Security | official |
 | Asset prefix | `finfocus-plugin-cloudzero` |
 
 Reads actual cost per resource from the CloudZero billing costs API, so it
 needs `CLOUDZERO_API_KEY` and `CLOUDZERO_RESOURCE_DIMENSION` (usually
-`Resource`). It has no projected cost. CloudZero allows 60 cost requests in a
+`Resource`). From v0.1.2 it also serves CloudZero budgets and recommendations,
+which need only the key. It has no projected cost. CloudZero allows 60 cost requests in a
 rolling 24 hours. `finfocus setup` does not install it; run
 `finfocus plugin install cloudzero`.
 
