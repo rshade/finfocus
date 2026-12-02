@@ -9,6 +9,15 @@ instances. Core adds its carbon measurement to the existing monetary result,
 without replacing the price or creating another resource row. It requires no AWS
 credentials, provider requests, or prior local state.
 
+## Install
+
+```bash
+finfocus plugin install carbon
+finfocus plugin list
+```
+
+The module releases independently under `carbon-vX.Y.Z` tags.
+
 ## Install from Source
 
 Run from the repository root:
@@ -20,8 +29,6 @@ finfocus plugin list
 ```
 
 The installed version defaults to `v0.1.0`, matching the first carbon release version.
-The module releases independently under `carbon-vX.Y.Z` tags. Catalog installation
-will work once the first release has downloadable assets.
 
 `CARBON_INSTALL_DIR` can select another plugin home, for example:
 

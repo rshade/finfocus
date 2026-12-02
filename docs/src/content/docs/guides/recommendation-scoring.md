@@ -20,8 +20,8 @@ snoozes, hides, or applies a recommendation because of a score.
 **Prerequisites**:
 
 - A scorer plugin installed under `~/.finfocus/plugins/<name>/<version>/` that advertises the
-  `recommendation_scoring` capability. Build the backend-neutral `scorer` from source with `make install-scorer`
-  while its first public release is pending. It uses `SCORER_API_KEY` and supports Jev or Clef. Hosted Jev sends data
+  `recommendation_scoring` capability. Install the backend-neutral `scorer` with
+  `finfocus plugin install scorer`. It uses `SCORER_API_KEY` and supports Jev or Clef. Hosted Jev sends data
   to [TypeSafe AI](https://typesafe.ai/). Hosted Clef sends it to
   [Cloudflare](https://blog.cloudflare.com/clef-decision-models/) (identifiers are pseudonymized by default). See the
   [plugin README](https://github.com/rshade/finfocus/tree/main/plugins/scorer).
@@ -82,7 +82,7 @@ The catalog plugin named `jev` is deprecated. `SCORER_BACKEND=jev` selects the
 Jev model inside `scorer`. It doesn't install the old plugin.
 
 ```bash
-make install-scorer  # from the repository root; public scorer release pending
+finfocus plugin install scorer
 export SCORER_BACKEND=jev
 export SCORER_API_KEY=...
 finfocus config set scoring.plugin scorer
@@ -109,8 +109,7 @@ Both hosted backends send recommendation data to third parties. A compatible loc
 but Clef self-hosting and vLLM compatibility are untested and outside this change's scope. Both backends provide
 ranking signals, never approval, and Jev evaluations don't establish Clef quality or calibration.
 
-The first public scorer release and registry entry are pending. Source install works now. Once assets are published,
-use `finfocus plugin install scorer`. The retained `finfocus plugin install jev` command installs the last legacy
+The retained `finfocus plugin install jev` command installs the last legacy
 release separately and doesn't migrate configuration. Historical Jev tags remain available.
 
 The scorer doesn't read legacy settings. Rename them explicitly:

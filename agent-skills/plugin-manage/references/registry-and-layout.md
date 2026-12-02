@@ -69,8 +69,7 @@ GitHub repository. Fields: `name`, `description`, `repository`,
 The `scorer` plugin replaces legacy `jev` for new installations and supports
 Jev or Clef backends. The `jev` catalog entry is deprecated: installing it
 warns and still selects its separate legacy release. It does not migrate
-configuration. Until scorer release assets are published, build scorer with
-`make install-scorer`. See the scorer plugin README for the `SCORER_*`
+configuration. See the scorer plugin README for the `SCORER_*`
 settings and migration table.
 
 Run `finfocus plugin list --available` for the live catalog; the table can lag a
