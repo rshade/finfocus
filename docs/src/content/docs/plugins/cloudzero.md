@@ -32,7 +32,9 @@ the key.
   resource.
 - **Resource Matching**: An AWS ARN is converted to a CloudZero resource name
   (CZRN). Resources with no ARN in Pulumi state, such as NAT gateways, are
-  matched by their AWS id.
+  matched by their AWS id. An Azure or GCP id isn't converted. Those resources
+  match only when their id is already a `czrn:` value (see the
+  [plugin README](https://github.com/rshade/finfocus-plugin-cloudzero#configuration)).
 - **Budgets**: CloudZero's monthly budgets, each with this month's planned
   amount and spend. See [Budgets](#budgets).
 - **Recommendations**: CloudZero's optimization recommendations, attached to
