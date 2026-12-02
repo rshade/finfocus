@@ -181,8 +181,8 @@ FinFocus also accepts two other names for the same plugin:
 
 - The name the plugin reports, which the Adapter column of cost output shows.
   For most plugins it's the install name.
-- A former name that the plugin catalog lists for the plugin. Older
-  aws-public releases report `finfocus-plugin-aws-public`, so
+- A former name that the plugin catalog lists for the plugin. aws-public
+  releases before v0.3.0 report `finfocus-plugin-aws-public`, so
   `name: finfocus-plugin-aws-public` keeps working. `finfocus config validate`
   accepts it, warns that the name is being retired (or, once the plugin
   reports `aws-public`, that it's a former name), and suggests `aws-public`.

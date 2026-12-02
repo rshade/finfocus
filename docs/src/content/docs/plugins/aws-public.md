@@ -20,15 +20,25 @@ for billed spend.
 ## What it prices
 
 - **Compute**: EC2 instances (on-demand pricing for Linux, Windows, RHEL or SUSE, with
-  shared, dedicated or host tenancy), Auto Scaling groups, Lambda, and ECS services on
-  Fargate. It also prices EKS pods on Fargate that the `kubernetes` plugin
-  reports.
+  shared, dedicated or host tenancy), Auto Scaling groups, EKS managed node
+  groups, Lambda, and ECS services on Fargate. It also prices EKS pods on
+  Fargate that the `kubernetes` plugin reports.
+  - An Auto Scaling group with no instance type of its own is priced from the
+    instance type of its launch template or launch configuration. That works
+    for Pulumi programs, where FinFocus resolves the reference. A group whose
+    instance type can't be resolved, as in Terraform plans, is reported at $0.
+  - A managed node group is priced as on-demand EC2 instances times its desired
+    size. Its root volumes aren't included. A Spot node group, or one whose
+    instance type is only on its launch template, is reported at $0.
 - **Storage and data**: EBS, S3, EFS, RDS, DynamoDB, and ElastiCache.
-- **Networking and the rest**: NAT Gateways, Application Load Balancers,
-  Network Load Balancers, EKS clusters, and CloudWatch log groups and alarms.
+- **Networking and the rest**: NAT Gateways, Elastic IPs, Application Load
+  Balancers, Network Load Balancers, EKS clusters, and CloudWatch log groups and
+  alarms. An Elastic IP is priced at AWS's public IPv4 rate.
 
-Free resources such as VPCs, subnets, security groups and IAM are reported at
-$0. Gateway Load Balancers are reported as unsupported.
+Free resources such as VPCs, subnets, security groups, IAM, internet gateways,
+route tables and routes, Elastic IP associations, and EKS add-ons, access
+entries, Pod Identity associations, and Fargate profiles are reported at $0.
+Gateway Load Balancers are reported as unsupported.
 
 ## Features
 
@@ -74,6 +84,16 @@ A region build has its prices built in and works offline, but it prices only
 resources in that region. Resources in other regions are reported as
 unsupported.
 
+### Plugin name
+
+From v0.3.0 the plugin reports its name as `aws-public`. That's the name in the
+Adapter column of cost output, and the one to use in
+[routing](../guides/routing.md) rules and `--adapter`. Earlier releases
+reported `finfocus-plugin-aws-public`. FinFocus v0.5.11 and later accept either
+name in routing rules and `--adapter`, and `finfocus config validate` suggests
+`aws-public` in place of the former name. The binaries
+and release assets keep the `finfocus-plugin-aws-public` prefix.
+
 ## Usage
 
 The plugin is selected for `aws` resources when running cost analysis. When
@@ -112,6 +132,10 @@ projected cost to `aws-public`, configure
 - **List prices only**: Doesn't account for Reserved Instances, Savings Plans,
   or EDP discounts.
 - **Spot**: EC2 Spot instances and Fargate Spot are priced at on-demand rates.
+- **Elastic IPs you bring**: An Elastic IP from your own address range (BYOIP)
+  is priced at the public IPv4 rate, which overstates it.
+- **S3 without a size**: A bucket with no known size is reported at $0, since
+  its cost depends on usage.
 - **Estimates**: Values are estimates and may differ from the final bill.
 - **Data freshness**: Pricing data is updated with plugin releases.
 
