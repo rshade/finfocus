@@ -90,24 +90,27 @@ release:
 
 ```bash
 LAST="$(git show origin/main:.release-please-manifest.json | jq -r '."."')"
-if [[ "$LAST" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+if ! [[ "$LAST" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "cannot read the core version from the manifest: stop and report"
+elif ! git rev-parse -q --verify "refs/tags/v$LAST" >/dev/null; then
+  echo "tag v$LAST is missing, so the waiting commits are unknown: stop and report"
+else
   NEXT_PATCH=$(( ${LAST##*.} + 1 ))
   if (( NEXT_PATCH % 2 == 0 )); then CYCLE=feature; else CYCLE=fix; fi
   echo "next core release: v${LAST%.*}.$NEXT_PATCH ($CYCLE cycle)"
-  CORE=(-- . ':(exclude)plugins/carbon' ':(exclude)plugins/kubernetes'
-    ':(exclude)plugins/prometheus' ':(exclude)plugins/scorer'
-    ':(exclude)packages/vscode-finfocus')
+  mapfile -t EXCLUDE < <(git show origin/main:release-please-config.json |
+    jq -r '.packages["."]["exclude-paths"][] | ":(exclude)" + .')
+  CORE=(-- . "${EXCLUDE[@]}")
   git log --format=%s "v$LAST..origin/main" "${CORE[@]}"
   git log --format=%B "v$LAST..origin/main" "${CORE[@]}" |
     grep -E '^BREAKING[ -]CHANGE' || true
-else
-  echo "cannot read the core version from the manifest: stop and report"
 fi
 ```
 
 The first `git log` lists the core commits already waiting for the next release;
 the second prints any breaking-change footer among them. The pathspecs leave
-out the separately released packages below, as release-please does. If a
+out the separately released packages, read from the root package's
+`exclude-paths` in `release-please-config.json`, as release-please does. If a
 subject has `!:` or a footer is printed, the next release is a minor and this
 check is wrong; if a subject is `feat:`, `perf:`, or `fix:` of the other
 cycle's type, the release is already mixed. Report either case and ask before
@@ -126,11 +129,9 @@ Types match with any scope or `!`: `feat(cli):` and `fix(engine)!:` count as
   core release on their own, which would take the cycle's number. If the
   waiting commits are only of these types, say so: they should ship with the
   cycle's work, not alone.
-- **Separately released paths:** work confined to a path that has its own
-  package in `release-please-config.json` (`plugins/carbon`,
-  `plugins/kubernetes`, `plugins/prometheus`, `plugins/scorer`,
-  `packages/vscode-finfocus`) fits either cycle, whatever its type. Other paths,
-  including `plugins/recorder`, release with core.
+- **Separately released paths:** work confined to a path in the root package's
+  `exclude-paths` fits either cycle, whatever its type. Other paths, including
+  `plugins/recorder`, release with core.
 - Classify an issue with neither `bug` nor `enhancement` by reading it, and mark
   the type as inferred in the table. Ask when it could go either way.
 - Title the pull request by what the change is. Never retitle a fix as `chore:`
