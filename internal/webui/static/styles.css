@@ -313,7 +313,8 @@ button:disabled {
   color: var(--accent-fg);
 }
 
-.preview-reason {
+.preview-reason,
+.push-reason {
   align-self: center;
   color: var(--fg-muted);
   font-size: 0.9rem;
@@ -1589,37 +1590,98 @@ circle.history-plot {
   color: var(--fg-muted);
 }
 
-.push-reason {
-  align-self: center;
-  color: var(--fg-muted);
-  font-size: 0.9rem;
+/* --- Pulumi Cloud push ------------------------------------------------------ */
+
+/* Every child is hidden while there is nothing to report, so the panel and its
+   always-mounted live region take no space. */
+.push-status-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 0.75rem;
 }
 
 .push-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 0.95rem;
+}
+
+.push-status .push-items {
+  width: auto;
+}
+
+.push-status-message {
   margin: 0.25rem 0 0.5rem;
   color: var(--ok);
-  font-size: 0.95rem;
   overflow-wrap: anywhere;
 }
 
-.push-status-error {
+.push-status-error .push-status-message {
   color: var(--error);
   font-weight: 600;
 }
 
-.push-dialog {
-  max-width: 36rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 1.25rem;
-  background: var(--bg);
-  color: var(--fg);
+.push-status-dismiss {
+  flex: none;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.875rem;
 }
 
-.push-dialog-items {
-  margin: 0.5rem 0 1rem;
-  padding-left: 1.25rem;
-  font-family: ui-monospace, monospace;
-  font-size: 0.875rem;
+.push-dialog {
+  max-width: min(36rem, 92vw);
+}
+
+.push-dialog h3 {
+  margin: 0 0 0.35rem;
+}
+
+.push-dialog-summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.35rem 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.push-dialog-summary dt {
+  font-weight: 600;
+}
+
+.push-dialog-summary dd {
+  margin: 0;
   overflow-wrap: anywhere;
+}
+
+.push-items {
+  width: 100%;
+  margin: 0.5rem 0 1rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.push-items caption {
+  padding: 0 0 0.35rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+.push-items th,
+.push-items td {
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.push-items thead th {
+  background: var(--bg-subtle);
+}
+
+.push-items tbody th {
+  font-family: ui-monospace, monospace;
+  font-weight: 400;
+}
+
+.push-items td {
+  overflow-wrap: break-word;
 }

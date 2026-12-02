@@ -13,6 +13,12 @@ class Node {
     this.hidden = false; this.disabled = false; this.value = ''; this.open = false;
     this.classList = { add: (name) => { this.className = `${this.className ?? ''} ${name}`; }, contains: (name) => this.className?.split(' ').includes(name) };
   }
+  // A browser drops focus to the page when the focused control is disabled.
+  get disabled() { return this.isDisabled ?? false; }
+  set disabled(value) {
+    this.isDisabled = Boolean(value);
+    if (this.isDisabled && this.document?.activeElement === this) this.document.activeElement = null;
+  }
   set textContent(value) { this.text = String(value); this.children = []; }
   get textContent() { return (this.text ?? '') + this.children.map((child) => typeof child === 'string' ? child : child.textContent).join(''); }
   setAttribute(name, value) {
@@ -1089,17 +1095,33 @@ test('push control sits beside Run preview, disables when unavailable, and confi
 
   const dialog = t.container.querySelector('.push-dialog');
   assert.equal(dialog.open, true);
+  assert.deepEqual(dialog.querySelectorAll('dt').map((dt) => dt.textContent), ['Stack', 'Coverage']);
   assert.equal(
     dialog.querySelector('.push-dialog-stack').textContent,
-    'Stack myorg/myproj/dev (update version 42, profile default, currency USD, dry-run)',
+    'myorg/myproj/dev (update version 42, profile default, currency USD, dry-run)',
   );
   assert.equal(
     dialog.querySelector('.push-dialog-coverage').textContent,
-    'Coverage: projected 1/1 priced (0 unpriced), mtd 1/1 priced, annotation 512 bytes',
+    'projected 1/1 priced (0 unpriced), mtd 1/1 priced, annotation 512 bytes',
   );
-  assert.equal(dialog.querySelectorAll('li').length, 4);
+  const items = dialog.querySelector('.push-items');
+  assert.deepEqual(headerTexts(items), ['Item', 'Value']);
+  assert.deepEqual(bodyRows(items), [
+    ['finfocus:projected', '25.00 USD'],
+    ['finfocus:mtd', '12.34 USD as of 2026-12-01'],
+    ['finfocus:unpriced', '0'],
+    ['finfocus-cost', '512 bytes'],
+  ]);
+  assert.doesNotMatch(dialog.textContent, /skipped/, 'the confirmation never shows the dry-run status');
+
+  assert.equal(dialog.querySelector('#push-dialog-description').textContent,
+    'Review what will be published. Nothing is written until you confirm.');
 
   // Confirming executes POST /api/overview/push and reports outcomes on status line.
+  let statusAtClose = null;
+  dialog.addEventListener('close', () => {
+    statusAtClose = t.container.querySelector('.push-status-message').textContent;
+  });
   t.container.querySelector('.push-confirm').dispatch('click');
   const execReq = t.calls.find((call) => call.path === '/api/overview/push');
   assert.ok(execReq);
@@ -1125,10 +1147,138 @@ test('push control sits beside Run preview, disables when unavailable, and confi
   });
   await flush();
   assert.equal(dialog.open, false);
-  const statusLine = t.container.querySelector('.push-status');
-  assert.equal(statusLine.hidden, false);
-  assert.match(statusLine.textContent, /finfocus:projected: written \(25\.00 USD\)/);
-  assert.match(statusLine.textContent, /finfocus-cost: written \(512 bytes\)/);
+  assert.notEqual(statusAtClose, 'Push complete.', 'the result is written only after the modal stops making the status inert');
+  const status = t.container.querySelector('.push-status');
+  assert.equal(status.querySelector('.push-status-message').textContent, 'Push complete.');
+  const results = status.querySelector('.push-items');
+  assert.deepEqual(headerTexts(results), ['Item', 'Result', 'Detail']);
+  assert.deepEqual(bodyRows(results), [
+    ['finfocus:projected', 'written', '25.00 USD'],
+    ['finfocus:mtd', 'written', '12.34 USD as of 2026-12-01'],
+    ['finfocus:unpriced', 'written', '0'],
+    ['finfocus-cost', 'written', '512 bytes'],
+  ]);
+  const firstItem = results.querySelector('tbody').querySelector('th');
+  assert.deepEqual(firstItem.children.map((c) => typeof c === 'string' ? c : c.tagName), ['finfocus:', 'wbr', 'projected'],
+    'item names wrap at their separators on narrow screens');
+  const dismiss = t.container.querySelector('.push-status-dismiss');
+  assert.equal(dismiss.hidden, false);
+  assert.ok(t.document.activeElement === pushBtn, 'focus returns to the push button after the dialog closes');
+  dismiss.dispatch('click');
+  assert.ok(status.querySelector('.push-items') === null, 'dismissing removes the results table');
+  assert.equal(status.querySelector('.push-status-message').hidden, true);
+  t.mounted.unmount();
+});
+
+function headerTexts(table) {
+  return table.querySelector('thead').querySelectorAll('th').map((th) => th.textContent);
+}
+
+function bodyRows(table) {
+  return table.querySelector('tbody').querySelectorAll('tr')
+    .map((tr) => tr.children.map((cell) => cell.textContent));
+}
+
+const PUSH_PREVIEW = {
+  stack: 'myorg/myproj/dev',
+  outcomes: [{ target: 'finfocus:projected', kind: 'tag', status: 'skipped', value: '25.00 USD' }],
+  display: {
+    stack: 'myorg/myproj/dev (update version 42, profile default, currency USD, dry-run)',
+    coverage: 'projected 1/1 priced (0 unpriced), mtd 1/1 priced, annotation 512 bytes',
+    outcomes: [{ target: 'finfocus:projected', status: 'skipped', detail: '25.00 USD' }],
+  },
+};
+
+async function openPushDialog() {
+  const t = await setup();
+  t.stream.emit('snapshot', { phases: [], rows: [row('alpha')], ready: true, pushEnabled: true, pushAvailable: true });
+  await flush();
+  const pushBtn = t.container.querySelector('.push-button');
+  pushBtn.focus();
+  pushBtn.dispatch('click');
+  t.calls.find((call) => call.path === '/api/overview/push/preview').resolve(PUSH_PREVIEW);
+  await flush();
+  return { t, pushBtn, dialog: t.container.querySelector('.push-dialog') };
+}
+
+test('Escape cannot close the push dialog while a write is in flight', async () => {
+  const { t, pushBtn, dialog } = await openPushDialog();
+  let prevented = false;
+  dialog.dispatch('cancel', { preventDefault() { prevented = true; } });
+  assert.equal(prevented, false, 'Escape closes the dialog before confirming');
+
+  t.container.querySelector('.push-confirm').dispatch('click');
+  dialog.dispatch('cancel', { preventDefault() { prevented = true; } });
+  assert.equal(prevented, true, 'Escape is refused while the push runs');
+  assert.equal(t.container.querySelector('.push-status-dismiss').hidden, true, 'a running push cannot be dismissed');
+
+  t.calls.find((call) => call.path === '/api/overview/push').resolve({ display: { outcomes: [] } });
+  await flush();
+  assert.ok(t.document.activeElement === pushBtn, 'focus returns to the push button');
+  t.mounted.unmount();
+});
+
+test('Escape in the push dialog leaves the resource detail open', async () => {
+  const t = await setup();
+  t.stream.emit('snapshot', { phases: [], rows: [row('alpha')], ready: true, pushEnabled: true, pushAvailable: true });
+  await flush();
+  t.calls.filter((call) => call.path.endsWith('/query')).at(-1).resolve(page([row('alpha')]));
+  await flush();
+  t.container.querySelector('.resource-link').dispatch('click');
+  t.calls.at(-1).resolve(row('alpha', { displayName: 'Alpha' }));
+  await flush();
+  const detail = t.container.querySelector('.detail-panel');
+  assert.equal(detail.hidden, false);
+
+  t.container.querySelector('.push-button').dispatch('click');
+  t.calls.find((call) => call.path === '/api/overview/push/preview').resolve(PUSH_PREVIEW);
+  await flush();
+  t.document.dispatch('keydown', { key: 'Escape' });
+  assert.equal(detail.hidden, false, 'Escape belongs to the dialog, not the detail behind it');
+
+  t.container.querySelector('.push-confirm').dispatch('click');
+  t.document.dispatch('keydown', { key: 'Escape' });
+  assert.equal(detail.hidden, false, 'Escape during the write leaves the detail open');
+  t.mounted.unmount();
+});
+
+test('cancelling the push dialog returns focus to the push button', async () => {
+  const { t, pushBtn, dialog } = await openPushDialog();
+  assert.ok(t.document.activeElement === t.container.querySelector('.push-confirm'), 'the dialog opens on Confirm');
+  t.container.querySelector('.push-cancel').dispatch('click');
+  assert.equal(dialog.open, false);
+  assert.equal(t.calls.some((call) => call.path === '/api/overview/push'), false, 'cancel writes nothing');
+  assert.ok(t.document.activeElement === pushBtn, 'focus returns to the push button');
+  t.mounted.unmount();
+});
+
+test('a failed push preview reports the error, restores focus, and can be dismissed', async () => {
+  const t = await setup();
+  t.stream.emit('snapshot', { phases: [], rows: [row('alpha')], ready: true, pushEnabled: true, pushAvailable: true });
+  await flush();
+  const status = t.container.querySelector('.push-status');
+  assert.equal(status.hidden, false, 'the live region stays mounted while empty');
+  assert.equal(status.querySelector('.push-status-message').hidden, true);
+
+  const pushBtn = t.container.querySelector('.push-button');
+  pushBtn.focus();
+  pushBtn.dispatch('click');
+  t.calls.find((call) => call.path === '/api/overview/push/preview').reject(new Error('stack is not in Pulumi Cloud'));
+  await flush();
+  assert.equal(t.container.querySelector('.push-dialog').open, false);
+  assert.equal(status.querySelector('.push-status-message').textContent, 'stack is not in Pulumi Cloud');
+  assert.equal(status.classList.contains('push-status-error'), true);
+  assert.ok(status.querySelector('.push-items') === null, 'no outcome table without outcomes');
+  assert.ok(t.document.activeElement === pushBtn, 'focus returns to the push button');
+
+  const dismiss = t.container.querySelector('.push-status-dismiss');
+  assert.equal(dismiss.hidden, false);
+  dismiss.focus();
+  dismiss.dispatch('click');
+  assert.equal(status.querySelector('.push-status-message').hidden, true);
+  assert.equal(status.querySelector('.push-status-message').textContent, '');
+  assert.equal(dismiss.hidden, true);
+  assert.ok(t.document.activeElement === pushBtn, 'dismissing moves focus to the push button');
   t.mounted.unmount();
 });
 
@@ -1167,6 +1317,8 @@ test('partial push failure renders every item outcome on the status line', async
       { target: 'finfocus:mtd', kind: 'tag', status: 'failed', reason: 'timeout' },
     ],
     display: {
+      stack: 'myorg/myproj/dev (update version 42, profile default, currency USD, live)',
+      coverage: 'projected 1/1 priced (0 unpriced), mtd 1/1 priced, annotation 512 bytes',
       outcomes: [
         { target: 'finfocus:projected', status: 'written', detail: '25.00 USD' },
         { target: 'finfocus:mtd', status: 'failed', detail: 'timeout' },
@@ -1175,10 +1327,38 @@ test('partial push failure renders every item outcome on the status line', async
   };
   t.calls.find((call) => call.path === '/api/overview/push').reject(err);
   await flush();
-  const statusLine = t.container.querySelector('.push-status');
-  assert.equal(statusLine.hidden, false);
-  assert.equal(statusLine.classList.contains('push-status-error'), true);
-  assert.match(statusLine.textContent, /finfocus:projected: written/);
-  assert.match(statusLine.textContent, /finfocus:mtd: failed \(timeout\)/);
+  const status = t.container.querySelector('.push-status');
+  assert.equal(status.classList.contains('push-status-error'), true);
+  assert.equal(status.querySelector('.push-status-message').textContent, 'one or more Pulumi Cloud writes failed');
+  assert.deepEqual(bodyRows(status.querySelector('.push-items')), [
+    ['finfocus:projected', 'written', '25.00 USD'],
+    ['finfocus:mtd', 'failed', 'timeout'],
+  ]);
+  const dialog = t.container.querySelector('.push-dialog');
+  assert.equal(dialog.open, true, 'the dialog stays open so the user can retry or cancel');
+  assert.equal(dialog.querySelector('.dialog-error').textContent, 'one or more Pulumi Cloud writes failed');
+  assert.deepEqual(headerTexts(dialog.querySelector('.push-items')), ['Item', 'Result', 'Detail'], 'the dialog shows each write result');
+  assert.deepEqual(bodyRows(dialog.querySelector('.push-items')), [
+    ['finfocus:projected', 'written', '25.00 USD'],
+    ['finfocus:mtd', 'failed', 'timeout'],
+  ]);
+  assert.ok(t.document.activeElement === t.container.querySelector('.push-confirm'), 'focus returns to Confirm after a failure');
+  assert.match(dialog.querySelector('.push-dialog-stack').textContent, /live\)$/, 'the stack line belongs to the attempt the table shows');
+  assert.match(dialog.querySelector('#push-dialog-description').textContent, /may already be in Pulumi Cloud/,
+    'after a partial write the dialog no longer says nothing was written');
+
+  // A retry refused before any write reports no outcomes: the dialog returns
+  // to the preview instead of keeping the earlier attempt's results.
+  t.container.querySelector('.push-confirm').dispatch('click');
+  const refusal = new Error('the stack changed since the preview');
+  refusal.data = { code: 'stack_changed' };
+  t.calls.filter((call) => call.path === '/api/overview/push').at(-1).reject(refusal);
+  await flush();
+  assert.equal(dialog.querySelector('.dialog-error').textContent, 'the stack changed since the preview');
+  assert.match(dialog.querySelector('.push-dialog-stack').textContent, /dry-run\)$/);
+  assert.match(dialog.querySelector('#push-dialog-description').textContent, /Nothing is written until you confirm/);
+  assert.deepEqual(headerTexts(dialog.querySelector('.push-items')), ['Item', 'Value']);
+  assert.deepEqual(bodyRows(dialog.querySelector('.push-items')), [['finfocus:projected', '25.00 USD']]);
+  assert.ok(status.querySelector('.push-items') === null, 'the status reports the latest attempt only');
   t.mounted.unmount();
 });

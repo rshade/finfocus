@@ -41,9 +41,14 @@ function priceUnavailable(row) {
   return pick(row, 'projected') === undefined && (pick(row, 'projectedDisplay') ?? '-') === '-';
 }
 
-function addressNodes(text) {
+const ADDRESS_BREAKS = /(?<=[._/\[\]-])/;
+// Push targets and results (finfocus:projected, already_absent) wrap only at
+// their separators; numbers such as 180.91 never split.
+const PUSH_BREAKS = /(?<=[:_-])/;
+
+function addressNodes(text, breaks = ADDRESS_BREAKS) {
   const nodes = [];
-  for (const part of text.split(/(?<=[._/\[\]-])/)) {
+  for (const part of text.split(breaks)) {
     if (nodes.length > 0) nodes.push(document.createElement('wbr'));
     nodes.push(part);
   }
@@ -58,6 +63,47 @@ function pick(obj, ...keys) {
     if (obj[key] !== undefined && obj[key] !== null) return obj[key];
   }
   return undefined;
+}
+
+// Push outcome tables. The server builds every string (writers.ResultDisplay);
+// the page only places them. The preview lists what a confirm would write, so
+// it never shows the dry-run status column.
+const PUSH_PREVIEW_VIEW = {
+  caption: 'Stack tags and annotation',
+  columns: [['Item', 'target'], ['Value', 'detail']],
+  description: 'Review what will be published. Nothing is written until you confirm.',
+};
+const PUSH_RESULT_VIEW = {
+  caption: 'Pulumi Cloud results',
+  columns: [['Item', 'target'], ['Result', 'status'], ['Detail', 'detail']],
+  description: "The last attempt's results. Some items may already be in Pulumi Cloud; Confirm push tries again.",
+};
+
+function pushDisplay(result) {
+  const display = pick(result, 'display');
+  return display && typeof display === 'object' ? display : {};
+}
+
+function pushOutcomes(result) {
+  const outcomes = pick(pushDisplay(result), 'outcomes');
+  return Array.isArray(outcomes) ? outcomes : [];
+}
+
+// outcomeTable returns no nodes when there is nothing to list, so an idle
+// Overview holds no empty table.
+function outcomeTable({ caption, columns }, result) {
+  const outcomes = pushOutcomes(result);
+  if (outcomes.length === 0) return [];
+  return [el(
+    'table',
+    { class: 'push-items' },
+    el('caption', { text: caption }),
+    el('thead', {}, el('tr', {}, ...columns.map(([label]) => el('th', { scope: 'col', text: label })))),
+    el('tbody', {}, ...outcomes.map((outcome) => el('tr', {},
+      ...columns.map(([, key], i) => el(i === 0 ? 'th' : 'td', {
+        scope: i === 0 ? 'row' : undefined,
+      }, ...addressNodes(String(pick(outcome, key) ?? ''), PUSH_BREAKS)))))),
+  )];
 }
 
 export function mount(container, ctx) {
@@ -179,8 +225,19 @@ export function mount(container, ctx) {
     pushButton,
     pushReason,
   );
-  const pushStatusLine = el('p', { class: 'push-status', role: 'status' });
-  pushStatusLine.hidden = true;
+  // The status region stays mounted while empty: a live region that appears
+  // together with its text is not reliably announced.
+  const pushStatusMessage = el('p', { class: 'push-status-message' });
+  pushStatusMessage.hidden = true;
+  const pushStatus = el('div', { class: 'push-status', role: 'status' }, pushStatusMessage);
+  const pushStatusDismiss = el('button', {
+    type: 'button',
+    class: 'push-status-dismiss',
+    text: 'Dismiss',
+    'aria-label': 'Dismiss push results',
+  });
+  pushStatusDismiss.hidden = true;
+  const pushStatusPanel = el('div', { class: 'push-status-panel' }, pushStatus, pushStatusDismiss);
   const stateNote = el('p', { class: 'state-only-footnote' });
   stateNote.hidden = true;
   const detectHint = el('p', { class: 'state-only-hint' });
@@ -232,7 +289,7 @@ export function mount(container, ctx) {
       checklist,
       progressLine,
       toolbar,
-      pushStatusLine,
+      pushStatusPanel,
       stateNote,
       detectHint,
       sourceWarning,
@@ -539,23 +596,25 @@ export function mount(container, ctx) {
     renderPushButton();
   }
 
-  // The server builds every push string (writers.ResultDisplay); the page only
-  // places them.
-  function pushDisplay(result) {
-    const display = pick(result, 'display');
-    return display && typeof display === 'object' ? display : {};
+  function showPushStatus(message, { isError = false, result = null, busy = false } = {}) {
+    pushStatusMessage.textContent = message;
+    pushStatusMessage.hidden = !message;
+    pushStatus.replaceChildren(pushStatusMessage, ...outcomeTable(PUSH_RESULT_VIEW, result));
+    pushStatus.className = isError ? 'push-status push-status-error' : 'push-status';
+    pushStatusDismiss.hidden = !message || busy;
   }
 
-  function outcomeLines(result) {
-    const outcomes = pick(pushDisplay(result), 'outcomes');
-    if (!Array.isArray(outcomes)) return [];
-    return outcomes.map((o) => `${pick(o, 'target') ?? ''}: ${pick(o, 'status') ?? ''} (${pick(o, 'detail') ?? ''})`);
+  // Disabling the focused push button while a request runs drops keyboard
+  // focus to the page body; return it to the button once it is usable again.
+  function pushFocusLost() {
+    const active = document.activeElement;
+    return !active || active === document.body || active === pushButton;
   }
 
-  function showPushStatus(message, isError = false) {
-    pushStatusLine.textContent = message;
-    pushStatusLine.className = isError ? 'push-status push-status-error' : 'push-status';
-    pushStatusLine.hidden = !message;
+  function restorePushFocus() {
+    if (aborter.signal.aborted) return;
+    if (!pushButton.hidden && !pushButton.disabled) pushButton.focus();
+    else heading.focus();
   }
 
   function showError(message) {
@@ -1010,9 +1069,10 @@ export function mount(container, ctx) {
   }
 
   function buildPushDialog() {
-    const stackSummary = el('p', { class: 'push-dialog-stack' });
-    const coverageSummary = el('p', { class: 'push-dialog-coverage' });
-    const itemsList = el('ul', { class: 'push-dialog-items' });
+    const stackSummary = el('dd', { class: 'push-dialog-stack' });
+    const coverageSummary = el('dd', { class: 'push-dialog-coverage' });
+    const items = el('div', { class: 'push-dialog-items' });
+    const description = el('p', { id: 'push-dialog-description', class: 'dialog-stack' });
     const errorText = el('p', { class: 'dialog-error', role: 'alert' });
     errorText.hidden = true;
     const confirmBtn = el('button', { type: 'button', class: 'dialog-submit push-confirm', text: 'Confirm push' });
@@ -1020,20 +1080,39 @@ export function mount(container, ctx) {
 
     const dialog = el(
       'dialog',
-      { class: 'push-dialog', 'aria-labelledby': 'push-dialog-title' },
+      { class: 'passphrase-dialog push-dialog', 'aria-labelledby': 'push-dialog-title', 'aria-describedby': 'push-dialog-description' },
       el('div', { class: 'push-dialog-content' },
         el('h3', { id: 'push-dialog-title', text: 'Push deployed costs to Pulumi Cloud' }),
-        stackSummary,
-        coverageSummary,
-        itemsList,
+        description,
+        el('dl', { class: 'push-dialog-summary' },
+          el('dt', { text: 'Stack' }), stackSummary,
+          el('dt', { text: 'Coverage' }), coverageSummary),
+        items,
         errorText,
         el('div', { class: 'dialog-actions' }, confirmBtn, cancelBtn)),
     );
 
     let submitting = false;
+    let lastPreview = null;
+
+    // The dialog shows one server result at a time: the dry-run preview, or
+    // the attempt that reported item outcomes.
+    function showResult(result, view) {
+      const display = pushDisplay(result);
+      description.textContent = view.description;
+      stackSummary.textContent = pick(display, 'stack') ?? '';
+      coverageSummary.textContent = pick(display, 'coverage') ?? '';
+      items.replaceChildren(...outcomeTable(view, result));
+    }
+
     cancelBtn.addEventListener('click', () => {
       if (!submitting) dialog.close();
     });
+    // Escape must not dismiss a write in flight any more than Cancel can.
+    dialog.addEventListener('cancel', (event) => {
+      if (submitting) event.preventDefault();
+    });
+    dialog.addEventListener('close', restorePushFocus);
     confirmBtn.addEventListener('click', async () => {
       if (submitting) return;
       submitting = true;
@@ -1042,26 +1121,29 @@ export function mount(container, ctx) {
       cancelBtn.disabled = true;
       errorText.hidden = true;
       renderPushButton();
-      showPushStatus('Pushing deployed costs to Pulumi Cloud…', false);
+      showPushStatus('Pushing deployed costs to Pulumi Cloud…', { busy: true });
       try {
         const res = await api.post('/api/overview/push', {}, { signal: aborter.signal });
         if (aborter.signal.aborted) return;
-        const summary = outcomeLines(res).join('; ');
-        showPushStatus(summary ? `Push complete: ${summary}` : 'Push complete.', false);
+        // Close first: the modal makes the status region inert, and a live
+        // region that changes while inert is never announced.
         dialog.close();
+        showPushStatus('Push complete.', { result: res });
       } catch (err) {
         if (err.name === 'AbortError' || aborter.signal.aborted) return;
-        const summary = outcomeLines(err?.data).join('; ');
-        const msg = summary ? `${err.message}: ${summary}` : err.message;
-        errorText.textContent = msg;
+        errorText.textContent = err.message;
         errorText.hidden = false;
-        showPushStatus(msg, true);
+        if (pushOutcomes(err?.data).length > 0) showResult(err.data, PUSH_RESULT_VIEW);
+        else showResult(lastPreview, PUSH_PREVIEW_VIEW);
+        showPushStatus(err.message, { isError: true, result: err?.data });
       } finally {
         submitting = false;
         state.pushRunning = false;
         confirmBtn.disabled = false;
         cancelBtn.disabled = false;
         renderPushButton();
+        if (!dialog.open) restorePushFocus();
+        else if (!aborter.signal.aborted) confirmBtn.focus();
       }
     });
 
@@ -1070,12 +1152,8 @@ export function mount(container, ctx) {
       open(preview) {
         errorText.hidden = true;
         errorText.textContent = '';
-        const display = pushDisplay(preview);
-        stackSummary.textContent = `Stack ${pick(display, 'stack') ?? ''}`;
-        coverageSummary.textContent = `Coverage: ${pick(display, 'coverage') ?? ''}`;
-        itemsList.replaceChildren(
-          ...outcomeLines(preview).map((line) => el('li', { text: line })),
-        );
+        lastPreview = preview;
+        showResult(preview, PUSH_PREVIEW_VIEW);
         if (!dialog.open) dialog.showModal();
         confirmBtn.focus();
       },
@@ -1087,6 +1165,7 @@ export function mount(container, ctx) {
 
   async function triggerPushPreview() {
     if (state.pushPreviewPending || state.pushRunning) return;
+    const hadFocus = document.activeElement === pushButton;
     state.pushPreviewPending = true;
     renderPushButton();
     try {
@@ -1094,11 +1173,17 @@ export function mount(container, ctx) {
       if (!aborter.signal.aborted) pushDialog.open(preview);
     } catch (err) {
       if (err.name === 'AbortError' || aborter.signal.aborted) return;
-      showPushStatus(err.message, true);
+      showPushStatus(err.message, { isError: true });
     } finally {
       state.pushPreviewPending = false;
       renderPushButton();
+      if (hadFocus && !pushDialog.isOpen && pushFocusLost()) restorePushFocus();
     }
+  }
+
+  function dismissPushStatus() {
+    showPushStatus('');
+    restorePushFocus();
   }
 
   // --- SSE event handlers ----------------------------------------------------
@@ -1374,10 +1459,13 @@ export function mount(container, ctx) {
 
   previewButton.addEventListener('click', triggerPreview);
   pushButton.addEventListener('click', triggerPushPreview);
+  pushStatusDismiss.addEventListener('click', dismissPushStatus);
   unlockButton.addEventListener('click', () => passphraseDialog.open(state.passphraseStack));
 
   document.addEventListener('keydown', onEscape);
+  // Escape belongs to an open modal dialog, never to the detail behind it.
   function onEscape(event) {
+    if (pushDialog.isOpen || passphraseDialog.isOpen) return;
     if (event.key === 'Escape' && !detailPanel.hidden) closeDetail();
   }
   unsubs.push(() => document.removeEventListener('keydown', onEscape));

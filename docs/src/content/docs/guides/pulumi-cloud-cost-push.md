@@ -109,6 +109,10 @@ When it's on:
 - Clicking it calls `POST /api/overview/push/preview` and opens a confirmation
   dialog. The dialog lists the exact tags, the annotation byte size, and the
   coverage counts before anything is written.
+- After you confirm, a table under the toolbar lists each tag and the
+  annotation with its result: `written`, `removed`, `already_absent`, or
+  `failed`, with the reason. **Dismiss** clears it. If a write fails, the
+  dialog shows the same table, and you can retry or cancel.
 - Even after running an on-demand preview in the dashboard, pushing always
   publishes the stack's immutable **deployed-state** snapshot (never preview
   rows).

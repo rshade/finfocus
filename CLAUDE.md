@@ -752,6 +752,13 @@ Web session:
 - `renderRoute` moves focus to the new `h2` only if no `focusin` fired since
   the route started. Errors announce through `#view-announcer`, and the error
   section carries no live-region role (`frontendtest/route_focus.test.mjs`).
+- A button that disables itself while focused drops keyboard focus to the
+  page, and a dialog closing then has nothing to return it to. Refocus after
+  the control re-enables (Overview push, #2349). The `overview.test.mjs` DOM
+  double blurs a disabled element so such a restore is tested. A live region
+  stays mounted while empty. Escape inside an open modal never acts on the
+  page behind it; Chrome lets a second Escape close a dialog whose `cancel`
+  was prevented.
 - What-If property policy (`specs/2021-estimate-pricing-inputs/`): identity
   keys are exact matches, never suffixes. A new mapping in
   `estimate_inputs_mappings.go` needs its row in the provenance test.
