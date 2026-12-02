@@ -757,8 +757,9 @@ Web session:
   the control re-enables (Overview push, #2349). The `overview.test.mjs` DOM
   double blurs a disabled element so such a restore is tested. A live region
   stays mounted while empty. Escape inside an open modal never acts on the
-  page behind it; Chrome lets a second Escape close a dialog whose `cancel`
-  was prevented.
+  page behind it. Preventing `cancel` alone does not keep a dialog open:
+  Chrome closes it on a repeated Escape without firing `cancel`, so also
+  cancel the Escape `keydown` on the document.
 - What-If property policy (`specs/2021-estimate-pricing-inputs/`): identity
   keys are exact matches, never suffixes. A new mapping in
   `estimate_inputs_mappings.go` needs its row in the provenance test.

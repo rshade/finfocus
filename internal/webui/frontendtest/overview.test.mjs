@@ -1202,20 +1202,31 @@ async function openPushDialog() {
 }
 
 test('Escape cannot close the push dialog while a write is in flight', async () => {
+  const keydownListeners = () => t.document.listeners.get('keydown')?.size ?? 0;
   const { t, pushBtn, dialog } = await openPushDialog();
+  const escapePrevented = () => {
+    let prevented = false;
+    t.document.dispatch('keydown', { key: 'Escape', preventDefault() { prevented = true; } });
+    return prevented;
+  };
   let prevented = false;
   dialog.dispatch('cancel', { preventDefault() { prevented = true; } });
   assert.equal(prevented, false, 'Escape closes the dialog before confirming');
+  assert.equal(escapePrevented(), false, 'the Escape key is left alone before confirming');
 
   t.container.querySelector('.push-confirm').dispatch('click');
   dialog.dispatch('cancel', { preventDefault() { prevented = true; } });
   assert.equal(prevented, true, 'Escape is refused while the push runs');
+  // Chrome closes a dialog on a repeated Escape without a cancel event.
+  assert.equal(escapePrevented(), true, 'the Escape key is cancelled while the push runs');
   assert.equal(t.container.querySelector('.push-status-dismiss').hidden, true, 'a running push cannot be dismissed');
 
   t.calls.find((call) => call.path === '/api/overview/push').resolve({ display: { outcomes: [] } });
   await flush();
   assert.ok(t.document.activeElement === pushBtn, 'focus returns to the push button');
+  assert.equal(escapePrevented(), false, 'the Escape key is released after the push');
   t.mounted.unmount();
+  assert.equal(keydownListeners(), 0, 'unmount removes every document keydown listener');
 });
 
 test('Escape in the push dialog leaves the resource detail open', async () => {

@@ -1109,9 +1109,17 @@ export function mount(container, ctx) {
       if (!submitting) dialog.close();
     });
     // Escape must not dismiss a write in flight any more than Cancel can.
+    // Chrome closes the dialog on a repeated Escape without firing cancel,
+    // so the keydown is cancelled too. It is caught on the document because
+    // the disabled Confirm button leaves focus on the body.
     dialog.addEventListener('cancel', (event) => {
       if (submitting) event.preventDefault();
     });
+    function holdEscapeWhileSubmitting(event) {
+      if (submitting && event.key === 'Escape') event.preventDefault();
+    }
+    document.addEventListener('keydown', holdEscapeWhileSubmitting);
+    unsubs.push(() => document.removeEventListener('keydown', holdEscapeWhileSubmitting));
     dialog.addEventListener('close', restorePushFocus);
     confirmBtn.addEventListener('click', async () => {
       if (submitting) return;
