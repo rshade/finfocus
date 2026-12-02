@@ -1,12 +1,9 @@
 package cli
 
 import (
-	"archive/zip"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -98,28 +95,9 @@ func TestPluginManageSkillTroubleshootingQuotesLiveErrors(t *testing.T) {
 
 func TestPluginManageSkillArchive(t *testing.T) {
 	t.Parallel()
-
-	dir := pluginManageSkillDir(t)
-	archive, err := zip.OpenReader(filepath.Join(dir, "plugin-manage.skill"))
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, archive.Close())
-	})
-
-	names := map[string]bool{}
-	for _, file := range archive.File {
-		names[file.Name] = true
-		rel := strings.TrimPrefix(file.Name, "plugin-manage/")
-		packed, openErr := file.Open()
-		require.NoError(t, openErr)
-		got, readErr := io.ReadAll(packed)
-		require.NoError(t, packed.Close())
-		require.NoError(t, readErr)
-		want, wantErr := os.ReadFile(filepath.Join(dir, rel))
-		require.NoError(t, wantErr)
-		assert.Equal(t, string(want), string(got), "%s is stale in the archive", file.Name)
-	}
-	assert.True(t, names["plugin-manage/SKILL.md"])
-	assert.True(t, names["plugin-manage/references/registry-and-layout.md"])
-	assert.True(t, names["plugin-manage/references/troubleshooting.md"])
+	assertSkillArchiveMatches(t, "plugin-manage",
+		"SKILL.md",
+		"references/registry-and-layout.md",
+		"references/troubleshooting.md",
+	)
 }
