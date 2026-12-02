@@ -92,6 +92,7 @@ func (s *Server) AddStack(name string, opts StackOptions) error {
 	if session == nil {
 		session = NewSession(context.Background(), SessionOptions{})
 	}
+	session.SetPushEnabled(s.allowPush)
 	logs := s.logs
 	if opts.Logs != nil && !isNilLogSource(opts.Logs) {
 		logs = opts.Logs
@@ -104,6 +105,7 @@ func (s *Server) AddStack(name string, opts StackOptions) error {
 		allowedHosts: s.allowedHosts,
 		trustedProxy: s.trustedProxy,
 		allowedUsers: s.allowedUsers,
+		allowPush:    s.allowPush,
 		parent:       s,
 		prefix:       strings.TrimSuffix(stackPathPrefix, "/") + "/" + name,
 		activate:     opts.Activate,

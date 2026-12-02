@@ -1588,3 +1588,38 @@ circle.history-plot {
 .delta-flat {
   color: var(--fg-muted);
 }
+
+.push-reason {
+  align-self: center;
+  color: var(--fg-muted);
+  font-size: 0.9rem;
+}
+
+.push-status {
+  margin: 0.25rem 0 0.5rem;
+  color: var(--ok);
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.push-status-error {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.push-dialog {
+  max-width: 36rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1.25rem;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.push-dialog-items {
+  margin: 0.5rem 0 1rem;
+  padding-left: 1.25rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}

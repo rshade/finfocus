@@ -55,7 +55,7 @@ func TestMCPSchemaToolAllowList(t *testing.T) {
 	sort.Strings(names)
 
 	for _, excluded := range []string{
-		"finfocus", "finfocus-help", "finfocus-cost", "finfocus-plugin",
+		"finfocus", "finfocus-help", "finfocus-cost", "finfocus-cost-push", "finfocus-plugin",
 		"finfocus-analyzer-serve", "finfocus-setup", "finfocus-plugin-init",
 	} {
 		assert.NotContains(t, names, excluded)

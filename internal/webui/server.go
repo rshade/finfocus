@@ -79,6 +79,9 @@ type Options struct {
 	// names it so the page shows that stack as a lone tab. Empty for a plan
 	// file, a state file, or Terraform, which show no tab.
 	StackName string
+	// AllowPush enables publishing deployed stack costs to Pulumi Cloud from the
+	// Overview view when true (opt-in via --allow-push).
+	AllowPush bool
 }
 
 // Server is the localhost-only web UI HTTP server. A per-session token,
@@ -116,6 +119,7 @@ type Server struct {
 	stackOrder   []string
 	stacksClosed bool
 	stackName    string
+	allowPush    bool
 
 	// activate and activated belong to a stack's child server (see
 	// StackOptions.Activate and activateStack).
@@ -145,6 +149,7 @@ func New(opts Options) (*Server, error) {
 		trustedProxy: opts.TrustedProxy,
 		allowedUsers: users,
 		stackName:    opts.StackName,
+		allowPush:    opts.AllowPush,
 	}
 	if opts.Logs != nil && !isNilLogSource(opts.Logs) {
 		s.logs = opts.Logs
@@ -152,6 +157,7 @@ func New(opts Options) (*Server, error) {
 	if s.session == nil {
 		s.session = NewSession(context.Background(), SessionOptions{})
 	}
+	s.session.SetPushEnabled(s.allowPush)
 	if opts.Logger != nil {
 		s.logger = *opts.Logger
 	} else {

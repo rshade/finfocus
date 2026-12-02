@@ -55,5 +55,7 @@ Cost calculation commands
   Collect and view projected cost history
 - [`finfocus cost projected`](./finfocus_cost_projected.md) -
   Calculate projected costs from a Pulumi or Terraform plan
+- [`finfocus cost push`](./finfocus_cost_push.md) -
+  Publish deployed stack costs to Pulumi Cloud
 - [`finfocus cost recommendations`](./finfocus_cost_recommendations.md) -
   Get cost optimization recommendations

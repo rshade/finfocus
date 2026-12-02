@@ -374,12 +374,11 @@ func (p *OverviewPipeline) finishLoaded(
 	}
 
 	p.emitPhase(OverviewPhaseEnrichResources, overviewPhaseEnrichResourcesName)
-	rows := p.enrich(ctx, data.Rows, eng)
-	if err := ctx.Err(); err != nil {
-		p.emitError(err)
-		return err
+	rows, priceErr := p.priceRows(ctx, data.Rows, clients, eng, p.cfg.dateRange, true)
+	if priceErr != nil {
+		p.emitError(priceErr)
+		return priceErr
 	}
-	rows = p.expand(ctx, rows, clients, eng)
 
 	var budget *engine.BudgetResult
 	var budgetErr error
@@ -638,29 +637,72 @@ func (p *OverviewPipeline) newEngine(ctx context.Context, clients []*pluginhost.
 	return eng, cacheCleanup
 }
 
-// enrich runs phase 6: per-row enrichment with dismissal delta and
-// pre-computed deltas on the emitted rows, progress events, and an optional
-// dismissal pass over the pipeline's own row slice.
+// priceRows runs phase 6's pricing: enrichment over dateRange, the optional
+// dismissal pass, and cluster expansion. With notify set it also emits the
+// row, progress, and expansion events; without it nothing is emitted and the
+// pipeline's expansion notes are left alone.
+func (p *OverviewPipeline) priceRows(
+	ctx context.Context,
+	rows []engine.OverviewRow,
+	clients []*pluginhost.Client,
+	eng *engine.Engine,
+	dateRange engine.DateRange,
+	notify bool,
+) ([]engine.OverviewRow, error) {
+	rows = p.enrich(ctx, rows, eng, dateRange, notify)
+	if err := ctx.Err(); err != nil {
+		return rows, err
+	}
+	return p.expand(ctx, rows, clients, eng, notify), nil
+}
+
+// PriceDeployedRows prices the snapshot's deployed state over dateRange with
+// the same steps Run uses for a state-only overview, emitting no events. The
+// dashboard's push uses it so it publishes what `finfocus cost push` would.
+func (p *OverviewPipeline) PriceDeployedRows(
+	ctx context.Context,
+	snapshot *stackload.Snapshot,
+	clients []*pluginhost.Client,
+	eng *engine.Engine,
+	dateRange engine.DateRange,
+) ([]engine.OverviewRow, error) {
+	if snapshot == nil || !snapshot.StateStatus.Loaded {
+		return nil, errors.New("deployed stack state is not loaded")
+	}
+	return p.priceRows(ctx, snapshot.DeployedRows(ctx), clients, eng, dateRange, false)
+}
+
+// enrich prices rows over dateRange and applies the optional dismissal pass to
+// the pipeline's own row slice. With notify set, each row event carries the
+// dismissal delta and pre-computed cost delta, and progress events fire.
 func (p *OverviewPipeline) enrich(
 	ctx context.Context,
 	rows []engine.OverviewRow,
 	eng *engine.Engine,
+	dateRange engine.DateRange,
+	notify bool,
 ) []engine.OverviewRow {
 	log := logging.FromContext(ctx)
-
-	dismissalRecords := loadDismissalRecordsForOverview(ctx)
 
 	enrichFn := p.cfg.enrichRows
 	if enrichFn == nil {
 		enrichFn = engine.EnrichOverviewRows
 	}
+	if !notify {
+		rows = enrichFn(ctx, rows, eng, dateRange, nil)
+		if p.cfg.dismissalRows && ctx.Err() == nil {
+			rows = applyDismissalDeltaToRows(ctx, rows)
+		}
+		return rows
+	}
 
+	dismissalRecords := loadDismissalRecordsForOverview(ctx)
 	progressChan := make(chan engine.OverviewRowUpdate, len(rows))
 	enrichedRows := make(chan []engine.OverviewRow, 1)
 	// Enrichment runs in its own goroutine so subscribers (the TUI event
 	// loop, an SSE stream) stay responsive while rows are priced.
 	go func() {
-		enrichedRows <- enrichFn(ctx, rows, eng, p.cfg.dateRange, progressChan)
+		enrichedRows <- enrichFn(ctx, rows, eng, dateRange, progressChan)
 	}()
 
 	loadedCount := 0
@@ -739,14 +781,16 @@ func (p *OverviewPipeline) handleRowUpdate(
 		Msg("enrichment progress")
 }
 
-// expand runs cluster expansion after enrichment and, when the row set
-// changed or expansion left a note, emits the expansion event with the rows
-// and notes. A note with unchanged rows explains why expansion was skipped.
+// expand runs cluster expansion after enrichment. With notify set and the
+// row set changed or a note left, it records the notes and emits the
+// expansion event. A note with unchanged rows explains why expansion was
+// skipped.
 func (p *OverviewPipeline) expand(
 	ctx context.Context,
 	rows []engine.OverviewRow,
 	clients []*pluginhost.Client,
 	pricer engine.ResourcePricer,
+	notify bool,
 ) []engine.OverviewRow {
 	expandFn := p.cfg.expandClusters
 	if expandFn == nil {
@@ -755,6 +799,9 @@ func (p *OverviewPipeline) expand(
 	expandedRows, notes := expandFn(ctx, rows, clients, pricer, p.cfg.params.cfg)
 	if !overviewRowsExpanded(expandedRows) && len(notes) == 0 {
 		return rows
+	}
+	if !notify {
+		return expandedRows
 	}
 	p.mu.Lock()
 	p.expansionNotes = notes

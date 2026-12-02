@@ -18,6 +18,7 @@ import (
 	"github.com/rshade/finfocus/internal/logging"
 	"github.com/rshade/finfocus/internal/stackload"
 	"github.com/rshade/finfocus/internal/viewmodel"
+	"github.com/rshade/finfocus/internal/writers"
 )
 
 const (
@@ -90,6 +91,11 @@ type SessionOptions struct {
 	PluginSettings        func(context.Context, string) (PluginSettingsView, error)
 	PluginSettingsPrepare func(context.Context, string, config.WriteRequest) (config.WriteRequest, error)
 	ReloadPlugins         func(context.Context) error
+	// PushPreview computes dry-run Pulumi Cloud tags and annotation size for the
+	// stack's deployed state without performing writes.
+	PushPreview func(context.Context) (writers.WriteResult, error)
+	// PushExecute publishes the stack's deployed-state costs to Pulumi Cloud.
+	PushExecute func(context.Context) (writers.WriteResult, error)
 }
 
 // Session shares engine data and pipeline events among browser tabs. It never
@@ -126,6 +132,11 @@ type Session struct {
 	// expansionNotes are the last cluster-expansion footnotes, kept so a note
 	// such as why live expansion was skipped survives readiness and reconnects.
 	expansionNotes []string
+
+	pushEnabled           bool
+	pushAvailable         bool
+	pushUnavailableReason string
+	pushRunning           bool
 }
 
 // RunStatus is the state-only status of an overview run. StateOnly is set by
@@ -199,6 +210,8 @@ type PreviewEvent struct {
 
 // OverviewSnapshot is the complete state sent first on each SSE connection.
 type OverviewSnapshot struct {
+	PushState
+
 	RunStatus
 
 	Phases             []PhaseEvent               `json:"phases"`
@@ -218,6 +231,17 @@ type OverviewSnapshot struct {
 	SourceWarning string       `json:"sourceWarning,omitempty"`
 	// ExpansionNotes are the cluster-expansion footnotes (the `†` notes).
 	ExpansionNotes []string `json:"expansionNotes,omitempty"`
+}
+
+// PushReasonLoading is the unavailable reason while stack costs are still loading.
+const PushReasonLoading = "Loading stack costs..."
+
+// PushState is what the Overview toolbar shows for Pulumi Cloud push.
+type PushState struct {
+	PushEnabled           bool   `json:"pushEnabled"`
+	PushAvailable         bool   `json:"pushAvailable"`
+	PushUnavailableReason string `json:"pushUnavailableReason,omitempty"`
+	PushRunning           bool   `json:"pushRunning"`
 }
 
 // OverviewTotalsPayload adds canonical display strings to engine totals.
@@ -273,14 +297,15 @@ func NewSession(ctx context.Context, opts SessionOptions) *Session {
 		opts.DayOfMonth = time.Now().Day()
 	}
 	return &Session{
-		ctx:         ctx,
-		cancel:      cancel,
-		opts:        opts,
-		rows:        []engine.OverviewRow{},
-		phases:      []PhaseEvent{},
-		failures:    make(map[int]ErrorEvent),
-		budget:      BudgetPayload{Budgets: []engine.BudgetHealthResult{}},
-		subscribers: make(map[chan streamEvent]struct{}),
+		ctx:           ctx,
+		cancel:        cancel,
+		opts:          opts,
+		rows:          []engine.OverviewRow{},
+		phases:        []PhaseEvent{},
+		failures:      make(map[int]ErrorEvent),
+		budget:        BudgetPayload{Budgets: []engine.BudgetHealthResult{}},
+		subscribers:   make(map[chan streamEvent]struct{}),
+		pushAvailable: opts.PushPreview != nil && opts.PushExecute != nil,
 	}
 }
 
@@ -594,7 +619,71 @@ func (s *Session) snapshotLocked() OverviewSnapshot {
 		Footnote:           s.stateOnlyFootnoteLocked(),
 		SourceWarning:      s.sourceWarning,
 		ExpansionNotes:     slices.Clone(s.expansionNotes),
+		PushState:          s.pushStateLocked(),
 	}
+}
+
+// SetPushEnabled records whether --allow-push is enabled on the serving server.
+func (s *Session) SetPushEnabled(enabled bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pushEnabled == enabled {
+		return
+	}
+	s.pushEnabled = enabled
+	s.publishLocked("snapshot", s.snapshotLocked())
+}
+
+// SetPushAvailability updates whether this stack is eligible for Pulumi Cloud push.
+func (s *Session) SetPushAvailability(available bool, reason string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pushAvailable = available
+	s.pushUnavailableReason = reason
+	s.publishLocked("snapshot", s.snapshotLocked())
+}
+
+func (s *Session) pushStateLocked() PushState {
+	if !s.pushEnabled {
+		return PushState{}
+	}
+	state := PushState{PushEnabled: true, PushAvailable: true, PushRunning: s.pushRunning}
+	switch {
+	case !s.pushAvailable:
+		state.PushAvailable = false
+		state.PushUnavailableReason = s.pushUnavailableReason
+	case !s.ready:
+		state.PushAvailable = false
+		state.PushUnavailableReason = PushReasonLoading
+	}
+	return state
+}
+
+func (s *Session) pushAvailability() (bool, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pushAvailable, s.pushUnavailableReason
+}
+
+func (s *Session) tryStartPush() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pushRunning {
+		return false
+	}
+	s.pushRunning = true
+	s.publishLocked("snapshot", s.snapshotLocked())
+	return true
+}
+
+func (s *Session) finishPush() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.pushRunning {
+		return
+	}
+	s.pushRunning = false
+	s.publishLocked("snapshot", s.snapshotLocked())
 }
 
 // SetStateOnly records that this run has no preview yet. detectFailed is

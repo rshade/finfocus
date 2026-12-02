@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/pulumi/pulumi-cloud-sdk/go/apiclient"
+	"github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 
 	"github.com/rshade/finfocus/internal/esc"
 )
@@ -31,10 +33,12 @@ const (
 )
 
 var (
-	ErrUnauthorized = errors.New("pulumi cloud token rejected")
-	ErrForbidden    = errors.New("pulumi cloud permission denied")
-	ErrNotFound     = errors.New("pulumi cloud update not found")
-	ErrBadRequest   = errors.New("pulumi cloud request rejected")
+	ErrUnauthorized    = errors.New("pulumi cloud token rejected")
+	ErrForbidden       = errors.New("pulumi cloud permission denied")
+	ErrNotFound        = errors.New("pulumi cloud update not found")
+	ErrBadRequest      = errors.New("pulumi cloud request rejected")
+	ErrConflict        = errors.New("pulumi cloud resource conflict")
+	ErrPayloadTooLarge = errors.New("pulumi cloud payload too large")
 )
 
 // RateLimitError reports service-requested backoff after throttling.
@@ -44,6 +48,9 @@ func (e *RateLimitError) Error() string { return "Pulumi Cloud rate limited the 
 
 // StackRef identifies a stack within a Pulumi Cloud backend.
 type StackRef struct{ Org, Project, Stack string }
+
+// Path returns the stack's "<org>/<project>/<stack>" identifier.
+func (r StackRef) Path() string { return r.Org + "/" + r.Project + "/" + r.Stack }
 
 // UpdateRecord contains only the metadata needed to select snapshot observations.
 type UpdateRecord struct {
@@ -65,6 +72,26 @@ type UpdateList struct {
 type Client interface {
 	ListUpdates(context.Context, StackRef, string) (UpdateList, error)
 	ExportIdentities(context.Context, StackRef, int) ([]Identity, error)
+}
+
+// StackMetadata captures the stack version, operation state, and tags from Pulumi Cloud.
+type StackMetadata struct {
+	Version             int
+	OperationInProgress bool
+	Tags                map[string]string
+}
+
+// MetadataClient reads stack metadata and writes stack tags and annotations.
+type MetadataClient interface {
+	GetStack(ctx context.Context, stack StackRef) (StackMetadata, error)
+	SetStackTag(ctx context.Context, stack StackRef, name, value string, exists bool) error
+	DeleteStackTag(ctx context.Context, stack StackRef, name string) (removed bool, err error)
+	UpsertStackAnnotation(ctx context.Context, stack StackRef, kind, source string, version int, body any) error
+}
+
+// NewMetadataClient creates a backend-bound metadata client that refuses all redirects.
+func NewMetadataClient(session esc.Session, httpClient *http.Client) MetadataClient {
+	return newRestClient(session, httpClient)
 }
 
 type restClient struct {
@@ -162,6 +189,13 @@ func (c *restClient) execute(request *http.Request) (*http.Response, error) {
 	}
 	request.Header.Set("Authorization", "token "+c.token)
 	for attempt := range maxAttempts {
+		if attempt > 0 && request.GetBody != nil {
+			body, bodyErr := request.GetBody()
+			if bodyErr != nil {
+				return nil, fmt.Errorf("rewinding request body for retry: %w", bodyErr)
+			}
+			request.Body = body
+		}
 		response, err := c.send(request)
 		if err != nil {
 			return nil, err
@@ -282,6 +316,10 @@ func serviceError(status int) error {
 		return ErrNotFound
 	case http.StatusBadRequest:
 		return ErrBadRequest
+	case http.StatusConflict:
+		return ErrConflict
+	case http.StatusRequestEntityTooLarge:
+		return ErrPayloadTooLarge
 	default:
 		return fmt.Errorf("pulumi cloud service returned HTTP %d", status)
 	}
@@ -493,4 +531,106 @@ func (c *restClient) probe(ctx context.Context) error {
 		return mapError(err)
 	}
 	return nil
+}
+
+// GetStack reads the stack's current update version, active operation state, and tags.
+func (c *restClient) GetStack(ctx context.Context, stack StackRef) (StackMetadata, error) {
+	if c.backendErr != nil {
+		return StackMetadata{}, c.backendErr
+	}
+	state := &callState{}
+	appStack, err := c.api.GetStack(withCallState(ctx, state), stack.Org, stack.Project, stack.Stack)
+	if err != nil {
+		return StackMetadata{}, mapError(err)
+	}
+	if appStack == nil {
+		return StackMetadata{}, errors.New("invalid Pulumi Cloud stack response")
+	}
+	return StackMetadata{
+		Version:             appStack.Version,
+		OperationInProgress: appStack.CurrentOperation != nil,
+		Tags:                maps.Clone(appStack.Tags),
+	}, nil
+}
+
+// SetStackTag creates or updates a single stack tag without disturbing other tags.
+// When exists is true it sends PATCH and falls back once to POST on HTTP 404; when
+// exists is false it sends POST and falls back once to PATCH on HTTP 409.
+func (c *restClient) SetStackTag(ctx context.Context, stack StackRef, name, value string, exists bool) error {
+	if c.backendErr != nil {
+		return c.backendErr
+	}
+	if exists {
+		err := c.updateStackTag(ctx, stack, name, value)
+		if errors.Is(err, ErrNotFound) {
+			return c.addStackTag(ctx, stack, name, value)
+		}
+		return err
+	}
+	err := c.addStackTag(ctx, stack, name, value)
+	if errors.Is(err, ErrConflict) {
+		return c.updateStackTag(ctx, stack, name, value)
+	}
+	return err
+}
+
+func (c *restClient) addStackTag(ctx context.Context, stack StackRef, name, value string) error {
+	state := &callState{}
+	req := apitype.StackTag{Name: apitype.AppStackTagName(name), Value: value}
+	err := c.api.AddStackTag(withCallState(ctx, state), stack.Org, stack.Project, stack.Stack, req)
+	return settleWriteError(err, state)
+}
+
+func (c *restClient) updateStackTag(ctx context.Context, stack StackRef, name, value string) error {
+	state := &callState{}
+	req := apitype.StackTag{Name: apitype.AppStackTagName(name), Value: value}
+	err := c.api.UpdateStackTag(withCallState(ctx, state), stack.Org, stack.Project, stack.Stack, name, req)
+	return settleWriteError(err, state)
+}
+
+// DeleteStackTag removes a single stack tag, treating HTTP 404 as an idempotent no-op.
+func (c *restClient) DeleteStackTag(ctx context.Context, stack StackRef, name string) (bool, error) {
+	if c.backendErr != nil {
+		return false, c.backendErr
+	}
+	state := &callState{}
+	err := c.api.DeleteStackTag(withCallState(ctx, state), stack.Org, stack.Project, stack.Stack, name)
+	mapped := settleWriteError(err, state)
+	if mapped == nil {
+		return true, nil
+	}
+	if errors.Is(mapped, ErrNotFound) {
+		return false, nil
+	}
+	return false, mapped
+}
+
+// UpsertStackAnnotation replaces the stack annotation identified by kind, source, and version.
+func (c *restClient) UpsertStackAnnotation(
+	ctx context.Context,
+	stack StackRef,
+	kind, source string,
+	version int,
+	body any,
+) error {
+	if c.backendErr != nil {
+		return c.backendErr
+	}
+	state := &callState{}
+	err := c.api.UpsertStacksAnnotations(
+		withCallState(ctx, state),
+		stack.Org, stack.Project, stack.Stack,
+		kind, &source, &version, body,
+	)
+	return settleWriteError(err, state)
+}
+
+func settleWriteError(err error, state *callState) error {
+	if err == nil || state.succeeded {
+		return nil
+	}
+	if apiErr, ok := errors.AsType[*apiclient.APIError](err); ok && apiErr.IsNoContent() {
+		return nil
+	}
+	return mapError(err)
 }

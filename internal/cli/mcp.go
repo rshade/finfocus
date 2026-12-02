@@ -57,6 +57,10 @@ var mcpExcludedCommands = []mcpExclusion{
 		reason: "runs for minutes, one actual-cost pricing pass over the stack, and would stall the serialized MCP dispatcher",
 	},
 	{
+		path:   []string{cmdNameCost, "push"},
+		reason: "publishes stack tags and annotations to Pulumi Cloud; must be invoked explicitly by a user or workflow",
+	},
+	{
 		path:   []string{"setup"},
 		reason: "interactive first-run wizard",
 	},

@@ -1008,3 +1008,177 @@ for (const close of ['Cancel', 'Escape']) {
     t.mounted.unmount();
   });
 }
+
+// ---- Pulumi Cloud cost push controls (US3 / T036) -------------------------
+
+test('push control stays hidden when pushEnabled is false', async () => {
+  const t = await setup();
+  t.stream.emit('snapshot', {
+    phases: [],
+    rows: [row('alpha')],
+    ready: true,
+    pushEnabled: false,
+    pushAvailable: false,
+  });
+  await flush();
+  const pushBtn = t.container.querySelector('.push-button');
+  assert.ok(pushBtn);
+  assert.equal(pushBtn.hidden, true);
+  t.mounted.unmount();
+});
+
+test('push control sits beside Run preview, disables when unavailable, and confirms before writing', async () => {
+  const t = await setup();
+  const toolbarButtons = t.container.querySelector('.toolbar').querySelectorAll('button').map((b) => b.className);
+  assert.deepEqual(toolbarButtons, ['sort-button', 'preview-button', 'push-button']);
+
+  t.stream.emit('snapshot', {
+    phases: [],
+    rows: [row('alpha')],
+    ready: false,
+    pushEnabled: true,
+    pushAvailable: false,
+    pushUnavailableReason: 'Loading stack costs...',
+  });
+  await flush();
+  const pushBtn = t.container.querySelector('.push-button');
+  assert.equal(pushBtn.hidden, false);
+  assert.equal(pushBtn.disabled, true);
+  assert.equal(t.container.querySelector('.push-reason').textContent, 'Loading stack costs...');
+
+  t.stream.emit('snapshot', {
+    phases: [],
+    rows: [row('alpha')],
+    ready: true,
+    pushEnabled: true,
+    pushAvailable: true,
+  });
+  await flush();
+  assert.equal(pushBtn.disabled, false);
+  assert.equal(t.container.querySelector('.push-reason').hidden, true);
+
+  // Clicking opens confirmation dialog populated by POST /api/overview/push/preview.
+  pushBtn.dispatch('click');
+  const previewReq = t.calls.find((call) => call.path === '/api/overview/push/preview');
+  assert.ok(previewReq);
+  previewReq.resolve({
+    stack: 'myorg/myproj/dev',
+    stackUpdateVersion: 42,
+    currency: 'USD',
+    annotationBytes: 512,
+    projectedCoverage: { priced: 1, unpriced: 0 },
+    actualCoverage: { priced: 1, unpriced: 0 },
+    outcomes: [
+      { target: 'finfocus:projected', kind: 'tag', status: 'skipped', value: '25.00 USD' },
+      { target: 'finfocus:mtd', kind: 'tag', status: 'skipped', value: '12.34 USD as of 2026-12-01' },
+      { target: 'finfocus:unpriced', kind: 'tag', status: 'skipped', value: '0' },
+      { target: 'finfocus-cost', kind: 'annotation', status: 'skipped', sizeBytes: 512 },
+    ],
+    display: {
+      stack: 'myorg/myproj/dev (update version 42, profile default, currency USD, dry-run)',
+      coverage: 'projected 1/1 priced (0 unpriced), mtd 1/1 priced, annotation 512 bytes',
+      outcomes: [
+        { target: 'finfocus:projected', status: 'skipped', detail: '25.00 USD' },
+        { target: 'finfocus:mtd', status: 'skipped', detail: '12.34 USD as of 2026-12-01' },
+        { target: 'finfocus:unpriced', status: 'skipped', detail: '0' },
+        { target: 'finfocus-cost', status: 'skipped', detail: '512 bytes' },
+      ],
+    },
+  });
+  await flush();
+
+  const dialog = t.container.querySelector('.push-dialog');
+  assert.equal(dialog.open, true);
+  assert.equal(
+    dialog.querySelector('.push-dialog-stack').textContent,
+    'Stack myorg/myproj/dev (update version 42, profile default, currency USD, dry-run)',
+  );
+  assert.equal(
+    dialog.querySelector('.push-dialog-coverage').textContent,
+    'Coverage: projected 1/1 priced (0 unpriced), mtd 1/1 priced, annotation 512 bytes',
+  );
+  assert.equal(dialog.querySelectorAll('li').length, 4);
+
+  // Confirming executes POST /api/overview/push and reports outcomes on status line.
+  t.container.querySelector('.push-confirm').dispatch('click');
+  const execReq = t.calls.find((call) => call.path === '/api/overview/push');
+  assert.ok(execReq);
+  execReq.resolve({
+    stack: 'myorg/myproj/dev',
+    stackUpdateVersion: 42,
+    outcomes: [
+      { target: 'finfocus:projected', kind: 'tag', status: 'written', value: '25.00 USD' },
+      { target: 'finfocus:mtd', kind: 'tag', status: 'written', value: '12.34 USD as of 2026-12-01' },
+      { target: 'finfocus:unpriced', kind: 'tag', status: 'written', value: '0' },
+      { target: 'finfocus-cost', kind: 'annotation', status: 'written', sizeBytes: 512 },
+    ],
+    display: {
+      stack: 'myorg/myproj/dev (update version 42, profile default, currency USD, live)',
+      coverage: 'projected 1/1 priced (0 unpriced), mtd 1/1 priced, annotation 512 bytes',
+      outcomes: [
+        { target: 'finfocus:projected', status: 'written', detail: '25.00 USD' },
+        { target: 'finfocus:mtd', status: 'written', detail: '12.34 USD as of 2026-12-01' },
+        { target: 'finfocus:unpriced', status: 'written', detail: '0' },
+        { target: 'finfocus-cost', status: 'written', detail: '512 bytes' },
+      ],
+    },
+  });
+  await flush();
+  assert.equal(dialog.open, false);
+  const statusLine = t.container.querySelector('.push-status');
+  assert.equal(statusLine.hidden, false);
+  assert.match(statusLine.textContent, /finfocus:projected: written \(25\.00 USD\)/);
+  assert.match(statusLine.textContent, /finfocus-cost: written \(512 bytes\)/);
+  t.mounted.unmount();
+});
+
+test('partial push failure renders every item outcome on the status line', async () => {
+  const t = await setup();
+  t.stream.emit('snapshot', {
+    phases: [],
+    rows: [row('alpha')],
+    ready: true,
+    pushEnabled: true,
+    pushAvailable: true,
+  });
+  await flush();
+  t.container.querySelector('.push-button').dispatch('click');
+  t.calls.find((call) => call.path === '/api/overview/push/preview').resolve({
+    stack: 'myorg/myproj/dev',
+    stackUpdateVersion: 42,
+    currency: 'USD',
+    annotationBytes: 512,
+    projectedCoverage: { priced: 1, unpriced: 0 },
+    actualCoverage: { priced: 1, unpriced: 0 },
+    outcomes: [{ target: 'finfocus:projected', kind: 'tag', status: 'skipped', value: '25.00 USD' }],
+    display: {
+      stack: 'myorg/myproj/dev (update version 42, profile default, currency USD, dry-run)',
+      coverage: 'projected 1/1 priced (0 unpriced), mtd 1/1 priced, annotation 512 bytes',
+      outcomes: [{ target: 'finfocus:projected', status: 'skipped', detail: '25.00 USD' }],
+    },
+  });
+  await flush();
+  t.container.querySelector('.push-confirm').dispatch('click');
+  const err = new Error('one or more Pulumi Cloud writes failed');
+  err.data = {
+    code: 'push_failed',
+    outcomes: [
+      { target: 'finfocus:projected', kind: 'tag', status: 'written', value: '25.00 USD' },
+      { target: 'finfocus:mtd', kind: 'tag', status: 'failed', reason: 'timeout' },
+    ],
+    display: {
+      outcomes: [
+        { target: 'finfocus:projected', status: 'written', detail: '25.00 USD' },
+        { target: 'finfocus:mtd', status: 'failed', detail: 'timeout' },
+      ],
+    },
+  };
+  t.calls.find((call) => call.path === '/api/overview/push').reject(err);
+  await flush();
+  const statusLine = t.container.querySelector('.push-status');
+  assert.equal(statusLine.hidden, false);
+  assert.equal(statusLine.classList.contains('push-status-error'), true);
+  assert.match(statusLine.textContent, /finfocus:projected: written/);
+  assert.match(statusLine.textContent, /finfocus:mtd: failed \(timeout\)/);
+  t.mounted.unmount();
+});

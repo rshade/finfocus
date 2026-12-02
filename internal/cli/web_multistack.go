@@ -144,7 +144,7 @@ func runWebStacks(
 	}
 	stores := openSharedStores(ctx, cmd, params.cfg)
 	defer stores.Close(ctx)
-	stacks, stopStacks := newWebStacks(ctx, cmd, names, params, dateRange, audit, stores)
+	stacks, stopStacks := newWebStacks(ctx, cmd, names, params, dateRange, audit, stores, flags.allowPush)
 	defer stopStacks()
 
 	root := webui.NewSession(ctx, webui.SessionOptions{})
@@ -183,6 +183,7 @@ func newWebStacks(
 	dateRange engine.DateRange,
 	audit *auditContext,
 	stores *sharedStores,
+	allowPush bool,
 ) ([]*webStack, func()) {
 	pool := pluginhost.NewPool(ctx)
 	stackCtx := pluginhost.WithPool(ctx, pool)
@@ -190,7 +191,7 @@ func newWebStacks(
 	for _, name := range names {
 		stackParams := params
 		stackParams.stack = name
-		stacks = append(stacks, newWebStack(stackCtx, cmd, stackParams, dateRange, audit, stores))
+		stacks = append(stacks, newWebStack(stackCtx, cmd, stackParams, dateRange, audit, stores, allowPush))
 	}
 	var once sync.Once
 	stop := func() {

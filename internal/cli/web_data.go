@@ -70,6 +70,9 @@ type webData struct {
 	// stores is the process-wide cache and history. When set, newEngine opens
 	// nothing and never closes them; the owner of the stores does.
 	stores *sharedStores
+
+	// push is the dashboard's Pulumi Cloud push; nil unless --allow-push.
+	push *webPush
 }
 
 func newWebData(cmd *cobra.Command, params overviewParams, dates engine.DateRange, audit *auditContext) *webData {
@@ -169,7 +172,18 @@ func (d *webData) bindPipelineSource(ctx context.Context, pipe *OverviewPipeline
 			return
 		}
 		d.publishSnapshotGraph(result.Snapshot)
-		onDataReady(rows, total, stack)
+		if onDataReady != nil {
+			onDataReady(rows, total, stack)
+		}
+	}
+	onReady := pipe.OnReady
+	pipe.OnReady = func(result OverviewPipelineResult) {
+		d.capturePushRows(ctx, func(priceCtx context.Context, period engine.DateRange) ([]engine.OverviewRow, error) {
+			return pipe.PriceDeployedRows(priceCtx, result.Snapshot, result.Clients, result.Engine, period)
+		})
+		if onReady != nil {
+			onReady(result)
+		}
 	}
 }
 

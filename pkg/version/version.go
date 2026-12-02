@@ -2,7 +2,51 @@
 // Version information is embedded at build time via ldflags from the CI/CD pipeline.
 package version
 
-import "github.com/rshade/ax-go"
+import (
+	"errors"
+	"fmt"
+
+	"github.com/rshade/ax-go"
+)
+
+const (
+	maxVersionLen = 128
+	minPrintASCII = 0x21 // '!' — excludes space (0x20) and control chars
+	maxPrintASCII = 0x7e // '~'
+)
+
+// ErrInvalidVersion indicates a malformed or empty FinFocus version string.
+var ErrInvalidVersion = errors.New("invalid finfocus version")
+
+// Version is a validated FinFocus CLI version string for outbound cost metadata.
+type Version string
+
+// Current returns the resolved FinFocus version as a typed Version.
+func Current() Version {
+	return Version(GetVersion())
+}
+
+// String returns the raw version string.
+func (v Version) String() string {
+	return string(v)
+}
+
+// Validate checks that v is non-empty, at most 128 characters, and consists solely
+// of printable ASCII characters without whitespace.
+func (v Version) Validate() error {
+	if v == "" {
+		return fmt.Errorf("%w: must not be empty", ErrInvalidVersion)
+	}
+	if len(v) > maxVersionLen {
+		return fmt.Errorf("%w: length %d exceeds %d", ErrInvalidVersion, len(v), maxVersionLen)
+	}
+	for i := range len(v) {
+		if v[i] < minPrintASCII || v[i] > maxPrintASCII {
+			return fmt.Errorf("%w: contains invalid character at index %d", ErrInvalidVersion, i)
+		}
+	}
+	return nil
+}
 
 // Build information set during compilation.
 var (

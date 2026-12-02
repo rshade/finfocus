@@ -4,14 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/ingest"
+	"github.com/rshade/finfocus/internal/writers"
+	"github.com/rshade/finfocus/pkg/version"
 )
 
 func TestOverviewQueryParityWithCLIJSON(t *testing.T) {
@@ -130,4 +134,89 @@ func snapshotTotals(session *Session) OverviewTotalsPayload {
 	session.mu.Lock()
 	defer session.mu.Unlock()
 	return session.snapshotLocked().Totals
+}
+
+// TestOverviewPushParityAndRedaction verifies that POST /api/overview/push/preview
+// and POST /api/overview/push forward the shared Publication/WriteResult contract
+// without web-only cost calculation and pass RedactJSON without dropping datakey tags.
+func TestOverviewPushParityAndRedaction(t *testing.T) {
+	t.Parallel()
+	rows := []engine.OverviewRow{
+		{
+			URN:           "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+			Type:          "aws:ec2/instance:Instance",
+			Status:        engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 73.0, Currency: "USD"},
+			ActualCost: &engine.ActualCostData{
+				MTDCost:  1.65,
+				Currency: "USD",
+				Period: engine.DateRange{
+					Start: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+					End:   time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC),
+				},
+			},
+		},
+	}
+	overview := engine.ComputeOverviewResult(rows, 1)
+	pub, err := writers.BuildPublication(writers.PublicationInput{
+		Org:             "myorg",
+		Project:         "app",
+		Stack:           "dev",
+		StackVersion:    12,
+		GeneratedAt:     time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC),
+		FinFocusVersion: version.Version("0.5.11"),
+		UsageProfile:    "default",
+		Period:          rows[0].ActualCost.Period,
+		Overview:        overview,
+	})
+	require.NoError(t, err)
+
+	makeResult := func(dryRun bool) writers.WriteResult {
+		status := writers.OutcomeWritten
+		if dryRun {
+			status = writers.OutcomeSkipped
+		}
+		return writers.WriteResult{
+			Stack:             pub.StackPath(),
+			StackVersion:      pub.StackVersion,
+			DryRun:            dryRun,
+			UsageProfile:      pub.UsageProfile,
+			Currency:          pub.Currency,
+			AnnotationBytes:   420,
+			ProjectedCoverage: pub.ProjectedCoverage,
+			ActualCoverage:    pub.ActualCoverage,
+			Tags: map[string]string{
+				"finfocus:projected": "73.00 USD",
+				"finfocus:mtd":       "1.65 USD as of 2026-12-01",
+				"finfocus:unpriced":  "0",
+			},
+			Outcomes: []writers.WriteOutcome{
+				{Target: "finfocus:projected", Kind: "tag", Status: status, Value: "73.00 USD"},
+				{Target: "finfocus:mtd", Kind: "tag", Status: status, Value: "1.65 USD as of 2026-12-01"},
+				{Target: "finfocus:unpriced", Kind: "tag", Status: status, Value: "0"},
+				{Target: "finfocus-cost", Kind: "annotation", Status: status, SizeBytes: 420},
+			},
+		}
+	}
+
+	session := NewSession(context.Background(), SessionOptions{
+		DayOfMonth:  1,
+		PushPreview: func(context.Context) (writers.WriteResult, error) { return makeResult(true), nil },
+		PushExecute: func(context.Context) (writers.WriteResult, error) { return makeResult(false), nil },
+	})
+	session.SetData(nil, rows, rows[0].ActualCost.Period, "dev")
+	session.Ready(rows)
+	s := newRunningServer(t, Options{Session: session, AllowPush: true})
+
+	prevResp := overviewRequest(t, s, http.MethodPost, "/api/overview/push/preview", `{}`)
+	require.Equal(t, http.StatusOK, prevResp.StatusCode)
+	var prev writers.WriteResult
+	require.NoError(t, json.NewDecoder(prevResp.Body).Decode(&prev))
+	assert.Equal(t, makeResult(true), prev)
+
+	execResp := overviewRequest(t, s, http.MethodPost, "/api/overview/push", `{}`)
+	require.Equal(t, http.StatusOK, execResp.StatusCode)
+	var execRes writers.WriteResult
+	require.NoError(t, json.NewDecoder(execResp.Body).Decode(&execRes))
+	assert.Equal(t, makeResult(false), execRes)
 }

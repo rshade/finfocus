@@ -31,6 +31,10 @@ Specs, plans, and tasks live in `specs/NNN-*/`, produced by **Spec Kit**
 from other planning tools must become a Spec Kit feature folder before
 implementation.
 
+`.specify/scripts/bash/update-agent-context.sh claude` rewrites the end of this
+file and drops older "Active Technologies" entries (seen 2026-12-01). Diff it
+and restore what it removed.
+
 ### Web parity (constitution Principle VII)
 
 A user-facing CLI feature is not complete until `finfocus --web` reaches it.
@@ -415,6 +419,29 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
 
 ## Pulumi Integration
 
+- Always pass `-X` to `pulumi api`, and check a write with `--dry-run` first:
+  a raw path can resolve to a write
+  (`.../update/{updateID}/events -F ...` chose `RecordEngineEvent_update`).
+- Pulumi Cloud stack metadata (spike on 2026-11-30): annotations
+  (`.../annotations/{kind}?source=`) are per stack, accept a custom kind and
+  JSON object, PATCH replaces the body, and the API has no DELETE for them
+  (writing `{}` is accepted and blanks one).
+  `source` is a separate namespace. Two writes with `version=1` both got 204
+  and no earlier body was readable, so treat writes as last-writer-wins.
+  `version` appears to select `<kind>/vN` (inferred from 404 text; a write with
+  `version=2` was not tried), although the OpenAPI text calls it optimistic
+  concurrency that returns 409. Tag writes accept no precondition, and neither
+  write can be conditioned on the stack update version. `pulumi up` merges its tags over existing ones
+  (`GetMergedStackTags`), so custom tags are kept unless `pulumi:tags` sets the
+  same name. The console shows custom tags but not stack annotations: its
+  2026-11-30 JavaScript defines the stack annotation calls and never uses them.
+  The API cannot list annotations, so a reader must know the kind and source.
+  The Context API graph schema (preview) has `resource` and `stack` nodes and
+  no annotations or stack tags; a query returns 402 without an Enterprise or
+  similar plan.
+- `cost projected` JSON: `finfocus.stack.complete` only means state loaded.
+  Failed pricing calls are listed in `finfocus.errors[]`; currently their rows
+  also carry `NO_COST_DATA`, the same code as a type no plugin prices.
 - `pulumi preview --json` nests resources under `newState`; ingestion must read
   `inputs` and `type` there or plugins get `InvalidArgument`. A step has no
   top-level `type`: call `PulumiStep.ResourceType()`, never read `step.Type`
@@ -518,526 +545,227 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   engine never sends it `GetRecommendations`; a CLI test that needs a
   recommendation uses an in-process fake client.
 - **Recommendation scorer** (`plugins/scorer/`): opt-in; `SCORER_BACKEND=jev|clef`
-  defaults to Jev. `SCORER_API_KEY` is the selected backend token; it
-  never appears in logs, errors, tests, or files. The recommendation id never
-  leaves the plugin (answers map back by position). `priority` is always one
-  record per request. Scores rank only; never
-  gate an irreversible action on one.
-  Hosted Jev sends data to TypeSafe AI; hosted Clef sends it to Cloudflare.
-  Keep identifier handling and `field_allowlist` intact. Clef requires a
-  32-hex-character `SCORER_CLEF_ACCOUNT_ID` when a token is provided and only
-  accepts `SCORER_MODEL=clef`; its optional `SCORER_BASE_URL` is an origin.
-  Source install is `make install-scorer`; the first public scorer registry
-  release is pending. The legacy `jev` registry entry is deprecated
-  (`deprecated` and `replacement: scorer` in `internal/registry/registry.json`).
-  It stays installable, `plugin list --available` and the dashboard catalog
-  say to use scorer, and install prints `DeprecationNotice` without migrating
-  settings. `SCORER_BACKEND=jev` is the scorer backend, not that catalog entry. `TYPESAFE_API_KEY` and `JEV_*` are not read by
-  scorer. Live tests require `SCORER_LIVE_TEST=1`; agents must not run them.
+  defaults to Jev. Live tests require `SCORER_LIVE_TEST=1`; agents must not run them.
 - **Agent skills**: all finfocus skills live in `agent-skills/` here,
-  including `cost-check` and `cost-drift`. `rshade/agent-skills` keeps stubs
-  that point to them. `internal/cli/cost_skills_test.go` pins both to the
+  including `cost-check` and `cost-drift`. `internal/cli/cost_skills_test.go` pins both to the
   live flags and JSON fields. After editing a skill, rebuild its `.skill` zip
   (`SKILL.md` + `references/`) or the archive test fails.
 
 ## Package-Specific Gotchas
 
+Rules only. Behavior and rationale live in the named spec folder and the code.
+
 ### Config singleton (`internal/config/integration.go`)
 
-- `GetGlobalConfig()` initializes the singleton on its first call, without the
-  project overlay, and `InitGlobalConfigWithProject` then does nothing. Never
-  call it (or `GetDefaultOutputFormat`, `GetOutputFormat`) while building a
-  command or its flags: the project tier would be lost. `--output` defaults to
-  `""` and `resolveOutputFormatWithConfig` fills it in at run time, after
-  `PersistentPreRunE`. `TestNewRootCmdDoesNotInitializeConfig` guards this.
-- `config get` reads `cost.budgets.global.amount`, `currency`, and `period`.
-  Flat `cost.budgets.amount` still addresses that same global scope.
+- Never call `GetGlobalConfig()`, `GetDefaultOutputFormat`, or
+  `GetOutputFormat` while building a command or its flags. The first call
+  initializes the singleton without the project overlay, and
+  `InitGlobalConfigWithProject` then does nothing. `--output` defaults to `""`
+  and `resolveOutputFormatWithConfig` fills it in at run time
+  (`TestNewRootCmdDoesNotInitializeConfig`).
+- The budget field is `cost.budgets.global.amount`. `config get` accepts flat
+  `cost.budgets.amount` for the same scope; in a file the flat key is warned
+  and ignored.
 
 ### Plugin Host (`internal/pluginhost/`)
 
-- Ports: allocate, hold, release, bind, retried by `StartWithRetry`. A port
-  stays in `pendingPorts` until its plugin binds. A skipped pending port's
-  listener is closed at once: the readiness probe is a bare TCP dial, so a
-  held listener would answer for another plugin.
-- A test that needs a port nothing listens on uses a privileged port (2, 3),
-  never a closed ephemeral listener: a parallel test can take that port
-  before the bare TCP dial, and the bind then succeeds.
+Processes and ports:
+
+- The readiness probe is a bare TCP dial. A skipped pending port's listener is
+  closed at once, or it would answer for another plugin. Tests that need a
+  dead port use a privileged one (2, 3), never a closed ephemeral listener.
 - Always `cmd.Wait()` after `cmd.Process.Kill()`. In `ProcessLauncher`,
-  `watchProcess` owns that one `cmd.Wait`; cleanup goes through
-  `pluginProcess.stop`, never a second `cmd.Wait`.
-- Descendant ownership (`specs/2017-vscode-cost-extension/` R4): Unix plugins
-  get their own process group (`Setpgid`), so a group kill aimed at finfocus
-  misses them, and only Linux adds `Pdeathsig` (direct children). Every
-  descendant stays in finfocus's session (no child calls `setsid`), so the
-  VS Code extension owns finfocus's session and sweeps it after a SIGKILL; core
-  adds no watchdog. The Pulumi child (`internal/pulumi/child_unix.go`) is
-  interrupted through `cmd.Cancel` with a 5s `WaitDelay`, so Pulumi stops its
-  own language host and providers, then killed. On Windows,
-  `internal/procjob` is a kill-on-close Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`)
-  that `configureProcessGroup` and the Pulumi child (`child_windows.go`) join,
-  so killing finfocus kills every plugin and Pulumi; Windows cannot deliver an
-  interrupt, so cancellation kills. `test/integration/overview_process_test.go`
-  asserts by PID.
-- A plugin that exits before it binds fails at once with `pluginExitError`:
-  exit status plus a bounded stderr excerpt built only from the
-  `message`/`error` fields of JSON log lines (free-form stderr is never shown,
-  since a secret in it can hide under any name or encoding; it stays in the log
-  file), with credential-named and ESC env values masked and URL userinfo and
-  control characters removed. It is retried only when its raw stderr says
-  `address already in use`. That flag is the only retry cause:
-  `isPortCollisionError` matches no error text, and a bind timeout is never
-  retried, since a taken port makes the plugin exit rather than wait. The
-  `--port` guidance is logged only when the whole bind timeout passed with the
-  process running, not when the caller's context cut the wait short.
-- `StartWithRetry` stops retrying once the caller's context ends (the backoff
-  wait included) and returns the last attempt's error. A retry with an expired
-  context only fails `cmd.Start`, and `plugin list` once showed that
-  `starting plugin: context deadline exceeded` instead of the bind timeout.
-  `plugin list` probes use `pluginProbeTimeout` (20s), like the dashboard: a
-  cold first start of aws-public (246 MB) took longer than the old 5s.
+  `watchProcess` owns the one `cmd.Wait`; cleanup goes through
+  `pluginProcess.stop`.
 - Core never sets `PORT`; plugins use `--port` or `FINFOCUS_PLUGIN_PORT`.
-- `NewClient` injects delivered settings before `Launcher.Start`. A descriptor
-  key uses `descriptor.env`. A key with no descriptor uses
-  `pluginhost.GenericPluginEnv` (`FINFOCUS_PLUGIN_<NAME>_<KEY>`, built by
-  `config.PluginEnvName`). A parent value already set, including empty, is
-  left as it is. The config loader and the web Config page read those names
-  back through one resolver (`internal/config/plugin_env.go`): the longest
-  catalog, installed, or configured plugin name wins, so `AWS_CE_REGION` is
-  `aws-ce`/`region` (#2202). Catalog names come from
-  `config.SetCatalogPluginNames`, which root `PersistentPreRunE` calls before
-  the config loads. Skip
-  `FINFOCUS_PLUGIN_PORT`, the log-file variable, and the trace id. Do not
-  inject from redacted `pluginValue` or `config.effective()`: the config
-  loader shallow-replaces the whole `plugins` object.
-- ESC is the highest-precedence plugin environment source, and only for names
-  the plugin advertises, that `esc.plugins.<name>.variables` lists, or that
-  `esc.plugins.<name>.credentials` maps (a shared process gets those per call
-  instead).
-  `appendDeliveredEnv` removes an inherited `KEY=` entry only for names in
-  `Delivered.Overrides`. The projected cache key hashes `name`, the ESC
-  reference, and the revision key, never the value. The `esc` config section
-  is top-level because `plugins.<name>` is injected as environment. The
-  selected stack comes from the Pulumi workspace file unless `--stack` is set.
-  `PULUMI_CREDENTIALS_PATH` is a directory holding `credentials.json`, as in
-  the Pulumi SDK. Workspace stack selection uses the same active backend as ESC
-  auth (`PULUMI_BACKEND_URL`, `backend.url`, `credentials.json` `current`) and
-  never falls back to another backend's stack. A value is read at a pinned
-  revision (tag to number, `latest` ETag checked before and after the open); an
-  unknown revision is an ESC failure. The ESC SDK client is hand-built (`Servers` = `<backend>/api/esc`, no
-  redirects, token on the context). Open calls use `recover()` because a
-  non-string trace panics the SDK. Never read `GenericOpenAPIError.Body()`.
-- After `GetPluginInfo` (5s, request `*proto.Empty`), `NewClient` restarts
-  the process once when advertised settings change the injected pairs. That
-  restart happens before the version check, so stderr from the new process
-  can appear even when the client is then closed as incompatible. A second
-  change does not restart again. `Client.Close` is the func field from
-  `started.idempotentClose()`.
+- A plugin that exits before it binds fails at once (`pluginExitError`). Its
+  stderr excerpt is built only from the `message`/`error` fields of JSON log
+  lines, masked; free-form stderr is never shown. The only retry cause is raw
+  stderr saying `address already in use`. A bind timeout is never retried.
+- `StartWithRetry` stops once the caller's context ends and returns the last
+  attempt's error. `plugin list` probes use `pluginProbeTimeout` (20s).
+- Descendants (`specs/2017-vscode-cost-extension/` R4): Unix plugins get their
+  own process group, Linux adds `Pdeathsig`, and nothing calls `setsid`, so
+  the VS Code extension sweeps finfocus's session. Core adds no watchdog. On
+  Windows `internal/procjob` is a kill-on-close Job Object that plugins and the
+  Pulumi child join. The Pulumi child is interrupted through `cmd.Cancel` with
+  a 5s `WaitDelay`.
+- gRPC interceptors log `InvalidArgument` and `Unimplemented` at debug (handled
+  declines); other failures stay at warn.
+
+Settings, ESC, and secrets:
+
 - Secrets never appear in logs, errors, or another plugin's environment.
   Credential names stay on `config.IsCredentialName`.
-- gRPC client interceptors (`TraceInterceptor`, `LoggedInterceptor`) log
-  `InvalidArgument` and `Unimplemented` at debug. Those statuses are handled
-  declines. Other failures stay at warn.
+- `NewClient` injects settings before `Launcher.Start`: `descriptor.env`, or
+  `pluginhost.GenericPluginEnv` (`FINFOCUS_PLUGIN_<NAME>_<KEY>`) with no
+  descriptor. A parent value already set, including empty, is left alone. The
+  names are read back by one resolver (`internal/config/plugin_env.go`,
+  longest plugin name wins). Do not inject from redacted `pluginValue` or
+  `config.effective()`.
+- After `GetPluginInfo`, `NewClient` restarts the process at most once when
+  advertised settings change the injected pairs, before the version check.
+- ESC is the highest-precedence source, only for names the plugin advertises
+  or that `esc.plugins.<name>.variables`/`.credentials` list. The cache key
+  hashes the name, ESC reference, and revision, never the value. The `esc`
+  section is top-level. Stack selection uses the same active backend as ESC
+  auth and never another backend's stack. The ESC client is hand-built
+  (`internal/esc`): open calls use `recover()`, and never read
+  `GenericOpenAPIError.Body()`.
 - While web logs are on, `startPlugin` drops `FINFOCUS_LOG_FILE` from the
-  plugin environment (the SDK would write to the file and bypass stderr) and
-  tees plugin stderr into the log hub next to the existing destination. Keep the
-  variable when logs are off. The hub tags a plugin by its binary path name
-  (`pluginNameFromPath`); a `plugin_name` field in the line wins.
-- Web stores and per-stack state (`specs/2013-per-stack-web-data/`): the cache
-  and resource history are opened once per process (`openSharedStores`) and
-  injected into the engine (`newEngineWithStores`) and the pipeline
-  (`overviewPipelineConfig.stores`); nothing in the web path opens either file
-  itself, because a second Bolt open in one process times out and the stack
-  silently loses its cache and history. A pipeline given stores uses them even
-  when one is nil, and with none it opens per call as the CLI does. Stack
-  cleanup never closes them. ESC is per stack: `stackESCSource` keeps the root
-  source's global and per-plugin options and reads the stack environments from
-  that stack's `Pulumi.<stack>.yaml`, keyed by the pipeline's stack name; an
-  empty stack keeps the root source. The command-level source is still built
-  from the raw `--stack` flag, so multi-stack callers must go through
-  `bindStackESC`, never the flag value.
-  `webStack` (`newWebStack`) owns the passphrase channel, so a prompt and its
-  answer stay inside one stack. `LoadStackContext("")` reads the workspace
-  stack, which is why the empty case must not rebuild a source.
-- Shared plugin processes (`specs/2016-shared-plugin-pool/`): `newWebStacks`
-  puts one `pluginhost.Pool` on every stack's context, and
-  `registry.openPlugin` calls `pool.Acquire` instead of `NewClient` when the
-  context carries one. Only a `--stack` list of two or more uses it. Before a
-  binary has answered `GetPluginInfo`, the key is the launch environment plus
-  the stack's whole ESC offer (`esc.Delivery` holds every variable of every
-  imported environment, not only the plugin's): keying on the launch
-  environment alone would give one stack's ESC value for an advertised setting
-  to another. After that, a request resolves its exact final environment from
-  the learned settings and keys on it; that is what lets initial-30 `dev` (six
-  ESC environments) and `test` (one) share. A request whose prediction differs
-  from what the process received retries on the offer key, and requests during
-  a binary's first launch wait for it (`poolLearnWait`).
-  One `settingSources` read (parent environment, the plugin's config values,
-  ESC offer) per request feeds the launch, the prediction, the restart in
-  `applyAdvertisedSettings`, and the offer key; never re-read files or ESC
-  there. A launch whose requesters all leave is cancelled (`entry.stop`). The launch context is `WithoutCancel(requester)` cancelled by the
-  pool, never the requester's context. Holders get a `Client` copy with cloned
-  `Metadata` (the registry merge writes it); `Close` releases one hold.
-- Per-request credentials (`specs/2023-per-request-credentials/`, #1539): stacks
-  that differ only in declared credentials share one pool process of a plugin
-  that advertises `supports_per_request_credentials`. The host opt-in is
-  `esc.plugins.<name>.credentials` (credential name to ESC variable). Plugins
-  choose the names, so core never derives one and keeps no table; aws-ce
-  rejects any name it does not know. Declaring a variable there also allows it
-  in the environment on every other path. Such a process starts without the
-  declared ESC values (`launchState.channel`, resolved by dropping them from the
-  ESC offer), and each holder's `Client.Conn` and `API` attach its own set
-  (`credentialConn`), so build a service from `Conn` or `API`, never from a raw
-  connection. `channel` is part of the final pool key, and the declared map is
-  part of the offer key: without them a stack could get a process that has
-  neither its environment values nor a plugin that reads calls. A process
-  launched without the values that does not advertise support is replaced by
-  one that has them. `DeliveredDigest` is the holder's full resolution plus the
-  declared map, or cost cache keys would mix stacks or survive a remap. A set `pluginsdk.NewCredentials` refuses keeps
-  its stack isolated. Launchers dial through `dialPlugin`, never
-  `ax.GRPCDial`: it masks attached values in plugin errors for both the log
-  (`TraceInterceptor`) and the OpenTelemetry span (`credentialStats`), which
-  records the error before any interceptor runs and which `AX_OTEL_DEBUG`
-  prints. `ProcessLauncher` connections never dial again after the process
-  exits (`hasExited`, not the `exited` channel, which waits for output that a
-  surviving child holds open). A process gets credentials only after it wrote
-  `PORT=<port>` to its own output (`waitForAnnouncedPort`): the port is free
-  before the plugin binds it, so a reply on the port proves nothing. Keep a
-  credential set out of struct fields: `%+v` of a `Client` would print it.
-- Secure plugin mode (`FINFOCUS_SECURE_PLUGINS`, #164): env only, off by
-  default, through `config.ResolveSecurePlugins` (a bad value is exit 2). When on,
-  `registry.applySecurePlugins` forces `RequireChecksumFile`, drops
-  `AcceptMissingChecksum`, and refuses `SkipChecksum` (`ErrSkipChecksumForbidden`).
-  It runs at the top of `Installer.Install` and `Installer.Update`, so the CLI,
-  setup, and the dashboard share it; `plugin install` and `plugin update` also call
-  `registry.CheckSecurePlugins` first for exit 2, and `setup` (unless `--skip-plugins`) and `--web`
-  validate the value at startup. The dashboard plan (`refuseMissingChecksumInSecureMode`)
-  answers 409 `checksum_required` for a release with no `checksums.txt`, so the page
-  never offers accept-missing; the installer stays the enforcement point. A failure
-  names the variable. `internal/registry` tests unset it in `TestMain`; a test of the
-  mode sets it with `t.Setenv`. A hash mismatch is fatal either way.
+  plugin environment and tees stderr into the log hub. Keep the variable when
+  logs are off.
+- Secure plugin mode (`FINFOCUS_SECURE_PLUGINS`, env only, off by default,
+  bad value exits 2): enforced by `registry.applySecurePlugins` at the top of
+  `Installer.Install` and `Update`. The dashboard answers 409
+  `checksum_required` and never offers accept-missing. `internal/registry`
+  tests unset it in `TestMain`.
+
+Web and shared processes:
+
+- The cache and resource history are opened once per process
+  (`openSharedStores`) and injected. Nothing in the web path opens either file
+  itself: a second Bolt open in one process times out. Stack cleanup never
+  closes them (`specs/2013-per-stack-web-data/`).
+- ESC is per stack. Multi-stack callers go through `bindStackESC`, never the
+  raw `--stack` flag. `LoadStackContext("")` reads the workspace stack, so the
+  empty case must not rebuild a source.
+- Plugin pool (`specs/2016-shared-plugin-pool/`): only a `--stack` list of two
+  or more uses it. Before a binary answers `GetPluginInfo` the key is the
+  launch environment plus the stack's whole ESC offer, never the launch
+  environment alone. One `settingSources` read per request feeds everything;
+  never re-read files or ESC. The launch context is `WithoutCancel(requester)`
+  cancelled by the pool. Holders get a `Client` copy with cloned `Metadata`.
+- Per-request credentials (`specs/2023-per-request-credentials/`): core never
+  derives a credential name and keeps no table. Build a service from
+  `Client.Conn` or `API`, never a raw connection. `channel` and the declared
+  map belong in the pool keys and `DeliveredDigest`. Launchers dial through
+  `dialPlugin`, never `ax.GRPCDial`. A process gets credentials only after it
+  wrote `PORT=<port>` (`waitForAnnouncedPort`). Keep a credential set out of
+  struct fields.
 - Dashboard settings apply on the next `NewClient`. The first reload must not
-  close the overview pipeline's original clients. Later reloads close only
-  the set the previous reload opened. `closeReloaded` runs before
-  `pipe.Cleanup`. Install and remove fail the operation when reopen fails.
-  A settings save still returns 200 and logs the reopen error.
-- A dashboard HTTP request context has no plugin log writer. Plugin stderr is
-  then discarded when the process stderr is not a terminal. Short probes
-  (settings read, validate) use a child of the session context that is
-  canceled when the request ends. A reload that keeps clients uses the session
-  context itself. `exec.CommandContext` kills the plugin when its launch
-  context is canceled, so a request-scoped context must not own those clients.
+  close the overview pipeline's original clients; later reloads close only
+  what the previous reload opened, and `closeReloaded` runs before
+  `pipe.Cleanup`.
+- A request-scoped context must not own long-lived clients:
+  `exec.CommandContext` kills the plugin when it is canceled. Short probes use
+  a child of the session context; a reload that keeps clients uses the session
+  context.
 
 ### CLI (`internal/cli/`)
 
-- Overview TUI quit waits at most `overviewShutdownGrace` (2s) for the
-  enrichment goroutine, then `overviewCleanupHandoff` (100ms) for the plugin
-  cleanup callback. The budget fetch's done channel is joined before that
-  cleanup runs (`Run` joins it itself). A plugin call that ignores cancel is
-  abandoned after the grace period so quit cannot hang. The cleanup is
-  published when the engine is built (`newCleanupPublisher`), so the abandon
-  path still closes plugins before the process exits; a detached goroutine
-  (`runLateOverviewCleanup`) covers a cleanup that appears later.
-- The overview hands off to `runWebSession` only after plugin cleanup, through
-  the `startWebSession` seam. The hint and `w` live inside the interactive
-  model, so non-interactive runs never see them.
-- `finfocus --web` shuts down on SIGINT and SIGTERM (`webui.Server.ServeUntilInterrupt`,
-  the single owner; `Run` is Listen plus that). That is the path that stops
-  plugin children.
-  `server_sigterm_test.go` is `//go:build unix` because Windows has no
-  `syscall.Kill` or SIGTERM. The interrupt test signals `os.Interrupt`.
-  On SIGTERM, core SIGKILLs each plugin's whole process group
-  (`killProcessGroup`), so a grandchild that stays in the plugin's group dies
-  too; `test/integration/web_sigterm_orphan_test.go` pins that with a
-  router-like fixture. SIGKILL of finfocus itself only delivers `Pdeathsig` to
-  the direct child, and a grandchild that leaves the group (`Setsid` or its own
-  `Setpgid`) survives either way. Those cases belong in the plugin.
-  `analyzer serve` already handles both signals.
-  Under WSL (`WSL_DISTRO_NAME` or `WSL_INTEROP`), `runWebSession` waits
-  `wslBrowserOpenDelay` (1.5s) before opening the browser. The Windows-side
-  localhost relay refuses a freshly bound port for about a second, so an
-  immediate open fails until the user reloads. `--no-browser` skips the wait.
-- The web session holds one `*stackload.Snapshot` (`webData.snapshot`).
-  `setPipelineSource` publishes it under the query gate after the pipeline
-  loads and again after an on-demand preview, which replaces the pipeline's
-  snapshot through `Snapshot.WithPlan`. Estimate and Recommendations read
-  `Descriptors()`; Cost reads `ActualDescriptors()`. Web Overview appends
-  plan-only creates through `engine.AppendPlanOnlyRows` (the same step
-  `MergeResourcesForOverview` uses) and prices only those new rows with
-  `EnrichOverviewRows`; it does not only patch rows that already exist.
-- `cost estimate --modify` splits on the last colon before `=`, so a Pulumi
-  URN selector keeps its colons. A selector matches the resource ID, the
-  logical name (the last `::` segment), or the type, and every matching
-  selector applies; on a conflicting property the more specific wins (ID over
-  name over type). `selectorKeys` is the one definition of a match. A
-  selector that matches
-  nothing is a validation error (exit 2) that lists the plan's resources.
-  `--resource-type` must be a full token (`package:module:Type`) whose
-  package matches `--provider`; a short name such as `ec2:Instance` is
-  rejected.
-- `plugin list` shows the highest semver of each plugin. `--all` lists every
-  installed version, marks the one core opens (`Active` / JSON `active`), and
-  starts older binaries only with `--verbose`. A non-semver directory name is
-  a warning and is omitted from the default listing. Rows sort by name
-  ascending, then installed version descending as semver. A version that is
-  not semver uses ascending string order, and path breaks remaining ties.
-  Table and JSON use that same order. Invalid-semver warnings go to stderr
-  and do not change the exit code.
-- `analyzer serve` prints only the port on stdout (Pulumi handshake); all logs
-  go to stderr.
+General:
+
 - **Tests leak into the real `~/.finfocus`** unless they set
-  `t.Setenv("FINFOCUS_HOME", t.TempDir())`; this has produced tests that pass
-  only after a sibling seeded the store. A test that fails alone
-  (`HOME=$(mktemp -d) go test -run Name`) is order-dependent, not flaky. The
-  same leak makes `TestPluginListCmd_TableOutputUnchanged` fail when several
-  plugin versions are installed locally.
-- Reject an unknown `--output` before loading state; early returns on empty
-  results otherwise exit 0 silently (see `config_routes.go`, `plugin_list.go`).
-  Return it through `unsupportedOutputError` (or `toValidationError`) so it
-  exits 2. A new command with `--output` goes in `outputFormatCases`
-  (`output_validation_test.go`), or in `outputIsNotAFormat` when the flag is
-  a path; `TestUnsupportedOutputCoversEveryCommand` fails otherwise.
+  `t.Setenv("FINFOCUS_HOME", t.TempDir())`. A test that fails alone
+  (`HOME=$(mktemp -d) go test -run Name`) is order-dependent, not flaky.
+- Reject an unknown `--output` before loading state, through
+  `unsupportedOutputError` (exit 2). A new command with `--output` goes in
+  `outputFormatCases` (`output_validation_test.go`), or `outputIsNotAFormat`
+  when the flag is a path.
 - `config validate` and every `cost` pre-run share `ValidateConfigSource`.
-  The on-disk budget field is `cost.budgets.global.amount`; flat
-  `cost.budgets.amount` is warned and ignored.
-- Do not put `--plain` (or other accessibility flags) on the `cost` parent:
-  `cost history view` has its own `--plain`. Resolve modes with
-  `tui.DetectResolvedOutputMode`, never `DetectOutputModeFor`, which re-reads
-  `NO_COLOR` and undoes an explicit `--color`.
-- Budget CLI flags (`--exit-on-threshold`, `--exit-code`) are
-  `BudgetFlagOverrides` on the command context, never written onto the global
-  config; only a copy of the global scope receives them.
-- Budget notifications (`specs/625-budget-alert-notifications/`): stderr only,
-  never change stdout or the exit code. Only `${FINFOCUS_NOTIFY_*}` expands,
-  and a project-sourced destination with `${` is skipped without a lookup.
-  Slack and webhook deliveries require HTTPS and follow no redirects. Email
-  uses verified STARTTLS or implicit TLS, with plaintext for loopback relays.
-  PagerDuty sends Events API v2 triggers over HTTPS. Its deduplication key
-  uses the evaluation month and its warning may include sanitized diagnostics.
-  Deliveries time out after 10s. Failure reasons redact variable values, URLs,
-  secret-looking headers, SMTP credentials, and PagerDuty routing keys. Slack
-  and webhook response bodies and SMTP reply text are discarded.
-  `ThresholdStatus.Notifications` is `json:"-"`; masking is display-only
-  because `Config.Save` marshals the struct. Tests swap the client with
+- Do not put `--plain` on the `cost` parent (`cost history view` has its own).
+  Resolve modes with `tui.DetectResolvedOutputMode`, never
+  `DetectOutputModeFor`.
+- Budget flags (`--exit-on-threshold`, `--exit-code`) are
+  `BudgetFlagOverrides` on the command context, never written to the global
+  config.
+- Budget notifications (`specs/625-budget-alert-notifications/`): stderr only;
+  never change stdout or the exit code. Only `${FINFOCUS_NOTIFY_*}` expands.
+  `ThresholdStatus.Notifications` is `json:"-"`. Tests swap the client with
   `cli.SetNotificationClientForTest`.
-- The overview docs page is `docs/src/content/docs/commands/overview.md`.
-- What-If property policy (`specs/2021-estimate-pricing-inputs/`): the policy
-  lives in `internal/viewmodel` (`BuildEstimatePropertyPlan`); JavaScript never
-  classifies, and the terminal model and the web handlers call the same plan.
-  The plan redacts through `engine.RedactedProperties`. Identity keys are exact
-  (`id`, `arn`, `urn`, or a `pulumi:`/`terraform:` prefix), never a suffix match,
-  and `RejectIdentityOverrides` backs the 400 `identity_override` answer. A new
-  reviewed mapping in `estimate_inputs_mappings.go` needs its row in the
-  provenance test: a `sku` or `region` key must be one `proto.ResolveSKUAndRegion`
-  reads. `defaultVisible` is true for a pricing row, an edited row, and every row
-  of an uncurated type; the page filters on it and never refetches on the toggle.
-  A reviewed `plugin-input` the descriptor lacks is an empty usage row, and that
-  row applies only when the mapping's plugin (`aws-public`) serves the estimate.
-  `sku` and `region` rows apply for every plugin. `NewEstimateInputContext`
-  reads the discovery the estimate already ran. JavaScript still does not classify.
-- Web proxy access (`specs/2011-web-allowed-host-trusted-proxy/`): `--allowed-host`
-  (exact normalized names, no wildcard or IP; `StringArray`, not `StringSlice`,
-  so an empty value reaches validation) widens `hostCheck` and `isOwnOrigin`;
-  the bind stays `127.0.0.1`. `--trusted-proxy` plus `--allowed-user` admits a
-  request in `authenticate` with no cookie when the peer is loopback, the
-  `Host` is allowed, and `Tailscale-User-Login` appears once and is listed. It
-  issues no cookie and skips no hardening check. `webui.ValidateAccess` is the
-  one rule, shared by `webFlagValues.validate` (exit 2) and `webui.New`. Whether
-  Tailscale Serve keeps `Host` and streams SSE is unverified live. New root
-  flags also change `internal/cli/testdata/schema-root.golden.json`.
-- `finfocus logs` is a one-shot snapshot of the log file through `internal/weblog`
-  (same parsing, redaction, and display strings as the web Logs view). It opens
-  no logging session (`readsLogFile`) and is not a follow mode. A positive
-  `--tail` uses `weblog.TailDecode` (seek from the end, then `Decode` only that
-  suffix) so a 500 MB file stays inside the SC-010 5 second bound (#2020).
-  `--tail 0` still scans forward with `Decode`. A line longer than
-  `MaxLineBytes` falls back to that forward scan so truncation matches
-  `Decode`, and `seq` then stays that whole-file index. Otherwise `seq` on a
-  tailed read is the position in the suffix. The backward walk decodes each
-  line from the probe it already read. When nothing matches, the suffix
-  decode starts at EOF. Fewer than `--tail` matches still decodes from byte 0
-  so `seq` matches `Decode`.
-- `cost cluster` exit 2 for plugin answers follows one rule: gRPC
-  `InvalidArgument` counts as the user's input only when the request held
-  nothing else. GetStats carries only `--context`, `--namespace`,
-  `--selector`, and the window (`engine.UsageRequestError`). The usage-free
-  Allocate (`ShowAllocationPolicy`, run before GetStats whenever a policy file
-  is non-empty) carries only the policy (`engine.PolicyRejectedError`). The
-  main Allocate carries plugin usage and prices, so its `InvalidArgument`
-  stays exit 1. A `--usage-source`/`--allocator` that names nothing, or is
-  needed to choose, is a `pluginChoiceError` (exit 2); no capable plugin is exit 1.
-  The builder (`cost_cluster_build.go`: `parseClusterQuery`,
-  `buildClusterReport`, `buildClusterPolicy`) types those as
-  `*engine.ClusterInputError` (CLI `clusterCommandError` -> exit 2, web 400)
-  and `*engine.ClusterPluginMissingError` (exit 1, web 200
-  `status: "unavailable"`); keep new failures typed there, not in the CLI.
-- Cluster web hook (`specs/2021-cluster-web-hook/`): `POST /api/cluster/query`
-  and `/api/cluster/policy` call that builder through `webData.cluster`
-  under the query gate. The page sends policy *text*; a discovered
-  `allocation.hujson` is named by tier (`config.ResolveDiscoveredAllocationPolicy`),
-  never by path. The query uses `Session.beginQueryWithin(ctx, 0)`: the
-  generic 2-minute `queryTimeout` would cut a window the CLI finishes, and
-  every cluster plugin call has its own deadline. `RedactJSON` drops an
-  array record whose `key`/`property` looks like a hidden property name
-  (`__idle__`, `vault-secrets`); a string field tagged `datakey:"true"`
-  (`ClusterGroup.Key`, `ClusterGroupDisplay.Key`) marks it as data, checked
-  against the Go value. Tag any new record whose `key` is data, or groups
-  vanish from the web and stop summing to the total.
-- `cost anomalies` (`specs/1923-cost-anomalies/`) runs the overview pipeline
-  and lists rows whose `CostDrift` is set through `engine.SelectAnomalies`,
-  the one selector the CLI, MCP tool, and web handler share. It adds no rule
-  of its own: the 10% threshold and the early, new, and deleted skips live in
-  `CalculateCostDrift`. It reads state only unless `--pulumi-json` is given,
-  and takes the overview's `--filter` keys (`type`, `status`, `provider`; no
-  `tag:`). `validateInfrastructureInputs` exempts `overview` and `anomalies`
-  by name so a state and a preview can be combined; a new command on the same
-  pipeline needs the same exemption.
-- Overview plugin startup overlaps stack loading (`OverviewPipeline.Run`, #692).
-  The launch context is a child of the caller context. `errgroup.WithContext`
-  cancels on `Wait` and would kill plugins (`exec.CommandContext`) before
-  enrichment, so this overlap does not use it. A plugin error cancels the
-  load; a load error cancels the launch. Cleanup runs before `Run` returns
-  when either side fails, and stays on the pipeline only when both succeed.
-  Phase events stay 1..7; phase 5 is emitted when the open is joined.
-  Phase 3 is the preview (run, plan read, or skipped) and is always emitted,
-  so the TUI `phaseNames`, web `PHASE_COUNT`, and `webui` `previewPhase` /
-  `enrichmentPhase` move with the `OverviewPhase*` numbers. The TUI shows the
-  label each event carries, not only the default name. The web on-demand
-  preview re-emits phase 3 as "Running pulumi preview..." and the session
-  marks it done or failed.
-  `GetCurrentStack` wraps `ctx.Err()` when `pulumi stack ls` fails after that
-  context is canceled. The process error is `signal: killed` and does not
-  wrap `context.Canceled`, so overview would otherwise report the kill
-  instead of the plugin failure that canceled the load. A load error whose
-  context is still active stays a load error.
-- Web rows are installed by `Session.SetData` before enrichment, and drift is
-  set only during enrichment. A handler that reads drift or actual cost from
-  `Session.Rows()` must wait for `Session.IsReady()` and answer `503
-  not_ready` before that, or it reports an empty result for a stack that is
-  still pricing (`GET /api/overview/anomalies`). The browser formats nothing:
-  amounts and periods are display text from `viewmodel.BuildAnomalyDisplay`.
+- `analyzer serve` prints only the port on stdout; all logs go to stderr.
+- `plugin list` shows the highest semver per plugin; `--all` lists every
+  version and starts older binaries only with `--verbose`. Table and JSON share
+  one order. Invalid-semver warnings go to stderr.
+- `cost estimate --modify` splits on the last colon before `=`.
+  `selectorKeys` is the one definition of a match; a selector that matches
+  nothing exits 2. `--resource-type` must be a full token whose package
+  matches `--provider`.
+- `finfocus logs` is a one-shot snapshot through `internal/weblog` and opens no
+  logging session. A positive `--tail` uses `weblog.TailDecode` so a 500 MB
+  file stays within 5 seconds (#2020).
+- `cost anomalies` (`specs/1923-cost-anomalies/`) adds no rule: it lists rows
+  with `CostDrift` through `engine.SelectAnomalies`.
+  `validateInfrastructureInputs` exempts `overview` and `anomalies` by name; a
+  new command on that pipeline needs the same exemption.
+- `cost cluster` exit codes: gRPC `InvalidArgument` is the user's input (exit
+  2) only when the request held nothing else (GetStats, the usage-free
+  Allocate). The main Allocate stays exit 1. Keep new failures typed in
+  `cost_cluster_build.go` (`*engine.ClusterInputError`,
+  `*engine.ClusterPluginMissingError`), not in the CLI.
+
+Overview pipeline and TUI:
+
+- TUI quit waits `overviewShutdownGrace` (2s) for enrichment, then
+  `overviewCleanupHandoff` (100ms) for plugin cleanup; a plugin call that
+  ignores cancel is abandoned. Cleanup is published when the engine is built
+  (`newCleanupPublisher`).
+- The overview hands off to `runWebSession` only after plugin cleanup.
+- Plugin startup overlaps stack loading (`OverviewPipeline.Run`, #692). Do not
+  use `errgroup.WithContext` there: it cancels on `Wait` and would kill the
+  plugins. Phase events stay 1..7 and phase 3 (preview) is always emitted, so
+  TUI `phaseNames`, web `PHASE_COUNT`, and `webui` `previewPhase` /
+  `enrichmentPhase` move with the `OverviewPhase*` numbers.
+- A startup preview that fails falls back to current state. That is not a load
+  failure and must never call `OnError` (#2087). `pulumi stack export` accepts
+  a wrong passphrase, so the preview is where a rejection shows up;
+  `rejectedPassphrase` reads only the message for an `OperationPlan` error, or
+  the unlimited retry asks forever. An empty passphrase is valid.
+
+Web session:
+
 - `internal/webui` must not import `cli`, `registry`, or `pluginhost`. Plugin
   page callbacks live in `internal/cli/web_plugins.go` and
-  `plugin_settings_web.go`. Install progress is a per-operation SSE stream
-  (`snapshot`, `progress`, `done`). Do not publish it on the overview bus:
-  that bus runs `RedactJSON` and drops slow subscribers. Settings GET uses
-  `writePlainJSON`. Secret values are absent from the body. Bool and enum
-  plugin settings skip `IsCredentialName` unless the descriptor sets `secret`.
-  Plugins → Settings paints an ESC row in `plugins.js` only. The Status cell
-  reads `from ESC (<reference>)` from `effectiveSource` and `escEnvironment`,
-  and the help reference is a `code` element. Do not put Markdown backticks in
-  that sentence, and do not add a display string to the settings JSON.
-  Data-keyed maps keep their keys through `RedactJSON`: use `engine.DataKeyed`
-  or the struct tag `datakey:"true"` (trends, breakdowns, and the cost-summary
-  groupings). `RedactJSON` redacts in one pass (`redaction_walk.go`): it walks
-  the decoded JSON alongside the original Go value, and that value is the only
-  thing that says a map is data-keyed. A data-keyed map's keys are never
-  matched against `IsHiddenPropertyKey`; its values still pass
-  `history.IsPulumiSecret` and recurse, and one that is itself a secret
-  envelope is dropped. Property maps do not get the mark, so
-  `IsHiddenPropertyKey` still drops credential-like names. A Go value with no
-  matching source (a type with its own `MarshalJSON`, an unknown key) is
-  treated as a property map. There is no restore step, so do not add one.
-  Do not add a second credential-name list or a payload-specific redactor case.
-  `GET /api/recommendations/item` reads the last successful recommendations
-  query cached on the session. It does not call the plugin again, because a
-  plugin may mint a new `Recommendation.ID` on every call. That ID stays the
-  dismissal id. A later successful query replaces the cache, and an id that
-  was not in it is 404. The web UI has no dismiss action, so a dismissal
-  made elsewhere shows only on the next query: dismissed items are absent from
-  a default query and present, flagged `Dismissed`, with `includeDismissed`.
-  With no successful query yet, the endpoint runs the query once and caches
-  it. With several tabs the last query wins.
-  `GET /api/recommendations/history` uses that same cache, then
-  `(*engine.Engine).GetRecommendationHistory` on the dashboard engine from
-  `queryEngine` and `loadDismissalStore`. It does not open a second plugin
-  set. A missing id is 400. An id outside the cache, or a row with an empty
-  recommendation id, is 404 and is not sent to plugins. Warnings from the
-  engine are returned with the events. A lookup error is 502
-  `history_unavailable` with a fixed message. The detail panel renders the
-  events under a `Lifecycle` section after the detail loads, in the returned
-  order, with raw timestamps and reason enums, and shows a warning, 404, or
-  502 in an in-panel alert line. A row with no recommendation id shows the
-  empty state without a request, since the API would 404. Row ids change on every plugin call, and the
-  page queries on both `ready` and `snapshot`, so a detail click can 404 on a
-  stale row; the next query fixes it. Real events need a dismissal recorded
-  for the cached id (`specs/1921-recommendation-history-web/`).
-  The overview EventSource checks `GET /api/overview/budget` (same-origin
-  cookie, no bearer token) after a connection failure. A 401 stops retries
-  and tells the user to open the link printed in the terminal. `close`
-  aborts that check. Other failures, and a check that takes over 5s, keep the
-  capped backoff. `OverviewStream` moves through explicit states
-  (`connecting`, `open`, `authenticating`, `reconnecting`, `backoff`, `failed`,
-  `closed`) only via `dispatch`.
-  `GET /api/estimate/baseline` returns a provider failure as HTTP 200 with
-  `status: "unavailable"`, `error`, `code: "estimate_unavailable"`, redacted
-  `display.properties` with no deltas, `pricingModes` from
-  `DiscoverPricingSpec`, and `resource`. Never a 5xx that carries data. The
-  editor must treat the marker as a failure, not a success. Request and
-  server errors, `400 invalid_pricing_mode`, and recalculate failures stay a
-  plain `{error, code}` 4xx/5xx.
-  `renderRoute` (`static/app.js`) moves focus to the new view's `h2` after an
-  async mount only if no `focusin` fired since the route started (a document
-  counter, so focus that left and came back still counts as moved; focus lost
-  to `body` when the old view is removed fires no event and does not). A slow
-  overview mount must not steal focus from a user who already tabbed, or the
-  e2e `webRoute` Enter lands on the heading (CI flake in
-  `TestWebUIEstimatePicker` and `TestWebUIForecast`). Load and mount failures
-  render a section through the same guard and announce through the persistent
-  `#view-announcer` (`role="alert"`, outside `#view`, so a view swap cannot drop it);
-  the section carries no live-region role, or the error is read twice. Pinned by
-  `frontendtest/route_focus.test.mjs`.
-  Web overview learns state-only from `pipe.OnStateOnly`
-  (`Session.SetStateOnly`). The three flags are one `webui.RunStatus` on the
-  session (browser: `mergeRunStatus` in `app.js`); the snapshot and the
-  `run_status` event carry `stateOnly`, `previewLoaded`, and `detectFailed` (a
-  boolean; the error text stays in the terminal log and never reaches the
-  browser). `POST /api/overview/preview`
-  is 409 unless the run is state-only and a preview has not been applied. A
-  successful preview clears that status. A failed preview sends the browser
-  only "Preview failed"; `runPreview` logs the reason as a warning in the
-  terminal. A preview whose added rows fail to
-  price (`appendPreviewRows` returns `errPreviewPricing`; a row has `Error` or
-  `ProjectedPricingFailed`) is an error, not loaded, so Run preview can retry;
-  an unpriced type that only reports `NO_COST_DATA` is not a failure. Do not keep a second store beside
-  those session fields.
-  `--pulumi-state` without `--pulumi-json` is state-only too, like the TUI.
-  After a preview adds rows, `appendPreviewRows` applies the dismissal delta to
-  them, and `OverviewPipeline.RefreshFallbackBudget` re-evaluates a config
-  budget against the new total (plugin budgets are left alone).
-  `pluginMetadata`
-  does not copy `Settings`, so the settings handler calls `GetPluginInfo`
-  again.
-- Startup preview fallback and passphrases (#2087): `loadTUIOverviewPreview`
-  falls back to current state when the startup preview fails. That is not a
-  load failure, so it must never call `OnError` (the web painted phase 3 red,
-  and the TUI quits on an init error). It logs the reason and relabels phase 3.
-  `pulumi stack export` does not decrypt secrets and accepts a wrong
-  passphrase, so the preview is where a rejection shows up. When the pipeline
-  can ask again (`retryPassphrase`), that rejection is returned so
-  `loadWithPassphraseRetry` asks again, reporting the phase that rejected it
-  (`PhaseError.Phase`). `stackload` sorts any preview error that mentions a
-  password (a missing secret config value) into `passphrase_required`, so
-  `rejectedPassphrase` reads only the message for an `OperationPlan` error; the category
-  decides only for redacted state errors. Otherwise the retry, which has no
-  attempt limit, asks for a correct passphrase forever. An empty passphrase is valid (`&""`),
-  so the web dialog must not require a value. The prompt names
-  `OverviewPipeline.PassphraseStack()`, the stack the passphrase check
-  resolved. Only Overview renders the prompt. A dismissed prompt keeps an
-  Unlock control, and other views show `#stack-notice` for a locked single
-  stack too (`watchSingleStack` in `app.js`).
-- The dashboard Config page and `config set` patch `config.hujson` through
-  `config.PatchFile`. Do not call `Config.Save` for that write: it rewrites the
-  struct from `New()`, folds environment variables into the file, and drops
-  comments. `baseVersion` is the SHA-256 hex of the file bytes, or `absent`
-  when the file is missing. A legacy project `config.yaml` is hashed as raw
-  YAML and converted inside the patch, after that hash check, not before it.
-  Only the global loader rewrites a legacy file to `config.hujson`. `config set`
-  runs after that migration and passes an empty `baseVersion`. A request the
-  caller got wrong is a `config.InvalidChangeError` (400); any other write
-  error is logged and returned as a generic 500, because it can carry paths.
-  Both accept only keys `config.LookupSetting` knows: a new settable key needs
-  a `config.KnownSettings` entry (and a `defaultValue` case), which also puts
-  it on the Config page. That makes it a web surface for Principle VII.
+  `plugin_settings_web.go`.
+- The browser formats nothing and classifies nothing. Amounts, periods, and
+  policy come from Go (`internal/viewmodel`) as display strings.
+- `finfocus --web` shuts down on SIGINT and SIGTERM through
+  `webui.Server.ServeUntilInterrupt`, which SIGKILLs each plugin's process
+  group. `server_sigterm_test.go` is `//go:build unix`. Under WSL the browser
+  open waits `wslBrowserOpenDelay` (1.5s).
+- The session holds one `*stackload.Snapshot`. Estimate and Recommendations
+  read `Descriptors()`; Cost reads `ActualDescriptors()`. Overview appends
+  plan-only creates with `engine.AppendPlanOnlyRows` and prices only those.
+- Dashboard push (`internal/cli/web_push.go`, `specs/2279-cost-push-pulumi/`)
+  exists only with `--allow-push`. It prices deployed state through
+  `OverviewPipeline.PriceDeployedRows` (the `priceRows` step `cost push` runs)
+  over `utcMTDWindow`, never the session's local-month `d.dates`. A failed
+  capture is reported through `SetPushAvailability`, and report text comes from
+  `writers.WriteResult.Display`.
+- Drift and actual cost are set during enrichment. A handler that reads them
+  from `Session.Rows()` must answer `503 not_ready` until `Session.IsReady()`.
+- `RedactJSON` is one pass with no restore step. A map whose keys are data
+  needs `engine.DataKeyed` or `datakey:"true"`, or its records vanish. Do not
+  add a second credential-name list or a payload-specific redactor.
+- Install progress is a per-operation SSE stream, never the overview bus.
+  Settings GET uses `writePlainJSON` with secret values absent.
+- Recommendation detail and history endpoints read the session's last
+  successful query and never call the plugin again, because ids can change on
+  every call (`specs/1921-recommendation-history-web/`).
+- `GET /api/estimate/baseline` returns a provider failure as HTTP 200 with
+  `status: "unavailable"`, never a 5xx that carries data.
+- Run status is one `webui.RunStatus` on the session; do not keep a second
+  store. A failed preview sends the browser only "Preview failed". A preview
+  whose added rows fail to price is an error (`errPreviewPricing`);
+  `NO_COST_DATA` alone is not.
+- `renderRoute` moves focus to the new `h2` only if no `focusin` fired since
+  the route started. Errors announce through `#view-announcer`, and the error
+  section carries no live-region role (`frontendtest/route_focus.test.mjs`).
+- What-If property policy (`specs/2021-estimate-pricing-inputs/`): identity
+  keys are exact matches, never suffixes. A new mapping in
+  `estimate_inputs_mappings.go` needs its row in the provenance test.
+- Proxy access (`specs/2011-web-allowed-host-trusted-proxy/`):
+  `webui.ValidateAccess` is the one rule and the bind stays `127.0.0.1`. New
+  root flags also change `internal/cli/testdata/schema-root.golden.json`.
+- Cluster web hook (`specs/2021-cluster-web-hook/`): uses
+  `Session.beginQueryWithin(ctx, 0)`, not the 2-minute `queryTimeout`. A
+  discovered policy file is named by tier, never by path.
+- The Config page and `config set` write through `config.PatchFile`, never
+  `Config.Save` (it folds in environment variables and drops comments). A
+  caller mistake is `config.InvalidChangeError` (400); other write errors are
+  a generic 500. A new settable key needs a `config.KnownSettings` entry and a
+  `defaultValue` case, which makes it a web surface for Principle VII.
 
 ### Registry (`internal/registry/`)
 
@@ -1045,470 +773,174 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   `ListLatestPlugins` order, sorted by name (router priority ties rely on it).
 - With `region` in `plugin.metadata.json`, discovery looks for
   `finfocus-plugin-<name>-<region>` first.
-- Installs are atomic (`stage.go`, #2294): `installRelease` extracts, finds the
-  binary, and writes metadata in `<plugins>/<name>/.finfocus-staging-*`, then
-  renames it to the version directory. `--force` moves the old version to
-  `.finfocus-replaced-<version>` first and puts it back if the rename fails.
-  Before the swap, `keepInstalledFiles` hard-links (or copies) into the staged
-  tree every old file the archive does not ship, as extracting over the old
-  directory did: the aws-public router downloads regional binaries beside
-  itself, and `plugin.metadata.json` lives there too. No filename table; the
-  archive wins on a clash, and a failure fails the install. With no
-  `--metadata`, the installed metadata also picks the asset (`installMetadata`).
-  Discovery never lists staging and lists a replaced copy as its version only
-  while that version directory is missing (`discoveredVersion`, matching
-  `VersionOnDisk`); `RemoveOtherVersions` and the filesystem fallback of
-  `Remove` skip both names (`isInstallWorkDir`). Install, `Remove`, and
-  `RemoveOtherVersions` run recovery first under the plugin lock: staging is
-  removed, and a replaced directory is restored when its version is missing
-  (never deleted then). Deleting a version deletes its replaced copy first
-  (`removeVersionDir`) and stops if that fails, so a removed version cannot
-  come back. Provenance is saved after the rename, so the provenance-failure
-  rule below is unchanged.
-- Only a confirmed checksum mismatch is fatal, unless secure plugin mode is on
-  (see "Secure plugin mode" above); `--skip-checksum` exists.
-  The dashboard catalog path does not offer that flag. A missing
-  `checksums.txt` warns and continues on the CLI and returns
-  `ErrChecksumUnavailable` on the web path unless the person accepts it.
-  The web planner reports a zero-asset release as a fallback so confirmation
-  can name both versions. The confirmed install is an explicit `name@version`
-  of the fallback, so `AcceptFallbackVersion` stays unset. The installer
-  still does not swap an explicit version on its own.
-- `FINFOCUS_CATALOG_FILE` overlays the embedded catalog for `GetPlugin` and
-  `GetAllPluginEntries` (read each call, not cached). `ListPluginsFromRegistry`
-  stays on the embedded catalog. `FINFOCUS_GITHUB_API` replaces the GitHub API
-  base. Both are test seams, not custom registries.
-- Custom registries (`specs/2022-custom-plugin-registries/`, #1766) are global
-  config only: `plugin_registries` and `plugin_registry_confirmations`. A
-  project overlay that names either key fails the merge, and the
-  working-directory fallback supplies none. An index is HTTPS with no
-  credentials, query, or fragment; redirects must stay on that HTTPS origin;
-  the body limit is 1 MiB and the deadline is 10s. An optional SHA-256 pin
-  covers the index bytes. Validation uses the embedded finfocus-spec schema.
-  A custom entry is `community` or `experimental`, never `official`, and it
-  cannot shadow a built-in name. A name offered by two sources is left out of
-  the catalog. Installs require `checksums.txt` and cannot skip or accept a
-  missing checksum. A failed provenance save fails that install: a new
-  version directory is removed, and a forced overwrite is left on disk.
-  The dashboard sets Force when the planned version directory already
-  exists (`registry.VersionOnDisk`, which also counts a moved-aside copy that
-  the install restores), including a custom install, so a retry can reload
-  it. A call
-  with no version keeps the already-installed error. `plugin registry install` rejects an
-  invalid `FINFOCUS_SECURE_PLUGINS` value before it installs (exit 2).
-  The first install from a source needs its name typed;
-  editing that source clears the confirmation. The Plugins dialog focuses
-  `#plugin-registry-confirmation` in that case and puts the disabled reason
-  in `#plugin-confirm-reason` (missing checksum, unverified source, or a
-  typed name that does not match). An empty registry list says to add a
-  name and an HTTPS index URL. `plugin update` refuses a
-  plugin whose installed record names a custom registry. Web install and
-  update both use `PluginInstall` when the request names a registry. MCP
-  exposes `plugin registry list` only; add, remove, and install take
-  positional arguments and stay off the tool list.
-- Monorepo plugins (`tag_prefix: "kubernetes-"`): "latest" is the highest
-  prefixed stable semver, never `/releases/latest`; installs use the canonical
-  version; the entry needs `asset_hints.asset_prefix`.
-- A latest release with no assets yet (release-please publishes before the
-  archives upload) is replaced by the newest earlier release with assets. An
-  explicit version is never swapped; it returns `*NoAssetsError`
-  (`ErrReleaseHasNoAssets`), which the CLI's version fallback still handles.
-- `DefaultPluginDir()` is `config.New().PluginDir` (`FINFOCUS_PLUGIN_DIR`,
-  then `plugin_dir`, then the plugins directory under the resolved home).
-  Install and discovery share it.
-- Plugin names (`specs/2278-plugin-name-conformance/`): a client has an
-  `InstallName` (set by `openPlugin`), catalog `Aliases`
-  (`RegistryEntry.Aliases`, read through `CatalogAliases`), and the reported
-  `Name`. Every name a user types (routing `name`, `--adapter`,
-  `--usage-source`/`--allocator`, `scoring.plugin`) goes through
-  `pluginhost.MatchesName` or `ResolveName` (precedence install, alias,
-  reported); never compare it to `client.Name`. Output keeps the reported
-  name. A plugin's old name belongs in the catalog's `aliases`, never in Go
-  code; `ValidateCatalogNames` keeps every name and alias unique, and
-  `builtinNames` reserves aliases from custom registries too.
-  Two installs reporting one name are two plugins (#2300): router matches,
-  batch groups, rate-limit marks, recommendation targets, and the Supports
-  cache key on the `*Client`, and `/penv-` digests on the install name too.
-  Never group or key engine work by `Client.Name`.
-  `Open(ctx, name)` filters by install name or alias without a launch; any
-  other name opens every plugin and keeps only those reporting it (commands
-  such as `cost projected` have no engine-side adapter filter).
-  `config routes test` simulates only installed plugins (install name or
-  alias). A reported name that differs from the install name is warned once
-  per process (`ResetNameMismatchWarningsForTest`). The `plugin conformance`
-  name checks (`Name_*`) only pass or warn: `StatusWarn` never changes the
-  exit code or certification, and a check that cannot run warns rather than
-  skips, because `Certify` counts every skip as unverified.
+- `DefaultPluginDir()` is `config.New().PluginDir`; install and discovery
+  share it.
+- Installs are atomic (`stage.go`, #2294): staged in
+  `.finfocus-staging-*`, then renamed; `--force` moves the old version to
+  `.finfocus-replaced-<version>`. `keepInstalledFiles` carries over old files
+  the archive does not ship (no filename table). Discovery and removal skip
+  both work-dir names (`isInstallWorkDir`), and recovery runs first under the
+  plugin lock.
+- Only a confirmed checksum mismatch is fatal, unless secure plugin mode is
+  on. The dashboard never offers `--skip-checksum`. The installer never swaps
+  an explicit version on its own.
+- A latest release with no assets yet is replaced by the newest earlier
+  release with assets; an explicit version returns `*NoAssetsError`.
+- Monorepo plugins (`tag_prefix`): "latest" is the highest prefixed stable
+  semver, never `/releases/latest`; the entry needs
+  `asset_hints.asset_prefix`.
+- `FINFOCUS_CATALOG_FILE` and `FINFOCUS_GITHUB_API` are test seams, not custom
+  registries.
+- Custom registries (`specs/2022-custom-plugin-registries/`): global config
+  only; a project overlay naming `plugin_registries` fails the merge. Entries
+  are never `official` and cannot shadow a built-in name. Installs require
+  `checksums.txt`. `plugin update` refuses a plugin installed from one. MCP
+  exposes only `plugin registry list`.
+- Plugin names (`specs/2278-plugin-name-conformance/`): every name a user
+  types goes through `pluginhost.MatchesName` or `ResolveName`; never compare
+  it to `client.Name`. Never group or key engine work by `Client.Name`: key on
+  the `*Client` (#2300). An old name belongs in the catalog's `aliases`, never
+  in Go code. `Name_*` conformance checks only pass or warn.
 
 ### Router (`internal/router/`)
 
 - A `$0.00` result is valid and does not fall back; only nil/empty does.
-- Routing entries are resolved to clients once in `NewRouter`
-  (`configFor`, keyed by client); `UnmatchedEntries` lists the rest, which
-  `createRouterForEngine` warns about unless they name an installed plugin
-  that was not loaded. With one plugin, a feature rule cannot keep it off a
-  feature: an empty router result falls back to every client.
-- Higher priority number wins. No routing config means no router. The engine
+- Higher priority number wins. No routing config means no router; the engine
   then asks every client whose advertised providers include the resource, or
-  that advertise none. The same filter applies when a configured router returns
-  no matches. The match uses the provider extracted from the type. When
-  `ResourceDescriptor.Provider` differs, that name counts too: Terraform labels
-  an unmapped type `custom`. An empty `SupportedProviders` list or `*` still
-  receives the fallback. Do not add a provider-name table; comparison uses
-  `resourcetype.NormalizeProvider`.
-- A plugin that lists capabilities is offered a routed feature (projected,
-  actual, batch, recommendations, carbon) only when it lists the capability
-  `supportsCapability` sends for it (`advertisesFeature`, applied in
-  `filterUnsupportedPlugins` for router and fallback matches alike). The one
-  rule is `pluginhost.Client.AdvertisesCapability` (fail-open only for a plugin
-  that listed no capability at all: `PluginMetadata.CapabilitiesDeclared` marks a
-  list made only of values core drops, such as COST_PARSE, which advertises
-  nothing; legacy `ProjectedCosts`-style names normalized), which the router's
-  `matchesCapabilities` also calls; each layer keeps its own feature mapping
-  (the router routes BatchCost on `batch_cost`, the engine checks the query's
-  capability). A plugin that lists none stays offered, except for carbon. So
-  usage-only (prometheus) and scorer-only plugins never get a pricing
-  `Supports` and never appear in a decline note. EstimateCost, pricing-spec
-  discovery, and recommendation history still try every client; they add
-  nothing to cost notes.
+  that advertise none. An empty router result uses the same fallback.
 - Provider means the billing cloud. `resourcetype.NormalizeProvider` holds the
-  only alias table (`aws-native`→`aws`, `azure-native`/`azurerm`→`azure`,
-  `google-native`/`google`→`gcp`); never split a type token for a provider
-  anywhere else. `resource_type` keeps the package, so `aws-native:*` patterns
-  still match.
+  only alias table; never add a provider-name table or split a type token for
+  a provider elsewhere.
+- `pluginhost.Client.AdvertisesCapability` is the one capability rule. It
+  fails open only for a plugin that listed no capability at all
+  (`CapabilitiesDeclared`). Usage-only and scorer-only plugins never get a
+  pricing `Supports`.
+- Routing entries resolve to clients once in `NewRouter`;
+  `UnmatchedEntries` lists the rest.
 
 ### Engine (`internal/engine/`)
 
-- `hoursPerMonth = 730`. Pricing-spec `per_day` uses 30 days (720 h). Do not
-  "fix" one against the other: both are AWS's own conventions.
-- JSON/NDJSON error codes are `PLUGIN_ERROR`, `VALIDATION_ERROR`,
-  `TIMEOUT_ERROR`, and `NO_COST_DATA` (`types.go`); `NO_COST_DATA` is not an
-  error.
+Pricing and plugin calls:
+
+- `hoursPerMonth = 730`; pricing-spec `per_day` uses 30 days (720 h). Do not
+  "fix" one against the other.
+- Error codes are `PLUGIN_ERROR`, `VALIDATION_ERROR`, `TIMEOUT_ERROR`, and
+  `NO_COST_DATA` (`types.go`); `NO_COST_DATA` is not an error.
 - A failed plugin call keeps the gRPC status as `<Code>: <message>`
-  (`pluginRPCError`). Only an empty projected result is `no cost data
-  available`. AWS region precedence is in Pulumi Integration (the resource's own
-  region, availabilityZone, or ARN, then its provider's region, then
-  `AWS_REGION`/`AWS_DEFAULT_REGION`); core never reads stack config directly.
-  A fixed-cost type with no SKU property, including
-  `aws:ec2/natGateway:NatGateway`, gets one from `skus.ResolveSKU`. An empty
-  SKU is rejected before pricing (`resource.sku is required`) and the row
-  then shows no price.
-- Overview actual enrichment copies `ResourceID` into `pulumi:cloudId`, and
-  fills `pulumi:urn` and `pulumi:created` when those properties are empty,
-  before `GetActualCost`. The row's own properties are not rewritten. Cost
-  actual already receives those keys from `MapStateResource`. Without the
-  cloud id, a plugin can estimate a monthly figure instead of the measured
-  window total the Cost page shows.
-  The request `From` is clamped to the row's `CreatedAt` when that falls
-  inside the window (`actualRequestStart`), because plugins trust an explicit
-  Start over `pulumi:created`; without it a resource made yesterday was
-  charged for the whole month. `ActualCost.Period` keeps the display window.
-  An imported row (`External`) is not clamped: its `CreatedAt` is the import
-  time. A clamped row records `ActualCost.BilledDays`, and the delta
-  extrapolation divides by that instead of the day of month.
-  `cost actual` and the web Cost page get the same clamp per resource in
-  `actualFromPlugin` (`resourceActualStart`, from `pulumi:created` and
-  `pulumi:external`); the result keeps the requested `StartDate` and
-  `CostPeriod`, and `windowDailyCosts` rebuilds `DailyCosts` over that window
-  (zero before the creation day), because `distributeDailyCosts` and
-  `AggregateResultsInternal` index the series from `StartDate`. A resource
-  created at or after `to` gets a local $0 result and no plugin call
-  (`Start == End` fails SDK validation). A batch has one start, so an
-  actual batch is sent per start (`actualBatchStart`): the window start, or
-  a creation time inside the window truncated to the hour, so one deploy's
-  resources share a batch. `keepRequestedWindow` then widens each row back
-  to the requested window, as the unary path does. The hour is safe only
-  because every `batch_cost` plugin (aws-ce, opencost, cloudzero) prices
-  from recorded billing; list-price plugins such as aws-public are unary
-  and get the exact time (`TestActualCostAndErrorsNonBatchPluginStaysUnary`).
-- Actual batch (`specs/2017-actual-cost-batch/`): `batchActualCosts`
-  (`actual_batch.go`) is the one batch step for actual cost. Both
-  `GetActualCostWithOptions` and `GetActualCostWithOptionsAndErrors` (which
-  backs `cost actual`, `cost history collect-daily`, web, and overview) call
-  it. It returns a verdict per resource index: a result, `ErrNoCostData` for
-  a row with no data, the item error, or `errBatchRateLimited`. The AndErrors
-  path hands the verdict to `getActualCostForResource`, which uses it in
-  place of that plugin's unary call, so fallback, state estimate,
-  placeholders, and `ErrorDetail`s match the unary path and the plugin is not
-  asked twice, except for an `Unavailable` item or one the batch never
-  answered (`batchResult.unanswered`: its call failed, or its descriptor is
-  over the SDK limits, which would fail the whole BatchCost); those get no
-  verdict and are priced alone. `actualBatchPlugins` picks each resource's
-  batch plugin from the ActualCosts route and the `--adapter` filter, the
-  same first plugin the per-resource chain asks, and batches only when that
-  plugin has `batch_cost`. Daily costs are rebuilt from the resource's own
-  start, not the hour. `resourceBatchError` keeps every item's gRPC code as a
-  status for that check. `GetActualCostWithOptions` keeps its older rule: only results
-  and rate limits count; other item errors retry unary. Overview asks one
-  resource per call, so it sends one-resource batches. An actual batch
-  descriptor carries `arn` (`proto.ActualCostARN`), which unary sends as the
-  request `arn`; without it an ARN-matched plugin cannot identify the row.
-- Projected diff (`cost projected`): replacement steps sharing a URN are
-  collapsed into one `update` (`collapseReplacements`), or the old resource
-  counts twice. Both sides use the same basis and the same plan-wide `ref.*`
-  resolution. Unpriced `pulumi:` types are left out.
-- Usage profile (`specs/630-usage-profile/`): `--profile`, then
-  `FINFOCUS_PROFILE`, then `cost.profile` on the merged config
-  (`InitializedGlobalConfig`). `config.New` has no project overlay, so
-  estimate, overview, and the dashboard must not read the profile from it.
-  An omitted `cost.profile` is no preference. A present empty value fails
-  validation. The interactive recommendations view names the same profile.
-  The environment variable is not
-  copied into the config file. Opt-in engines are projected, recommendations,
-  forecast, estimate, cluster run-rate, overview, the dashboard engine, and
-  `analyzer serve`. `cost actual` and `cost history collect` stay unspecified.
-  The hourly-rate lookup inside actual cost passes UNSPECIFIED even when the
-  engine has a profile. A set profile skips projected `BatchCost` because
-  `BatchCostRequest` has no field, and appends `/profile-dev|prod|burst`
-  after the other cache suffixes. Unspecified adds nothing. Do not set the
-  profile inside `newEngineWithCache`.
-- `ResourceExhausted` is a rate limit, not a reason to switch plugins.
-  Projected and actual cost retry that same plugin (`retryRateLimited`,
-  three attempts) before the fallback log. A wait uses the caller context.
-  `ErrorDetail.retry_after_seconds`, when set, is the wait; otherwise the
-  wait is bounded jitter. Each attempt still gets its own
-  `perResourceTimeout` where that timeout already applied. A batch that
-  returns `ResourceExhausted`, or per-resource code 8, is retried as a
-  batch. Those resources are not sent back through `GetProjectedCost` or
-  `GetActualCost` on the rate-limited plugin. A deadline that fires during
-  the wait stops the chain. `priceChunk` gives RPC-level and per-item rate
-  limits one shared three-attempt budget, resends only the still-limited
-  resources, and splits each retry by the smallest `MaxBatchSize` seen. A
-  later chunk's ordinary failure keeps earlier rate-limit markers: only the
-  unfinished rows get an error, because callers ignore results when
-  `executeBatchForPlugin` returns one.
-- Cost history (`internal/history`, `cost history *`): files are
-  `<project>@<stack>.history.db`, separate from the resource-observation
-  `history.db`. Both use one directory: `FINFOCUS_HISTORY_DIR`, then
-  `cost.history.directory`, then `<ResolveConfigDir()>/history`.
-  A project-tier `cost.history.directory` is ignored with a warning when it
-  is absolute, has `..`, or resolves (symlinks followed on the deepest existing
-  ancestor, against the working directory) outside the project root, or when
-  an entry named `history.db*` or containing `.history.db` (including the
-  `.compact-*` compaction temp) or named `daily.db*` / containing `.daily.db`
-  is a symlink or not a regular file
-  (rechecked after `MkdirAll`; a swap after the check is not covered). The gate
-  takes the project dir that built the config (`initHistoryFromConfig`'s
-  `projectDir`; the analyzer passes its own, never the process-global one) and
-  judges the overlay value from `config.ProjectHistoryDirectory`; global tier and the
-  env var are trusted. The working-dir fallback is made absolute.
-  `collect` fails a checkpoint rather than store an inaccurate
-  total (#549). `cost history collect-daily` (`specs/1924-daily-actuals/`)
-  writes `<project>@<stack>.daily.db` and does not bump `costSchemaVersion`.
-  It stores plugin buckets that have a timestamp, grouped by UTC day and
-  currency. `DailyCosts` stays the even split of `TotalCost` for `cost actual`
-  and is not written. A bucket with no timestamp stores nothing and does not
-  split `TotalCost`. Re-collect replaces only days in the new response.
-  `auto_prune` plus `max_age_days` drops older daily points except for a
-  resource that failed this run; `max_snapshots` does not apply.
-  `RetainDailyObservations` keeps that cache entry off the total-only key.
-  Opening either file as the other store fails. The command is MCP-excluded
-  and has no web handler. `internal/history` must not import `engine` or `ingest`.
-  The dashboard draws that timeline in `internal/webui/static/history.js`.
-  Visible amounts are `display` strings. SVG geometry uses stored totals
-  and the numeric budget, and the chart is `aria-hidden` because the
-  captioned table is the text alternative. A resource series file is named
-  from the URN's project and stack (`loadDetailHistory`); view and diff use
-  the session stack plus the working directory's Pulumi project. An instance
-  URN alone does not set `snapshot.StackName`. Only a `pulumi:pulumi:Stack`
-  resource does, and otherwise the session uses `--stack`.
-  `FINFOCUS_HISTORY_ENABLED=false` disables the resource-observation store
-  and does not disable cost-timeline reads.
-  The overview and `cost actual` interactive detail views load one resource's
-  series from that database only after Enter (`internal/tui/detail`). An empty
-  stack or a missing database returns `detail.ErrHistorySkipped` and the
-  section is omitted. Any other error stays
-  inline; `r` retries that load and leaves the detail view open. Replies carry
-  the model pointer and a generation so a late fetch cannot fill a newer view.
-  History subcommands reuse the parent `--stack`. `cost history export` takes
-  `csv`/`ndjson` through the root `--format` by rewriting it in `Args` before
-  `ax.Execute` resolves the mode. `pulumi stack history` is read in pages of
-  100 until a page adds no new version; a short page is not the end, and the
-  CLI's default page is only 10 updates.
-- `--explain`, `--pricing-spec-fallback`, and estimate-TUI discovery call
-  `GetPricingSpec`; disabled runs never call it, and each call has a 5s
-  deadline. `--explain` and the projected fallback ask `pricingSpecMatches`:
-  the projected route (router or fallback, same order) checked as
-  `PricingSpec`, so only plugins listing `pricing_spec` are asked and a
-  spec-only plugin is not lost to the `projected_costs` gate. The router routes
-  the `PricingSpec` feature (`router.PricingSpecRoute`, not a Feature a rule can
-  list) by the `ProjectedCosts` rules and the `pricing_spec` capability, so a
-  spec-only plugin survives a configured router that also matches a
-  projected-capable one. Never reuse the projected matches for it; a stopped
-  chain still asks none. When a configured router routes the projected feature
-  to plugins and none lists `pricing_spec`, the lookup stays empty rather than
-  taking the all-clients fallback, which would reach a plugin the routing
-  excluded. Every `Supports` probe has its own deadline
-  (`supportsDeadline`, 5s); a stalled probe fails open and is not cached. A `$0` rate is a price; a plugin must answer `zero_cost` or an
-  error for "no price". Tiers are graduated, and tiers that do not cover the
-  whole quantity fall through to YAML.
-- `cost forecast` (`specs/626-cost-forecast/`) does not change `cost projected`
-  totals. A blank currency is USD.
+  (`pluginRPCError`). An empty SKU is rejected before pricing; fixed-cost
+  types get one from `skus.ResolveSKU`.
 - `checkPluginSupports` caches per client, provider, type, region, SKU,
-  feature, and attributes digest. SKU must stay in the key, or one SKU-less
-  answer poisons every SKU in that region. The SDK's "not implemented" reason
-  is fail-open, like `Unimplemented`. `InvalidArgument` from `Supports` is a
-  decline: it is cached as unsupported, the reason is shown, and no pricing
-  RPC follows. `Unavailable`, `DeadlineExceeded`, and `Canceled` stay
-  fail-open and are not cached. Do not add a provider-name table here.
-  The request carries `capability` from `supportsCapability(feature)`
-  (`ProjectedCosts` and `BatchCost` send PROJECTED_COSTS; `ActualCosts`,
-  `Carbon`, `Recommendations`, `PricingSpec` their own; anything else
-  UNSPECIFIED). The feature already fixes the cache key, so no new suffix.
-  Batch grouping routes on `BatchCost` for both query types, but an actual
-  batch checks Supports as `ActualCosts` (`batchSupportsFeature`), or a
-  batch-capable fallback would take an actual-only plugin's resources.
-  EstimateCost does not call Supports. A plugin may decline projected and
-  support actual for one type (aws-ce, #2072).
-- Plugin `expires_at` sets a per-entry TTL (capped at 7 days; a past time skips
-  caching). A plugin whose price depends on its own environment must send
-  `expires_at` = now, because the cache key cannot see it.
-- Cache hits append "(cached)", with a leading space, to the adapter. A
-  corrupt cache is deleted and recreated. `cost.cache.lru_enabled` wraps
-  Bolt in `cache.TieredStore`.
-- Actual-cost keys (`cache.BuildActualKey`) carry each window bound in UTC,
-  a date at UTC midnight and RFC3339 otherwise, and end in `/actual-v2`
-  before `/penv-`. Bump that segment whenever a key could name a different
-  window or result than before: older entries keep matching otherwise (a
-  pre-v2 date-only key named sub-day windows too).
-- Budget health: OK < 80%, WARNING 80-89%, CRITICAL 90-100%, EXCEEDED > 100%;
+  feature, and attributes digest; SKU must stay in the key. `InvalidArgument`
+  is a cached decline. `Unimplemented`, `Unavailable`, `DeadlineExceeded`, and
+  `Canceled` fail open, and the last three are not cached. An actual batch
+  checks Supports as `ActualCosts` (`batchSupportsFeature`).
+- `ResourceExhausted` is a rate limit, not a reason to switch plugins: retry
+  the same plugin (`retryRateLimited`, three attempts), and retry a batch as a
+  batch.
+- Pricing spec: only plugins listing `pricing_spec` are asked, through
+  `pricingSpecMatches`; never reuse the projected matches. A `$0` rate is a
+  price. Each call has a 5s deadline.
+- `GetBudgets` skips a client that does not advertise `budgets`.
+
+Cache:
+
+- Anything stored in cached `[]CostResult` JSON or that changes what a key
+  holds needs a key suffix bump (`/pricing-v1`, `/recs-v3`, `/actual-v2`).
+- Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
+  price depends on its own environment must send `expires_at` = now.
+- Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and
+  recreated.
+- A set usage profile (`specs/630-usage-profile/`) skips projected `BatchCost`
+  and appends `/profile-*`. Read the profile from the merged config
+  (`InitializedGlobalConfig`), never `config.New`, and do not set it inside
+  `newEngineWithCache`. `cost actual` and `cost history collect` stay
+  unspecified.
+
+Actual cost:
+
+- Overview enrichment sends `pulumi:cloudId`, `pulumi:urn`, and
+  `pulumi:created` without rewriting the row's own properties.
+- The request start is clamped to the resource's creation time inside the
+  window (`actualRequestStart`, `resourceActualStart`); the result keeps the
+  requested window. Imported rows (`External`) are not clamped. A resource
+  created at or after `to` gets a local $0 result and no plugin call.
+- `batchActualCosts` (`actual_batch.go`, `specs/2017-actual-cost-batch/`) is
+  the one batch step. Batches are sent per start hour; that is safe only
+  because every `batch_cost` plugin prices from recorded billing. A batch
+  descriptor carries `arn`.
+
+Budgets:
+
+- Health: OK < 80%, WARNING 80-89%, CRITICAL 90-100%, EXCEEDED > 100%;
   aggregation takes the worst.
-- Tag budgets (#2319): `CostResult` has no tags, so each command puts
-  `budgetSpend.Tags` (resource ID to tags) beside its results, built by
-  `engine.BudgetTagIndex` from the descriptors it priced (the month-to-date
-  request for `cost actual`) or `engine.BudgetTags` per overview row. Tags are
-  `proto.ResourceTags` (`tagsAll`, else `tags`, no secrets) with
-  `proto.UserTags` laid over it (a preview can pair a stale `tagsAll` with new
-  `tags`), minus credential names. `cost actual` evaluates ungrouped results:
-  a grouped row's aggregate ID matches no tags. A new command that evaluates scoped budgets must fill `Tags`, or its
-  tag budgets read $0.
-- Budget spend basis (#2271, #2275): every evaluation names an
-  `engine.SpendBasis`. `SpendBasisFullPeriod` (cost projected, overview,
-  `BuildConfigBudgetResult` for TUI and web) is a monthly estimate: its
-  forecast is the amount itself, never extrapolated by day of month, and the
-  box labels it `Projected:`. `SpendBasisMonthToDate` (cost actual) is spend
-  since local midnight on the 1st; `actualBudgetSpend` prices that window in one
-  extra query unless `--to` is unset and `--from` is the first of the month.
-  Scoped budgets count `SpendBasis.CostOf` (`TotalCost` or `Monthly`), never a
-  field chosen inline.
-- `GetBudgets` skips a client that does not advertise `budgets`
-  (`pluginhost.CapabilityBudgets`). `Unimplemented` is logged at debug and
-  adds nothing to `BudgetResult.Errors`. Any other plugin error is still
-  recorded and, when no budget comes back, fails the call.
-- Recommendations: `Recommendation.ID` is the dismissal id. The cache key hashes
-  inputs plus dismissed ids; `--include-dismissed` still sends excluded ids and
-  adds `/include-dismissed`.
+- Every evaluation names an `engine.SpendBasis` and counts
+  `SpendBasis.CostOf`, never a field chosen inline. `SpendBasisFullPeriod` is
+  never extrapolated by day of month.
+- A command that evaluates scoped budgets must fill `budgetSpend.Tags`
+  (`engine.BudgetTagIndex`), or tag budgets read $0 (#2319). `cost actual`
+  evaluates ungrouped results.
+
+Recommendations:
+
+- `Recommendation.ID` is the dismissal id. Plugins may mint new ids on every
+  call.
 - Recommendation order (#2340) is `engine.CompareRecommendations`: savings
   descending, then logical name, resource ID, action type, description; never
-  the id (aws-public mints one per call). The engine sorts fresh and cached
-  results, and the `--include-dismissed` merge re-sorts after appending map
-  entries. A user-chosen sort (`--sort`, `viewmodel.SortRecommendations`) must
-  be stable and break ties with it; never add a second savings sort. The table
-  renderer re-sorts only when `RecommendationsResult.SortedBy` (display only,
-  `json:"-"`) and `Scoring.OrderedBy` are empty, so a `--sort` order survives.
-- `dismiss` and `snooze` with `--pulumi-json` look the id up before saving
-  (`findDismissedRecommendation`, #2057) so the record carries `LastKnown`,
-  which `--include-dismissed` and the overview dismissed count need. The match
-  is on id only; any miss or failure still dismisses, with no snapshot, and
-  logs at debug. The lookup, and the cache it opens, run inside the
-  `ax.Perform` commit, so `--dry-run` sends and creates nothing. An id that is
-  already dismissed is looked up with `GetRecommendationsIncludingID`, which
-  drops it from the excluded ids: the spec omits an excluded id even with
-  `include_dismissed`. Overwriting a record without details keeps its earlier
-  `LastKnown`. The `--include-dismissed` merge hides a record only when an
-  active recommendation has its id, or its resource, action type, and
-  description together. aws-public mints new ids on every call, so a lookup
-  matches only when the recommendations cache serves the answer the user saw.
-  Tests swap plugins with `SetDismissPluginOpenerForTest`.
-- Recommendations page through every plugin call (`fetchRecommendationPages`,
-  `maxRecommendationPages` = 100). A repeated token, a page past the cap, or a
-  page error fails that request: a sequential plugin drops all its rows, and a
-  batch drops only its own pages while completed batches stay. Either way one
-  plugin error is recorded, and a failed batch stops later batches. Each page
-  RPC has its own `recommendationPageTimeout` (2 minutes, far above
-  `perResourceTimeout`, because a page covers up to 100 targets); a stalled page
-  is a plugin error. A cancelled context stops between pages. A result with
-  plugin errors is not cached, and a cached entry that has errors is bypassed.
-- `cost recommendations history` (`specs/1729-recommendation-history/`) merges
-  plugin `GetRecommendationHistory` events with the local dismissal record.
-  It queries every connected plugin, including when that id has no local
-  record, and does not need a Pulumi plan. `Unimplemented`, an empty result,
-  and any other plugin failure are logged and local history stays. A failure
-  other than `Unimplemented` also returns one warning,
-  `<plugin>: recommendation history unavailable`, with no plugin error text.
-  The CLI renderer ignores that slice. Each plugin
-  call uses `perResourceTimeout`. A plugin that hits that deadline, or that
-  returns `Canceled` or `DeadlineExceeded` on its own, is skipped. Only the
-  caller's context being canceled or past its deadline aborts the query. The
-  read copies events before sorting and does
-  not write `dismissed.json`. `actor` on `config.LifecycleEvent` is omitted
-  when empty, so older files load with no migration. A missing timestamp sorts
-  after dated events. A timestamp or expiry that is present but invalid drops
-  that event only. Events match on action, reason, note, time, and expiry;
-  a named actor replaces a blank one, and different actors are both kept.
-- Spot badge (`specs/1836-spot-badge/`): `CostResult.PricingCategory` and
-  `SpotInterruptionRisk` come from the spec fields on the projected and
-  estimate paths. `engine.SpotDisplay` (built on `SpotRiskDisplay`, which
-  recommendations use alone) is the only label builder (`SPOT · risk 0.12`; DYNAMIC with risk <= 0 is `risk unknown`; any other
-  category is empty). Every renderer reads `OverviewRowResult.SpotDisplay` or
-  `EstimateDisplay.BaselineSpot/ModifiedSpot`; never rebuild the label. Core
-  knows only DYNAMIC. Adding a field that is stored in `[]CostResult` cache
-  JSON needs a cache key suffix, as `/pricing-v1` did.
-- Spot savings (`specs/1838-spot-savings/`): the on-demand price is the
-  plugin's `on_demand_equivalent_monthly_cost`, read by presence (`*float64`),
-  never by value; core has no twin call or estimate. `SpotDisplay` takes
-  `SpotSavingsPercent` and appends `-62% vs on-demand` or `spot savings
-  unavailable`. An on-demand price of 0 has no percentage and is the
-  unavailable case, never `0%`. A result that is not finite or exceeds 999% is
-  also unavailable, and `-100%` prints only when spot is exactly 0. `proto.OnDemandEquivalent` drops the field off
-  DYNAMIC and non-finite or negative values. The field joined `/pricing-v1`
-  without a new suffix because that suffix has not shipped; a released cache
-  would need `/pricing-v2`.
-- Spot follow-ups (`specs/2010-spot-followups/`): the analyzer cost diagnostic
-  appends `CostResult.SpotDisplay()` after ` | ` (DYNAMIC only; other results
-  stay byte-identical). The projected TUI Cost column widens to its longest
-  cell past 15 characters so `SPOT` survives a 7-figure cost. The web
-  `spotBadge` lives in `static/spot.js`; node harnesses link it through
-  `frontendtest/view_linker.mjs` (their fake `app` module has only `el`).
-- Spot recommendations (`specs/2014-spot-recommendations/`): a plugin marks a
-  move to spot with `Recommendation.pricing_category` DYNAMIC and
-  `spot_interruption_risk_score`, mapped by the same `PricingCategoryLabel` and
-  `SpotRisk` as projected costs. `Recommendation.SpotDisplay()` is
-  `SpotRiskDisplay` (`SPOT · risk 0.12`) with no on-demand part, since the
-  savings column states the amount; every surface renders it. The dismissal
-  snapshot carries both fields (`NewRecommendationSnapshot`,
-  `RecommendationFromSnapshot`). The recommendations cache key ends in
-  `/recs-v3` (before the profile suffix); bump it when a stored field is
-  added, or when what a key holds changes (`/recs-v2` retired entries holding
-  only page one, `/recs-v3` answers given before targets carried attributes).
-  Recommendation targets carry `attributes` (`BuildAttributes`) as well as
-  tags, because the 50-tag cap drops nested values. Risk never reorders.
-- Scoring (`internal/scoring`, off by default) pseudonymizes identifiers by
-  default, only warns on failure, and never dismisses or hides anything.
-  Scorer-only plugins list no cost capability, so routing drops them before
-  `Supports` (see Router).
+  the id. The engine sorts fresh and cached results, and the
+  `--include-dismissed` merge re-sorts after appending. A user-chosen `--sort`
+  (`viewmodel.SortRecommendations`) must be stable and break ties with it;
+  never add a second savings sort. The table re-sorts only when
+  `RecommendationsResult.SortedBy` (`json:"-"`) and `Scoring.OrderedBy` are
+  empty, so a `--sort` order survives.
+- Every plugin call pages (`fetchRecommendationPages`, cap 100 pages). A
+  result with plugin errors is not cached.
+- `dismiss`/`snooze` look the id up inside the `ax.Perform` commit, so
+  `--dry-run` sends nothing; any miss still dismisses (#2057). Tests swap
+  plugins with `SetDismissPluginOpenerForTest`.
+- History (`specs/1729-recommendation-history/`) merges plugin events with the
+  local record, never writes `dismissed.json`, and returns warnings with no
+  plugin error text. Only the caller's context aborts the query.
+- Scoring (`internal/scoring`, off by default) pseudonymizes identifiers, only
+  warns on failure, and never dismisses or hides anything.
 
-- Blast radius (`specs/1736-dependency-blast-radius/`): the dependency graph
-  lives on `stackload.Snapshot` (`Graph()`, rebuilt by `WithPlan`), and
-  `engine.ComputeBlastRadius` feeds both the TUI and `GET
-  /api/overview/resource`. Edges are Pulumi's `DependingOn` link set without
-  `parent`: `dependencies`, `propertyDependencies`, `deletedWith`,
-  `replaceWith`, and `provider` (`resourceLinks` in `stackload/graph.go`). A
-  provider reference is `<urn>::<id>`, cut at the last `::`; without the
-  provider edge a cluster misses every workload deployed through it. Pulumi
-  records `dependsOn` a component as the component's members, so the graph
-  has no parent walk.
-  `OverviewRowResult.ParentURN` is cluster expansion, not dependencies. The
-  total is one basis: it leaves out deleting, unpriced, and component
-  dependents, and withholds itself on mixed currencies. Its copy (summary,
-  left-out note, cost cell, status label) is filled by `ComputeBlastRadius`
-  (`blast_radius_display.go`); the TUI and `overview.js` render those strings
-  and never format a number (FR-011b). A dependent with no row takes `Type`
-  and `Status` from its graph node; a preview step's component flag reads
-  `PulumiState.Custom` before the `pulumi:` prefix, which excludes
-  `pulumi:providers:` (providers are custom resources). The web publishes a
-  preview's graph only after `webData.commitPreview` prices its rows, so a
-  failed preview keeps the earlier graph with the rows the session keeps.
+Spot (`specs/1836-spot-badge/`, `1838`, `2010`, `2014`):
+
+- `engine.SpotDisplay` / `SpotRiskDisplay` are the only label builders; every
+  renderer reads the built string. Core knows only DYNAMIC.
+- The on-demand price is the plugin's field, read by presence. An on-demand
+  price of 0 is "unavailable", never `0%`. Risk never reorders.
+
+Diff, forecast, and history:
+
+- Projected diff collapses replacement steps sharing a URN into one `update`
+  (`collapseReplacements`).
+- `cost forecast` does not change `cost projected` totals. A blank currency is
+  USD.
+- Cost history (`internal/history`): files are
+  `<project>@<stack>.history.db` and `.daily.db`, separate from the
+  resource-observation `history.db`. `internal/history` must not import
+  `engine` or `ingest`. A project-tier `cost.history.directory` that leaves
+  the project root is ignored with a warning. `collect` fails a checkpoint
+  rather than store an inaccurate total (#549). `collect-daily` stores only
+  timestamped plugin buckets (`specs/1924-daily-actuals/`).
+  `FINFOCUS_HISTORY_ENABLED=false` disables only the resource-observation
+  store. `pulumi stack history` is read in pages of 100 until a page adds
+  nothing new.
+- Blast radius (`specs/1736-dependency-blast-radius/`): the graph lives on
+  `stackload.Snapshot`; edges are Pulumi's dependency links without `parent`.
+  `ComputeBlastRadius` fills all copy; the TUI and `overview.js` never format
+  a number. The web publishes a preview's graph only after its rows price.
+
+Known state (2026-12-01):
+
+- Open defects: #2345 (state estimate multiplies `CostResult.Hourly`, which is
+  `unit_price` for a projected result), #2346 (a row error drops the resource
+  from both overview totals), #2347 (actual fetches group rows before
+  returning them).
+- `OverviewRow.ProjectedPricingFailed` is set when a projected result reads
+  `NO_COST_DATA` but a plugin call failed. It does not by itself prove an
+  outage: aws-public 0.2.5 sets it for route tables and Elastic IPs
+  (rshade/finfocus-plugin-aws-public#476, #478).
 
 ### Overview Field Semantics (`internal/engine/overview_*.go`)
 
@@ -1530,175 +962,93 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   | Creating | no | yes | no | no |
   | Deleting | yes | no | no | no |
 
-- The Delta column always comes from `CalculateRowDelta()`, which is
-  status-aware; never compute it inline. Update/replace is projected(after)
-  minus the baseline projected(current) (`GetBaselineProjectedMonthlyCost`),
-  the same basis. It falls back to extrapolated actual only without a
-  baseline, and shows no delta without property diffs. Creating is
-  `+projected`, deleting is `-extrapolatedActual`, active is the drift delta.
-- `GetExtrapolatedActual()` and `ForceExtrapolateActual()` use 30 days
-  (stable deltas); `CalculateCostDrift()` uses calendar days. Do not unify
-  them.
+- The Delta column always comes from `CalculateRowDelta()`; never compute it
+  inline. Update/replace is projected(after) minus the baseline
+  projected(current). Creating is `+projected`, deleting is
+  `-extrapolatedActual`, active is the drift delta.
+- `GetExtrapolatedActual()` and `ForceExtrapolateActual()` use 30 days;
+  `CalculateCostDrift()` uses calendar days. Do not unify them.
 - `CostDrift == nil` is normal: day 1-2, drift under 10%, new or deleted, or
   created under 3 days ago.
-- TUI diff values are truncated to 40 characters (`truncateDiffValue`). State-only
-  mode marks projected costs with `*`; `p` runs a preview and updates rows in
-  place.
-- Totals text comes only from `OverviewTotals.Display()` (#2298): the table
-  footer, JSON `summary.display`, and the web totals bar. A total is `n/a` when
-  `ActualCoverage`/`ProjectedCoverage` count unpriced rows and no priced one;
-  a `$0` plugin price counts as priced. Coverage counts exactly the rows the
-  sums include; unpriced `pulumi:` types, creating (actual), and deleting
-  (projected) rows are not counted as unpriced, and live children never
-  count (a priced one only suppresses the no-price note). The TUI overview
-  shows no totals.
+- Totals text comes only from `OverviewTotals.Display()` (#2298). A total is
+  `n/a` when coverage counts unpriced rows and no priced one; a `$0` plugin
+  price counts as priced.
+- State-only mode marks projected costs with `*`; `p` runs a preview.
 
 ### Cluster Allocation (`internal/engine/cluster*.go`, `plugins/`)
 
 Specs 613-623 hold the details. Invariants:
 
 - Core never interprets Kubernetes. Nodes arrive from `GetStats` as ordinary
-  descriptors and are priced by the engine; grouping is string-map aggregation.
+  descriptors; grouping is string-map aggregation.
 - Run-rate prices with `GetProjectedCostWithErrors` and `Monthly`. A window
-  (`--from`/`--to`) prices with `GetWindowCost` and `TotalCost` only, labels the
-  period with `FormatWindow` (not `FormatPeriod`, which `cost actual` keeps),
-  and requires a source in historical mode (`ErrStatsModeMismatch`).
-- A `$0` or missing price is unpriced (aws-public returns `$0` for unknown
-  types). All nodes unpriced is fatal. A stats warning starting `incomplete:`
-  sets `Incomplete`.
-- Conservation is enforced in core (`VerifyConservation`, shared SDK rule)
-  even though the conformance suite checks it too.
-- Nodes are keyed by cluster and node name; the priceable `id` stays the
-  Kubernetes node name.
-- The idle row stays at `$0`: `ValidateAllocateResponse` needs one per priced
-  node. Fargate pods are their own priceables and never fold into idle.
-- `--namespace` and `--selector` both scope a report (`ClusterResult.Scoped`):
-  only workload rows are kept and idle is omitted, since capacity that
-  unselected pods use would otherwise read as idle. Conservation is checked on
-  the full allocator response before that filter. JSON keeps
-  `namespace_scoped` for `--namespace` only; `selector_scoped` is the separate
-  flag for `--selector`.
+  prices with `GetWindowCost` and `TotalCost` only, and labels the period with
+  `FormatWindow`.
+- A `$0` or missing price is unpriced. All nodes unpriced is fatal. A stats
+  warning starting `incomplete:` sets `Incomplete`.
+- Conservation is enforced in core (`VerifyConservation`), on the full
+  allocator response before any scope filter.
+- The idle row stays at `$0`. Fargate pods are their own priceables.
+- `--namespace` and `--selector` both scope a report: only workload rows are
+  kept and idle is omitted.
 - `plugins/kubernetes` and `plugins/prometheus` must not import core or each
-  other. Prometheus node identity copies the descriptor rules from
-  `plugins/kubernetes/usage/nodes.go`.
-- Prometheus collection (`plugins/prometheus/`):
-  - Take `max by (node)` of kube-state-metrics capacity before integrating.
-    Replicas export the same node twice, and a sum doubles capacity.
-  - cAdvisor scraped from the kubelet often has no `node` label. The node
-    then comes from `kube_pod_info`, and matching must accept the empty label.
-  - Clusters are discovered from `kube_node_labels` or
-    `kube_node_status_allocatable` before any sum drops the label.
-  - Retention shorter than the window is detected store-wide
-    (`promql.StoreStart`), not per pod. A hole shorter than the 5m lookback is
-    not detected.
-  - The bearer token goes only to the configured scheme and host (a redirect
-    elsewhere would receive it otherwise), and URLs in errors and logs drop
-    userinfo and query.
-- Pod label keys from kube-state-metrics are sanitized
-  (`app.kubernetes.io/name` becomes `app_kubernetes_io_name`).
-- Usage sources advertise no mode. With several installed and no
-  `--usage-source`, `selectUsageSource` returns an `engine.UsageSourceSet`,
-  which asks each in name order: `InvalidArgument` means it cannot serve the
-  request (the spec's mode rejection), exactly one acceptor wins, and two
-  are an `*engine.AmbiguousUsageSourceError`, and `cost cluster` exits 2 on
-  that. A probe that hits its deadline (below), or that the source reports as
-  `DeadlineExceeded` itself, is its own error: it is not an acceptance and it
-  does not fall through to the next source. Caller cancellation still wins.
-  Overview stops that cluster's scope search and adds a `†` note. `expand`
-  emits notes even when rows did not change, and the web session keeps them
-  in the snapshot (`expansionNotes`) so they outlive the progress line.
-  Never pick by plugin name.
-- Cluster plugin calls carry their own deadlines (`engine.ClusterCallTimeouts`,
-  `internal/engine/cluster_deadline.go`): `selectUsageSource`, the set's
-  probes, and `clusterAllocator` wrap clients in `BoundUsageSource` and
-  `BoundAllocator`, which `cost cluster` and overview expansion share through
-  `cli.clusterCallTimeouts` (tests shorten it). `GetStats` is 2 minutes, plus
-  30 s per started window day, capped at 30 minutes; `Allocate` with no usage
-  and nothing priced (policy check, `--show-policy`) is 10 s, otherwise 2
-  minutes. Only a call whose own deadline passed while the caller's context
-  is still live becomes `*engine.PluginCallTimeoutError` (exit 1, names the
-  plugin and call); overview stops that cluster's scope search on it, so a
-  stalled plugin costs one deadline per cluster. Wrap any new cluster client
-  the same way.
+  other.
+- Prometheus: take `max by (node)` of kube-state-metrics capacity before
+  integrating; accept an empty cAdvisor `node` label; the bearer token goes
+  only to the configured scheme and host. Pod label keys are sanitized
+  (`app_kubernetes_io_name`).
+- Never pick a usage source by plugin name. With several and no
+  `--usage-source`, `engine.UsageSourceSet` probes each: `InvalidArgument`
+  means it cannot serve, exactly one acceptor wins, two exit 2. A probe
+  timeout is its own error, not an acceptance.
+- Wrap every cluster client in `BoundUsageSource` / `BoundAllocator`
+  (`cluster_deadline.go`); a passed deadline is
+  `*engine.PluginCallTimeoutError` (exit 1).
 
 ### MCP Server (`internal/cli/mcp.go`, `output_mode.go`)
 
-- `mcp-server` and `--mcp` cancel their context on SIGINT and SIGTERM
-  (`cancelOnShutdownSignal`, installed on those two entry points and on the
-  non-interactive `overview` path, which stops the Pulumi child and closes
-  plugins; `main` still passes `context.Background()`). ax-go `mcp.Serve` then drains and
-  returns nil, so the process exits 0 with deferred cleanup run. Do not move the
-  handler into `main`: `analyzer serve`, `--web`, and the TUI commands own their
-  signals. Do not patch ax-go from this repo. `mcp_server_signal_test.go`
-  (`//go:build unix`) pins this.
-- ax-go re-executes the shared root once per `tools/call`, so persistent
-  pre/post run per call. Dispatched calls reuse the server's
-  `loggingSession` and never close it.
-- One mutex serializes every call; a blocking command stalls the server. That
-  is why `analyzer serve` and `cost history collect` are excluded
-  (`mcpExcludedCommands`, `mcp.Exclude`). Never use `Hidden` to exclude a
-  group: ax-go prunes the whole subtree.
-- `resolveOutputFormat`: explicit `--output`, then `--format`, then
-  `AGENT_MODE`. It ignores TTY detection on purpose. New commands with an
-  output flag must use it.
-- Flag values reset per call only on a real server; assert cross-call
-  behavior in the integration test.
-- `internal/cli/testdata/mcp/tools.golden` pins the tool list. A new command
-  must be exposed or excluded on purpose (`UPDATE_GOLDEN=1`).
+- `mcp-server` and `--mcp` cancel on SIGINT and SIGTERM
+  (`cancelOnShutdownSignal`). Do not move the handler into `main`, and do not
+  patch ax-go from this repo.
+- ax-go re-executes the shared root per `tools/call`, so persistent pre/post
+  run per call. Dispatched calls reuse the server's `loggingSession` and never
+  close it.
+- One mutex serializes every call, so blocking commands are excluded
+  (`mcpExcludedCommands`). Never use `Hidden` to exclude a group: ax-go prunes
+  the whole subtree.
+- `resolveOutputFormat` (explicit `--output`, then `--format`, then
+  `AGENT_MODE`) ignores TTY detection on purpose. New commands with an output
+  flag must use it.
+- `internal/cli/testdata/mcp/tools.golden` pins the tool list
+  (`UPDATE_GOLDEN=1`). A new command is exposed or excluded on purpose.
 - The MCP handshake rejects `dev`/`unknown`; build test binaries with
   `-ldflags -X .../pkg/version.version=...`.
 
 ### Plugin Upgrade (`internal/pluginupgrade/`, `agent-skills/finfocus-plugin-upgrade/`)
 
 - Bumping finfocus-spec needs a hop: `hops.go` must reach
-  `pluginsdk.SpecVersion` and have a `references/to-vX.Y.Z.md` guide (tests
-  enforce both), even for an additive release. Add the guide's row to
-  `SKILL.md` and rebuild the `.skill` zip (`SKILL.md` + `references/`).
+  `pluginsdk.SpecVersion` and have a `references/to-vX.Y.Z.md` guide. Add the
+  guide's row to `SKILL.md` and rebuild the `.skill` zip.
 - `SpecVersion` must be `v`-prefixed, or `GetPluginInfo` returns `Internal`.
-- `plugin.manifest.json` is the flat `registry.Manifest`, not the pluginsdk
-  manifest; `plugin validate` needs name and version to match the install dir.
-  The version check ignores one leading `v` on each side
-  (`sameManifestVersion`), so `0.1.2` passes in a `v0.1.2/` directory.
+- `plugin.manifest.json` is the flat `registry.Manifest`; `plugin validate`
+  needs name and version to match the install dir.
 - Skill install runs `npx skills@1.7.0 add` in an empty temp dir, never the
-  plugin dir (its `.npmrc` and `node_modules` could run code), and writes
-  through an `os.Root`. Every failure is a warning. Tests never run npx.
+  plugin dir. Every failure is a warning. Tests never run npx.
 
 ### Analyzer language host (`internal/analyzer/languagehost.go`, `cmd/finfocus/main.go`)
 
-- `filepath.Base(os.Args[0])` selects the mode. `pulumi-language-finfocus`
-  (and its `.exe` form) is the language host and is checked before the
-  analyzer names. `os.Executable()` resolves symlinks, so `RunPlugin` sets
-  `Args[0]` to `pulumi-analyzer-policy-finfocus` (plus `.exe` on Windows) or
-  the process starts the CLI.
-- The analyzer runs in `RunPluginRequest.pwd` (the Pulumi project) when that
-  is an absolute directory, as on Pulumi before 3.270.0, and otherwise in
-  `info.programDirectory`, the pack directory, which holds no `Pulumi.yaml`.
-  The working directory matters: relative project paths such as
-  `cost.history.directory` resolve against it. `projectDirEnv` also exports
-  `pwd` as `FINFOCUS_PROJECT_DIR`, so project-tier config, `last-cost-summary.json`,
-  and cost history use the project's `.finfocus/`. An explicit
-  `FINFOCUS_PROJECT_DIR` wins. Do not resolve the project inside `analyzer serve`.
-- `RunAnalyzerServe` stops plugins before `grpcServer.Stop()` (Pulumi waits for
-  the process) but closes history after it, and the server is built with
-  `grpc.WaitForHandlers(true)`, so `Stop` returns only after in-flight
-  `Analyze` calls have. `BoltStore.Close` and `IsEnabled` are not synchronized.
-- Unix cancel sends SIGINT so `analyzer serve` can close plugin process
-  groups before it stops gRPC. `GracefulStop` waits for Pulumi, and Pulumi
-  waits for the process, so the signal path closes plugins and then calls
-  `Stop`. Windows cancel uses `Process.Kill` because `os.Interrupt` cannot be
-  delivered. `WaitDelay` is 3s and the host's shutdown cap is 4s.
-- `SetupPolicyPack` writes both entries. Names go through
-  `policyPackEntryName` / `PolicyPackEntryPath`.
+- `filepath.Base(os.Args[0])` selects the mode; `pulumi-language-finfocus` is
+  checked before the analyzer names. `RunPlugin` sets `Args[0]` to
+  `pulumi-analyzer-policy-finfocus`, or the process starts the CLI.
+- The analyzer runs in `RunPluginRequest.pwd` when that is an absolute
+  directory, else `info.programDirectory`. `projectDirEnv` exports `pwd` as
+  `FINFOCUS_PROJECT_DIR`; an explicit value wins. Do not resolve the project
+  inside `analyzer serve`.
+- `RunAnalyzerServe` stops plugins before `grpcServer.Stop()` and closes
+  history after it; the server uses `grpc.WaitForHandlers(true)`.
+- Unix cancel sends SIGINT; Windows uses `Process.Kill`. `WaitDelay` is 3s and
+  the host's shutdown cap is 4s.
+- `SetupPolicyPack` writes both entries, named through `policyPackEntryName` /
+  `PolicyPackEntryPath`.
 - The opt-in integration test needs `FINFOCUS_TEST_PULUMI` set to an absolute
-  pulumi binary, not a mise shim (`test/integration/analyzer_policy_pack_test.go`).
-
-## Recent Changes
-
-- 2021-estimate-pricing-inputs: Added Go 1.27.4 with plain browser JavaScript, `internal/engine`, `internal/proto`, finfocus-spec `pluginsdk/mapping`, Bubble Tea v2, and testify
-
-## Active Technologies
-
-- Go 1.27.4 with plain browser JavaScript, `internal/engine`, `internal/proto`, finfocus-spec `pluginsdk/mapping`, Bubble Tea v2, and testify (2021-estimate-pricing-inputs)
-
-- `packages/vscode-finfocus` (2017-vscode-cost-extension): plain CommonJS JavaScript with JSDoc types (`tsc --checkJs`), VS Code API `^1.90.0`, no runtime dependencies; unit tests under `node --test`, editor tests under `@vscode/test-cli`
-- Go 1.27.4 (`go.mod`), finfocus-spec v0.7.12 (`pluginsdk`, `WithSettings`), Cobra, ax-go, gRPC, zerolog, BoltDB (`go.etcd.io/bbolt`), Bubble Tea v2, testify; `prometheus/client_golang` and client-go in plugin modules only; `github.com/pulumi/esc-sdk/sdk` v0.14.0; `github.com/rshade/goarima` (statistical forecast; never tag the fork, pin a commit)
+  pulumi binary, not a mise shim.
