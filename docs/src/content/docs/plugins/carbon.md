@@ -13,16 +13,14 @@ amount, currency, source, and resource count.
 
 ## Install and Run
 
-From the FinFocus repository root:
-
 ```bash
-make install-carbon
+finfocus plugin install carbon
 finfocus plugin list
 finfocus cost projected --pulumi-json plan.json
 ```
 
-The plugin releases independently under `carbon-vX.Y.Z`. Catalog installation
-requires the first release's downloadable assets. Until then, build from source.
+The plugin releases independently under `carbon-vX.Y.Z`. To build it from
+source instead, run `make install-carbon` from the FinFocus repository root.
 Install a monetary pricing plugin or configure local pricing specifications for
 dollar estimates. A carbon-only installation still reports `NO_COST_DATA` for
 missing monetary pricing.

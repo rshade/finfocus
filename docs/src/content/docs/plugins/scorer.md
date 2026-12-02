@@ -27,7 +27,7 @@ This page walks through a run end to end. The configuration reference is the
 
 ```bash
 finfocus plugin install aws-public
-make install-scorer  # from the repository root; public scorer release pending
+finfocus plugin install scorer
 finfocus config set scoring.plugin scorer
 finfocus config set scoring.enabled true
 ```
@@ -248,9 +248,7 @@ The scorer doesn't read the legacy settings. Migrate them explicitly:
 | `JEV_DUPLICATE_THRESHOLD` | `SCORER_DUPLICATE_THRESHOLD` |
 | `scoring.plugin: jev` | `scoring.plugin: scorer` |
 
-The first public scorer release and registry entry are pending. Use
-`make install-scorer` from source now. Once release assets exist,
-`finfocus plugin install scorer` will be the registry command. The retained
+Install scorer with `finfocus plugin install scorer`. The retained
 `finfocus plugin install jev` command installs the last legacy release
 separately and doesn't migrate settings. If Jev is already installed, the
 command reports `already installed`. Install scorer explicitly and change

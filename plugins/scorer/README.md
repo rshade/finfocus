@@ -68,22 +68,15 @@ are outside this change's scope.
 
 ## Install
 
-Build and install from the repository root while the first scorer release is
-pending:
-
-```bash
-make install-scorer
-```
-
-This installs into `~/.finfocus/plugins/scorer/<version>/`. Once scorer release
-assets are published and the registry entry is available, the public command
-will be:
-
 ```bash
 finfocus plugin install scorer
 ```
 
-The existing `jev` registry entry remains until scorer assets exist.
+To build from source instead, run `make install-scorer` from the repository
+root. Both install into `~/.finfocus/plugins/scorer/<version>/`.
+
+The `jev` registry entry remains, marked deprecated, so an existing install can
+be updated.
 `finfocus plugin install jev` continues to install the last legacy Jev release
 separately; it does not migrate configuration or install `scorer`. Historical
 `jev-v*` tags and assets remain available. If Jev is already installed,

@@ -141,13 +141,13 @@ and set `OPENCOST_PROFILE=kubecost`. `finfocus setup` does not install it; run
 Legacy opt-in Jev scorer. `finfocus plugin install jev` continues installing
 the last `jev-v*` release separately; it does not install the renamed scorer or
 migrate settings. Historical tags and assets remain available. The registry
-entry stays until new scorer release assets exist.
+entry stays, marked deprecated, so an existing install can be updated.
 
-### scorer (source install; public release pending)
+### scorer
 
-The renamed plugin supports `SCORER_BACKEND=jev|clef` (default `jev`). Build and
-install it from this repository with `make install-scorer`. After scorer assets
-and its registry entry are published, use `finfocus plugin install scorer`.
+The renamed plugin supports `SCORER_BACKEND=jev|clef` (default `jev`). Install it
+with `finfocus plugin install scorer` (or build it from this repository with
+`make install-scorer`).
 Neither scorer is installed by `finfocus setup` or provider detection.
 
 - Use `SCORER_API_KEY` for the selected backend token. Clef also requires a

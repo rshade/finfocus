@@ -27,7 +27,7 @@ Install all three plugins and set the environment they need:
 ```bash
 finfocus plugin install aws-public --metadata region=us-east-1
 finfocus plugin install kubernetes
-make install-scorer  # from the repository root; public scorer release pending
+finfocus plugin install scorer
 
 # kubernetes: workload pricing rates for plan-time estimates
 export FINFOCUS_KUBERNETES_CPU_HOURLY_RATE=0.04
@@ -45,9 +45,7 @@ The kubernetes plugin also needs a reachable cluster via kubeconfig
 `scoring.enabled`, because FinFocus validates each config change, and scoring
 can't be enabled without a plugin.
 
-The first public scorer release and registry entry are pending. Source install
-is available now. Once assets are published, `finfocus plugin install scorer`
-will install it. `finfocus plugin install jev` still installs the last legacy
+`finfocus plugin install jev` still installs the last legacy
 Jev release separately and doesn't migrate settings.
 
 Hosted Jev sends recommendation data to TypeSafe AI. To select hosted Clef,
