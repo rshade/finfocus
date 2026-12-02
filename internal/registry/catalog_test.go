@@ -108,6 +108,17 @@ func TestCarbonCatalogMetadata(t *testing.T) {
 	require.NoError(t, ValidateRegistryEntry(*entry))
 }
 
+func TestCloudZeroCatalogMetadata(t *testing.T) {
+	t.Parallel()
+	entry, err := GetPlugin("cloudzero")
+	require.NoError(t, err)
+	assert.Equal(t, "rshade/finfocus-plugin-cloudzero", entry.Repository)
+	assert.Equal(t, []string{"cost_retrieval", "recommendations", "budgets"}, entry.Capabilities)
+	assert.Contains(t, entry.Description, "budgets")
+	assert.Contains(t, entry.Description, "recommendations")
+	require.NoError(t, ValidateRegistryEntry(*entry))
+}
+
 func TestPrometheusCatalogMetadata(t *testing.T) {
 	t.Parallel()
 	entry, err := GetPlugin("prometheus")
