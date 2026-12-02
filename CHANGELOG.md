@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.12](https://github.com/rshade/finfocus/compare/v0.5.11...v0.5.12) (2026-12-02)
+
+
+### Added
+
+* **cli:** publish deployed stack costs to Pulumi Cloud with cost push ([#2360](https://github.com/rshade/finfocus/issues/2360)) ([fcec302](https://github.com/rshade/finfocus/commit/fcec302c29fd6261e2b82e75335946732c6d300f)), closes [#2357](https://github.com/rshade/finfocus/issues/2357)
+* **webui:** polish the Overview Pulumi Cloud push controls ([#2364](https://github.com/rshade/finfocus/issues/2364)) ([732f838](https://github.com/rshade/finfocus/commit/732f838650faa4da4407c620b2d0594afe55ded5))
+
+
+### Fixed
+
+* **recommendations:** keep an explicit --sort order in the table ([f05c8f1](https://github.com/rshade/finfocus/commit/f05c8f1115cb287a79bfc64c0ab261e1552a74d5)), closes [#2340](https://github.com/rshade/finfocus/issues/2340)
+* **recommendations:** order recommendations deterministically ([511200e](https://github.com/rshade/finfocus/commit/511200e339283db7467b8e0106bbd6c185188006)), closes [#2340](https://github.com/rshade/finfocus/issues/2340)
+* **registry:** list cloudzero budgets and recommendations ([#2354](https://github.com/rshade/finfocus/issues/2354)) ([a193805](https://github.com/rshade/finfocus/commit/a193805928cde3eedb3f1af35637b8bbf10b6e78))
+
+
+### Documentation
+
+* **aws-public:** document v0.3.0 pricing and the aws-public name ([#2352](https://github.com/rshade/finfocus/issues/2352)) ([1ad13cf](https://github.com/rshade/finfocus/commit/1ad13cffe67275ec15eab2b391644a427fa57c22))
+* **cloudzero:** document budgets and recommendations ([#2351](https://github.com/rshade/finfocus/issues/2351)) ([c631853](https://github.com/rshade/finfocus/commit/c63185318395ba18f8aa481704b32600a2a187d4))
+* drop an unconfirmed reason for keeping the jev entry ([96097ab](https://github.com/rshade/finfocus/commit/96097ab0b8b5d7c2003d72f85577195e7c9b7181))
+* install carbon, scorer and azure-public from the catalog ([f933884](https://github.com/rshade/finfocus/commit/f933884ce52223e1d4ebf6b2ececad8d9e51b4f7))
+* **web-ui:** document custom plugin registries on the Plugins page ([#2353](https://github.com/rshade/finfocus/issues/2353)) ([ac546ed](https://github.com/rshade/finfocus/commit/ac546edba13a48332ec21a917f7711fc3b4185ff))
+
 ## [0.5.11](https://github.com/rshade/finfocus/compare/v0.5.10...v0.5.11) (2026-12-01)
 
 
