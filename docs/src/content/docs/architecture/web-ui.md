@@ -326,9 +326,10 @@ from the buffer.
 When the setting is off, the server still registers `GET /api/logs/status`
 and answers `200` with `enabled` false, so the dashboard's startup probe isn't
 a failed request. It doesn't register `/api/logs/stream`, so that path
-answers 404 like any unknown path. The header link stays hidden, and no log
-hub exists to capture anything. Requests under `/api/logs/` are left out of
-the request log, so watching the logs doesn't add lines to them.
+answers 404 like any unknown path. The Settings list doesn't show a Logs
+link, and no log hub exists to capture anything. Requests under
+`/api/logs/` are left out of the request log, so watching the logs doesn't add
+lines to them.
 
 `internal/webui` reaches the hub only through a small `LogSource` interface, so
 it doesn't import `cli`, `registry`, or `pluginhost`.
@@ -339,7 +340,11 @@ Every view is built from the same slots, in the same order, so a new feature
 reads as part of the page rather than an add-on:
 
 1. The header: the product name, the stack tabs when there are several, the
-   view links, and the connection status.
+   view links, the **Settings** disclosure, and the connection status. The
+   view links are the stack-scoped views. Process-wide and configuration
+   pages (Plugins, Config, Logs) go in the Settings disclosure, a button that
+   shows and hides a list of plain links. A new view link has to fit the
+   one-row header in a window 1280 pixels wide.
 2. The view heading.
 3. A toolbar (`.toolbar`): filter, sort, and an apply or run button.
 4. A status line (`role="status"`) for loading, progress, and errors.

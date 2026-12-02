@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { linkApp } from './view_linker.mjs';
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -123,7 +124,7 @@ async function setup({ stacks } = {}) {
       return mod;
     },
   });
-  await app.link(() => {});
+  await linkApp(app, context);
   await app.evaluate();
   await flush();
   return {

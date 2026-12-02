@@ -1,0 +1,97 @@
+// Header navigation helpers: the Settings disclosure and the view strip.
+// app.js imports this module statically, so it imports nothing itself.
+
+// createDisclosure wires a disclosure button to the panel of links it
+// controls (the WAI-ARIA disclosure pattern, not a menu: the items are
+// ordinary links). Escape and tabbing out are handled on the container, which
+// holds the button and the panel, so a key pressed in a modal dialog never
+// reaches it. An Escape that closes the panel stops there, so a view's own
+// Escape handler (Overview's resource detail) does not act on it too.
+// Escape returns focus to the button; choosing a link, tabbing
+// out, and a click outside close the panel and leave focus where it went.
+// label is the button's text node holder; its starting text is the plain name.
+export function createDisclosure({ container, button, label, panel, doc }) {
+  const plainLabel = label.textContent;
+  const isOpen = () => button.getAttribute('aria-expanded') === 'true';
+  const setOpen = (open) => {
+    button.setAttribute('aria-expanded', String(open));
+    panel.hidden = !open;
+  };
+  const close = ({ focusButton = false } = {}) => {
+    if (!isOpen()) return;
+    setOpen(false);
+    if (focusButton) button.focus();
+  };
+
+  button.addEventListener('click', () => setOpen(!isOpen()));
+  container.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !isOpen()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    close({ focusButton: true });
+  });
+  // A null relatedTarget is not "outside": Safari does not focus a link on
+  // click, so closing then would hide the link before its click lands. The
+  // document click below covers pointer dismissal.
+  container.addEventListener('focusout', (event) => {
+    const next = event.relatedTarget;
+    if (next && !container.contains(next)) close();
+  });
+  panel.addEventListener('click', (event) => {
+    if (event.target?.closest?.('a')) close();
+  });
+  doc.addEventListener('click', (event) => {
+    if (isOpen() && !container.contains(event.target)) close();
+  });
+
+  return {
+    close,
+    isOpen,
+    // showCurrent names the current page on the button when it is one of the
+    // panel's visible links, so the closed control still says where you are.
+    showCurrent() {
+      const current = panel.querySelector('a[aria-current="page"]:not([hidden])');
+      if (current) {
+        button.dataset.active = '';
+        label.textContent = `${plainLabel}: ${current.textContent.trim()}`;
+      } else {
+        delete button.dataset.active;
+        label.textContent = plainLabel;
+      }
+    },
+  };
+}
+
+// createViewStrip keeps the current link of a sideways-scrolling strip in
+// view: when the route changes, and whenever the strip's width changes, such
+// as a page scrollbar appearing once the view loads or a phone rotating.
+// A route change reveals in the next frame. Measured at once, it can read a
+// layout that is never painted (the old view half torn down, no scrollbar),
+// and the observer, which compares painted sizes, would not correct it.
+export function createViewStrip(strip, {
+  Observer = globalThis.ResizeObserver,
+  nextFrame = globalThis.requestAnimationFrame,
+} = {}) {
+  let current = null;
+  const reveal = () => {
+    if (current) revealInStrip(strip, current);
+  };
+  if (typeof Observer === 'function') new Observer(reveal).observe(strip);
+  return {
+    show(link) {
+      current = link;
+      if (typeof nextFrame === 'function') nextFrame(reveal);
+      else reveal();
+    },
+  };
+}
+
+// revealInStrip scrolls a sideways-scrolling strip just far enough to show
+// link. It moves only the strip, never the page, unlike scrollIntoView.
+export function revealInStrip(strip, link) {
+  if (typeof strip?.getBoundingClientRect !== 'function' || typeof link?.getBoundingClientRect !== 'function') return;
+  const box = strip.getBoundingClientRect();
+  const item = link.getBoundingClientRect();
+  if (item.left < box.left) strip.scrollLeft -= box.left - item.left;
+  else if (item.right > box.right) strip.scrollLeft += item.right - box.right;
+}
