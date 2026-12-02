@@ -141,7 +141,7 @@ and set `OPENCOST_PROFILE=kubecost`. `finfocus setup` does not install it; run
 Legacy opt-in Jev scorer. `finfocus plugin install jev` continues installing
 the last `jev-v*` release separately; it does not install the renamed scorer or
 migrate settings. Historical tags and assets remain available. The registry
-entry stays, marked deprecated, so an existing install can be updated.
+entry remains, marked deprecated.
 
 ### scorer
 
