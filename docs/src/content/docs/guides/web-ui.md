@@ -307,8 +307,9 @@ routing, and analyzer settings are visible and aren't editable on this page.
 
 ## Install and configure plugins
 
-Open **Plugins** in the header. The page lists every built-in catalog plugin
-and any installed plugin that came from outside the catalog.
+Open **Plugins** in the header. The page lists every built-in catalog plugin,
+the plugins of each [custom registry](#add-a-custom-plugin-registry), and any
+installed plugin that came from outside the catalog.
 
 Choose **Install**, **Update**, or **Remove**. The confirmation names the
 plugin, the version, the source repository, and the security level. Nothing
@@ -316,9 +317,9 @@ is downloaded until you confirm. Progress then shows each phase, including
 bytes received when the download reports a size. A second operation on the
 same plugin is refused until the first one finishes. Try it again afterward.
 
-A plugin installed from outside the catalog can be validated, configured, and
-removed. Install and update stay on the catalog entries. The page doesn't
-accept a download URL. Custom registry addresses stay on the command line.
+A plugin installed by hand, from outside the catalog and any registry, can be
+validated, configured, and removed, but not installed or updated here. The
+page doesn't accept a download URL.
 
 **Validate** checks the installed files and that the plugin starts. It doesn't
 certify the plugin.
@@ -338,6 +339,26 @@ Set a secret that way when you don't want it written to a file.
 When Pulumi ESC supplies a plugin setting, the Status cell reads
 `from ESC (<reference>)`. The help text names that environment and says it
 overrides the shell and both configuration files. The value stays hidden.
+
+### Add a custom plugin registry
+
+Under **Registries**, enter a registry name, its HTTPS index URL, a trust level
+(**Community** or **Experimental**), and optionally the index's SHA-256, then
+choose **Add registry**. Remove a registry from its row. This edits the same
+global setting as
+[`finfocus plugin registry add`](../reference/cli/finfocus_plugin_registry_add.md).
+
+A registry's plugins appear on the page with the registry named, and install
+and update like catalog plugins, with these differences:
+
+- A plugin is listed only when its name is unique: not a catalog name or
+  alias, and not listed by a second registry.
+- A registry whose index can't be loaded is left out until
+  **Refresh registries** succeeds.
+- A release without a `checksums.txt` is refused, and the page shows the error
+  instead of a confirmation.
+- The first install from a registry asks you to type the registry's name, and
+  **Confirm** stays unavailable until it matches.
 
 ## Watch the logs
 
