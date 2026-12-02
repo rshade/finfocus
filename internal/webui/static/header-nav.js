@@ -7,8 +7,11 @@
 // holds the button and the panel, so a key pressed in a modal dialog never
 // reaches it. An Escape that closes the panel stops there, so a view's own
 // Escape handler (Overview's resource detail) does not act on it too.
-// Escape returns focus to the button; choosing a link, tabbing
-// out, and a click outside close the panel and leave focus where it went.
+// Opening focuses the button, because Safari does not focus a clicked button
+// and Escape would then land outside the container. Escape, and choosing the
+// link to the page already shown (no route change follows to move focus),
+// return focus to the button; choosing another link, tabbing out, and a click
+// outside close the panel and leave focus to the route or where it went.
 // label is the button's text node holder; its starting text is the plain name.
 export function createDisclosure({ container, button, label, panel, doc }) {
   const plainLabel = label.textContent;
@@ -23,7 +26,11 @@ export function createDisclosure({ container, button, label, panel, doc }) {
     if (focusButton) button.focus();
   };
 
-  button.addEventListener('click', () => setOpen(!isOpen()));
+  button.addEventListener('click', () => {
+    const open = !isOpen();
+    setOpen(open);
+    if (open) button.focus();
+  });
   container.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !isOpen()) return;
     event.preventDefault();
@@ -38,7 +45,8 @@ export function createDisclosure({ container, button, label, panel, doc }) {
     if (next && !container.contains(next)) close();
   });
   panel.addEventListener('click', (event) => {
-    if (event.target?.closest?.('a')) close();
+    const link = event.target?.closest?.('a');
+    if (link) close({ focusButton: link.getAttribute('aria-current') === 'page' });
   });
   doc.addEventListener('click', (event) => {
     if (isOpen() && !container.contains(event.target)) close();

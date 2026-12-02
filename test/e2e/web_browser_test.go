@@ -1496,6 +1496,22 @@ func TestWebUISettingsDisclosure(t *testing.T) {
 		assert.Equal(t, true, hovered, "a hovered active Settings button keeps the accent fill")
 		webScreenshot(t, page, "settings-open-config-"+string(*scheme), false)
 
+		webTab(t, page, `#settings-links a[data-route="config"]`)
+		require.NoError(t, page.Keyboard().Press("Enter"))
+		expanded(false)
+		focused, err = page.Evaluate(`() => document.activeElement?.id`)
+		require.NoError(t, err)
+		assert.Equal(t, "settings-button", focused, "choosing the current page returns focus to the button")
+
+		// Safari does not focus a clicked button: opening has to, or Escape
+		// lands outside the disclosure.
+		_, err = page.Evaluate(`() => { document.activeElement?.blur(); document.querySelector('#settings-button').click(); }`)
+		require.NoError(t, err)
+		expanded(true)
+		focused, err = page.Evaluate(`() => document.activeElement?.id`)
+		require.NoError(t, err)
+		assert.Equal(t, "settings-button", focused, "opening focuses the button")
+
 		require.NoError(t, page.Locator(`#settings-links a[data-route="plugins"]`).Click())
 		webWait(t, page, `() => location.hash === '#/plugins' && `+
 			`document.querySelector('#settings-button').textContent === 'Settings: Plugins'`)

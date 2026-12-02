@@ -71,7 +71,7 @@ own URL fragment, and a **Skip to main content** link comes first in the tab ord
 take a row of their own and scroll sideways.
 
 **Settings** opens and closes a list of plain links. `Escape`, a click outside it, moving focus out of it, or
-choosing a link closes it, and `Escape` returns focus to the button.
+choosing a link closes it. `Escape`, or choosing the page you're already on, returns focus to the button.
 
 | View | Fragment | Shows |
 | --- | --- | --- |

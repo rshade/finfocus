@@ -123,6 +123,16 @@ test('the button opens and closes the panel and reports it in aria-expanded', as
   assert.equal(t.panel.hidden, true);
 });
 
+test('opening the panel focuses the button so Escape reaches it', async () => {
+  // Safari does not focus a clicked button: focus would stay on the page.
+  const t = await setup();
+  t.outside.focus();
+  t.button.dispatch('click');
+  assert.equal(t.doc.activeElement, t.button);
+  t.doc.activeElement.dispatch('keydown', { key: 'Escape' });
+  assert.equal(t.panel.hidden, true);
+});
+
 test('Escape closes the panel and returns focus to the button', async () => {
   const t = await setup();
   t.button.dispatch('click');
@@ -165,9 +175,10 @@ test('tabbing out closes the panel, tabbing within it does not', async () => {
   assert.equal(t.panel.hidden, false, 'button to first link stays open');
   t.links.Plugins.dispatch('focusout', { relatedTarget: t.button });
   assert.equal(t.panel.hidden, false, 'Shift+Tab back to the button stays open');
+  t.outside.focus();
   t.links.Config.dispatch('focusout', { relatedTarget: t.outside });
   assert.equal(t.panel.hidden, true);
-  assert.notEqual(t.doc.activeElement, t.button, 'tabbing out leaves focus where it went');
+  assert.equal(t.doc.activeElement, t.outside, 'tabbing out leaves focus where it went');
 });
 
 test('a focus loss with no new target does not close the panel', async () => {
@@ -195,6 +206,18 @@ test('choosing a link closes the panel without moving focus to the button', asyn
   t.links.Config.dispatch('click');
   assert.equal(t.panel.hidden, true);
   assert.equal(t.doc.activeElement, t.links.Config);
+});
+
+test('choosing the current page returns focus to the button', async () => {
+  // No route change follows, so nothing else would move focus off the
+  // link the closing panel hides.
+  const t = await setup();
+  t.links.Config.setAttribute('aria-current', 'page');
+  t.button.dispatch('click');
+  t.links.Config.focus();
+  t.links.Config.dispatch('click');
+  assert.equal(t.panel.hidden, true);
+  assert.equal(t.doc.activeElement, t.button);
 });
 
 test('showCurrent names a current settings page on the button', async () => {
