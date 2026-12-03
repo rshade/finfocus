@@ -152,6 +152,21 @@ func TestMaskedForDisplayHidesPluginCredentials(t *testing.T) {
 	assert.Equal(t, "nested-secret", original["token"])
 }
 
+func TestMaskedForDisplayHidesHyphenatedPluginCredential(t *testing.T) {
+	t.Parallel()
+	cfg := &Config{Plugins: map[string]PluginConfig{
+		"recorder": {Config: map[string]any{
+			"api-key": "stored-secret",
+			"region":  "us-east-1",
+		}},
+	}}
+	masked := cfg.MaskedForDisplay()
+	assert.Equal(t, RedactedValue, masked.Plugins["recorder"].Config["api-key"])
+	assert.Equal(t, "us-east-1", masked.Plugins["recorder"].Config["region"])
+	assert.Equal(t, "stored-secret", cfg.Plugins["recorder"].Config["api-key"],
+		"MaskedForDisplay must not mutate the original config")
+}
+
 func findSetting(t *testing.T, page Page, key string) SettingView {
 	t.Helper()
 	var found SettingView

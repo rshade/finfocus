@@ -735,7 +735,8 @@ The flattener doesn't emit:
 - a path whose segment contains `password`, `passwd`, `passphrase`, `secret`,
   `token`, `credential`, `ciphertext`, `privatekey`, `private_key`, `apikey`,
   `api_key`, `accesskey`, `access_key`, `connectionstring`, or
-  `connection_string`, compared case-insensitively
+  `connection_string`, compared case-insensitively with `-` read as `_` (so
+  `api-key` matches `api_key`)
 - a Pulumi secret value
 - anything inside `tags`, `tagsAll`, `labels`, or `annotations`
 
