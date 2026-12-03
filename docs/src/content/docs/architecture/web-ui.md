@@ -353,10 +353,10 @@ reads as part of the page rather than an add-on:
    with numeric columns aligned, a pager, and a detail panel opened from a row.
 7. Panels below the table, such as budget health, which lists one entry per
    configured budget scope under a line that reads the global budget. The
-   Cost view's slot 7 panel is cost history: the series chart, a captioned
-   table, range controls, and a snapshot diff. Overview and Cost detail
-   panels add a Cost history section after their last block. Both render
-   `display` strings only.
+   Cost view's slot 7 panel shows cost history as a series chart over a
+   captioned table. Range controls and a snapshot diff follow it.
+   Overview and Cost detail panels add a Cost history section after their
+   last block. Both render `display` strings only.
 
 The Estimate view fills these slots with a property editor. Its table lists
 pricing inputs, the toolbar holds **Show all properties** beside **Show all

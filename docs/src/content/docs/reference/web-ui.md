@@ -77,7 +77,7 @@ choosing a link closes it. `Escape`, or choosing the page you're already on, ret
 
 | View | Fragment | Shows |
 | --- | --- | --- |
-| Overview | `#/overview` | Loading checklist. Resource table (Resource, Type, Status, Actual MTD, Projected, Delta, Drift%, Recs, Warn). Totals, budget health, and resource details. When no plugin returns budgets, budget health lists every budget in your config (global, each provider, tag, and type), and its first line shows the global budget's spend and limit with the worst health of them all. |
+| Overview | `#/overview` | Loading checklist. Resource table (`Resource`, `Type`, `Status`, `Actual MTD`, `Projected`, `Delta`, `Drift%`, `Recs`, `Warn`). Totals, budget health, and resource details. When no plugin returns budgets, budget health lists every budget in your config (global, each provider, tag, and type), and its first line shows the global budget's spend and limit with the worst health of them all. |
 | Cost | `#/cost` | Actual costs, summary with provider shares and carbon equivalencies when plugins supply them, trends when history is available |
 | Anomalies | `#/anomalies` | Resources whose month-to-date run-rate has diverged from the projected month: resource, type, period, baseline, observed, deviation, drift %, and currency, with the count of resources considered |
 | Recommendations | `#/recommendations` | Recommendation counts, savings, actions, descriptions, and scorer signals when scoring is configured |

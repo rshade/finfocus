@@ -143,13 +143,13 @@ is no budget.
 
 When no plugin returns a budget, JSON output applies the budgets in
 `cost.budgets` in the config, the same fallback the interactive dashboard and
-`--web` use. `budgets` then holds one entry per configured scope, in the order
+`--web` use. `budgets` then lists one entry per configured scope, in the order
 global, providers, tags, types, and each entry's `scope` names it (`global`,
 `provider:aws`, `tag:team:platform`, `type:aws:ec2/instance:Instance`). Each
 entry's health is the health `--exit-on-threshold` evaluates. Because one
 resource counts toward several scopes, `budgetDisplay` takes its spend and
 limit from the global budget, and its health is the worst across every
-configured scope. Plugin budgets carry no `scope`.
+configured scope. Plugin budgets have no `scope`.
 
 In non-interactive runs (plain, JSON, NDJSON), SIGINT and SIGTERM cancel the
 load: the Pulumi child stops and every plugin closes before finfocus exits.
@@ -362,7 +362,7 @@ the output mode.
 | Mode | Budget Shown | Details |
 |------|-------------|---------|
 | Interactive TUI | Footer bar + detail view | Color-coded health badge, spend/limit, utilization %. Press Enter for per-budget breakdown with forecasts and triggered alerts |
-| Plain (`--plain`) | BUDGET STATUS block after the table | The block `cost projected` prints: the global budget box, or overall health and the GLOBAL, BY PROVIDER, BY TAG, and BY TYPE sections, filtered by `--budget-scope` |
+| Plain (`--plain`) | BUDGET STATUS block after the table | The block `cost projected` prints, filtered by `--budget-scope`. Scoped budgets show overall health and a section per scope kind. A global-only budget shows its budget box |
 | JSON (`--output json`) | `budgets` array in output | Full budget health objects with utilization, forecasted spend, triggered thresholds |
 | NDJSON (`--output ndjson`) | Not included | NDJSON is resource-scoped, but budgets are stack-scoped |
 
@@ -382,8 +382,8 @@ don't fit the per-line streaming model. Use `--output json`, plain output, or
 the interactive TUI to see budget details, and `--exit-on-threshold` for
 budget enforcement in CI/CD.
 
-The web dashboard has no scope selection: its budget health panel lists every
-configured scope.
+The web dashboard has no scope selection: it shows every configured scope
+under Budget health.
 
 ## Output formats
 
