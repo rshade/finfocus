@@ -597,3 +597,58 @@ func TestToAxExitError(t *testing.T) {
 		})
 	}
 }
+
+func fiveBudgetConfig() *config.BudgetsConfig {
+	return &config.BudgetsConfig{
+		Global: &config.ScopedBudget{Amount: 500, Currency: "USD"},
+		Providers: map[string]*config.ScopedBudget{
+			"aws":   {Amount: 300},
+			"azure": {Amount: 150},
+		},
+		Tags:  []config.TagBudget{tagBudget("team:platform", 0, 100)},
+		Types: map[string]*config.ScopedBudget{"aws:ec2/instance:Instance": {Amount: 80}},
+	}
+}
+
+func TestScopedBudgetResult(t *testing.T) {
+	t.Parallel()
+
+	const ec2 = "aws:ec2/instance:Instance"
+	spend := budgetSpend{
+		Results: []engine.CostResult{
+			{ResourceID: "urn:web", ResourceType: ec2, Currency: "USD", Monthly: 76},
+			{ResourceID: "urn:bucket", ResourceType: "aws:s3/bucket:Bucket", Currency: "USD", Monthly: 24},
+		},
+		Total: 100,
+		Basis: engine.SpendBasisFullPeriod,
+		Tags:  map[string]map[string]string{"urn:web": {"team": "platform"}},
+	}
+
+	cfg := fiveBudgetConfig()
+	result := scopedBudgetResult(context.Background(), cfg, spend, BudgetFlagOverrides{})
+	require.NotNil(t, result)
+	want := evaluateScopedBudgets(
+		context.Background(), engine.NewScopedBudgetEvaluator(cfg), cfg, spend, BudgetFlagOverrides{})
+
+	require.NotNil(t, result.Global)
+	assert.InDelta(t, want.Global.CurrentSpend, result.Global.CurrentSpend, 1e-9)
+	assert.InDelta(t, 100.0, result.Global.CurrentSpend, 1e-9)
+	assert.InDelta(t, 100.0, result.ByProvider["aws"].CurrentSpend, 1e-9)
+	assert.InDelta(t, 0.0, result.ByProvider["azure"].CurrentSpend, 1e-9)
+	assert.InDelta(t, 76.0, tagSpendBySelector(result)["team:platform"], 1e-9)
+	assert.InDelta(t, 76.0, result.ByType[ec2].CurrentSpend, 1e-9)
+	assert.Equal(t, want.OverallHealth, result.OverallHealth)
+	assert.Equal(t, want.CriticalScopes, result.CriticalScopes)
+
+	t.Run("global only", func(t *testing.T) {
+		t.Parallel()
+		globalOnly := &config.BudgetsConfig{Global: &config.ScopedBudget{Amount: 500, Currency: "USD"}}
+		assert.Nil(t, scopedBudgetResult(context.Background(), globalOnly, spend, BudgetFlagOverrides{}))
+	})
+
+	t.Run("no budgets", func(t *testing.T) {
+		t.Parallel()
+		assert.Nil(t, scopedBudgetResult(context.Background(), nil, spend, BudgetFlagOverrides{}))
+		assert.Nil(t, scopedBudgetResult(context.Background(), &config.BudgetsConfig{}, spend, BudgetFlagOverrides{}))
+	})
+}

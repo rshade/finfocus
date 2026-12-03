@@ -53,6 +53,10 @@ finfocus overview [flags]
   # Non-interactive plain text output
   finfocus overview --plain --yes
 
+  # List only the provider and type budgets (display only; exit codes still
+  # evaluate every configured budget)
+  finfocus overview --plain --yes --budget-scope provider,type
+
   # Fast cost-only overview (skip pulumi preview)
   finfocus overview --state-only
 ```

@@ -76,4 +76,5 @@ calendar-day drift). Do not reuse those for a budget forecast.
 table output: amount, current spend, utilization, health, and forecast.
 Scoped output groups global, provider, tag, and type sections, then an
 overall health line. `--budget-scope` hides sections. The banner is not
-inserted into JSON or NDJSON cost output.
+inserted into JSON or NDJSON cost output. Plain `overview` prints the same
+banner after its resource table.

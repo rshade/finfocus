@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -540,4 +541,45 @@ func BenchmarkCalculateBudgetHealthResults1000(b *testing.B) {
 	for b.Loop() {
 		_ = engine.CalculateBudgetHealthResults(ctx, budgets)
 	}
+}
+
+func TestCalculateBudgetHealthResults_ScopeFromConfigMetadataOnly(t *testing.T) {
+	t.Parallel()
+
+	budgets := []*pbc.Budget{
+		{Id: "config-provider-aws", Source: "config", Metadata: map[string]string{"scope": "provider:aws"}},
+		{Id: "kc-1", Source: "kubecost", Metadata: map[string]string{"scope": "provider:aws"}},
+		{Id: "config-legacy", Source: "config"},
+	}
+
+	results := engine.CalculateBudgetHealthResults(context.Background(), budgets)
+	require.Len(t, results, 3)
+	assert.Equal(t, "provider:aws", results[0].Scope)
+	assert.Empty(t, results[1].Scope, "a plugin budget never carries a scope")
+	assert.Empty(t, results[2].Scope)
+}
+
+func TestBudgetHealthResultJSON_Scope(t *testing.T) {
+	t.Parallel()
+
+	scoped := engine.BudgetHealthResult{
+		BudgetID: "config-tag-team:platform",
+		Scope:    "tag:team:platform",
+		Health:   pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_OK,
+	}
+	data, err := json.Marshal(scoped)
+	require.NoError(t, err)
+	var raw map[string]any
+	require.NoError(t, json.Unmarshal(data, &raw))
+	assert.Equal(t, "tag:team:platform", raw["scope"])
+
+	var restored engine.BudgetHealthResult
+	require.NoError(t, json.Unmarshal(data, &restored))
+	assert.Equal(t, scoped.Scope, restored.Scope)
+
+	data, err = json.Marshal(engine.BudgetHealthResult{BudgetID: "kc-1"})
+	require.NoError(t, err)
+	raw = nil
+	require.NoError(t, json.Unmarshal(data, &raw))
+	assert.NotContains(t, raw, "scope", "an empty scope is omitted")
 }

@@ -62,3 +62,50 @@ func TestBudgetDisplaySafeSections(t *testing.T) {
 	result.Budgets = result.Budgets[3:]
 	assert.Equal(t, "Budget: OK", BuildBudgetDisplay(result).FooterDisplay)
 }
+
+func TestBudgetDisplayHeadlineAmounts(t *testing.T) {
+	t.Parallel()
+
+	entry := func(id string, spend, limit float64, health pbc.BudgetHealthStatus) *pbc.Budget {
+		return &pbc.Budget{
+			Id:     id,
+			Name:   id,
+			Amount: &pbc.BudgetAmount{Limit: limit, Currency: "USD"},
+			Status: &pbc.BudgetStatus{CurrentSpend: spend, PercentageUsed: spend / limit * 100, Health: health},
+		}
+	}
+	global := entry("global", 120, 500, pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_OK)
+	aws := entry("aws", 120, 300, pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_OK)
+	typ := entry("type", 76, 80, pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_CRITICAL)
+	summary := &engine.ExtendedBudgetSummary{
+		OverallHealth: pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_CRITICAL,
+		ByCurrency:    map[string]*pbc.BudgetSummary{"USD": {}},
+	}
+
+	scoped := BuildBudgetDisplay(&engine.BudgetResult{
+		Budgets:  []*pbc.Budget{global, aws, typ},
+		Summary:  summary,
+		Headline: global,
+	})
+	assert.Equal(t, "Budget: CRITICAL $120.00 / $500.00 (24.0%)", scoped.FooterDisplay,
+		"amounts come from the global budget, not the sum of overlapping scopes")
+	require.Len(t, scoped.Details, 3)
+
+	hidden := BuildBudgetDisplay(&engine.BudgetResult{
+		Budgets:  []*pbc.Budget{aws},
+		Summary:  summary,
+		Headline: global,
+	})
+	assert.Equal(t, "Budget: CRITICAL $120.00 / $500.00 (24.0%)", hidden.FooterDisplay,
+		"a selection that hides the global entry keeps the global footer")
+	require.Len(t, hidden.Details, 1)
+
+	none := BuildBudgetDisplay(&engine.BudgetResult{Summary: summary, Headline: global})
+	assert.Equal(t, "Budget: CRITICAL $120.00 / $500.00 (24.0%)", none.FooterDisplay,
+		"a selection that lists nothing keeps the footer")
+	assert.Empty(t, none.Details)
+
+	summed := BuildBudgetDisplay(&engine.BudgetResult{Budgets: []*pbc.Budget{aws, typ}, Summary: summary})
+	assert.Equal(t, "Budget: CRITICAL $196.00 / $380.00 (51.6%)", summed.FooterDisplay,
+		"without a headline the footer sums, as before")
+}

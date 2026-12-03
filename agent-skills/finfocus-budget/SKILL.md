@@ -61,8 +61,11 @@ What a budget is compared with depends on the command:
   period. When the window is not the month to date, one extra query prices the
   month to date and a `Budget period:` line names it.
 
-Table output prints a `BUDGET STATUS` section. JSON and NDJSON cost documents
-do not include that banner. Health bands:
+Table output prints a `BUDGET STATUS` section, in `overview --plain` too. JSON
+and NDJSON cost documents do not include that banner. Overview JSON lists one
+`budgets` entry per configured scope, each with a `scope` field such as
+`provider:aws`. `--budget-scope` only chooses which scopes are listed: exit
+codes and notifications still cover every scope. Health bands:
 
 - OK below 80%
 - WARNING from 80% up to 90%

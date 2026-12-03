@@ -35,9 +35,11 @@ type BudgetDisplay struct {
 }
 
 // BuildBudgetDisplay projects safe numerical and status fields, excluding notification configuration.
+// The footer amounts come from result.Headline when it is set, and otherwise
+// sum the listed budgets.
 func BuildBudgetDisplay(result *engine.BudgetResult) BudgetDisplay {
 	display := BudgetDisplay{Details: []BudgetDetailDisplay{}}
-	if result == nil || len(result.Budgets) == 0 {
+	if result == nil || (len(result.Budgets) == 0 && result.Headline == nil) {
 		return display
 	}
 	display.Health = pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_OK
@@ -51,12 +53,16 @@ func BuildBudgetDisplay(result *engine.BudgetResult) BudgetDisplay {
 		if amount == nil || status == nil {
 			continue
 		}
-		if amount.GetLimit() > 0 {
+		if result.Headline == nil && amount.GetLimit() > 0 {
 			spend += status.GetCurrentSpend()
 			limit += amount.GetLimit()
 		}
 		detail := budgetDetailDisplay(budget)
 		display.Details = append(display.Details, detail)
+	}
+	if headline := result.Headline; headline != nil {
+		spend = headline.GetStatus().GetCurrentSpend()
+		limit = headline.GetAmount().GetLimit()
 	}
 	mixed := result.Summary != nil && len(result.Summary.ByCurrency) > 1
 	if !mixed && limit > 0 {

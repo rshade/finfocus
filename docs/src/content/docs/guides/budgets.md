@@ -369,6 +369,9 @@ finfocus cost projected --pulumi-json plan.json --budget-scope=provider
 
 # Filter to a specific provider
 finfocus cost projected --pulumi-json plan.json --budget-scope=provider=aws
+
+# The stack overview takes the same filter
+finfocus overview --plain --yes --budget-scope=provider
 ```
 
 **Example Output:**

@@ -146,6 +146,9 @@ func CalculateBudgetHealthResults(ctx context.Context, budgets []*pbc.Budget) []
 			Provider:   budget.GetSource(),
 			Health:     health,
 		}
+		if budget.GetSource() == configBudgetSource {
+			result.Scope = budget.GetMetadata()[BudgetScopeMetadataKey]
+		}
 
 		// Extract amount information
 		if amount := budget.GetAmount(); amount != nil {
