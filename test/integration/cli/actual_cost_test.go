@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -87,11 +88,11 @@ func TestActualCost_DefaultToDate(t *testing.T) {
 	h := helpers.NewCLIHelper(t)
 	planFile := filepath.Join("..", "..", "..", "test", "fixtures", "plans", "aws-simple-plan.json")
 
-	// Only specify --from, --to should default to now
-	// Use a recent date to avoid "date range too large" error
+	// Only specify --from, --to should default to now. --from is relative to now
+	// so the range stays under the maximum as time passes.
 	output, err := h.Execute(
 		"cost", "actual", "--pulumi-json", planFile,
-		"--from", "2026-01-01",
+		"--from", time.Now().AddDate(0, 0, -30).Format("2006-01-02"),
 		"--output", "json",
 	)
 	require.NoError(t, err)
