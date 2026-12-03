@@ -68,7 +68,8 @@ start the opener is logged as a warning. The server keeps running.
 The header links to eight views. Plugins, Config, and Logs (when you turn it on) are under the **Settings** button
 at the header's right edge. On those pages the button label adds the page name: `Settings: Config`. Each view has its
 own URL fragment, and a **Skip to main content** link comes first in the tab order. On a narrow screen the view links
-take a row of their own and scroll sideways.
+take a row of their own and scroll sideways, and the button shows only **Settings**, highlighted on those pages. Screen
+readers still hear the page name.
 
 **Settings** opens and closes a list of plain links. `Escape`, a click outside it, moving focus out of it, or
 choosing a link closes it. `Escape`, or choosing the page you're already on, returns focus to the button.

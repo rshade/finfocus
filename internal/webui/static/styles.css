@@ -263,6 +263,13 @@ body {
     order: 1;
     flex-basis: calc(100% + 2 * var(--nav-ring-room));
   }
+
+  /* The page name would push row 1 onto a third row beside a named stack.
+     The accent fill still marks a settings page, and aria-label keeps the
+     full name. */
+  .settings-page {
+    display: none;
+  }
 }
 
 /* Stack tab bar (several stacks). Reuses the nav tokens; state is text, so

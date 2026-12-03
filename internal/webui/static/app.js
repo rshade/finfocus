@@ -477,9 +477,10 @@ function createSettingsMenu() {
   const container = document.getElementById('settings-menu');
   const button = document.getElementById('settings-button');
   const label = document.getElementById('settings-button-label');
+  const page = document.getElementById('settings-button-page');
   const panel = document.getElementById('settings-links');
-  if (!container || !button || !label || !panel) return null;
-  return createDisclosure({ container, button, label, panel, doc: document });
+  if (!container || !button || !label || !page || !panel) return null;
+  return createDisclosure({ container, button, label, page, panel, doc: document });
 }
 
 const viewContainer = document.getElementById('view');

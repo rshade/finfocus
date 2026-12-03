@@ -100,7 +100,8 @@ async function setup() {
   const page = node('body');
   const outside = node('a', 'Overview');
   const label = node('span', 'Settings');
-  const button = node('button').append(label);
+  const pageName = node('span');
+  const button = node('button').append(label, pageName);
   button.setAttribute('aria-expanded', 'false');
   const links = Object.fromEntries(['Plugins', 'Config', 'Logs'].map((name) => [name, node('a', name)]));
   links.Logs.hidden = true;
@@ -108,8 +109,8 @@ async function setup() {
   panel.hidden = true;
   const container = node('nav').append(button, panel);
   page.append(outside, container);
-  const menu = createDisclosure({ container, button, label, panel, doc });
-  return { doc, menu, button, label, panel, links, outside };
+  const menu = createDisclosure({ container, button, label, page: pageName, panel, doc });
+  return { doc, menu, button, label, pageName, panel, links, outside };
 }
 
 test('the button opens and closes the panel and reports it in aria-expanded', async () => {
@@ -220,16 +221,24 @@ test('choosing the current page returns focus to the button', async () => {
   assert.equal(t.doc.activeElement, t.button);
 });
 
+// buttonName is what the button shows on a wide screen and what it is called.
+const buttonName = (t) => ({
+  text: t.label.textContent + t.pageName.textContent,
+  ariaLabel: t.button.getAttribute('aria-label'),
+});
+
 test('showCurrent names a current settings page on the button', async () => {
   const t = await setup();
   t.links.Config.setAttribute('aria-current', 'page');
   t.menu.showCurrent();
-  assert.equal(t.label.textContent, 'Settings: Config');
+  // Phones hide the page suffix, so aria-label carries the full name.
+  assert.deepEqual(buttonName(t), { text: 'Settings: Config', ariaLabel: 'Settings: Config' });
+  assert.equal(t.label.textContent, 'Settings', 'the name a phone shows stays plain');
   assert.equal('active' in t.button.dataset, true);
 
   t.links.Config.removeAttribute('aria-current');
   t.menu.showCurrent();
-  assert.equal(t.label.textContent, 'Settings');
+  assert.deepEqual(buttonName(t), { text: 'Settings', ariaLabel: null });
   assert.equal('active' in t.button.dataset, false);
 });
 
@@ -238,10 +247,10 @@ test('a hidden current link leaves the button plain', async () => {
   const t = await setup();
   t.links.Logs.setAttribute('aria-current', 'page');
   t.menu.showCurrent();
-  assert.equal(t.label.textContent, 'Settings');
+  assert.deepEqual(buttonName(t), { text: 'Settings', ariaLabel: null });
   t.links.Logs.hidden = false;
   t.menu.showCurrent();
-  assert.equal(t.label.textContent, 'Settings: Logs');
+  assert.deepEqual(buttonName(t), { text: 'Settings: Logs', ariaLabel: 'Settings: Logs' });
 });
 
 function box(left, right) {

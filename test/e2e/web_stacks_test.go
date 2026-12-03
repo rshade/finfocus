@@ -239,6 +239,34 @@ func TestWebUISingleStackTab(t *testing.T) {
 	require.NoError(t, page.Locator(`.app-nav a[data-route="cost"]`).Click())
 	webWait(t, page, `() => location.hash === '#/cost' && `+
 		`document.querySelector('[role="tab"]')?.getAttribute('href') === '#/cost'`)
+
+	// On a phone, a named stack and "Settings: Config" do not fit one row, so
+	// the button shows "Settings" and keeps the page in its accessible name.
+	require.NoError(t, page.SetViewportSize(390, 844))
+	webRoute(t, page, "config")
+	phone, err := page.Evaluate(`() => {
+		const button = document.querySelector('#settings-button');
+		const row1 = [...document.querySelectorAll('.app-title, #stack-label, #stack-tabs, #settings-menu, #connection-status')]
+			.filter(e => !e.hidden && e.getClientRects().length > 0)
+			.map(e => e.getBoundingClientRect());
+		return {
+			row1: Math.max(...row1.map(b => b.top)) < Math.min(...row1.map(b => b.bottom)),
+			shown: button.innerText.trim(),
+			name: button.getAttribute('aria-label'),
+			active: button.hasAttribute('data-active'),
+		};
+	}`)
+	require.NoError(t, err)
+	assert.Equal(t,
+		map[string]any{"row1": true, "shown": "Settings", "name": "Settings: Config", "active": true}, phone,
+		"a named stack on a settings page keeps row 1 to one row at 390px")
+	layout, err = page.Evaluate(webHeaderLayout)
+	require.NoError(t, err)
+	assert.Equal(t,
+		map[string]any{"oneRow": false, "linksOneRow": true, "stripBelow": true, "settingsBesideTitle": true}, layout,
+		"two header rows at 390px with a named stack on Config")
+	webScreenshot(t, page, "stacks-single-390-config", false)
+
 	requestsMu.Lock()
 	defer requestsMu.Unlock()
 	assert.Empty(t, stackRequests, "one stack makes no stack list request, activation, or /s/ request")
