@@ -725,33 +725,21 @@ func TestProcessLauncher_WaitForPluginBind_Success(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // asserts on OS-allocated ephemeral ports that other parallel launchers can reuse
 func TestProcessLauncher_WaitForPluginBind_Timeout(t *testing.T) {
+	t.Parallel()
+
 	launcher := NewProcessLauncher()
-	ctx := context.Background()
 
-	// Allocate and immediately release a port to get a known-unused port.
-	// This avoids hardcoding a port number which could cause flaky tests
-	// if that port happens to be in use on the test machine.
-	port, _, err := launcher.allocatePortWithListener(ctx)
-	if err != nil {
-		t.Fatalf("failed to allocate port: %v", err)
-	}
-	if releaseErr := launcher.releasePortListener(port); releaseErr != nil {
-		t.Fatalf("failed to release port: %v", releaseErr)
-	}
+	// A privileged port refuses the dial; a just-released ephemeral port can be
+	// taken by another process on the host, and the dial would then succeed.
+	const unboundPort = 2
 
-	bindCtx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	bindCtx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 
-	err = launcher.waitForPluginBind(bindCtx, port, nil)
-	if err == nil {
-		t.Error("expected timeout error")
-	}
-
-	if !strings.Contains(err.Error(), "timeout") {
-		t.Errorf("expected timeout error, got: %v", err)
-	}
+	err := launcher.waitForPluginBind(bindCtx, unboundPort, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "timeout")
 }
 
 //nolint:paralleltest // asserts on OS-allocated ephemeral ports that other parallel launchers can reuse
@@ -1111,41 +1099,28 @@ func TestProcessLauncher_DebugLoggingPortDetection(t *testing.T) {
 
 // TestProcessLauncher_GuidanceLoggingOnBindFailure verifies that guidance logging is emitted
 // when a plugin fails to bind (FR-007).
-//
-//nolint:paralleltest // asserts on OS-allocated ephemeral ports that other parallel launchers can reuse
 func TestProcessLauncher_GuidanceLoggingOnBindFailure(t *testing.T) {
+	t.Parallel()
+
 	// This test verifies the behavior specified in FR-007:
 	// Core MUST log a guidance message when plugin fails to bind, suggesting
 	// the plugin may need an update to support --port flag.
 	// The actual logging happens in startOnce() when waitForPluginBind times out.
 
 	launcher := NewProcessLauncher()
-	ctx := context.Background()
 
-	// Allocate and release a port to get a known-unused port
-	port, _, err := launcher.allocatePortWithListener(ctx)
-	if err != nil {
-		t.Fatalf("failed to allocate port: %v", err)
-	}
-	if releaseErr := launcher.releasePortListener(port); releaseErr != nil {
-		t.Fatalf("failed to release port: %v", releaseErr)
-	}
+	// A privileged port refuses the dial; a just-released ephemeral port can be
+	// taken by another process on the host, and the dial would then succeed.
+	const unboundPort = 2
 
 	// Create a very short timeout context to trigger bind failure
-	bindCtx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	bindCtx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 
-	// waitForPluginBind should timeout and return an error
-	err = launcher.waitForPluginBind(bindCtx, port, nil)
-	if err == nil {
-		t.Error("expected timeout error from waitForPluginBind")
-	}
-
 	// The guidance logging should happen in startOnce() when this error is returned
-	// The error message should contain "timeout"
-	if !strings.Contains(err.Error(), "timeout") {
-		t.Errorf("expected timeout error, got: %v", err)
-	}
+	err := launcher.waitForPluginBind(bindCtx, unboundPort, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "timeout")
 
 	// This test documents the expected behavior for FR-007
 	t.Log("Guidance logging for bind failure is tested via code inspection")
