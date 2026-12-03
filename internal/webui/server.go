@@ -230,8 +230,14 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	listener := s.listener
 	s.listenerMu.Unlock()
 	s.dropPluginOps()
+	// Cancel every session before joining any, so one stack's slow worker
+	// does not hold another stack's cancel back.
+	s.session.beginClose()
+	children := s.cancelStacks()
 	s.session.Close()
-	s.closeStacks()
+	for _, child := range children {
+		child.session.Close()
+	}
 	s.httpServer.SetKeepAlivesEnabled(false)
 	err := s.httpServer.Shutdown(ctx)
 	// Shutdown first marks net/http closed, so racing Serve returns ErrServerClosed.
@@ -267,7 +273,8 @@ func (s *Server) Run(ctx context.Context) error {
 // canceled or SIGINT/SIGTERM arrives, then shuts down gracefully. It is the
 // only owner of that signal handling. SIGTERM must take this path: it is how
 // process supervisors stop the dashboard, and only this path stops plugin
-// children.
+// children. Once shutdown begins it stops catching both signals, so a second
+// SIGINT or SIGTERM takes the default action and ends the process.
 func (s *Server) ServeUntilInterrupt(ctx context.Context) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -283,6 +290,7 @@ func (s *Server) ServeUntilInterrupt(ctx context.Context) error {
 
 	select {
 	case <-ctx.Done():
+		stop()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		if err := s.Shutdown(shutdownCtx); err != nil {

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -251,6 +253,8 @@ func TestCostActualCmdPulumiStateFlag(t *testing.T) {
 //nolint:paralleltest // t.Setenv changes the process-wide environment
 func TestCostActualCmdMutuallyExclusiveInputs(t *testing.T) {
 	t.Setenv("FINFOCUS_LOG_LEVEL", "error")
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	recentState := writeStateCreatedAgo(t, validStateFixture, 30*24*time.Hour)
 
 	tests := []struct {
 		name        string
@@ -282,9 +286,10 @@ func TestCostActualCmdMutuallyExclusiveInputs(t *testing.T) {
 		{
 			name: "only pulumi-state provided without from (auto-detect)",
 			args: []string{
-				"--pulumi-state", "../../test/fixtures/state/valid-state.json",
+				"--pulumi-state", recentState,
 			},
-			// Command succeeds: --from is auto-detected from earliest Created timestamp in state
+			// Command succeeds: --from is auto-detected from earliest Created timestamp in state.
+			// The state copy is dated relative to now so the detected range stays in bounds.
 			// Plugin may report resource errors (missing IDs), but command completes successfully
 			expectError: false,
 		},
@@ -368,6 +373,8 @@ func TestCostActualCmdHelpWithEstimateConfidence(t *testing.T) {
 //nolint:paralleltest // t.Setenv changes the process-wide environment
 func TestCostActualCmdWithEstimateConfidenceFlag(t *testing.T) {
 	t.Setenv("FINFOCUS_LOG_LEVEL", "error")
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	fromDate, toDate := getRecentDateRange()
 
 	tests := []struct {
 		name        string
@@ -378,7 +385,9 @@ func TestCostActualCmdWithEstimateConfidenceFlag(t *testing.T) {
 		{
 			name: "estimate-confidence flag with state file",
 			args: []string{
-				"--pulumi-state", "../../test/fixtures/state/valid-state.json",
+				"--pulumi-state", validStateFixture,
+				"--from", fromDate,
+				"--to", toDate,
 				"--estimate-confidence",
 			},
 			// Command succeeds - flag is accepted
@@ -387,7 +396,9 @@ func TestCostActualCmdWithEstimateConfidenceFlag(t *testing.T) {
 		{
 			name: "estimate-confidence false (explicit)",
 			args: []string{
-				"--pulumi-state", "../../test/fixtures/state/valid-state.json",
+				"--pulumi-state", validStateFixture,
+				"--from", fromDate,
+				"--to", toDate,
 				"--estimate-confidence=false",
 			},
 			expectError: false,
@@ -488,12 +499,16 @@ func TestStackFlagExistsOnActual(t *testing.T) {
 // --pulumi-state is provided for cost actual (T030).
 func TestStackFlagIgnoredWithPulumiStateOnActual(t *testing.T) {
 	t.Setenv("FINFOCUS_LOG_LEVEL", "error")
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	fromDate, toDate := getRecentDateRange()
 
 	root := cli.NewRootCmd("test")
 	result := axtest.Run(context.Background(), t, root, []string{
 		"cost", "actual",
-		"--pulumi-state", "../../test/fixtures/state/valid-state.json",
+		"--pulumi-state", validStateFixture,
 		"--stack", "production",
+		"--from", fromDate,
+		"--to", toDate,
 	})
 
 	// Should succeed (state file exists and is valid), proving --stack was ignored
@@ -597,12 +612,67 @@ func TestParseTime(t *testing.T) {
 	}
 }
 
+const validStateFixture = "../../test/fixtures/state/valid-state.json"
+
 // getRecentDateRange returns dynamic dates within the 5-year limit for testing.
 func getRecentDateRange() (string, string) {
 	now := time.Now()
 	fromDate := now.AddDate(0, -1, 0).Format("2006-01-02") // 1 month ago
 	toDate := now.Format("2006-01-02")                     // today
 	return fromDate, toDate
+}
+
+// writeStateCreatedAgo copies a Pulumi state fixture into a temp file with every
+// resource's created and modified timestamps shifted by one offset, so the
+// earliest created time lands age before now. The fixture's fixed dates would
+// otherwise push the auto-detected --from past the maximum range as time passes.
+func writeStateCreatedAgo(t *testing.T, src string, age time.Duration) string {
+	t.Helper()
+
+	data, err := os.ReadFile(src)
+	require.NoError(t, err)
+	var state map[string]any
+	require.NoError(t, json.Unmarshal(data, &state))
+	deployment, ok := state["deployment"].(map[string]any)
+	require.True(t, ok, "fixture has a deployment object")
+	resources, ok := deployment["resources"].([]any)
+	require.True(t, ok, "fixture has a resources list")
+
+	var earliest time.Time
+	for _, item := range resources {
+		res, isMap := item.(map[string]any)
+		require.True(t, isMap)
+		created, hasCreated := res["created"].(string)
+		if !hasCreated {
+			continue
+		}
+		ts, parseErr := time.Parse(time.RFC3339, created)
+		require.NoError(t, parseErr)
+		if earliest.IsZero() || ts.Before(earliest) {
+			earliest = ts
+		}
+	}
+	require.False(t, earliest.IsZero(), "fixture has at least one created timestamp")
+
+	shift := time.Now().Add(-age).Sub(earliest)
+	for _, item := range resources {
+		res, _ := item.(map[string]any)
+		for _, key := range []string{"created", "modified"} {
+			value, hasValue := res[key].(string)
+			if !hasValue {
+				continue
+			}
+			ts, parseErr := time.Parse(time.RFC3339, value)
+			require.NoError(t, parseErr)
+			res[key] = ts.Add(shift).UTC().Format(time.RFC3339)
+		}
+	}
+
+	out, err := json.Marshal(state)
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), filepath.Base(src))
+	require.NoError(t, os.WriteFile(path, out, 0o600))
+	return path
 }
 
 // getRecentRFC3339Range returns dynamic RFC3339 dates within the 5-year limit for testing.

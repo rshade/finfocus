@@ -218,8 +218,10 @@ func (s *Server) stack(name string) *Server {
 	return s.stacks[name]
 }
 
-// closeStacks refuses further registrations and releases every stack.
-func (s *Server) closeStacks() {
+// cancelStacks refuses further registrations and cancels every stack's
+// session without joining it. It returns the stacks, so the caller can join
+// them once every session is cancelled.
+func (s *Server) cancelStacks() []*Server {
 	s.stacksMu.Lock()
 	s.stacksClosed = true
 	children := make([]*Server, 0, len(s.stacks))
@@ -229,8 +231,9 @@ func (s *Server) closeStacks() {
 	s.stacksMu.Unlock()
 	for _, child := range children {
 		child.dropPluginOps()
-		child.session.Close()
+		child.session.beginClose()
 	}
+	return children
 }
 
 // splitStackPath cuts /s/<name>/<rest> into the stack name and the path that
