@@ -134,9 +134,10 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
   const settingsLinks = ['plugins', 'config'].map(routeLink);
   const settingsLabel = node('span');
   settingsLabel.textContent = 'Settings';
+  const settingsPage = node('span');
   const settingsButton = node('button');
   settingsButton.setAttribute('aria-expanded', 'false');
-  settingsButton.append(settingsLabel);
+  settingsButton.append(settingsLabel, settingsPage);
   const settingsPanel = node('div');
   settingsPanel.hidden = true;
   settingsPanel.append(...settingsLinks);
@@ -153,6 +154,7 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
     'settings-menu': settingsMenu,
     'settings-button': settingsButton,
     'settings-button-label': settingsLabel,
+    'settings-button-page': settingsPage,
     'settings-links': settingsPanel,
   };
   const document = {
@@ -274,7 +276,7 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
     timers,
     log,
     mounts,
-    nodes: { view, tablist, label, announcer, status, navLinks, settingsLinks, settingsButton, settingsLabel, settingsPanel, notice },
+    nodes: { view, tablist, label, announcer, status, navLinks, settingsLinks, settingsButton, settingsLabel, settingsPage, settingsPanel, notice },
     loc: location,
     doc,
     state,
@@ -563,18 +565,22 @@ test('every tab link is a fragment, with no absolute URL', async () => {
   }
 });
 
+const settingsName = (t) => t.nodes.settingsLabel.textContent + t.nodes.settingsPage.textContent;
+
 test('a settings page is current in the panel and named on the Settings button', async () => {
   const t = await setup({ hash: '#/config' });
   const [plugins, config] = t.nodes.settingsLinks;
   assert.equal(config.getAttribute('aria-current'), 'page');
   assert.equal(plugins.getAttribute('aria-current'), null);
-  assert.equal(t.nodes.settingsLabel.textContent, 'Settings: Config');
+  assert.equal(settingsName(t), 'Settings: Config');
+  assert.equal(t.nodes.settingsButton.getAttribute('aria-label'), 'Settings: Config');
   assert.equal('active' in t.nodes.settingsButton.dataset, true);
 
   await t.hashchange('#/cost');
   assert.equal(config.getAttribute('aria-current'), null);
   assert.equal(t.nodes.navLinks[1].getAttribute('aria-current'), 'page');
-  assert.equal(t.nodes.settingsLabel.textContent, 'Settings');
+  assert.equal(settingsName(t), 'Settings');
+  assert.equal(t.nodes.settingsButton.getAttribute('aria-label'), null);
   assert.equal('active' in t.nodes.settingsButton.dataset, false);
 });
 
@@ -585,7 +591,7 @@ test('a route change closes an open Settings panel', async () => {
   await t.hashchange('#/plugins');
   assert.equal(t.nodes.settingsPanel.hidden, true);
   assert.equal(t.nodes.settingsButton.getAttribute('aria-expanded'), 'false');
-  assert.equal(t.nodes.settingsLabel.textContent, 'Settings: Plugins');
+  assert.equal(settingsName(t), 'Settings: Plugins');
 });
 
 test('the Settings links follow the active stack like the view links', async () => {

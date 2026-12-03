@@ -12,9 +12,9 @@
 // link to the page already shown (no route change follows to move focus),
 // return focus to the button; choosing another link, tabbing out, and a click
 // outside close the panel and leave focus to the route or where it went.
-// label is the button's text node holder; its starting text is the plain name.
-export function createDisclosure({ container, button, label, panel, doc }) {
-  const plainLabel = label.textContent;
+// label holds the button's name; page holds the current page's suffix, which
+// phones hide, so the full name also goes in aria-label.
+export function createDisclosure({ container, button, label, page, panel, doc }) {
   const isOpen = () => button.getAttribute('aria-expanded') === 'true';
   const setOpen = (open) => {
     button.setAttribute('aria-expanded', String(open));
@@ -60,11 +60,14 @@ export function createDisclosure({ container, button, label, panel, doc }) {
     showCurrent() {
       const current = panel.querySelector('a[aria-current="page"]:not([hidden])');
       if (current) {
+        const name = current.textContent.trim();
         button.dataset.active = '';
-        label.textContent = `${plainLabel}: ${current.textContent.trim()}`;
+        page.textContent = `: ${name}`;
+        button.setAttribute('aria-label', `${label.textContent}: ${name}`);
       } else {
         delete button.dataset.active;
-        label.textContent = plainLabel;
+        page.textContent = '';
+        button.removeAttribute('aria-label');
       }
     },
   };
