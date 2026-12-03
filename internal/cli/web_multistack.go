@@ -196,6 +196,11 @@ func newWebStacks(
 	var once sync.Once
 	stop := func() {
 		once.Do(func() {
+			// Cancel every pipeline first: each stop waits on its own
+			// pipeline, and a Pulumi preview takes seconds to stop.
+			for _, stack := range stacks {
+				stack.cancel()
+			}
 			for _, stack := range stacks {
 				stack.stop()
 			}

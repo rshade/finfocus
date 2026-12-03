@@ -579,18 +579,26 @@ func (s *Session) presentedRecommendations() ([]engine.Recommendation, bool) {
 }
 
 // Close cancels preview work and disconnects streams before engine cleanup.
+// It joins every worker, with no deadline.
 func (s *Session) Close() {
-	s.mu.Lock()
-	if !s.closed {
-		s.closed = true
-		s.cancel()
-		for ch := range s.subscribers {
-			close(ch)
-			delete(s.subscribers, ch)
-		}
-	}
-	s.mu.Unlock()
+	s.beginClose()
 	s.workers.Wait()
+}
+
+// beginClose is Close without the join: it refuses new work, cancels running
+// work, and disconnects streams. Calling it again does nothing.
+func (s *Session) beginClose() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	s.closed = true
+	s.cancel()
+	for ch := range s.subscribers {
+		close(ch)
+		delete(s.subscribers, ch)
+	}
 }
 func (s *Session) resultLocked() engine.OverviewResult {
 	return engine.ComputeOverviewResult(s.rows, s.opts.DayOfMonth)

@@ -60,6 +60,7 @@ start the opener is logged as a warning. The server keeps running.
 | Code | Meaning |
 | --- | --- |
 | 0 | The server shut down cleanly after `Ctrl+C`. |
+| 130 | A second `Ctrl+C` ended FinFocus before shutdown finished (Unix shells). |
 | 1 | Launch failure: no Pulumi project found, port unavailable or outside 0-65535, unknown flag (including `--web` on a subcommand). |
 | 2 | Invalid input: a companion flag without `--web`, `--web` with `--mcp`, an unparsable `--from`/`--to`, or a bad stack list (an empty or invalid name, a name the project doesn't have, or a list with `--pulumi-json`, `--pulumi-state`, or a Terraform project). The message for an unknown name lists the project's stacks. |
 

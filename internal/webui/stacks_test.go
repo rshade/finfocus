@@ -282,6 +282,43 @@ func TestShutdownClosesStackSessions(t *testing.T) {
 	require.Error(t, session.Context().Err())
 }
 
+func TestShutdownCancelsEverySessionBeforeJoining(t *testing.T) {
+	t.Parallel()
+	root := NewSession(context.Background(), SessionOptions{})
+	a := NewSession(context.Background(), SessionOptions{})
+	b := NewSession(context.Background(), SessionOptions{})
+	for _, session := range []*Session{root, a, b} {
+		session.SetData(engine.New(nil, nil), nil, engine.DateRange{}, "")
+		t.Cleanup(session.cancel)
+	}
+	// Each worker returns only once stack b is cancelled too, so Shutdown can
+	// finish only if it cancels every session before it joins any of them.
+	for _, session := range []*Session{root, a} {
+		ctx, done, err := session.beginQueryWithin(context.Background(), noQueryDeadline)
+		require.NoError(t, err)
+		go func() {
+			defer done()
+			<-ctx.Done()
+			<-b.Context().Done()
+		}()
+	}
+	s, err := New(Options{Session: root})
+	require.NoError(t, err)
+	require.NoError(t, s.AddStack("a", StackOptions{Session: a}))
+	require.NoError(t, s.AddStack("b", StackOptions{Session: b}))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	shutdown := make(chan error, 1)
+	go func() { shutdown <- s.Shutdown(ctx) }()
+	select {
+	case shutdownErr := <-shutdown:
+		require.NoError(t, shutdownErr)
+	case <-time.After(5 * time.Second):
+		require.FailNow(t, "Shutdown joined a session before cancelling every stack")
+	}
+}
+
 func TestStackLogsRoutesStayOutOfTheRequestLog(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
