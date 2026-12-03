@@ -18,6 +18,7 @@ import (
 	"github.com/rshade/finfocus/internal/history"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/spec"
+	"github.com/rshade/finfocus/internal/stackload"
 )
 
 type collectDeps struct {
@@ -197,6 +198,7 @@ func collectInto(
 			Parallel:    flags.parallel,
 			SkipDestroy: flags.skipDestroy,
 			Confirm:     collectConfirm(cmd, deps),
+			Decode:      decodeCheckpoint,
 			Pricer:      deps.price,
 			OpenPricer:  collectOpener(cmd, deps, &cleanup),
 			OnPlan:      func(plan history.CollectPlan) { writeCollectPlan(cmd.OutOrStdout(), path, plan) },
@@ -338,6 +340,42 @@ func (p pulumiExporter) Export(ctx context.Context, version int) ([]byte, error)
 	)
 }
 
+// decodeCheckpoint maps a checkpoint export through the shared stack loader,
+// so it is priced exactly as `cost projected --pulumi-state` prices deployed state.
+func decodeCheckpoint(ctx context.Context, data []byte) ([]history.PriceResource, error) {
+	snapshot, err := stackload.LoadState(ctx, stackload.Source{StateData: data, SkipPreview: true})
+	if err != nil {
+		return nil, err
+	}
+	descriptors := snapshot.DeployedDescriptors()
+	resources := make([]history.PriceResource, len(descriptors))
+	for i, desc := range descriptors {
+		resources[i] = history.PriceResource{
+			ID:         desc.ID,
+			Type:       desc.Type,
+			Provider:   desc.Provider,
+			Properties: desc.Properties,
+			Refs:       desc.Refs,
+		}
+	}
+	return resources, nil
+}
+
+// historyDescriptors is the engine request for one checkpoint's resources.
+func historyDescriptors(resources []history.PriceResource) []engine.ResourceDescriptor {
+	described := make([]engine.ResourceDescriptor, len(resources))
+	for i, resource := range resources {
+		described[i] = engine.ResourceDescriptor{
+			Type:       resource.Type,
+			ID:         resource.ID,
+			Provider:   resource.Provider,
+			Properties: resource.Properties,
+			Refs:       resource.Refs,
+		}
+	}
+	return described
+}
+
 func openHistoryPricer(cmd *cobra.Command) (history.Pricer, func(), string, error) {
 	ctx := commandContext(cmd)
 	clients, cleanup, err := openPlugins(ctx, "", nil)
@@ -350,16 +388,7 @@ func openHistoryPricer(cmd *cobra.Command) (history.Pricer, func(), string, erro
 	}
 	eng, _, cacheCleanup := newEngineWithCache(ctx, cmd, clients, spec.NewLoader(cfg.SpecDir), cfg)
 	price := func(ctx context.Context, resources []history.PriceResource) ([]history.PriceQuote, error) {
-		described := make([]engine.ResourceDescriptor, len(resources))
-		for i, resource := range resources {
-			described[i] = engine.ResourceDescriptor{
-				Type:       resource.Type,
-				ID:         resource.ID,
-				Provider:   resource.Provider,
-				Properties: resource.Properties,
-			}
-		}
-		priced, priceErr := eng.GetProjectedCostWithErrors(ctx, described)
+		priced, priceErr := eng.GetProjectedCostWithErrors(ctx, historyDescriptors(resources))
 		if priceErr != nil {
 			return nil, priceErr
 		}

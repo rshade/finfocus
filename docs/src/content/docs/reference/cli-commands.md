@@ -301,7 +301,8 @@ and history queries. This flag is ignored for Pulumi. See the
 
 `--versions 1` is the post-deploy pattern. It stores the newest successful
 checkpoint and skips a version that's already in the database. The
-default `0` backfills every successful checkpoint that's missing.
+default `0` backfills every successful checkpoint that's missing. A version
+that's already stored is never repriced.
 
 The database is `<project>@<stack>.history.db`. Its directory is
 `FINFOCUS_HISTORY_DIR`, then `cost.history.directory`, then `history/` under

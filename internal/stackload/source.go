@@ -8,6 +8,10 @@ type Source struct {
 	Stack string
 	// StatePath selects an explicit stack export instead of a subprocess.
 	StatePath string
+	// StateData is an export already read, such as a numbered checkpoint; it
+	// takes precedence over StatePath and ProjectDir. LoadState reads it; Load
+	// reads it only with SkipPreview.
+	StateData []byte
 	// PlanPath selects an explicit preview instead of a subprocess.
 	PlanPath string
 	// Passphrase is scoped to subprocesses; nil preserves the inherited value.

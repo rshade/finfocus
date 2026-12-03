@@ -285,6 +285,15 @@ resource type` and stores nothing for that update, so a checkpoint never holds
 an understated total. This includes a resource whose type an installed plugin
 declines to price.
 
+`collect` prices each checkpoint the way `cost projected --pulumi-state` prices
+deployed state. Both read properties the same way, give an AWS resource the
+region its provider sets, and pass the same references between resources. A
+checkpoint that's already stored keeps the price it was stored with, because
+`collect` skips stored versions. To reprice history that an earlier release
+collected, move `<project>@<stack>.history.db` aside and run `collect` again.
+Keep the old file until the new one is complete. A version that Pulumi can no
+longer export is skipped. Its price exists in the old file alone.
+
 `import` and `refresh` updates are skipped by design. A checkpoint is a
 deployment of the program, so cost that an import adds first appears at the next
 update. `collect` reads the whole Pulumi history, page by page, not only the

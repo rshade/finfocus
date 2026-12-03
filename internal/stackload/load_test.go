@@ -342,3 +342,39 @@ func TestLoadCallerCancellationAfterSavedPreview(t *testing.T) {
 		require.FailNow(t, "load did not stop after cancellation")
 	}
 }
+
+func TestLoadStateFromDataMatchesStateFile(t *testing.T) {
+	t.Parallel()
+	const export = `{"version":3,"deployment":{"resources":[` +
+		`{"urn":"urn:pulumi:dev::demo::pulumi:providers:aws::default","type":"pulumi:providers:aws",` +
+		`"custom":true,"id":"p1","inputs":{"region":"us-west-2"}},` +
+		`{"urn":"urn:pulumi:dev::demo::aws:ec2/instance:Instance::web","type":"aws:ec2/instance:Instance",` +
+		`"custom":true,"id":"i-1","provider":"urn:pulumi:dev::demo::pulumi:providers:aws::default::p1",` +
+		`"inputs":{"rootBlockDevice":{"volumeType":"gp3"}},` +
+		`"outputs":{"rootBlockDevice":{"volumeType":"gp3","volumeSize":200}}},` +
+		`{"urn":"urn:pulumi:dev::demo::aws:ec2/eip:Eip::ip","type":"aws:ec2/eip:Eip","custom":true,` +
+		`"inputs":{"instance":"i-1"},` +
+		`"propertyDependencies":{"instance":["urn:pulumi:dev::demo::aws:ec2/instance:Instance::web"]}}]}}`
+	fromFile, err := LoadState(context.Background(), Source{StatePath: inputFile(t, "state.json", export)})
+	require.NoError(t, err)
+	fromData, err := LoadState(context.Background(), Source{StateData: []byte(export)})
+	require.NoError(t, err)
+	assert.Equal(t, fromFile.DeployedDescriptors(), fromData.DeployedDescriptors())
+	assert.Len(t, fromData.DeployedDescriptors(), 3)
+
+	preferred, err := LoadState(context.Background(), Source{
+		StateData: []byte(export),
+		StatePath: inputFile(t, "other.json", stateJSON),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, fromFile.DeployedDescriptors(), preferred.DeployedDescriptors(), "StateData wins over StatePath")
+
+	_, err = LoadState(context.Background(), Source{
+		StateData: []byte(`{"secret":"token=abc", INVALID`),
+		StatePath: inputFile(t, "unused.json", stateJSON),
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), ReasonReadFailed)
+	assert.NotContains(t, err.Error(), "unused.json", "an error never names a file that was not read")
+	assert.NotContains(t, err.Error(), "token=abc")
+}
