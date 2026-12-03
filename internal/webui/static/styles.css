@@ -515,6 +515,7 @@ button:disabled {
 /* --- Table (responsive) ------------------------------------------------------ */
 
 .table-wrap {
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: 8px;
