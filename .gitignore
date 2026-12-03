@@ -109,3 +109,6 @@ docs/src/content/docs/support/contributing.md
 
 # Playwright MCP snapshots and screenshots
 /.playwright-mcp/
+
+# Claude Code agent worktrees
+/.claude/worktrees/
