@@ -2,7 +2,7 @@
 
 **Feature Branch**: `2280-overview-scoped-budgets`
 **Created**: 2026-12-02
-**Status**: Draft
+**Status**: Implemented
 **Input**: Issue #2362 (Option B of #2359): "`finfocus overview` shows provider,
 tag, and type budgets from `cost.budgets.*` and honors `--budget-scope` with the
 same semantics as `cost projected`." Owner decision on #2359: Option B, plus

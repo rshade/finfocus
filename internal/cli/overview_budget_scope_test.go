@@ -143,6 +143,7 @@ func TestConfiguredBudgets(t *testing.T) {
 	assert.Nil(t, configuredBudgets(), "no cost.budgets section")
 }
 
+// Serial: sets FINFOCUS_HOME and the process-wide config singleton.
 func TestOverviewPipeline_DeliverBudgetScopedFallback(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	t.Cleanup(config.ResetGlobalConfigForTest)
@@ -245,11 +246,12 @@ func TestOverviewConfigBudget_SelectionListsChosenScopes(t *testing.T) {
 			require.NotNil(t, result.Headline)
 			assert.Equal(t, "config-global", result.Headline.GetId())
 			assert.Equal(t, pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_CRITICAL, result.Summary.OverallHealth,
-				"the type budget at 95%% counts even when hidden")
+				"the type budget at 95% counts even when hidden")
 		})
 	}
 }
 
+// Serial: sets FINFOCUS_HOME and the process-wide config singleton.
 func TestOverviewPipeline_DeliverBudgetHonorsScopeButNotForPlugins(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	t.Cleanup(config.ResetGlobalConfigForTest)
@@ -307,6 +309,7 @@ func finalizeScopedOverview(
 	return out.String(), err
 }
 
+// Serial: sets FINFOCUS_HOME and the process-wide config singleton.
 func TestFinalizeOverviewOutput_ScopeNeverChangesExit(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 
@@ -329,6 +332,7 @@ func TestFinalizeOverviewOutput_ScopeNeverChangesExit(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// Serial: sets FINFOCUS_HOME and the process-wide config singleton.
 func TestFinalizeOverviewOutput_PlainBudgetBlock(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 
