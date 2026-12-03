@@ -175,8 +175,10 @@ five-budget configuration and compare the budget block with
   `config-global`.
 - **FR-004**: Entries MUST appear in a fixed order: global, then providers,
   tags, and types, each group in the order `cost projected` shows it.
-- **FR-005**: When plugins return budgets, overview MUST show only those, as
-  today, in every mode.
+- **FR-005**: When plugins return budgets, overview's JSON, interactive, and
+  web output MUST show only those, as today. Plain output mirrors
+  `cost projected`, which never asks plugins for budgets, so it prints the
+  configured budgets (FR-009).
 - **FR-006**: Overview MUST accept `--budget-scope` with the syntax and meaning
   it has on `cost projected`, and MUST use it to choose which config scopes
   are shown in JSON, the TUI, and plain output. The same selection rule MUST
@@ -247,8 +249,9 @@ five-budget configuration and compare the budget block with
   `--exit-on-threshold`, overview's exit code is identical with and without
   `--budget-scope` in 100% of tested cases.
 - **SC-004**: With no budget configured, or with plugin budgets, overview's
-  output in every mode is byte-identical to today's apart from fields this
-  feature adds.
+  JSON, interactive, and web output is byte-identical to today's apart from
+  fields this feature adds. Plain output adds the configured BUDGET STATUS
+  block (FR-009).
 - **SC-005**: The footer never shows a limit larger than the global budget's
   limit when config scopes are shown.
 
