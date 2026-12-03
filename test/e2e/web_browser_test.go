@@ -121,7 +121,11 @@ func (f webFixture) start(t *testing.T, source string, encrypted bool, fixtureEn
 		t,
 		os.WriteFile(filepath.Join(project, "Pulumi.yaml"), []byte("name: web-fixture\nruntime: yaml\n"), 0o600),
 	)
+	noPlugins := slices.Contains(fixtureEnv, "WEB_NO_PLUGINS=true")
 	config := []byte("scoring:\n  enabled: true\n  plugin: webfixture\n  identifier_mode: raw\n")
+	if noPlugins {
+		config = nil
+	}
 	for _, entry := range fixtureEnv {
 		amount, ok := strings.CutPrefix(entry, "WEB_BUDGET=")
 		if !ok {
@@ -139,6 +143,9 @@ func (f webFixture) start(t *testing.T, source string, encrypted bool, fixtureEn
 	names := []string{"webfixture", "webalternate"}
 	if slices.Contains(fixtureEnv, "WEB_AWS_PUBLIC=true") {
 		names = append(names, "aws-public")
+	}
+	if noPlugins {
+		names = nil
 	}
 	for _, name := range names {
 		dir := filepath.Join(home, "plugins", name, "0.1.0")
@@ -1328,6 +1335,47 @@ func TestWebUIOverviewPresentation(t *testing.T) {
 		assert.Contains(t, detail, "75% threshold triggered")
 		require.NoError(t, page.Locator(".detail-close").Click())
 	}
+}
+
+// TestWebUIOverviewUnpricedFitsNarrowViewport covers #2295: the visually
+// hidden "Price unavailable" text must stay inside the table's scroll wrapper
+// instead of widening the page.
+func TestWebUIOverviewUnpricedFitsNarrowViewport(t *testing.T) {
+	f := newWebFixture(t)
+	browser := webBrowser(t)
+	s := f.start(
+		t,
+		filepath.Join(f.root, "test/e2e/fixtures/web/estimate-picker-plan.json"),
+		false,
+		"WEB_NO_PLUGINS=true",
+	)
+	page := webPage(t, browser, s, playwright.ColorSchemeLight)
+	require.NoError(t, page.SetViewportSize(390, 900))
+	webRoute(t, page, "overview")
+	webWait(
+		t,
+		page,
+		`() => document.querySelector('.overview-table')?.getAttribute('aria-busy') === 'false' && `+
+			`!!document.querySelector('.overview-table tbody')?.textContent?.includes('Price unavailable')`,
+	)
+	raw, err := page.Evaluate(`() => {
+		const de = document.documentElement;
+		const wrap = document.querySelector('.overview-table').closest('.table-wrap');
+		return JSON.stringify({pageScroll: de.scrollWidth, pageClient: de.clientWidth,
+			wrapScroll: wrap.scrollWidth, wrapClient: wrap.clientWidth});
+	}`)
+	require.NoError(t, err)
+	encoded, ok := raw.(string)
+	require.True(t, ok, "layout measurement: %v", raw)
+	var sizes struct {
+		PageScroll int `json:"pageScroll"`
+		PageClient int `json:"pageClient"`
+		WrapScroll int `json:"wrapScroll"`
+		WrapClient int `json:"wrapClient"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(encoded), &sizes))
+	assert.LessOrEqual(t, sizes.PageScroll, sizes.PageClient, "the page must not scroll sideways: %s", encoded)
+	assert.Greater(t, sizes.WrapScroll, sizes.WrapClient, "the table must scroll inside its wrapper: %s", encoded)
 }
 
 //nolint:paralleltest // Browser journey shares the Playwright driver process.
