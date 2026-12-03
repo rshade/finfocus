@@ -5,6 +5,7 @@ package pluginhost
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -30,6 +31,26 @@ exec sleep 30
 	return script, pids
 }
 
+// deadPortListener holds a real reservation but reports a privileged port,
+// so the plugin is handed a port no unprivileged process can listen on and
+// the readiness dial can only be refused.
+type deadPortListener struct{ net.Listener }
+
+func (deadPortListener) Addr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 2}
+}
+
+// listenOnDeadPort makes every launch by launcher use port 2.
+func listenOnDeadPort(launcher *ProcessLauncher) {
+	launcher.listen = func(ctx context.Context) (net.Listener, error) {
+		l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
+		if err != nil {
+			return nil, err
+		}
+		return deadPortListener{l}, nil
+	}
+}
+
 func startedPIDs(t *testing.T, path string) []int {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -47,6 +68,7 @@ func startedPIDs(t *testing.T, path string) []int {
 func TestStartWithRetry_SlowBindStopsAtDeadline(t *testing.T) {
 	script, pids := slowPluginScript(t)
 	launcher := NewProcessLauncherWithRetries(5)
+	listenOnDeadPort(launcher)
 	launcher.stdoutFallback = 200 * time.Millisecond
 
 	var logs lockedBuffer
@@ -80,6 +102,7 @@ func TestStartWithRetry_SlowBindStopsAtDeadline(t *testing.T) {
 func TestStartWithRetry_BindTimeoutIsNotRetried(t *testing.T) {
 	script, pids := slowPluginScript(t)
 	launcher := NewProcessLauncherWithRetries(5)
+	listenOnDeadPort(launcher)
 	launcher.stdoutFallback = 100 * time.Millisecond
 	launcher.bindTimeout = 300 * time.Millisecond
 
