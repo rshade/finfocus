@@ -510,7 +510,8 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   for values. They apply to collapsed tags, dotted keys
   (`specs/619-dotted-tag-keys/`), `ResourceDescriptor.attributes`
   (`specs/621-k8s-workload-projected-cost/`), actual-cost tags, and
-  `EstimateCost` attributes. Do not add a second rule.
+  `EstimateCost` attributes. Do not add a second rule. `IsCredentialName`
+  reads `-` as `_`; never normalize `.` (dotted keys are matched by segment).
 - Anything new sent to a plugin must be in the projected cache key; that is
   why keys end in `/tags-`, `/refs-`, `/attrs-` digests and feature suffixes
   (in key order `/growth-v1`, `/pricing-v1`, `/penv-`, `/pricing-spec`,

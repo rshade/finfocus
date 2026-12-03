@@ -165,7 +165,7 @@ func TestIsCredentialKey(t *testing.T) {
 
 	for _, key := range []string{
 		"password", "dbPasswd", "sshPassphrase", "private_key", "privateKeyPem", "clientSecret",
-		"authToken", "api_key", "AccessKey", "connection_string", "credentials",
+		"authToken", "api_key", "api-key", "AccessKey", "connection_string", "credentials",
 	} {
 		assert.True(t, isCredentialKey(key), key)
 	}

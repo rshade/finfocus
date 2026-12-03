@@ -17,9 +17,10 @@ func credentialNameFragments() []string {
 }
 
 // IsCredentialName reports whether key looks like it holds a credential.
-// The match is a case-insensitive substring, not a configurable list.
+// The match is a case-insensitive substring, not a configurable list. Hyphens
+// are read as underscores, so api-key matches api_key.
 func IsCredentialName(key string) bool {
-	lower := strings.ToLower(key)
+	lower := strings.ReplaceAll(strings.ToLower(key), "-", "_")
 	for _, fragment := range credentialNameFragments() {
 		if strings.Contains(lower, fragment) {
 			return true
