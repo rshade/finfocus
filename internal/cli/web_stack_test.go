@@ -177,6 +177,60 @@ func newCountingStack(t *testing.T) (*webStack, *atomic.Int32) {
 	return stack, &runs
 }
 
+// Not parallel: sets process-wide config and the web pipeline hook.
+func TestNewWebStacks_StopCancelsEveryPipelineFirst(t *testing.T) {
+	unsetPassphraseEnv(t)
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	config.ResetGlobalConfigForTest()
+	t.Cleanup(config.ResetGlobalConfigForTest)
+	config.SetGlobalConfig(&config.Config{})
+	cmd := &cobra.Command{Use: "test"}
+	cmd.SetContext(context.Background())
+
+	// Each loader returns only once the other stack's pipeline is cancelled
+	// too, so stop can finish only if it cancels every pipeline before it
+	// waits on any of them.
+	var stacks []*webStack
+	webPipelineHook = func(p *OverviewPipeline) {
+		p.cfg.openPlugins = fakeOpenPlugins
+		p.cfg.newEngine = fakeNewEngine
+		p.cfg.loader = func(ctx context.Context, self *OverviewPipeline) (*OverviewPipelineData, error) {
+			<-ctx.Done()
+			for _, other := range stacks {
+				if other.pipe != self {
+					<-other.pipeCtx.Done()
+				}
+			}
+			return nil, ctx.Err()
+		}
+	}
+	t.Cleanup(func() { webPipelineHook = func(*OverviewPipeline) {} })
+
+	stacks, stop := newWebStacks(context.Background(), cmd, []string{"dev", "prod"},
+		overviewParams{cfg: config.New()}, engine.DateRange{}, nil, nil, false)
+	t.Cleanup(stop)
+	t.Cleanup(func() {
+		for _, stack := range stacks {
+			stack.cancel()
+		}
+	})
+	require.Len(t, stacks, 2)
+	for _, stack := range stacks {
+		stack.start()
+	}
+
+	stopped := make(chan struct{})
+	go func() {
+		stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		require.FailNow(t, "stop waited on a pipeline before cancelling every stack")
+	}
+}
+
 //nolint:paralleltest // newCountingStack sets process-wide config and the web pipeline hook
 func TestWebStack_BuildingStartsNothing(t *testing.T) {
 	stack, runs := newCountingStack(t)

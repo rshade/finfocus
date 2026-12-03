@@ -728,9 +728,15 @@ Web session:
 - The browser formats nothing and classifies nothing. Amounts, periods, and
   policy come from Go (`internal/viewmodel`) as display strings.
 - `finfocus --web` shuts down on SIGINT and SIGTERM through
-  `webui.Server.ServeUntilInterrupt`, which SIGKILLs each plugin's process
-  group. `server_sigterm_test.go` is `//go:build unix`. Under WSL the browser
-  open waits `wslBrowserOpenDelay` (1.5s).
+  `webui.Server.ServeUntilInterrupt`, which stops catching both signals once
+  shutdown starts, so a second signal ends the process (#2297). `Shutdown`
+  cancels the root session and every stack session before joining any of
+  them, and the multi-stack stop cancels every pipeline before waiting on
+  one. The joins have no deadline (`TestReadOnlyQueriesJoinSessionShutdown`).
+  Plugins are killed later: in `webStack.stop` → `pipe.Cleanup` for one stack,
+  and in the pool's `Close` for a `--stack` list.
+  `server_sigterm_test.go` is `//go:build unix`. Under WSL the browser open
+  waits `wslBrowserOpenDelay` (1.5s).
 - The session holds one `*stackload.Snapshot`. Estimate and Recommendations
   read `Descriptors()`; Cost reads `ActualDescriptors()`. Overview appends
   plan-only creates with `engine.AppendPlanOnlyRows` and prices only those.

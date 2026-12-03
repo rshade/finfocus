@@ -478,6 +478,12 @@ URL and the proxy URL on stdout.
 Closing the browser tab doesn't stop FinFocus. Press `Ctrl+C` in the terminal
 that launched it to shut down the server and its plugins.
 
+Shutdown waits for work that's still running, such as a Pulumi preview that's
+stopping, which can take a few seconds. To end FinFocus at once, press
+`Ctrl+C` a second time. That skips plugin cleanup, so plugin processes or a
+Pulumi preview can keep running after FinFocus exits. To find and stop them,
+see [Plugin communication errors](../troubleshooting.md#plugin-communication-errors).
+
 ## Troubleshooting
 
 | Message | Cause and fix |
