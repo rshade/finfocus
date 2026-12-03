@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -53,6 +54,60 @@ func runFinFocusCommand(t *testing.T, binary string, args ...string) []map[strin
 	return result
 }
 
+// writeStateCreatedAgo copies a Pulumi state fixture into a temp file with every
+// resource's created and modified timestamps shifted by one offset, so the
+// earliest created time lands age before now. "cost actual" without --from
+// auto-detects the start from those timestamps, and the fixture's fixed dates
+// would otherwise push the range past its maximum as time passes.
+func writeStateCreatedAgo(t *testing.T, src string, age time.Duration) string {
+	t.Helper()
+
+	data, err := os.ReadFile(src)
+	require.NoError(t, err)
+	var state map[string]any
+	require.NoError(t, json.Unmarshal(data, &state))
+	deployment, ok := state["deployment"].(map[string]any)
+	require.True(t, ok, "fixture has a deployment object")
+	resources, ok := deployment["resources"].([]any)
+	require.True(t, ok, "fixture has a resources list")
+
+	var earliest time.Time
+	for _, item := range resources {
+		res, isMap := item.(map[string]any)
+		require.True(t, isMap)
+		created, hasCreated := res["created"].(string)
+		if !hasCreated {
+			continue
+		}
+		ts, parseErr := time.Parse(time.RFC3339, created)
+		require.NoError(t, parseErr)
+		if earliest.IsZero() || ts.Before(earliest) {
+			earliest = ts
+		}
+	}
+	require.False(t, earliest.IsZero(), "fixture has at least one created timestamp")
+
+	shift := time.Now().Add(-age).Sub(earliest)
+	for _, item := range resources {
+		res, _ := item.(map[string]any)
+		for _, key := range []string{"created", "modified"} {
+			value, hasValue := res[key].(string)
+			if !hasValue {
+				continue
+			}
+			ts, parseErr := time.Parse(time.RFC3339, value)
+			require.NoError(t, parseErr)
+			res[key] = ts.Add(shift).UTC().Format(time.RFC3339)
+		}
+	}
+
+	out, err := json.Marshal(state)
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), filepath.Base(src))
+	require.NoError(t, os.WriteFile(path, out, 0o600))
+	return path
+}
+
 // TestIntegration_ActualCost_StaticFixtures tests the "cost actual" command using
 // pre-generated static state fixture files. This validates CLI parsing and output
 // formatting without requiring live Pulumi infrastructure.
@@ -70,8 +125,7 @@ func TestIntegration_ActualCost_StaticFixtures(t *testing.T) {
 	}
 
 	t.Run("WithTimestamps", func(t *testing.T) {
-		statePath, err := filepath.Abs("../fixtures/state/valid-state.json")
-		require.NoError(t, err)
+		statePath := writeStateCreatedAgo(t, "../fixtures/state/valid-state.json", 30*24*time.Hour)
 
 		result := runFinFocusCommand(t, binary, "cost", "actual", "--pulumi-state", statePath, "--output", "json")
 
@@ -89,8 +143,7 @@ func TestIntegration_ActualCost_StaticFixtures(t *testing.T) {
 	})
 
 	t.Run("ImportedResources", func(t *testing.T) {
-		statePath, err := filepath.Abs("../fixtures/state/imported-resources.json")
-		require.NoError(t, err)
+		statePath := writeStateCreatedAgo(t, "../fixtures/state/imported-resources.json", 30*24*time.Hour)
 
 		result := runFinFocusCommand(t, binary, "cost", "actual", "--pulumi-state", statePath, "--output", "json")
 
