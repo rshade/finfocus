@@ -1474,14 +1474,14 @@ func applyOverviewBudgetFlags(cmd *cobra.Command, params overviewParams) BudgetF
 }
 
 // overviewRowsToBudgetInputs converts enriched OverviewRows to the []engine.CostResult
-// and totalCost that evaluateBudgetStatus expects. Rows with nil ProjectedCost are skipped,
-// as are live cluster-allocation children, whose cost re-allocates node cost already
-// represented by other rows.
+// and totalCost that evaluateBudgetStatus expects. Only rows whose projected cost
+// counts toward the overview's projected total (OverviewRow.CountsProjected) are
+// included, so budgets and the overview total the same resources.
 func overviewRowsToBudgetInputs(rows []engine.OverviewRow) ([]engine.CostResult, float64) {
 	var costResults []engine.CostResult
 	var totalCost float64
 	for _, row := range rows {
-		if row.ProjectedCost == nil || row.ExpansionSource == engine.ExpansionSourceLive {
+		if !row.CountsProjected() {
 			continue
 		}
 		totalCost += row.ProjectedCost.MonthlyCost
@@ -1514,17 +1514,15 @@ func overviewBudgetSpend(rows []engine.OverviewRow) budgetSpend {
 }
 
 // sumOverviewProjectedCost sums the projected monthly cost across all enriched
-// overview rows. Rows with nil ProjectedCost are skipped.
+// overview rows whose projected cost counts (OverviewRow.CountsProjected).
 //
 // This intentionally duplicates the summation loop in overviewRowsToBudgetInputs because
 // callers in the TUI path (sendBudgetResultToTUI) need only the total cost without
 // allocating a []CostResult slice, while the non-TTY budget evaluation path needs both.
-// Live cluster-allocation children are skipped: their cost re-allocates node cost
-// already represented by other rows.
 func sumOverviewProjectedCost(rows []engine.OverviewRow) float64 {
 	var total float64
 	for _, row := range rows {
-		if row.ProjectedCost != nil && row.ExpansionSource != engine.ExpansionSourceLive {
+		if row.CountsProjected() {
 			total += row.ProjectedCost.MonthlyCost
 		}
 	}

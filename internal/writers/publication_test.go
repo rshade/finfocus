@@ -192,6 +192,83 @@ func TestBuildPublicationOverviewParityAndWhitelist(t *testing.T) {
 	}
 }
 
+func TestBuildPublication_FailedLookupMarksOnlyItsBasis(t *testing.T) {
+	t.Parallel()
+
+	actualFailure := &engine.OverviewRowError{
+		URN: "urn:a", ErrorType: engine.ErrorTypeNetwork, Message: "billing down",
+	}
+	projectedFailure := &engine.OverviewRowError{
+		URN: "urn:c", ErrorType: engine.ErrorTypeNetwork, Message: "pricing down",
+	}
+	rows := []engine.OverviewRow{
+		{
+			URN: "urn:a", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 40, Currency: "USD"},
+			ActualError:   actualFailure,
+			Error:         actualFailure,
+		},
+		{
+			URN: "urn:b", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+			ActualCost:    &engine.ActualCostData{MTDCost: 2, Currency: "USD", Period: validUTCRange()},
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 5, Currency: "USD"},
+		},
+		{
+			URN: "urn:c", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+			ActualCost:     &engine.ActualCostData{MTDCost: 3, Currency: "USD", Period: validUTCRange()},
+			ProjectedError: projectedFailure,
+			Error:          projectedFailure,
+		},
+	}
+
+	pub, err := writers.BuildPublication(writers.PublicationInput{
+		Org:             "o",
+		Project:         "p",
+		Stack:           "s",
+		StackVersion:    3,
+		GeneratedAt:     time.Now().UTC(),
+		FinFocusVersion: version.Version("0.5.11"),
+		UsageProfile:    "default",
+		Period:          validUTCRange(),
+		Overview:        engine.ComputeOverviewResult(rows, 1),
+	})
+	require.NoError(t, err)
+
+	byURN := map[string]writers.ResourceEntry{}
+	for _, r := range pub.Resources {
+		byURN[r.URN] = r
+	}
+
+	a := byURN["urn:a"]
+	assert.Equal(t, writers.CostValuePriced, a.Projected.Kind)
+	require.NotNil(t, a.Projected.Amount)
+	assert.InDelta(t, 40.0, *a.Projected.Amount, 1e-9)
+	assert.Equal(t, writers.CostValueError, a.MTD.Kind)
+
+	c := byURN["urn:c"]
+	assert.Equal(t, writers.CostValueError, c.Projected.Kind)
+	assert.Equal(t, writers.CostValuePriced, c.MTD.Kind)
+	require.NotNil(t, c.MTD.Amount)
+	assert.InDelta(t, 3.0, *c.MTD.Amount, 1e-9)
+
+	require.NotNil(t, pub.ProjectedTotal)
+	assert.InDelta(t, 45.0, *pub.ProjectedTotal, 1e-9)
+	require.NotNil(t, pub.MTDTotal)
+	assert.InDelta(t, 5.0, *pub.MTDTotal, 1e-9)
+
+	var projectedSum, mtdSum float64
+	for _, r := range pub.Resources {
+		if r.Projected.Kind == writers.CostValuePriced {
+			projectedSum += *r.Projected.Amount
+		}
+		if r.MTD.Kind == writers.CostValuePriced {
+			mtdSum += *r.MTD.Amount
+		}
+	}
+	assert.InDelta(t, *pub.ProjectedTotal, projectedSum, 1e-9)
+	assert.InDelta(t, *pub.MTDTotal, mtdSum, 1e-9)
+}
+
 func TestBuildPublicationTotalsUnavailableVsEmptyStack(t *testing.T) {
 	t.Parallel()
 

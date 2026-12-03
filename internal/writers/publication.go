@@ -107,7 +107,7 @@ func coveredTotalPtr(cov engine.TotalCoverage, total float64) *float64 {
 }
 
 func projectedCostValue(row engine.OverviewRowResult) CostValue {
-	if row.HasError {
+	if row.ProjectedFailed {
 		return CostDataError()
 	}
 	if row.Projected != nil {
@@ -120,7 +120,7 @@ func projectedCostValue(row engine.OverviewRowResult) CostValue {
 }
 
 func mtdCostValue(row engine.OverviewRowResult) CostValue {
-	if row.HasError {
+	if row.ActualFailed {
 		return CostDataError()
 	}
 	if row.ActualMTD != nil {

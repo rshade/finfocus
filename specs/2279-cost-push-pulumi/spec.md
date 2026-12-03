@@ -377,9 +377,9 @@ Planning constraints:
   plugin (0.2.5) rejects route tables, internet gateways, routes, route table
   associations, and elastic IP addresses. Its unreleased 0.3.0 prices them.
 - A resource entry shows an amount only when the overview counts it in that
-  total, so entries add up to the published totals. Until #2346 is fixed, an
-  error on either side leaves a resource out of both totals, and both sides
-  read `no_cost_data:error`. The fix then reaches push with no change here.
+  total, so entries add up to the published totals. Since #2346, a failed
+  lookup leaves the resource out of that side's total only, and only that
+  side reads `no_cost_data:error`.
 - After the dashboard applies a preview, its rows describe pending changes.
   Publishing needs the deployed-state figures, so `Session` / `webData` must
   retain the pre-preview deployed-state rows and initial stack update version

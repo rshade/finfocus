@@ -125,6 +125,53 @@ func TestSumOverviewProjectedCost_SkipsNil(t *testing.T) {
 	assert.Zero(t, sumOverviewProjectedCost(nil))
 }
 
+func TestOverviewBudgetSpend_AgreesWithOverviewTotals(t *testing.T) {
+	t.Parallel()
+
+	actualFailure := &engine.OverviewRowError{
+		URN: "urn:a", ErrorType: engine.ErrorTypeNetwork, Message: "billing down",
+	}
+	projectedFailure := &engine.OverviewRowError{
+		URN: "urn:c", ErrorType: engine.ErrorTypeNetwork, Message: "pricing down",
+	}
+	rows := []engine.OverviewRow{
+		{
+			URN: "urn:a", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 40, Currency: "USD"},
+			ActualError:   actualFailure,
+			Error:         actualFailure,
+		},
+		{
+			URN: "urn:b", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+			ActualCost:    &engine.ActualCostData{MTDCost: 2, Currency: "USD"},
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 5, Currency: "USD"},
+		},
+		{
+			URN: "urn:c", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+			ActualCost:     &engine.ActualCostData{MTDCost: 3, Currency: "USD"},
+			ProjectedCost:  &engine.ProjectedCostData{MonthlyCost: 70, Currency: "USD"},
+			ProjectedError: projectedFailure,
+			Error:          projectedFailure,
+		},
+		{
+			URN: "urn:live", Type: "k8s:core/v1:Pod", Status: engine.StatusActive,
+			ProjectedCost:   &engine.ProjectedCostData{MonthlyCost: 999, Currency: "USD"},
+			ExpansionSource: engine.ExpansionSourceLive,
+		},
+	}
+
+	results, budgetTotal := overviewRowsToBudgetInputs(rows)
+	overviewTotal := engine.ComputeOverviewResult(rows, 2).Summary.TotalProjected
+
+	assert.InDelta(t, 45.0, overviewTotal, 1e-9)
+	assert.InDelta(t, overviewTotal, budgetTotal, 1e-9)
+	assert.InDelta(t, overviewTotal, sumOverviewProjectedCost(rows), 1e-9)
+	assert.InDelta(t, overviewTotal, overviewBudgetSpend(rows).Total, 1e-9)
+	require.Len(t, results, 2)
+	assert.Equal(t, "urn:a", results[0].ResourceID)
+	assert.Equal(t, "urn:b", results[1].ResourceID)
+}
+
 func TestDeepCopyAny_SliceAndScalar(t *testing.T) {
 	t.Parallel()
 

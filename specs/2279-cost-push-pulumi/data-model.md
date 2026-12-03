@@ -65,8 +65,8 @@ Strict whitelist projection from `engine.OverviewRowResult` (FR-013):
 | `URN` | `string` | `row.URN` (only resource identity; never `ResourceID`) |
 | `Type` | `string` | `row.Type` |
 | `Status` | `string` | `row.Status.String()` (`"active"` for deployed state) |
-| `Projected` | `CostValue` | Check `row.HasError` **first**: if `row.HasError` is true, emit `"no_cost_data:error"` (even if `row.Projected != nil`); otherwise use `row.Projected`, or `"no_cost_data:error"` if `row.Source.ProjectedPricingFailed`, else `"no_cost_data"` |
-| `MTD` | `CostValue` | Check `row.HasError` **first**: if `row.HasError` is true, emit `"no_cost_data:error"` (even if `row.ActualMTD != nil`); otherwise use `row.ActualMTD`, else `"no_cost_data"` |
+| `Projected` | `CostValue` | Check `row.ProjectedFailed` **first**: if it is true, emit `"no_cost_data:error"` (even if `row.Projected != nil`); otherwise use `row.Projected`, or `"no_cost_data:error"` if `row.Source.ProjectedPricingFailed`, else `"no_cost_data"` |
+| `MTD` | `CostValue` | Check `row.ActualFailed` **first**: if it is true, emit `"no_cost_data:error"` (even if `row.ActualMTD != nil`); otherwise use `row.ActualMTD`, else `"no_cost_data"` |
 
 **Explicitly excluded fields** (FR-013): `Error.Message`, `ResourceID`, `Properties`, `ProjectedProperties`, `Recommendations`, `Warnings`, `PropertyDiffs`, `Location`, credentials, and raw notes.
 

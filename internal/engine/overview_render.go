@@ -265,8 +265,8 @@ type OverviewMetadata struct {
 
 // OverviewRowDisplay carries the strings the overview table prints for one
 // row, so every JSON consumer shows the same text without formatting money.
-// "-" marks a value the table leaves empty; "ERR" marks a row whose pricing
-// failed.
+// "-" marks a value the table leaves empty; "ERR" marks a value whose cost
+// lookup failed.
 type OverviewRowDisplay struct {
 	Projected string `json:"projected"`
 	Actual    string `json:"actual"`

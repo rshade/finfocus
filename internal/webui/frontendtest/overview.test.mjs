@@ -494,6 +494,23 @@ test('a row with no projected price reads as unavailable, not zero or a dash', a
   t.mounted.unmount();
 });
 
+test('a failed actual lookup leaves an unpriced projected cell unavailable', async () => {
+  const t = await setup();
+  const billingDown = row('aws_iam_role.app', {
+    status: 'active', hasError: true, actualDisplay: 'ERR', projectedDisplay: '-',
+  });
+  t.stream.emit('snapshot', { phases: [], rows: [], ready: true });
+  await flush();
+  t.calls.at(-1)?.resolve?.(page([billingDown]));
+  await flush();
+  const cells = t.container.querySelector('tr[data-urn="aws_iam_role.app"]').querySelectorAll('.col-num');
+  assert.equal(cells[0].textContent, 'ERR');
+  assert.equal(cells[1].classList.contains('price-unavailable'), true);
+  assert.match(cells[1].textContent, /n\/a/);
+  assert.match(cells[1].textContent, /Price unavailable/);
+  t.mounted.unmount();
+});
+
 test('a long address keeps its full value for selectors and offers break points', async () => {
   const t = await setup();
   const address = 'module.network.aws_instance.web["a-b"]';
