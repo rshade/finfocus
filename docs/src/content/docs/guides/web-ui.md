@@ -288,9 +288,9 @@ session for this server. Open the URL printed in the terminal.
 
 ## Edit configuration
 
-Open **Config** in the header. The page lists each known setting, the value
-that's in effect, and whether that value came from the built-in default, the
-global file, the project file, or the environment.
+Open **Settings** in the header, then **Config**. The page lists each known
+setting, the value that's in effect, and whether that value came from the
+built-in default, the global file, the project file, or the environment.
 
 Choose **Project** or **Global**, edit the values, and choose **Review
 changes**. The preview names each change and writes nothing. **Confirm**
@@ -307,9 +307,10 @@ routing, and analyzer settings are visible and aren't editable on this page.
 
 ## Install and configure plugins
 
-Open **Plugins** in the header. The page lists every built-in catalog plugin,
-the plugins of each [custom registry](#add-a-custom-plugin-registry), and any
-installed plugin that came from outside the catalog.
+Open **Settings** in the header, then **Plugins**. The page lists every
+built-in catalog plugin, the plugins of each
+[custom registry](#add-a-custom-plugin-registry), and any installed plugin
+that came from outside the catalog.
 
 Choose **Install**, **Update**, or **Remove**. The confirmation names the
 plugin, the version, the source repository, and the security level. Nothing
@@ -380,9 +381,9 @@ The environment variable wins over the setting, so `FINFOCUS_WEB_LOGS=0`
 turns the view off for one run even when the setting is `true`. A value other
 than `1`, `true`, `0`, or `false` stops the launch with a validation error.
 
-Open **Logs** in the header. Earlier lines from the initial load are already
-there, oldest first, and new lines follow. For debug lines, add `--debug` or
-set `FINFOCUS_LOG_LEVEL=debug` before you launch.
+Open **Settings** in the header, then **Logs**. Earlier lines from the
+initial load are already there, oldest first, and new lines follow. For debug
+lines, add `--debug` or set `FINFOCUS_LOG_LEVEL=debug` before you launch.
 
 To narrow what you see:
 
@@ -488,7 +489,7 @@ that launched it to shut down the server and its plugins.
 | `port <n> on 127.0.0.1 is unavailable` | Another process holds the pinned port. Choose another `--port` or omit it. |
 | `valid session cookie required; open the URL printed in the terminal` | Open the printed URL, not the bare address. |
 | `invalid session token; open the URL printed in the terminal` | The token belongs to an earlier session. Use the URL from the current run. |
-| No Logs link in the header | Logs are off by default. Set `FINFOCUS_WEB_LOGS=1` or `web.logs.enabled` to `true` and relaunch. |
+| No Logs link under **Settings** | Logs are off by default. Set `FINFOCUS_WEB_LOGS=1` or `web.logs.enabled` to `true` and relaunch. |
 | No cost data | Check that the needed plugins are installed: `finfocus plugin list`. |
 
 ## Limitations

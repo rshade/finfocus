@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { linkView } from './view_linker.mjs';
+import { linkApp, linkView } from './view_linker.mjs';
 
 // A small DOM boundary double keeps these tests dependency-free. Browser
 // integration tests cover native dialog focus trapping and CSS rendering.
@@ -85,7 +85,7 @@ async function setup({ routeModules = {} } = {}) {
       await mod.link(() => {}); await mod.evaluate(); return mod;
     },
   });
-  await app.link(() => {}); await app.evaluate(); await flush();
+  await linkApp(app, context); await app.evaluate(); await flush();
   const overview = new vm.SourceTextModule(await readFile(new URL('../static/views/overview.js', import.meta.url), 'utf8'), { context });
   await linkView(overview, app, context, 'overview'); await overview.evaluate();
   const stream = new app.namespace.OverviewStream();

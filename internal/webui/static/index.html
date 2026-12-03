@@ -15,20 +15,27 @@
     <span class="app-title">FinFocus</span>
     <span id="stack-label" class="stack-label" hidden></span>
     <div id="stack-tabs" class="stack-tabs" hidden></div>
-    <nav class="app-nav" aria-label="Views">
-      <a href="#/overview" data-route="overview">Overview</a>
-      <a href="#/cost" data-route="cost">Cost</a>
-      <a href="#/anomalies" data-route="anomalies">Anomalies</a>
-      <a href="#/recommendations" data-route="recommendations">Recommendations</a>
-      <a href="#/estimate" data-route="estimate">Estimate</a>
-      <a href="#/forecast" data-route="forecast">Forecast</a>
-      <a href="#/cluster" data-route="cluster">Cluster</a>
-      <a href="#/carbon" data-route="carbon">Carbon</a>
-      <a href="#/plugins" data-route="plugins">Plugins</a>
-      <a href="#/config" data-route="config">Config</a>
-      <a href="#/logs" data-route="logs" hidden>Logs</a>
-    </nav>
-    <span id="connection-status" class="connection-status" role="status" aria-live="polite"></span>
+    <div class="header-end">
+      <nav class="app-nav" aria-label="Views">
+        <a href="#/overview" data-route="overview">Overview</a>
+        <a href="#/cost" data-route="cost">Cost</a>
+        <a href="#/anomalies" data-route="anomalies">Anomalies</a>
+        <a href="#/recommendations" data-route="recommendations">Recommendations</a>
+        <a href="#/estimate" data-route="estimate">Estimate</a>
+        <a href="#/forecast" data-route="forecast">Forecast</a>
+        <a href="#/cluster" data-route="cluster">Cluster</a>
+        <a href="#/carbon" data-route="carbon">Carbon</a>
+      </nav>
+      <nav id="settings-menu" class="settings-menu" aria-label="Settings">
+        <button type="button" id="settings-button" class="settings-button" aria-expanded="false" aria-controls="settings-links"><span id="settings-button-label">Settings</span><span class="settings-caret" aria-hidden="true"></span></button>
+        <div id="settings-links" class="settings-links" hidden>
+          <a href="#/plugins" data-route="plugins">Plugins</a>
+          <a href="#/config" data-route="config">Config</a>
+          <a href="#/logs" data-route="logs" hidden>Logs</a>
+        </div>
+      </nav>
+      <span id="connection-status" class="connection-status" role="status" aria-live="polite"></span>
+    </div>
   </header>
   <main id="main" tabindex="-1">
     <p id="stack-notice" class="stack-notice" role="status" hidden></p>

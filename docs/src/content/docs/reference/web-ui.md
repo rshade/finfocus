@@ -65,8 +65,13 @@ start the opener is logged as a warning. The server keeps running.
 
 ## Views
 
-The header links to ten views, and an eleventh, Logs, when you turn it on. Each has its own URL fragment, and a
-**Skip to main content** link comes first in the tab order.
+The header links to eight views. Plugins, Config, and Logs (when you turn it on) are under the **Settings** button
+at the header's right edge. On those pages the button label adds the page name: `Settings: Config`. Each view has its
+own URL fragment, and a **Skip to main content** link comes first in the tab order. On a narrow screen the view links
+take a row of their own and scroll sideways.
+
+**Settings** opens and closes a list of plain links. `Escape`, a click outside it, moving focus out of it, or
+choosing a link closes it. `Escape`, or choosing the page you're already on, returns focus to the button.
 
 | View | Fragment | Shows |
 | --- | --- | --- |
@@ -78,9 +83,9 @@ The header links to ten views, and an eleventh, Logs, when you turn it on. Each 
 | Forecast | `#/forecast` | Monthly cost projected from the current month, with the growth model or a statistical model fitted to a spend CSV, its bounds, the plan baseline, budget, and warnings |
 | Cluster | `#/cluster` | Kubernetes cost allocation from `cost cluster`: total, idle capacity and its share, mode, policy, cost by group, capacity types, warnings, and the effective allocation policy |
 | Carbon | `#/carbon` | Provider-published monthly carbon emissions for complete UTC months, with source, provider, grouping, period, model version, and retrieval time per record |
-| Config | `#/config` | Effective configuration, the tier each value comes from, and edits to known settings in the project or global file |
-| Plugins | `#/plugins` | Catalog and custom registries, installed versions, release operations, and per-plugin settings |
-| Logs | `#/logs` | Live log lines from FinFocus and its plugins. Shown only when [web logs are enabled](#logs-view). |
+| Config (Settings) | `#/config` | Effective configuration, the tier each value comes from, and edits to known settings in the project or global file |
+| Plugins (Settings) | `#/plugins` | Catalog and custom registries, installed versions, release operations, and per-plugin settings |
+| Logs (Settings) | `#/logs` | Live log lines from FinFocus and its plugins. Shown only when [web logs are enabled](#logs-view). |
 
 ### Overview controls
 
@@ -300,8 +305,8 @@ replace a built-in name.
 
 ### Logs view
 
-The Logs view is off by default. When it's off, the header has no Logs link
-and nothing is captured. `GET /api/logs/status` still answers `200` with
+The Logs view is off by default. When it's off, the **Settings** list has no
+Logs link and nothing is captured. `GET /api/logs/status` still answers `200` with
 `enabled` false, so the page can hide the link without a failed request.
 `GET /api/logs/stream` doesn't exist.
 
@@ -421,7 +426,7 @@ failed to load says so above any view but Overview and links to Overview.
 | `Tab` / `Shift+Tab` | Move between controls |
 | `Enter` / `Space` | Activate the focused button |
 | `Enter` in an estimate value, or `Tab` out of an edited one | Recalculate |
-| `Escape` | Close the open detail panel or dialog. In the overview filter box, clear the filter |
+| `Escape` | Close the open detail panel, dialog, or **Settings** list. In the overview filter box, clear the filter |
 
 Closing a detail view returns focus to the control that opened it. Light and
 dark palettes follow the browser's `prefers-color-scheme` setting.

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { linkApp } from './view_linker.mjs';
 
 function deferred() {
   let resolve, reject;
@@ -92,7 +93,7 @@ async function setup() {
       return mod;
     },
   });
-  await app.link(() => {});
+  await linkApp(app, context);
   await app.evaluate();
   await flush();
   const status = { textContent: '', dataset: {} };

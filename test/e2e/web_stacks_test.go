@@ -148,14 +148,48 @@ func TestWebUIMultiStackTabs(t *testing.T) {
 	_, err = page.Evaluate(`() => { location.hash = '#/s/dev/overview'; }`)
 	require.NoError(t, err)
 	webWait(t, page, webOnStack("dev")+` && `+webTableHas("existing"))
+	settings, err := page.Evaluate(
+		`() => [...document.querySelectorAll('#settings-links a')].map(a => a.getAttribute('href'))`)
+	require.NoError(t, err)
+	assert.Equal(t, []any{"#/s/dev/plugins", "#/s/dev/config", "#/s/dev/logs"}, settings,
+		"the Settings links carry the active stack like the view links")
+	webTab(t, page, "#settings-button")
+	require.NoError(t, page.Keyboard().Press("Enter"))
+	webTab(t, page, `#settings-links a[data-route="config"]`)
+	require.NoError(t, page.Keyboard().Press("Enter"))
+	webWait(t, page, `() => location.hash === '#/s/dev/config' && `+
+		`document.querySelector('#settings-button').textContent === 'Settings: Config' && `+
+		`document.querySelector('#settings-links').hidden`)
+	webScreenshot(t, page, "stacks-settings-config", false)
+	_, err = page.Evaluate(`() => { location.hash = '#/s/dev/cluster'; }`)
+	require.NoError(t, err)
+	webWait(t, page, `() => document.querySelector('.app-nav a[aria-current="page"]')?.dataset.route === 'cluster'`)
+	crowded, err := page.Evaluate(`() => {
+		const box = s => document.querySelector(s).getBoundingClientRect();
+		const tabs = box('#stack-tabs'), nav = box('.app-nav'), settings = box('#settings-menu');
+		return {navBelowTabs: nav.top >= tabs.bottom, settingsBesideNav: settings.top < nav.bottom && nav.top < settings.bottom};
+	}`)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"navBelowTabs": true, "settingsBesideNav": true}, crowded,
+		"three stack tabs crowd the row: the view links move to their own row with Settings beside them")
+	webScreenshot(t, page, "stacks-cluster", false)
+	require.NoError(t, page.EmulateMedia(playwright.PageEmulateMediaOptions{ColorScheme: playwright.ColorSchemeDark}))
+	webScreenshot(t, page, "stacks-cluster-dark", false)
+	require.NoError(t, page.EmulateMedia(playwright.PageEmulateMediaOptions{ColorScheme: playwright.ColorSchemeLight}))
 
 	for _, width := range []int{1280, 390} {
 		require.NoError(t, page.SetViewportSize(width, 900))
+		// The view strip scrolls sideways, so links scrolled out of it are
+		// clipped by the strip, not spilling; the strip itself is checked.
 		offenders, overflowErr := page.Evaluate(`() => [...document.querySelectorAll('body *')]
-			.filter(e => e.getBoundingClientRect().right > window.innerWidth + 1 && !e.closest('.table-scroll, [role="region"][aria-label*="Scrollable"]'))
+			.filter(e => e.getBoundingClientRect().right > window.innerWidth + 1 && !e.matches('.app-nav *') && !e.closest('.table-scroll, [role="region"][aria-label*="Scrollable"]'))
 			.map(e => e.tagName.toLowerCase() + '.' + e.className + '#' + e.id).slice(0, 8)`)
 		require.NoError(t, overflowErr)
 		assert.Empty(t, offenders, "nothing in the header or view spills past a %dpx viewport", width)
+		rows, rowsErr := page.Evaluate(`() => new Set([...document.querySelectorAll('.app-nav a')]
+			.map(a => Math.round(a.getBoundingClientRect().top))).size`)
+		require.NoError(t, rowsErr)
+		assert.Equal(t, 1, rows, "the view links never split across rows at %dpx", width)
 	}
 }
 
@@ -197,6 +231,9 @@ func TestWebUISingleStackTab(t *testing.T) {
 	issues, err := page.Evaluate(webContrastScript)
 	require.NoError(t, err)
 	assert.Empty(t, issues, "lone tab contrast")
+	layout, err := page.Evaluate(webHeaderLayout)
+	require.NoError(t, err)
+	assert.Equal(t, true, layout.(map[string]any)["oneRow"], "one stack's header is one row at 1280px")
 	webScreenshot(t, page, "stacks-single", false)
 
 	require.NoError(t, page.Locator(`.app-nav a[data-route="cost"]`).Click())

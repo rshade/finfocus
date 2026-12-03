@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import vm from 'node:vm';
+import { linkApp } from './view_linker.mjs';
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const staticDir = new URL('../static/', import.meta.url);
@@ -58,7 +59,7 @@ async function setup(prefix) {
       return mod;
     },
   });
-  await app.link(() => {});
+  await linkApp(app, context);
   await app.evaluate();
   await flush();
   return { ns: app.namespace, EventSource, fetches };

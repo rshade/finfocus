@@ -718,6 +718,13 @@ Web session:
 - `internal/webui` must not import `cli`, `registry`, or `pluginhost`. Plugin
   page callbacks live in `internal/cli/web_plugins.go` and
   `plugin_settings_web.go`.
+- Header nav (#2284): the view strip holds stack-scoped views only; Plugins,
+  Config, and Logs sit in the Settings disclosure (`static/header-nav.js`,
+  a button plus plain links, never `role="menu"`). Route links are
+  `.app-header a[data-route]`, so a bare `.app-nav` selector misses the
+  settings pages, and e2e `webRoute` opens Settings first. `app.js` statically
+  imports `header-nav.js`, which imports nothing: every harness that
+  evaluates `app.js` links it through `linkApp` (`frontendtest/view_linker.mjs`).
 - The browser formats nothing and classifies nothing. Amounts, periods, and
   policy come from Go (`internal/viewmodel`) as display strings.
 - `finfocus --web` shuts down on SIGINT and SIGTERM through

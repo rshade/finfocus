@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { linkApp } from './view_linker.mjs';
 
 const staticDir = new URL('../static/', import.meta.url);
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -68,7 +69,14 @@ class FakeNode {
   matches(selector) {
     if (selector === 'h2') return this.tag === 'h2';
     if (selector === '[role="tab"]') return this.attrs.get('role') === 'tab';
+    if (selector === 'a[aria-current="page"]:not([hidden])') {
+      return this.tag === 'a' && this.attrs.get('aria-current') === 'page' && !this.hidden;
+    }
     return false;
+  }
+
+  contains(node) {
+    return node === this || this.children.some((child) => typeof child === 'object' && child.contains(node));
   }
 
   querySelectorAll(selector) {
@@ -114,13 +122,39 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
   const status = node('span');
   const notice = node('p');
   notice.hidden = true;
-  const navLinks = ['overview', 'cost'].map((route) => {
+  const routeLink = (route) => {
     const link = node('a');
+    link.textContent = route[0].toUpperCase() + route.slice(1);
     link.dataset.route = route;
     link.setAttribute('href', `#/${route}`);
     return link;
-  });
-  const byId = { view, main, 'stack-tabs': tablist, 'stack-label': label, 'view-announcer': announcer, 'connection-status': status, 'stack-notice': notice };
+  };
+  // The view strip and the Settings panel: both are header route links.
+  const navLinks = ['overview', 'cost'].map(routeLink);
+  const settingsLinks = ['plugins', 'config'].map(routeLink);
+  const settingsLabel = node('span');
+  settingsLabel.textContent = 'Settings';
+  const settingsButton = node('button');
+  settingsButton.setAttribute('aria-expanded', 'false');
+  settingsButton.append(settingsLabel);
+  const settingsPanel = node('div');
+  settingsPanel.hidden = true;
+  settingsPanel.append(...settingsLinks);
+  const settingsMenu = node('nav');
+  settingsMenu.append(settingsButton, settingsPanel);
+  const byId = {
+    view,
+    main,
+    'stack-tabs': tablist,
+    'stack-label': label,
+    'view-announcer': announcer,
+    'connection-status': status,
+    'stack-notice': notice,
+    'settings-menu': settingsMenu,
+    'settings-button': settingsButton,
+    'settings-button-label': settingsLabel,
+    'settings-links': settingsPanel,
+  };
   const document = {
     createElement: node,
     getElementById: (id) => byId[id] ?? null,
@@ -131,7 +165,7 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
       if (selector === 'meta[name="finfocus-opened-from"]' && openedFrom !== undefined) return { content: openedFrom };
       return null;
     },
-    querySelectorAll: (selector) => (selector === '.app-nav a[data-route]' ? navLinks : []),
+    querySelectorAll: (selector) => (selector === '.app-header a[data-route]' ? [...navLinks, ...settingsLinks] : []),
     addEventListener: (name, fn) => docListeners.set(name, fn),
     get activeElement() {
       return doc.activeElement;
@@ -229,7 +263,7 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
       return mod;
     },
   });
-  await app.link(() => {});
+  await linkApp(app, context);
   await app.evaluate();
   await settle();
 
@@ -240,7 +274,7 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
     timers,
     log,
     mounts,
-    nodes: { view, tablist, label, announcer, status, navLinks, notice },
+    nodes: { view, tablist, label, announcer, status, navLinks, settingsLinks, settingsButton, settingsLabel, settingsPanel, notice },
     loc: location,
     doc,
     state,
@@ -288,8 +322,8 @@ test('one stack entry is the single-stack page', async () => {
   assert.equal(t.EventSource.all[0].url, '/api/overview/stream');
   assert.equal(t.fetches.filter((f) => f.method === 'POST').length, 0);
   assert.deepEqual(
-    t.nodes.navLinks.map((link) => link.href),
-    ['#/overview', '#/cost'],
+    [...t.nodes.navLinks, ...t.nodes.settingsLinks].map((link) => link.href),
+    ['#/overview', '#/cost', '#/plugins', '#/config'],
   );
 });
 
@@ -335,7 +369,10 @@ test('one named stack shows a lone selected tab and keeps #/<view> addresses', a
 
   assert.equal(t.ns.base(), '');
   assert.equal(t.loc.hash, '#/cost');
-  assert.deepEqual(t.nodes.navLinks.map((link) => link.href), ['#/overview', '#/cost']);
+  assert.deepEqual(
+    [...t.nodes.navLinks, ...t.nodes.settingsLinks].map((link) => link.href),
+    ['#/overview', '#/cost', '#/plugins', '#/config'],
+  );
   assert.equal(t.EventSource.all.length, 1);
   assert.equal(t.EventSource.all[0].url, '/api/overview/stream');
   assert.deepEqual(t.fetches, [], 'no stack list, activation, or other request');
@@ -524,6 +561,38 @@ test('every tab link is a fragment, with no absolute URL', async () => {
   for (const link of t.nodes.navLinks) {
     assert.match(link.href, /^#\/s\/a\/\w+$/);
   }
+});
+
+test('a settings page is current in the panel and named on the Settings button', async () => {
+  const t = await setup({ hash: '#/config' });
+  const [plugins, config] = t.nodes.settingsLinks;
+  assert.equal(config.getAttribute('aria-current'), 'page');
+  assert.equal(plugins.getAttribute('aria-current'), null);
+  assert.equal(t.nodes.settingsLabel.textContent, 'Settings: Config');
+  assert.equal('active' in t.nodes.settingsButton.dataset, true);
+
+  await t.hashchange('#/cost');
+  assert.equal(config.getAttribute('aria-current'), null);
+  assert.equal(t.nodes.navLinks[1].getAttribute('aria-current'), 'page');
+  assert.equal(t.nodes.settingsLabel.textContent, 'Settings');
+  assert.equal('active' in t.nodes.settingsButton.dataset, false);
+});
+
+test('a route change closes an open Settings panel', async () => {
+  const t = await setup({ hash: '#/cost' });
+  t.nodes.settingsButton.listeners.get('click')();
+  assert.equal(t.nodes.settingsPanel.hidden, false);
+  await t.hashchange('#/plugins');
+  assert.equal(t.nodes.settingsPanel.hidden, true);
+  assert.equal(t.nodes.settingsButton.getAttribute('aria-expanded'), 'false');
+  assert.equal(t.nodes.settingsLabel.textContent, 'Settings: Plugins');
+});
+
+test('the Settings links follow the active stack like the view links', async () => {
+  const t = await setup({ stacks: entries('a', 'b'), hash: '#/s/b/cost' });
+  assert.deepEqual(t.nodes.settingsLinks.map((link) => link.href), ['#/s/b/plugins', '#/s/b/config']);
+  await t.hashchange('#/s/a/overview');
+  assert.deepEqual(t.nodes.settingsLinks.map((link) => link.href), ['#/s/a/plugins', '#/s/a/config']);
 });
 
 test('navigate keeps the active stack in the address', async () => {

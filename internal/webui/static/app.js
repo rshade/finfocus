@@ -13,6 +13,8 @@
 // under the active stack's /s/<stack> prefix. One overview stream is open at a
 // time, for the active stack. With fewer than two stacks nothing changes.
 
+import { createDisclosure, createViewStrip } from './header-nav.js';
+
 const ROUTES = {
   overview: () => import('./views/overview.js'),
   cost: () => import('./views/cost.js'),
@@ -448,20 +450,45 @@ function resolveRoute() {
   };
 }
 
+// Every route link in the header: the view strip and the Settings panel.
+const HEADER_ROUTE_LINKS = '.app-header a[data-route]';
+
+// updateNav is the one rule for the current link, in the view strip and the
+// Settings panel alike. A route change closes the panel, puts a settings page
+// on the Settings button, and scrolls the strip to a current view link.
 function updateNav(active) {
-  for (const link of document.querySelectorAll('.app-nav a[data-route]')) {
+  let current = null;
+  for (const link of document.querySelectorAll(HEADER_ROUTE_LINKS)) {
     if (link.dataset.route === active) {
       link.setAttribute('aria-current', 'page');
+      current = link;
     } else {
       link.removeAttribute('aria-current');
     }
   }
+  settingsMenu?.close();
+  settingsMenu?.showCurrent();
+  viewStrip?.show(current?.closest?.('.app-nav') ? current : null);
+}
+
+// createSettingsMenu wires the header's Settings disclosure, or returns null
+// when the page has none.
+function createSettingsMenu() {
+  const container = document.getElementById('settings-menu');
+  const button = document.getElementById('settings-button');
+  const label = document.getElementById('settings-button-label');
+  const panel = document.getElementById('settings-links');
+  if (!container || !button || !label || !panel) return null;
+  return createDisclosure({ container, button, label, panel, doc: document });
 }
 
 const viewContainer = document.getElementById('view');
 const statusNode = document.getElementById('connection-status');
 const announcer = document.getElementById('view-announcer');
 const stream = new OverviewStream('/api/overview/stream', statusNode);
+const settingsMenu = createSettingsMenu();
+const viewNav = document.querySelector('.app-nav');
+const viewStrip = viewNav ? createViewStrip(viewNav) : null;
 
 const ctx = {
   api,
@@ -595,7 +622,7 @@ function updateStackChrome() {
     nodes.link.setAttribute('href', stackHref(entry.name));
     markTab(nodes, entry.name, entry.state);
   }
-  for (const link of document.querySelectorAll('.app-nav a[data-route]')) {
+  for (const link of document.querySelectorAll(HEADER_ROUTE_LINKS)) {
     link.setAttribute('href', `#/s/${stackState.active}/${link.dataset.route}`);
   }
   updateStackNotice();
@@ -958,5 +985,8 @@ if (!stackState.multi) stream.start();
 if (openedFromOtherSite) history.replaceState(null, '', `#/${DEFAULT_ROUTE}`);
 renderRoute();
 ROUTES.logs()
-  .then((mod) => mod.probeLogs(api, document.querySelector('.app-nav a[data-route="logs"]')))
+  .then((mod) => mod.probeLogs(api, document.querySelector('#settings-links a[data-route="logs"]')))
+  .then((shown) => {
+    if (shown) settingsMenu?.showCurrent();
+  })
   .catch((err) => console.error('logs probe failed', err));

@@ -5,6 +5,20 @@ const spotUrl = new URL('../static/spot.js', import.meta.url).href;
 const appUrl = new URL('../static/app.js', import.meta.url).href;
 const chartUrl = new URL('../static/history-chart.js', import.meta.url).href;
 const historyUrl = new URL('../static/history.js', import.meta.url).href;
+const headerNavUrl = new URL('../static/header-nav.js', import.meta.url).href;
+
+// Link app.js against its one static import, header-nav.js, which imports
+// nothing. Every harness that evaluates the real app.js links it here.
+export async function linkApp(app, context) {
+  const headerNav = new vm.SourceTextModule(await readFile(new URL(headerNavUrl), 'utf8'), { context });
+  await headerNav.link((specifier) => {
+    throw new Error(`header-nav.js imports unexpected module ${specifier}`);
+  });
+  await app.link((specifier) => {
+    if (new URL(specifier, appUrl).href !== headerNavUrl) throw new Error(`app.js imports unexpected module ${specifier}`);
+    return headerNav;
+  });
+}
 
 // Link a view against its production helpers and the test's app stub.
 // Require exact relative import targets, as the browser does.

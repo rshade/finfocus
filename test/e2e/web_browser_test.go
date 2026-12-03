@@ -338,8 +338,18 @@ func webType(t *testing.T, page playwright.Page, selector, value string) {
 	require.NoError(t, page.Keyboard().Type(value))
 }
 
+// webSettingsRoutes are the pages behind the header's Settings disclosure.
+var webSettingsRoutes = map[string]bool{"plugins": true, "config": true, "logs": true}
+
+// webRoute routes by keyboard alone, opening the Settings disclosure first for
+// a page behind it.
 func webRoute(t *testing.T, page playwright.Page, route string) {
 	t.Helper()
+	if webSettingsRoutes[route] {
+		webTab(t, page, "#settings-button")
+		require.NoError(t, page.Keyboard().Press("Enter"))
+		webWait(t, page, `() => document.querySelector('#settings-button').getAttribute('aria-expanded') === 'true'`)
+	}
 	webTab(t, page, `a[data-route="`+route+`"]`)
 	require.NoError(t, page.Keyboard().Press("Enter"))
 	// The hash changes before the router replaces the previous view, so the old
@@ -350,7 +360,7 @@ func webRoute(t *testing.T, page playwright.Page, route string) {
 		t,
 		page,
 		`() => location.hash === '#/`+route+`' && `+
-			`document.querySelector('.app-nav a[data-route="`+route+`"]')?.getAttribute('aria-current') === 'page' && `+
+			`document.querySelector('.app-header a[data-route="`+route+`"]')?.getAttribute('aria-current') === 'page' && `+
 			`document.querySelector('#view .view-loading') === null && document.querySelector('#view h2') !== null`,
 	)
 }
@@ -1326,7 +1336,7 @@ func TestWebUILogsEntryShowsCoreLine(t *testing.T) {
 	browser := webBrowser(t)
 	s := f.start(t, filepath.Join(f.root, "testdata/simple-plan.json"), false, "FINFOCUS_WEB_LOGS=1")
 	page := webPage(t, browser, s, playwright.ColorSchemeLight)
-	webWait(t, page, `() => document.querySelector('.app-nav a[data-route="logs"]')?.hidden === false`)
+	webWait(t, page, `() => document.querySelector('#settings-links a[data-route="logs"]')?.hidden === false`)
 	webRoute(t, page, "logs")
 	webWait(t, page, `() => document.querySelector('.zlv-row') !== null`)
 	message, err := page.Locator(".zlv-row .zlv-message").First().TextContent()
@@ -1364,7 +1374,7 @@ func TestWebUILogsEntryHiddenByDefault(t *testing.T) {
 	)
 	_, err := page.Evaluate(`() => new Promise(resolve => setTimeout(resolve, 0))`)
 	require.NoError(t, err)
-	hidden, err := page.Evaluate(`() => document.querySelector('.app-nav a[data-route="logs"]')?.hidden ?? true`)
+	hidden, err := page.Evaluate(`() => document.querySelector('#settings-links a[data-route="logs"]')?.hidden ?? true`)
 	require.NoError(t, err)
 	assert.Equal(t, true, hidden)
 	consoleMu.Lock()
@@ -1372,6 +1382,169 @@ func TestWebUILogsEntryHiddenByDefault(t *testing.T) {
 	for _, message := range consoleErrors {
 		assert.NotContains(t, message, "/api/logs/")
 		assert.NotContains(t, message, "Failed to load resource")
+	}
+}
+
+// webHeaderLayout reports whether the header's visible parts share one row,
+// whether the view links share one row, and where the view strip sits
+// relative to the Settings button.
+const webHeaderLayout = `() => {
+	const parts = [...document.querySelectorAll('.app-title, #stack-label, #stack-tabs, .app-nav, #settings-menu, #connection-status')]
+		.filter(e => !e.hidden);
+	const boxes = parts.map(e => e.getBoundingClientRect());
+	const oneRow = Math.max(...boxes.map(b => b.top)) < Math.min(...boxes.map(b => b.bottom));
+	const links = [...document.querySelectorAll('.app-nav a')].map(a => Math.round(a.getBoundingClientRect().top));
+	const nav = document.querySelector('.app-nav').getBoundingClientRect();
+	const settings = document.querySelector('#settings-menu').getBoundingClientRect();
+	const title = document.querySelector('.app-title').getBoundingClientRect();
+	return {
+		oneRow,
+		linksOneRow: new Set(links).size === 1,
+		stripBelow: nav.top >= settings.bottom,
+		settingsBesideTitle: settings.top < title.bottom && title.top < settings.bottom,
+	};
+}`
+
+// webCurrentLinkVisible holds once the view strip shows its current link.
+const webCurrentLinkVisible = `() => {
+	const nav = document.querySelector('.app-nav');
+	const link = nav.querySelector('[aria-current="page"]');
+	const n = nav.getBoundingClientRect(), b = link.getBoundingClientRect();
+	return b.left >= n.left - 0.5 && b.right <= n.right + 0.5;
+}`
+
+// TestWebUISettingsDisclosure (#2284): Plugins, Config, and Logs sit behind a
+// Settings disclosure button. It opens and closes by keyboard and pointer,
+// names the current settings page, and the header is one row at 1280px and
+// two at 390px.
+//
+//nolint:paralleltest // Browser journey shares the Playwright driver process.
+func TestWebUISettingsDisclosure(t *testing.T) {
+	f := newWebFixture(t)
+	browser := webBrowser(t)
+	s := f.start(t, filepath.Join(f.root, "testdata/simple-plan.json"), false, "FINFOCUS_WEB_LOGS=1")
+	for _, scheme := range []*playwright.ColorScheme{playwright.ColorSchemeLight, playwright.ColorSchemeDark} {
+		page := webPage(t, browser, s, scheme)
+		webWait(t, page, `() => document.querySelector('#settings-links a[data-route="logs"]')?.hidden === false`)
+
+		views, err := page.Evaluate(`() => [...document.querySelectorAll('.app-nav a')].map(a => a.dataset.route)`)
+		require.NoError(t, err)
+		assert.Equal(t,
+			[]any{"overview", "cost", "anomalies", "recommendations", "estimate", "forecast", "cluster", "carbon"}, views)
+		settings, err := page.Evaluate(
+			`() => [...document.querySelectorAll('#settings-links a')].map(a => a.getAttribute('href'))`)
+		require.NoError(t, err)
+		assert.Equal(t, []any{"#/plugins", "#/config", "#/logs"}, settings)
+		button, err := page.Evaluate(`() => { const b = document.querySelector('#settings-button');
+			return {tag: b.tagName, controls: b.getAttribute('aria-controls'),
+				menus: document.querySelectorAll('[role="menu"], [role="menuitem"]').length}; }`)
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{"tag": "BUTTON", "controls": "settings-links", "menus": 0}, button)
+
+		expanded := func(open bool) {
+			t.Helper()
+			want, hidden := "false", "true"
+			if open {
+				want, hidden = "true", "false"
+			}
+			webWait(t, page, `() => document.querySelector('#settings-button').getAttribute('aria-expanded') === '`+
+				want+`' && document.querySelector('#settings-links').hidden === `+hidden)
+		}
+
+		webTab(t, page, "#settings-button")
+		require.NoError(t, page.Keyboard().Press("Enter"))
+		expanded(true)
+		issues, err := page.Evaluate(webContrastScript)
+		require.NoError(t, err)
+		assert.Empty(t, issues, "open Settings panel contrast")
+		require.NoError(t, page.Keyboard().Press("Escape"))
+		expanded(false)
+		focused, err := page.Evaluate(`() => document.activeElement?.id`)
+		require.NoError(t, err)
+		assert.Equal(t, "settings-button", focused, "Escape returns focus to the button")
+
+		require.NoError(t, page.Keyboard().Press("Enter"))
+		expanded(true)
+		webTab(t, page, `#settings-links a[data-route="logs"]`)
+		require.NoError(t, page.Keyboard().Press("Tab"))
+		expanded(false)
+
+		require.NoError(t, page.Locator("#settings-button").Click())
+		expanded(true)
+		require.NoError(t, page.Locator("#view h2").Click())
+		expanded(false)
+
+		webRoute(t, page, "config")
+		expanded(false)
+		state, err := page.Evaluate(`() => ({label: document.querySelector('#settings-button').textContent,
+			active: 'active' in document.querySelector('#settings-button').dataset,
+			current: document.querySelector('#settings-links a[aria-current="page"]')?.dataset.route})`)
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{"label": "Settings: Config", "active": true, "current": "config"}, state)
+		issues, err = page.Evaluate(webContrastScript)
+		require.NoError(t, err)
+		assert.Empty(t, issues, "active Settings button contrast")
+		require.NoError(t, page.Locator("#settings-button").Click())
+		expanded(true)
+		issues, err = page.Evaluate(webContrastScript)
+		require.NoError(t, err)
+		assert.Empty(t, issues, "active Settings button contrast under the pointer")
+		hovered, err := page.Evaluate(`() => { const b = document.querySelector('#settings-button');
+			return b.matches(':hover') && getComputedStyle(b).backgroundColor ===
+				getComputedStyle(document.querySelector('#settings-links a[aria-current="page"]')).backgroundColor; }`)
+		require.NoError(t, err)
+		assert.Equal(t, true, hovered, "a hovered active Settings button keeps the accent fill")
+		webScreenshot(t, page, "settings-open-config-"+string(*scheme), false)
+
+		webTab(t, page, `#settings-links a[data-route="config"]`)
+		require.NoError(t, page.Keyboard().Press("Enter"))
+		expanded(false)
+		focused, err = page.Evaluate(`() => document.activeElement?.id`)
+		require.NoError(t, err)
+		assert.Equal(t, "settings-button", focused, "choosing the current page returns focus to the button")
+
+		// Safari does not focus a clicked button: opening has to, or Escape
+		// lands outside the disclosure.
+		_, err = page.Evaluate(`() => { document.activeElement?.blur(); document.querySelector('#settings-button').click(); }`)
+		require.NoError(t, err)
+		expanded(true)
+		focused, err = page.Evaluate(`() => document.activeElement?.id`)
+		require.NoError(t, err)
+		assert.Equal(t, "settings-button", focused, "opening focuses the button")
+
+		require.NoError(t, page.Locator(`#settings-links a[data-route="plugins"]`).Click())
+		webWait(t, page, `() => location.hash === '#/plugins' && `+
+			`document.querySelector('#settings-button').textContent === 'Settings: Plugins'`)
+		expanded(false)
+
+		webRoute(t, page, "cluster")
+		label, err := page.Locator("#settings-button").TextContent()
+		require.NoError(t, err)
+		assert.Equal(t, "Settings", label)
+		layout, err := page.Evaluate(webHeaderLayout)
+		require.NoError(t, err)
+		assert.Equal(t, true, layout.(map[string]any)["oneRow"], "the header is one row at 1280px")
+		webScreenshot(t, page, "header-1280-cluster-"+string(*scheme), false)
+
+		require.NoError(t, page.SetViewportSize(390, 844))
+		webWait(t, page, webCurrentLinkVisible)
+		layout, err = page.Evaluate(webHeaderLayout)
+		require.NoError(t, err)
+		assert.Equal(t,
+			map[string]any{"oneRow": false, "linksOneRow": true, "stripBelow": true, "settingsBesideTitle": true}, layout,
+			"at 390px Settings shares the title row and the view strip takes the next one")
+		webRoute(t, page, "overview")
+		webWait(t, page, webCurrentLinkVisible)
+		webRoute(t, page, "carbon")
+		webWait(t, page, webCurrentLinkVisible)
+		webScreenshot(t, page, "header-390-carbon-"+string(*scheme), false)
+
+		// A page opened on #/logs learns that Logs exists only when the probe
+		// answers, after the first route: the button must still name it.
+		_, err = page.Evaluate(`() => { location.hash = '#/logs'; location.reload(); }`)
+		require.NoError(t, err)
+		webWait(t, page, `() => document.querySelector('#settings-button')?.textContent === 'Settings: Logs'`)
+		require.NoError(t, page.Close())
 	}
 }
 
