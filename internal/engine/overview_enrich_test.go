@@ -710,11 +710,13 @@ func TestEnrichOverviewRow_ErrorPrecedence(t *testing.T) {
 	errProjected := errors.New("projected cost fetch failed")
 
 	tests := []struct {
-		name         string
-		actualErr    error
-		projectedErr error
-		wantNilErr   bool
-		wantErrMsg   string
+		name          string
+		actualErr     error
+		projectedErr  error
+		wantNilErr    bool
+		wantErrMsg    string
+		wantActual    bool
+		wantProjected bool
 	}{
 		{
 			name:         "actual error only",
@@ -722,20 +724,24 @@ func TestEnrichOverviewRow_ErrorPrecedence(t *testing.T) {
 			projectedErr: nil,
 			wantNilErr:   false,
 			wantErrMsg:   "actual cost fetch failed",
+			wantActual:   true,
 		},
 		{
-			name:         "projected error only",
-			actualErr:    nil,
-			projectedErr: errProjected,
-			wantNilErr:   false,
-			wantErrMsg:   "projected cost fetch failed",
+			name:          "projected error only",
+			actualErr:     nil,
+			projectedErr:  errProjected,
+			wantNilErr:    false,
+			wantErrMsg:    "projected cost fetch failed",
+			wantProjected: true,
 		},
 		{
-			name:         "both errors — actual wins",
-			actualErr:    errActual,
-			projectedErr: errProjected,
-			wantNilErr:   false,
-			wantErrMsg:   "actual cost fetch failed",
+			name:          "both errors — actual wins",
+			actualErr:     errActual,
+			projectedErr:  errProjected,
+			wantNilErr:    false,
+			wantErrMsg:    "actual cost fetch failed",
+			wantActual:    true,
+			wantProjected: true,
 		},
 		{
 			name:         "no errors",
@@ -772,6 +778,20 @@ func TestEnrichOverviewRow_ErrorPrecedence(t *testing.T) {
 				require.NotNil(t, row.Error, "row.Error must be set")
 				assert.Contains(t, row.Error.Message, tt.wantErrMsg)
 			}
+			if tt.wantActual {
+				require.NotNil(t, row.ActualError)
+				assert.Contains(t, row.ActualError.Message, "actual cost fetch failed")
+			} else {
+				assert.Nil(t, row.ActualError)
+			}
+			if tt.wantProjected {
+				require.NotNil(t, row.ProjectedError)
+				assert.Contains(t, row.ProjectedError.Message, "projected cost fetch failed")
+			} else {
+				assert.Nil(t, row.ProjectedError)
+			}
+			assert.Equal(t, tt.wantActual, row.ActualLookupFailed())
+			assert.Equal(t, tt.wantProjected, row.ProjectedLookupFailed())
 		})
 	}
 }

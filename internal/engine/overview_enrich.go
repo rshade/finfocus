@@ -27,12 +27,13 @@ type overviewEnricher interface {
 // projected costs, and recommendations from the engine concurrently (up to 4
 // goroutines per call for updating/replacing rows). When used with
 // EnrichOverviewRows' worker pool, the maximum concurrent goroutines is
-// approximately overviewConcurrencyLimit * 4. Partial
-// failures from actual/projected cost are captured in row.Error with actual
-// cost errors taking precedence, whether the engine returned an error or a
-// plugin reported one on the result (a timeout, a failed call, a validation
-// failure); a resource with no price data is not an error. Recommendation
-// failures are logged but do not set row.Error.
+// approximately overviewConcurrencyLimit * 4. A failed actual or projected
+// lookup is recorded in row.ActualError or row.ProjectedError, whether the
+// engine returned an error or a plugin reported one on the result (a timeout,
+// a failed call, a validation failure), so the other side still counts.
+// row.Error summarizes them with the actual error taking precedence. A
+// resource with no price data is not an error. Recommendation failures are
+// logged but do not set any error.
 func EnrichOverviewRow(ctx context.Context, row *OverviewRow, eng *Engine, dateRange DateRange) {
 	enrichOverviewRow(ctx, row, eng, dateRange)
 }
@@ -102,7 +103,9 @@ func enrichOverviewRow(ctx context.Context, row *OverviewRow, eng overviewEnrich
 	// this point.
 	wg.Wait()
 
-	// Merge errors: actual cost error takes precedence (primary data source)
+	// Each side keeps its own error; row.Error is the actual-first summary.
+	row.ActualError = actualErr
+	row.ProjectedError = projectedErr
 	if actualErr != nil {
 		row.Error = actualErr
 	} else if projectedErr != nil {

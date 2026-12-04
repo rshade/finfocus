@@ -299,6 +299,43 @@ func TestGolden_ListView_SourceWarningWraps(t *testing.T) {
 	testGolden(t, "overview_source_warning_wrapped", model.renderListView())
 }
 
+// TestGolden_ListView_ActualLookupFailed verifies a row whose actual lookup
+// failed shows ERR only in the actual column and still shows its projected
+// cost. The list view renders no totals line; the engine and cli tests pin the
+// totals.
+func TestGolden_ListView_ActualLookupFailed(t *testing.T) {
+	t.Parallel()
+
+	failure := &engine.OverviewRowError{
+		URN:       "urn:pulumi:prod::myapp::aws:ec2/instance:Instance::web-server",
+		ErrorType: engine.ErrorTypeNetwork,
+		Message:   "billing API unavailable",
+	}
+	rows := []engine.OverviewRow{
+		{
+			URN:           failure.URN,
+			Type:          "aws:ec2/instance:Instance",
+			Status:        engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 150.00, Currency: "USD"},
+			ActualError:   failure,
+			Error:         failure,
+			Warnings:      []engine.OverviewWarning{engine.WarnError},
+		},
+		{
+			URN:           "urn:pulumi:prod::myapp::aws:s3/bucket:Bucket::assets",
+			Type:          "aws:s3/bucket:Bucket",
+			Status:        engine.StatusActive,
+			ActualCost:    &engine.ActualCostData{MTDCost: 4.20, Currency: "USD"},
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 12.00, Currency: "USD"},
+		},
+	}
+
+	model := newListModel(t, rows)
+	model.height = 40
+	model.rebuildTable()
+	testGolden(t, "overview_actual_lookup_failed", model.renderListView())
+}
+
 const blastGoldenPrefix = "urn:pulumi:prod::myapp::"
 
 func blastGoldenRow(kind, name string, monthly float64) engine.OverviewRow {

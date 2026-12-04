@@ -344,6 +344,10 @@ type OverviewRow struct {
 	Recommendations       []Recommendation   `json:"recommendations,omitempty"`
 	CostDrift             *CostDriftData     `json:"costDrift,omitempty"`
 	Error                 *OverviewRowError  `json:"error,omitempty"`
+	// ActualError and ProjectedError record each lookup's failure. Error stays the
+	// actual-first summary used by the Warn column, the JSON error object and the TUI detail.
+	ActualError    *OverviewRowError `json:"-"`
+	ProjectedError *OverviewRowError `json:"-"`
 	// ProjectedPricingFailed is set when a plugin call failed and no price came
 	// from any source. The engine reports that as NO_COST_DATA, so Error stays
 	// nil and the Warn column is unchanged; callers that must tell a failed
@@ -381,6 +385,24 @@ type OverviewRow struct {
 	ExpansionSource string `json:"expansionSource,omitempty"`
 	// ChildURNs lists the expanded children of a cluster row in display order.
 	ChildURNs []string `json:"childUrns,omitempty"`
+}
+
+// ActualLookupFailed reports whether the actual cost lookup failed. An Error
+// with neither ActualError nor ProjectedError set fails both lookups.
+func (r *OverviewRow) ActualLookupFailed() bool {
+	return r.ActualError != nil || (r.Error != nil && r.ProjectedError == nil)
+}
+
+// ProjectedLookupFailed reports whether the projected cost lookup failed. An
+// Error with neither ActualError nor ProjectedError set fails both lookups.
+func (r *OverviewRow) ProjectedLookupFailed() bool {
+	return r.ProjectedError != nil || (r.Error != nil && r.ActualError == nil)
+}
+
+// CountsProjected is the one rule for whether the row's projected cost counts
+// toward the projected total, coverage, spot share and budgets.
+func (r *OverviewRow) CountsProjected() bool {
+	return r.ProjectedCost != nil && !r.ProjectedLookupFailed() && r.ExpansionSource != ExpansionSourceLive
 }
 
 // Validate checks that the OverviewRow fields are well-formed. It validates
@@ -427,13 +449,24 @@ func (r *OverviewRow) Validate() error {
 			return err
 		}
 	}
-	if r.Error != nil {
-		if err := r.Error.Validate(); err != nil {
-			return err
-		}
+	if err := r.validateErrors(); err != nil {
+		return err
 	}
 	if r.ExpansionSource != "" && !IsValidExpansionSource(r.ExpansionSource) {
 		return fmt.Errorf("%w: invalid ExpansionSource: %q", ErrOverviewValidation, r.ExpansionSource)
+	}
+	return nil
+}
+
+// validateErrors validates the Error summary and each per-basis error that is set.
+func (r *OverviewRow) validateErrors() error {
+	for _, rowErr := range []*OverviewRowError{r.Error, r.ActualError, r.ProjectedError} {
+		if rowErr == nil {
+			continue
+		}
+		if err := rowErr.Validate(); err != nil {
+			return err
+		}
 	}
 	return nil
 }

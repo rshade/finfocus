@@ -649,6 +649,23 @@ func TestOverviewModel_BuildOverviewTable_MatchesPlainTableCells(t *testing.T) {
 			wantProjected: "ERR",
 			wantDrift:     "-",
 		},
+		{
+			name: "actual lookup failed",
+			row: func() engine.OverviewRow {
+				failure := &engine.OverviewRowError{Message: "billing down"}
+				return engine.OverviewRow{
+					URN:           "urn:pulumi:dev::app::aws:ec2/instance:Instance::billing",
+					Type:          "aws:ec2/instance:Instance",
+					Status:        engine.StatusActive,
+					ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 2000},
+					ActualError:   failure,
+					Error:         failure,
+				}
+			}(),
+			wantActual:    "ERR",
+			wantProjected: "$2,000.00",
+			wantDrift:     "-",
+		},
 	}
 
 	for _, tt := range tests {

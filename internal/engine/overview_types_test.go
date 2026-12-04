@@ -616,6 +616,26 @@ func TestOverviewRow_Validate(t *testing.T) {
 			wantErr:     true,
 			errContains: "URN is required for OverviewRowError",
 		},
+		{
+			name: "invalid ActualError",
+			row: OverviewRow{
+				URN:         "urn:x",
+				Type:        "t",
+				ActualError: &OverviewRowError{URN: "urn:x"},
+			},
+			wantErr:     true,
+			errContains: "Message is required for OverviewRowError",
+		},
+		{
+			name: "invalid ProjectedError",
+			row: OverviewRow{
+				URN:            "urn:x",
+				Type:           "t",
+				ProjectedError: &OverviewRowError{},
+			},
+			wantErr:     true,
+			errContains: "URN is required for OverviewRowError",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -37,7 +37,7 @@ const COLUMNS = [
 const PRICE_UNAVAILABLE = 'n/a';
 
 function priceUnavailable(row) {
-  if (pick(row, 'hasError') || pick(row, 'status') === 'deleting') return false;
+  if (pick(row, 'status') === 'deleting') return false;
   return pick(row, 'projected') === undefined && (pick(row, 'projectedDisplay') ?? '-') === '-';
 }
 

@@ -54,6 +54,10 @@ type OverviewRowResult struct {
 	ActiveRecs    int  `json:"activeRecs"`
 	DismissedRecs int  `json:"dismissedRecs"`
 	HasError      bool `json:"hasError"`
+	// ActualFailed and ProjectedFailed report which lookup failed; HasError is
+	// set when either did.
+	ActualFailed    bool `json:"-"`
+	ProjectedFailed bool `json:"-"`
 
 	// Detail data (for the TUI detail view). Pointers and slices are shared
 	// with the source row, not copied.
@@ -141,7 +145,8 @@ func ComputeOverviewRowResult(row OverviewRow) OverviewRowResult {
 		ExpansionSource:       row.ExpansionSource,
 		LiveChildName:         LiveChildName(row),
 		Delta:                 row.ComputedDelta,
-		HasError:              row.Error != nil,
+		ActualFailed:          row.ActualLookupFailed(),
+		ProjectedFailed:       row.ProjectedLookupFailed(),
 		PropertyDiffs:         row.PropertyDiffs,
 		Recommendations:       row.Recommendations,
 		Warnings:              row.Warnings,
@@ -154,6 +159,7 @@ func ComputeOverviewRowResult(row OverviewRow) OverviewRowResult {
 		Source:                row,
 	}
 
+	res.HasError = res.ActualFailed || res.ProjectedFailed
 	res.ResourceDisplay = overviewResourceDisplay(row, res.LiveChildName)
 	res.StatusDisplay = StatusIcon(row.Status) + " " + row.Status.String()
 
@@ -179,27 +185,12 @@ func ComputeOverviewRowResult(row OverviewRow) OverviewRowResult {
 }
 
 // computeDisplayStrings derives the canonical table-format display strings.
+// A failed lookup shows ERR only in its own column.
 func (r *OverviewRowResult) computeDisplayStrings() {
-	if r.HasError {
-		r.ActualDisplay = "ERR"
-		r.ProjectedDisplay = "ERR"
-		r.DeltaDisplay = "-"
-		r.DriftDisplay = "-"
-		r.RecsDisplay = "-"
-		return
-	}
+	r.ActualDisplay = overviewAmountDisplay(r.ActualMTD, r.ActualFailed)
+	r.ProjectedDisplay = overviewAmountDisplay(r.Projected, r.ProjectedFailed)
 
-	r.ActualDisplay = "-"
-	if r.ActualMTD != nil {
-		r.ActualDisplay = FormatOverviewCurrency(*r.ActualMTD)
-	}
-
-	r.ProjectedDisplay = "-"
-	if r.Projected != nil {
-		r.ProjectedDisplay = FormatOverviewCurrency(*r.Projected)
-	}
-
-	if r.ProjectedCost != nil {
+	if r.ProjectedCost != nil && !r.ProjectedFailed {
 		r.SpotDisplay = SpotDisplay(
 			r.ProjectedCost.PricingCategory, r.ProjectedCost.SpotInterruptionRisk, r.ProjectedCost.SpotSavingsPercent)
 	}
@@ -215,11 +206,24 @@ func (r *OverviewRowResult) computeDisplayStrings() {
 	}
 
 	r.RecsDisplay = "-"
-	if total := r.ActiveRecs + r.DismissedRecs; total > 0 {
+	if total := r.ActiveRecs + r.DismissedRecs; total > 0 && !r.HasError {
 		r.RecsDisplay = strconv.Itoa(total)
 		if r.DismissedRecs > 0 {
 			r.RecsDisplay = fmt.Sprintf("%d(-%d)", total, r.DismissedRecs)
 		}
+	}
+}
+
+// overviewAmountDisplay is a cost column's text: ERR when its lookup failed,
+// the amount when one exists, and "-" otherwise.
+func overviewAmountDisplay(amount *float64, failed bool) string {
+	switch {
+	case failed:
+		return "ERR"
+	case amount != nil:
+		return FormatOverviewCurrency(*amount)
+	default:
+		return "-"
 	}
 }
 
@@ -283,7 +287,7 @@ func overviewSpotItems(rows []OverviewRow) []SpotExposureItem {
 	items := make([]SpotExposureItem, 0, len(rows))
 	for i := range rows {
 		row := &rows[i]
-		if row.Error != nil || row.ExpansionSource == ExpansionSourceLive || row.ProjectedCost == nil {
+		if !row.CountsProjected() {
 			continue
 		}
 		items = append(items, SpotExposureItem{
@@ -313,24 +317,24 @@ func rowSavingsResource(row *OverviewRow, rec Recommendation) string {
 // cluster's node rows, so their costs are skipped to avoid double counting.
 func (s *OverviewTotals) accumulateRow(row *OverviewRow, savings *SavingsGrouper) error {
 	s.countCoverage(row)
-	if row.Error != nil {
-		s.Errors = append(s.Errors, *row.Error)
-		return nil
-	}
+	s.appendRowErrors(row)
 	if row.ExpansionSource == ExpansionSourceLive {
 		return nil
 	}
-	if row.ActualCost != nil {
+	if row.ActualCost != nil && !row.ActualLookupFailed() {
 		s.TotalActual += row.ActualCost.MTDCost
 		if err := checkCurrency(&s.Currency, row.ActualCost.Currency); err != nil {
 			return err
 		}
 	}
-	if row.ProjectedCost != nil {
+	if row.CountsProjected() {
 		s.TotalProjected += row.ProjectedCost.MonthlyCost
 		if err := checkCurrency(&s.Currency, row.ProjectedCost.Currency); err != nil {
 			return err
 		}
+	}
+	if row.Error != nil {
+		return nil
 	}
 	for _, rec := range row.Recommendations {
 		if rec.Status != RecommendationStatusDismissed &&
@@ -341,13 +345,30 @@ func (s *OverviewTotals) accumulateRow(row *OverviewRow, savings *SavingsGrouper
 	return nil
 }
 
+// appendRowErrors adds the row's lookup errors to the JSON errors list, actual
+// first. A row with only the Error summary set adds that one error.
+func (s *OverviewTotals) appendRowErrors(row *OverviewRow) {
+	if row.ActualError == nil && row.ProjectedError == nil {
+		if row.Error != nil {
+			s.Errors = append(s.Errors, *row.Error)
+		}
+		return
+	}
+	if row.ActualError != nil {
+		s.Errors = append(s.Errors, *row.ActualError)
+	}
+	if row.ProjectedError != nil {
+		s.Errors = append(s.Errors, *row.ProjectedError)
+	}
+}
+
 // countCoverage counts the row toward ActualCoverage and ProjectedCoverage
 // with the same inclusions as the totals: a live allocation child is skipped,
-// a row with an error is unpriced because its costs are left out, and any
-// other row with a cost is priced, whatever its status.
+// a side whose lookup failed is unpriced because its cost is left out, and
+// any other side with a cost is priced, whatever the row's status.
 func (s *OverviewTotals) countCoverage(row *OverviewRow) {
-	actualPriced := row.Error == nil && row.ActualCost != nil
-	projectedPriced := row.Error == nil && row.ProjectedCost != nil
+	actualPriced := row.ActualCost != nil && !row.ActualLookupFailed()
+	projectedPriced := row.ProjectedCost != nil && !row.ProjectedLookupFailed()
 	if row.ExpansionSource == ExpansionSourceLive {
 		s.livePriced = s.livePriced || actualPriced || projectedPriced
 		return

@@ -961,9 +961,8 @@ Diff, forecast, and history:
 Known state (2026-12-01):
 
 - Open defects: #2345 (state estimate multiplies `CostResult.Hourly`, which is
-  `unit_price` for a projected result), #2346 (a row error drops the resource
-  from both overview totals), #2347 (actual fetches group rows before
-  returning them).
+  `unit_price` for a projected result), #2347 (actual fetches group rows
+  before returning them).
 - `OverviewRow.ProjectedPricingFailed` is set when a projected result reads
   `NO_COST_DATA` but a plugin call failed. It does not by itself prove an
   outage: aws-public 0.2.5 sets it for route tables and Elastic IPs
@@ -1000,6 +999,12 @@ Known state (2026-12-01):
 - Totals text comes only from `OverviewTotals.Display()` (#2298). A total is
   `n/a` when coverage counts unpriced rows and no priced one; a `$0` plugin
   price counts as priced.
+- A row keeps one error per basis (`ActualError`, `ProjectedError`, #2346).
+  Cost totals, coverage, display columns, spot share, delta, budgets, and push
+  read `ActualLookupFailed`, `ProjectedLookupFailed`, or `CountsProjected`,
+  never `row.Error`. An `Error` with neither basis set fails both. `Error` stays
+  the actual-first summary for Warn, the JSON `error` object, the TUI detail,
+  and the savings and Recs skip.
 - State-only mode marks projected costs with `*`; `p` runs a preview.
 
 ### Cluster Allocation (`internal/engine/cluster*.go`, `plugins/`)

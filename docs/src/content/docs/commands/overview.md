@@ -422,6 +422,11 @@ resources for the projected one. Live cluster allocation rows are left out of
 the totals and the counts. The web overview shows the same values and notes in
 its totals bar.
 
+The actual and projected lookups fail separately. When one fails, its column
+shows `ERR` and the resource counts as unpriced on that basis only. The other
+column still shows its amount, and that amount counts in its total and
+coverage. Budgets count the same projected costs as the projected total.
+
 A live terminal capture needs a Pulumi stack and a cost plugin. Use the
 sample above, or run `finfocus overview --plain --yes` in a project.
 
@@ -510,7 +515,10 @@ NDJSON uses the same resource object.
 `error` marks a failed cost fetch: the engine returned an error, or a plugin
 reported one for that resource, such as a timeout, a failed call, or a
 validation failure. The resource's `error` object carries the message and type.
-A resource that no plugin has a price for, such as an IAM role, isn't an error.
+When both lookups fail, it describes the actual cost failure. The top-level
+`errors` list has one entry for each failed lookup. A resource whose lookups
+both failed appears there twice. A resource that no plugin has a price for,
+such as an IAM role, isn't an error.
 
 ### NDJSON
 
