@@ -556,19 +556,28 @@ order core checks them:
    region. Core finds the provider through the resource's provider reference in
    the stack state or the preview. The price after a change uses the provider
    the preview assigns. The price before it, actual costs, and a delete use the
-   deployed provider. A `--pulumi-json` run inside a Pulumi project also reads the stack
-   state. Without state, the provider is seen only when the preview creates or
-   updates it.
-5. The `AWS_REGION` or `AWS_DEFAULT_REGION` environment variable:
+   deployed provider. A `--pulumi-json` run inside a Pulumi project also reads
+   the stack state.
+5. The stack's `aws:region` config, read from the preview. Core uses it for
+   any AWS resource whose provider doesn't set a region, including an
+   explicit provider without a `region` input.
+6. The `AWS_REGION` or `AWS_DEFAULT_REGION` environment variable:
 
    ```bash
    AWS_REGION=us-west-2 finfocus cost projected --pulumi-json plan.json
    ```
 
-Core reads a region from the provider resource, not from stack configuration
-(`aws:region`) directly. Stack configuration reaches the provider resource's
-`region` input, so a stack with a region configured resolves through step 4
-once its state or preview includes the provider.
+Notes on these sources:
+
+- Stack config wins over `AWS_REGION`, as it does when Pulumi builds the
+  default provider. An explicit provider with no `region` input deploys to the
+  `AWS_REGION` region, but core prices its resources in the `aws:region`
+  config region when the preview has one.
+- A run without a preview, such as `overview --state-only`, has no preview
+  config and relies on the provider in state, which records the region a
+  deployed default provider uses.
+- Version 7 of the Pulumi AWS provider writes the region into each resource's
+  inputs. Those stacks resolve at step 1.
 
 A regionless S3 bucket is expected to price at `$0.00` without an error: the
 plugin accepts it, and bucket contents can't be measured from a plan.

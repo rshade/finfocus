@@ -1,0 +1,139 @@
+{
+  "config": {
+    "aws:region": "us-west-2",
+    "aws:skipCredentialsValidation": "true",
+    "aws:skipMetadataApiCheck": "true",
+    "aws:skipRequestingAccountId": "true"
+  },
+  "steps": [
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::p2190v6::pulumi:pulumi:Stack::p2190v6-dev",
+      "newState": {
+        "urn": "urn:pulumi:dev::p2190v6::pulumi:pulumi:Stack::p2190v6-dev",
+        "custom": false,
+        "type": "pulumi:pulumi:Stack"
+      },
+      "detailedDiff": null
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::p2190v6::pulumi:providers:aws::explicit",
+      "newState": {
+        "urn": "urn:pulumi:dev::p2190v6::pulumi:providers:aws::explicit",
+        "custom": true,
+        "type": "pulumi:providers:aws",
+        "inputs": {
+          "__internal": {},
+          "accessKey": "[secret]",
+          "secretKey": "[secret]",
+          "skipCredentialsValidation": "true",
+          "skipMetadataApiCheck": "true",
+          "skipRegionValidation": "true",
+          "skipRequestingAccountId": "true",
+          "version": "6.45.0"
+        },
+        "parent": "urn:pulumi:dev::p2190v6::pulumi:pulumi:Stack::p2190v6-dev",
+        "propertyDependencies": {
+          "accessKey": [],
+          "secretKey": [],
+          "skipCredentialsValidation": [],
+          "skipMetadataApiCheck": [],
+          "skipRequestingAccountId": []
+        },
+        "additionalSecretOutputs": [
+          "accessKey",
+          "secretKey",
+          "token"
+        ]
+      },
+      "detailedDiff": null
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::p2190v6::aws:ec2/instance:Instance::webExplicit",
+      "provider": "urn:pulumi:dev::p2190v6::pulumi:providers:aws::explicit::04da6b54-80e4-46f7-96ec-b56ff0331ba9",
+      "newState": {
+        "urn": "urn:pulumi:dev::p2190v6::aws:ec2/instance:Instance::webExplicit",
+        "custom": true,
+        "type": "aws:ec2/instance:Instance",
+        "inputs": {
+          "__defaults": [
+            "getPasswordData",
+            "sourceDestCheck",
+            "userDataReplaceOnChange"
+          ],
+          "ami": "ami-0c55b159cbfafe1f0",
+          "getPasswordData": false,
+          "instanceType": "t3.micro",
+          "sourceDestCheck": true,
+          "userDataReplaceOnChange": false
+        },
+        "parent": "urn:pulumi:dev::p2190v6::pulumi:pulumi:Stack::p2190v6-dev",
+        "provider": "urn:pulumi:dev::p2190v6::pulumi:providers:aws::explicit::04da6b54-80e4-46f7-96ec-b56ff0331ba9",
+        "propertyDependencies": {
+          "ami": [],
+          "instanceType": []
+        }
+      },
+      "detailedDiff": null
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::p2190v6::aws:ebs/volume:Volume::volDefault",
+      "provider": "urn:pulumi:dev::p2190v6::pulumi:providers:aws::default_6_45_0::04da6b54-80e4-46f7-96ec-b56ff0331ba9",
+      "newState": {
+        "urn": "urn:pulumi:dev::p2190v6::aws:ebs/volume:Volume::volDefault",
+        "custom": true,
+        "type": "aws:ebs/volume:Volume",
+        "inputs": {
+          "__defaults": [
+            "finalSnapshot"
+          ],
+          "availabilityZone": "us-east-1a",
+          "finalSnapshot": false,
+          "size": 20
+        },
+        "parent": "urn:pulumi:dev::p2190v6::pulumi:pulumi:Stack::p2190v6-dev",
+        "provider": "urn:pulumi:dev::p2190v6::pulumi:providers:aws::default_6_45_0::04da6b54-80e4-46f7-96ec-b56ff0331ba9",
+        "propertyDependencies": {
+          "availabilityZone": [],
+          "size": []
+        }
+      },
+      "detailedDiff": null
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::p2190v6::aws:ec2/instance:Instance::webDefault",
+      "provider": "urn:pulumi:dev::p2190v6::pulumi:providers:aws::default_6_45_0::04da6b54-80e4-46f7-96ec-b56ff0331ba9",
+      "newState": {
+        "urn": "urn:pulumi:dev::p2190v6::aws:ec2/instance:Instance::webDefault",
+        "custom": true,
+        "type": "aws:ec2/instance:Instance",
+        "inputs": {
+          "__defaults": [
+            "getPasswordData",
+            "sourceDestCheck",
+            "userDataReplaceOnChange"
+          ],
+          "ami": "ami-0c55b159cbfafe1f0",
+          "getPasswordData": false,
+          "instanceType": "t3.micro",
+          "sourceDestCheck": true,
+          "userDataReplaceOnChange": false
+        },
+        "parent": "urn:pulumi:dev::p2190v6::pulumi:pulumi:Stack::p2190v6-dev",
+        "provider": "urn:pulumi:dev::p2190v6::pulumi:providers:aws::default_6_45_0::04da6b54-80e4-46f7-96ec-b56ff0331ba9",
+        "propertyDependencies": {
+          "ami": [],
+          "instanceType": []
+        }
+      },
+      "detailedDiff": null
+    }
+  ],
+  "changeSummary": {
+    "create": 5
+  }
+}

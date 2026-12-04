@@ -844,3 +844,17 @@ func TestParsePulumiPlan_PreservesSourcePositionAndStackTrace(t *testing.T) {
 	require.NotNil(t, deleted)
 	assert.Equal(t, "project:///index.js#3,1", deleted.SourcePosition)
 }
+
+func TestParsePulumiPlan_KeepsStackConfig(t *testing.T) {
+	t.Parallel()
+
+	data := []byte(`{
+		"config": {"aws:region": "us-west-2", "aws:secretKey": "[secret]"},
+		"steps": []
+	}`)
+
+	plan, err := ingest.ParsePulumiPlan(data)
+	require.NoError(t, err)
+	assert.Equal(t, "us-west-2", plan.Config["aws:region"])
+	assert.Equal(t, "[secret]", plan.Config["aws:secretKey"])
+}

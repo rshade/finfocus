@@ -479,8 +479,9 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   the input key is absent, stored as `proto.ProviderRegionProperty`
   (`__providerRegion`). The adapter reads it after the resource's own region,
   availabilityZone, and ARN and before `AWS_REGION`/`AWS_DEFAULT_REGION`. A
-  secret, unknown-sentinel, non-string, or blank region input gives nothing,
-  and a preview that leaves a provider's region unknown clears the deployed one.
+  secret (envelope or `"[secret]"`), unknown-sentinel, non-string, or blank
+  region input gives nothing, and a preview that leaves a provider's region
+  unknown clears the deployed one.
   The forward scope (`inventoryProviderScope`, preview over state) annotates
   `Descriptors().Properties`, including unchanged state rows, and overview
   `Steps` projected properties; a delete step's old reference never replaces a
@@ -492,7 +493,10 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   It rides in tags, so projected, recommendation, and actual cache keys cover it.
   The `__` prefix keeps it out of `BuildAttributes`, web redaction, and the
   estimate property list; descriptor and overview JSON and NDJSON strip it.
-  Plan-only runs see the provider only when the preview creates or updates it.
+  With no provider region, the forward and prior scopes fall back to the
+  preview's `config` `aws:region` (`PulumiPlan.Config`, never logged), ahead
+  of the environment. Pulumi never emits a default provider step.
+  `DeployedDescriptors` and the state paths do not read it.
 - **Declaration locations** (`internal/sourcepos`, `specs/2017-vscode-cost-extension/`
   R1): a standard-library leaf. `NewResolver(root, runtime).Resolve(position,
   frames)` takes the innermost `stackTrace` frame that names a regular file

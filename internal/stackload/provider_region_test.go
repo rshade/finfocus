@@ -2,6 +2,8 @@ package stackload
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -18,6 +20,8 @@ const (
 	testInstanceURN  = "urn:pulumi:dev::app::aws:ec2/instance:Instance::web"
 	testProviderRef  = testProviderURN + "::" + testProviderID
 	testInstanceType = "aws:ec2/instance:Instance"
+
+	testExplicitProviderURN = "urn:pulumi:dev::app::pulumi:providers:aws::explicit"
 )
 
 func awsProviderResource(inputs map[string]any) ingest.StackExportResource {
@@ -76,11 +80,11 @@ func previewWithProvider(providerRegion string) *ingest.PulumiPlan {
 	return &ingest.PulumiPlan{Steps: []ingest.PulumiStep{
 		{
 			Op:   "create",
-			URN:  testProviderURN,
+			URN:  testExplicitProviderURN,
 			Type: "pulumi:providers:aws",
 			NewState: &ingest.PulumiState{
 				Type:   "pulumi:providers:aws",
-				URN:    testProviderURN,
+				URN:    testExplicitProviderURN,
 				Inputs: map[string]any{"region": providerRegion},
 			},
 		},
@@ -91,7 +95,7 @@ func previewWithProvider(providerRegion string) *ingest.PulumiPlan {
 			NewState: &ingest.PulumiState{
 				Type:     testInstanceType,
 				URN:      testInstanceURN,
-				Provider: testProviderURN + "::" + proto.UnknownPulumiValue,
+				Provider: testExplicitProviderURN + "::" + proto.UnknownPulumiValue,
 				Inputs:   map[string]any{"instanceType": "t3.micro", "subnetId": "subnet-1"},
 			},
 		},
@@ -489,6 +493,8 @@ func TestProviderRegionRejectedInputDoesNotFallBackToOutput(t *testing.T) {
 		{name: "secret input", inputs: map[string]any{"region": secret}},
 		{name: "non-string input", inputs: map[string]any{"region": 42}},
 		{name: "blank input", inputs: map[string]any{"region": ""}},
+		{name: "whitespace input", inputs: map[string]any{"region": "  "}},
+		{name: "blinded secret input", inputs: map[string]any{"region": "[secret]"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -535,4 +541,197 @@ func TestProviderRegionUsesStepProviderWhenNewStateHasNone(t *testing.T) {
 
 	desc := instanceDescriptor(t, snapshot.Descriptors())
 	assert.Equal(t, "us-west-2", desc.Properties[proto.ProviderRegionProperty])
+}
+
+const (
+	v6PreviewFixture    = "testdata/preview-aws-v6-config-region.json"
+	v6WebDefaultURN     = "urn:pulumi:dev::p2190v6::aws:ec2/instance:Instance::webDefault"
+	v6WebExplicitURN    = "urn:pulumi:dev::p2190v6::aws:ec2/instance:Instance::webExplicit"
+	v6VolDefaultURN     = "urn:pulumi:dev::p2190v6::aws:ebs/volume:Volume::volDefault"
+	testDefaultProvider = "urn:pulumi:dev::app::pulumi:providers:aws::default_6_45_0::" + proto.UnknownPulumiValue
+)
+
+func loadV6Preview(t *testing.T) *ingest.PulumiPlan {
+	t.Helper()
+	data, err := os.ReadFile(v6PreviewFixture)
+	require.NoError(t, err)
+	plan, err := ingest.ParsePulumiPlan(data)
+	require.NoError(t, err)
+	return plan
+}
+
+// planWithConfig builds a preview through the JSON parser, as Pulumi's output
+// reaches core, with config as the preview's top-level config block.
+func planWithConfig(t *testing.T, config map[string]any, steps ...ingest.PulumiStep) *ingest.PulumiPlan {
+	t.Helper()
+	if steps == nil {
+		steps = []ingest.PulumiStep{}
+	}
+	data, err := json.Marshal(map[string]any{"config": config, "steps": steps})
+	require.NoError(t, err)
+	plan, err := ingest.ParsePulumiPlan(data)
+	require.NoError(t, err)
+	return plan
+}
+
+func defaultProviderInstanceCreate() ingest.PulumiStep {
+	return ingest.PulumiStep{
+		Op:       "create",
+		URN:      testInstanceURN,
+		NewState: instanceState(testDefaultProvider, map[string]any{"instanceType": "t3.micro"}),
+	}
+}
+
+func stepProperties(t *testing.T, steps []engine.PlanStep, urn string) map[string]any {
+	t.Helper()
+	for _, step := range steps {
+		if step.URN == urn {
+			return step.ProjectedProperties
+		}
+	}
+	require.Failf(t, "step missing", "no step for %s", urn)
+	return nil
+}
+
+func TestProviderRegionFallsBackToStackConfig(t *testing.T) {
+	for _, env := range []string{"", "eu-west-1"} {
+		t.Run("AWS_REGION="+env, func(t *testing.T) {
+			t.Setenv("AWS_REGION", env)
+			t.Setenv("AWS_DEFAULT_REGION", "")
+			snapshot := (&Snapshot{}).WithPlan(loadV6Preview(t))
+			descriptors := snapshot.Descriptors()
+
+			for urn, want := range map[string]string{
+				v6WebDefaultURN:  "us-west-2",
+				v6WebExplicitURN: "us-west-2",
+				v6VolDefaultURN:  "us-east-1",
+			} {
+				assert.Equal(t, want, resolvedRegion(descriptorFor(t, descriptors, urn)), urn)
+			}
+			assert.Equal(
+				t,
+				"us-west-2",
+				stepProperties(t, snapshot.Steps, v6WebDefaultURN)[proto.ProviderRegionProperty],
+			)
+		})
+	}
+}
+
+func TestProviderRegionBeatsStackConfig(t *testing.T) {
+	t.Parallel()
+	config := map[string]any{"aws:region": "us-west-2"}
+
+	t.Run("explicit provider step", func(t *testing.T) {
+		t.Parallel()
+		snapshot := (&Snapshot{}).WithPlan(planWithConfig(t, config, previewWithProvider("ap-south-1").Steps...))
+		desc := instanceDescriptor(t, snapshot.Descriptors())
+		assert.Equal(t, "ap-south-1", desc.Properties[proto.ProviderRegionProperty])
+		assert.Equal(t, "ap-south-1", stepProperties(t, snapshot.Steps, testInstanceURN)[proto.ProviderRegionProperty])
+	})
+
+	t.Run("provider in state", func(t *testing.T) {
+		t.Parallel()
+		snapshot := loadedSnapshot(eastState()).WithPlan(planWithConfig(t, config))
+		desc := instanceDescriptor(t, snapshot.Descriptors())
+		assert.Equal(t, "us-east-1", desc.Properties[proto.ProviderRegionProperty])
+	})
+}
+
+func TestProviderRegionStackConfigRejectedValues(t *testing.T) {
+	t.Parallel()
+	secret := map[string]any{"4dabf18193072939515e22adb298388d": "1", "ciphertext": "cipher"}
+	cases := []struct {
+		name   string
+		config map[string]any
+		steps  []ingest.PulumiStep
+		want   string
+	}{
+		{name: "blinded secret", config: map[string]any{"aws:region": "[secret]"}},
+		{name: "blank", config: map[string]any{"aws:region": ""}},
+		{name: "whitespace", config: map[string]any{"aws:region": "  "}},
+		{name: "non-string", config: map[string]any{"aws:region": 42}},
+		{name: "unknown", config: map[string]any{"aws:region": proto.UnknownPulumiValue}},
+		{name: "secret envelope", config: map[string]any{"aws:region": secret}},
+		{name: "no config and no provider"},
+		{
+			name:  "blinded secret provider region and no config",
+			steps: previewWithProvider("[secret]").Steps,
+		},
+		{
+			name:   "blinded secret provider region falls back to config",
+			config: map[string]any{"aws:region": "us-west-2"},
+			steps:  previewWithProvider("[secret]").Steps,
+			want:   "us-west-2",
+		},
+		{
+			name:   "unknown provider region falls back to config",
+			config: map[string]any{"aws:region": "us-west-2"},
+			steps:  previewWithProvider(proto.UnknownPulumiValue).Steps,
+			want:   "us-west-2",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			steps := tc.steps
+			if steps == nil {
+				steps = []ingest.PulumiStep{defaultProviderInstanceCreate()}
+			}
+			snapshot := (&Snapshot{}).WithPlan(planWithConfig(t, tc.config, steps...))
+			desc := instanceDescriptor(t, snapshot.Descriptors())
+			got, _ := desc.Properties[proto.ProviderRegionProperty].(string)
+			assert.Equal(t, tc.want, got)
+			got, _ = stepProperties(t, snapshot.Steps, testInstanceURN)[proto.ProviderRegionProperty].(string)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestProviderRegionStackConfigReachesTheBeforeSide(t *testing.T) {
+	t.Parallel()
+	config := map[string]any{"aws:region": "us-west-2"}
+	plain := map[string]any{"instanceType": "t3.micro"}
+
+	update := planWithConfig(t, config, ingest.PulumiStep{
+		Op: "update", URN: testInstanceURN,
+		OldState: instanceState(testDefaultProvider, plain),
+		NewState: instanceState(testDefaultProvider, map[string]any{"instanceType": "t3.small"}),
+	})
+	desc := instanceDescriptor(t, (&Snapshot{}).WithPlan(update).Descriptors())
+	assert.Equal(t, "us-west-2", desc.OldProperties[proto.ProviderRegionProperty])
+
+	deletion := planWithConfig(t, config, ingest.PulumiStep{
+		Op: "delete", URN: testInstanceURN, OldState: instanceState(testDefaultProvider, plain),
+	})
+	desc = instanceDescriptor(t, (&Snapshot{}).WithPlan(deletion).Descriptors())
+	assert.Equal(t, "us-west-2", desc.Properties[proto.ProviderRegionProperty])
+}
+
+func TestProviderRegionStackConfigChangesProjectedCacheKey(t *testing.T) {
+	t.Parallel()
+	keyFor := func(region string) string {
+		plan := planWithConfig(t, map[string]any{"aws:region": region}, defaultProviderInstanceCreate())
+		desc := instanceDescriptor(t, (&Snapshot{}).WithPlan(plan).Descriptors())
+		key, err := engine.ProjectedResourceCacheKey(desc)
+		require.NoError(t, err)
+		return key
+	}
+	east := keyFor("us-east-1")
+	assert.Equal(t, east, keyFor("us-east-1"))
+	assert.NotEqual(t, east, keyFor("us-west-2"))
+}
+
+func TestProviderRegionStackConfigStaysOutOfDeployedState(t *testing.T) {
+	t.Parallel()
+	state := []ingest.StackExportResource{
+		awsProviderResource(map[string]any{}),
+		regionlessInstance(testProviderRef, nil),
+	}
+	snapshot := loadedSnapshot(state).WithPlan(planWithConfig(t, map[string]any{"aws:region": "us-west-2"}))
+
+	deployed := instanceDescriptor(t, snapshot.DeployedDescriptors())
+	assert.NotContains(t, deployed.Properties, proto.ProviderRegionProperty)
+	require.Len(t, snapshot.State, 2)
+	assert.NotContains(t, snapshot.State[1].Properties, proto.ProviderRegionProperty)
+	assert.Equal(t, "us-west-2", instanceDescriptor(t, snapshot.Descriptors()).Properties[proto.ProviderRegionProperty])
 }
