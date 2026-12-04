@@ -22,8 +22,6 @@ guardrails in `CONTEXT.md`.
       ([#2190](https://github.com/rshade/finfocus/issues/2190)) [M]
 - [ ] Six open event streams block every other dashboard request
       ([#2293](https://github.com/rshade/finfocus/issues/2293)) [M]
-- [ ] `cost history collect` prices checkpoints differently from
-      `cost projected` ([#2339](https://github.com/rshade/finfocus/issues/2339)) [M]
 - [ ] The state-based actual-cost estimate charges a plugin's unit price per
       hour ([#2345](https://github.com/rshade/finfocus/issues/2345)) [M]
 - [ ] One failed cost lookup removes the resource from both overview totals
@@ -101,10 +99,10 @@ guardrails in `CONTEXT.md`.
     [aws-public issue 510](https://github.com/rshade/finfocus-plugin-aws-public/issues/510), declared license
     model in [aws-public issue 511](https://github.com/rshade/finfocus-plugin-aws-public/issues/511), SQL Azure
     Hybrid Benefit in [azure-public issue 119](https://github.com/rshade/finfocus-plugin-azure-public/issues/119),
-    3-year commitment terms in [aws-ce issue 120](https://github.com/rshade/finfocus-plugin-aws-ce/issues/120),
-    and the Flexera spikes [flexera issue 42](https://github.com/rshade/finfocus-plugin-flexera/issues/42)
-    (Technopedia lifecycle dates) and [flexera issue 43](https://github.com/rshade/finfocus-plugin-flexera/issues/43)
-    (license position).
+    and 3-year commitment terms in
+    [aws-ce issue 120](https://github.com/rshade/finfocus-plugin-aws-ce/issues/120).
+    Billing and asset-management plugins research lifecycle dates and
+    license positions in their own roadmaps.
   - *Phase 2 (spec):* [finfocus-spec issue 691](https://github.com/rshade/finfocus-spec/issues/691) decides where
     support dates live, then [finfocus-spec issue 692](https://github.com/rshade/finfocus-spec/issues/692)
     (support lifecycle), [finfocus-spec issue 693](https://github.com/rshade/finfocus-spec/issues/693) (license
@@ -230,20 +228,16 @@ guardrails in `CONTEXT.md`.
   - [ ] Show plugin-reported anomalies in `cost anomalies`
         ([#2379](https://github.com/rshade/finfocus/issues/2379)) [M]
         *Cross-Repo:* waits on typed anomaly details in
-        [finfocus-spec issue 690](https://github.com/rshade/finfocus-spec/issues/690).
-        The Flexera plugin sends them in
-        [finfocus-plugin-flexera issue 38](https://github.com/rshade/finfocus-plugin-flexera/issues/38)
-- [ ] **Flexera Portfolio Decisions** *(from the 2026-12-02 research into
-      Flexera's products; plugin items are in the
-      [Flexera plugin roadmap](https://github.com/rshade/finfocus-plugin-flexera/blob/main/ROADMAP.md))*
-  - [ ] Decide how to report AI token spend that no Pulumi resource owns
-        ([#2381](https://github.com/rshade/finfocus/issues/2381))
-        *Research. Bedrock, Azure OpenAI, and Vertex AI already have resources
-        and go through the plugin*
-  - [ ] Decide whether to build a Spot (Ocean, Elastigroup, Eco) plugin
+        [finfocus-spec issue 690](https://github.com/rshade/finfocus-spec/issues/690);
+        any billing plugin can then send them
+- [ ] **Cost Coverage Decisions** *(spikes: the deliverable is a decision)*
+  - [ ] Decide how to report spend that no Pulumi resource owns, such as AI
+        API tokens ([#2381](https://github.com/rshade/finfocus/issues/2381))
+        *AI services that have cloud resources already price through their
+        plugins*
+  - [ ] Decide whether Kubernetes and spot-automation platforms need their
+        own plugin, or billing data already covers them
         ([#2382](https://github.com/rshade/finfocus/issues/2382))
-        *Research. Waits on the live dimension check in
-        [finfocus-plugin-flexera issue 36](https://github.com/rshade/finfocus-plugin-flexera/issues/36)*
 - [ ] **ITAM & Lifecycle Cost — Phase 3** *(the epic is under Near-Term
       Vision; each item waits on the finfocus-spec change named in its issue)*
   - [ ] Show support-lifecycle price jumps in projected, overview, and
@@ -266,11 +260,9 @@ guardrails in `CONTEXT.md`.
     [azure-public issue 120](https://github.com/rshade/finfocus-plugin-azure-public/issues/120), VM series
     upgrades in [azure-public issue 121](https://github.com/rshade/finfocus-plugin-azure-public/issues/121)
     (needs a boundary decision there), the PR comment in
-    [finfocus-action issue 179](https://github.com/rshade/finfocus-action/issues/179), and Flexera lifecycle,
-    entitlements, and vulnerabilities in
-    [flexera issue 44](https://github.com/rshade/finfocus-plugin-flexera/issues/44),
-    [flexera issue 45](https://github.com/rshade/finfocus-plugin-flexera/issues/45), and
-    [flexera issue 46](https://github.com/rshade/finfocus-plugin-flexera/issues/46).
+    [finfocus-action issue 179](https://github.com/rshade/finfocus-action/issues/179). Billing and
+    asset-management plugins supply lifecycle, entitlement, and
+    vulnerability data through the same spec fields.
   - *Not filed:* finfocus-plugin-gcp-public is not on GitHub yet; GKE and
     Cloud SQL lifecycle wait for it.
 - [ ] **Recommendation Scoring — Jev Plugin Ideas** *(brainstorm 2026-10-01;
@@ -454,6 +446,8 @@ guardrails in `CONTEXT.md`.
 
 ### 2026-Q4
 
+- [x] #2339 `history`: price checkpoints through the shared stack loader.
+      Closed 2026-12-04. [M]
 - [x] #2337 `config`: mask hyphenated credential names such as `api-key`.
       Closed 2026-12-03. [S]
 - [x] #2348 `pluginhost`: keep foreign listeners out of never-bind tests.
@@ -1010,7 +1004,7 @@ guardrails in `CONTEXT.md`.
 | Blast Radius | Lineage | Impact Tree | Parent/child | N/A |
 | GreenOps Receipt | CarbonFootprint | Converter | CCF Math | N/A |
 | Spot Market Advisor | FocusPricingCategory.DYNAMIC, on-demand equivalent (v0.7.7) | Spot badge, savings (#1836 to #1841) | On-demand equivalent (#1838) | SpotHistory (#56) |
-| ITAM & Lifecycle Cost (#2384) | Support lifecycle, license model, scoring context (finfocus-spec 691 to 694) | Asset register, lifecycle display, What-If, policy, license headroom (#2385 to #2393) | Extended-support and license pricing, upgrade recommendations (510 to 513); azure-public 119 to 121; flexera 42 to 46 | 3-year terms (120) |
+| ITAM & Lifecycle Cost (#2384) | Support lifecycle, license model, scoring context (finfocus-spec 691 to 694) | Asset register, lifecycle display, What-If, policy, license headroom (#2385 to #2393) | Extended-support and license pricing, upgrade recommendations (510 to 513); azure-public 119 to 121; lifecycle and license data from billing plugins | 3-year terms (120) |
 | Dev Mode | UsageProfile (v0.5.5) | --profile | Burstable | IOPS warn |
 | What-If Analysis | EstimateCost | cost estimate | PropertyDelta | N/A |
 | Rec Lifecycle | DismissRecommendation, GetRecommendationHistory (v0.7.7) | dismiss/snooze, plugin history (#1816) | Dismiss | N/A |
