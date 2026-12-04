@@ -558,9 +558,11 @@ order core checks them:
    the preview assigns. The price before it, actual costs, and a delete use the
    deployed provider. A `--pulumi-json` run inside a Pulumi project also reads
    the stack state.
-5. The stack's `aws:region` config, read from the preview. Core uses it for
-   any AWS resource whose provider doesn't set a region, including an
-   explicit provider without a `region` input.
+5. The stack's region config, read from the preview. Core uses it for any
+   AWS resource whose provider doesn't set a region, including an explicit
+   provider without a `region` input. An `aws` resource reads `aws:region`
+   only. An `aws-native` resource reads `aws-native:region`, and reads
+   `aws:region` only when the stack has no `aws-native:region` key.
 6. The `AWS_REGION` or `AWS_DEFAULT_REGION` environment variable:
 
    ```bash
@@ -571,8 +573,8 @@ Notes on these sources:
 
 - Stack config wins over `AWS_REGION`, as it does when Pulumi builds the
   default provider. An explicit provider with no `region` input deploys to the
-  `AWS_REGION` region, but core prices its resources in the `aws:region`
-  config region when the preview has one.
+  `AWS_REGION` region, but core prices its resources in the stack config
+  region when the preview has one.
 - A run without a preview, such as `overview --state-only`, has no preview
   config and relies on the provider in state, which records the region a
   deployed default provider uses.

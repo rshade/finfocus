@@ -14,6 +14,7 @@ import (
 const (
 	pulumiProviderTypePrefix = "pulumi:providers:"
 	awsRegionConfigKey       = "aws:region"
+	awsNativeRegionConfigKey = "aws-native:region"
 	// pulumiBlindedSecret is how a preview shows a secret value.
 	pulumiBlindedSecret = "[secret]"
 )
@@ -21,12 +22,12 @@ const (
 // providerScope finds the AWS region of a resource through the provider it
 // names. refs maps a resource URN to its provider reference, which is
 // <provider-urn>::<provider-id>, and regions maps a provider URN to the region
-// that provider configures. configRegion is the stack's aws:region from the
-// preview's config, used when the provider gives no region.
+// that provider configures. configRegions maps a Pulumi package to the stack
+// config region from the preview, used when the provider gives no region.
 type providerScope struct {
-	refs         map[string]string
-	regions      map[string]string
-	configRegion string
+	refs          map[string]string
+	regions       map[string]string
+	configRegions map[string]string
 }
 
 // stateProviderScope covers the deployed inventory only.
@@ -52,7 +53,7 @@ func inventoryProviderScope(state []ingest.StackExportResource, plan *ingest.Pul
 	if plan == nil {
 		return scope
 	}
-	scope.configRegion = regionValue(plan.Config[awsRegionConfigKey])
+	scope.configRegions = stackConfigRegions(plan.Config)
 	for _, step := range plan.Steps {
 		if step.URN == "" {
 			continue
@@ -77,7 +78,7 @@ func priorProviderScope(state []ingest.StackExportResource, plan *ingest.PulumiP
 	if plan == nil {
 		return scope
 	}
-	scope.configRegion = regionValue(plan.Config[awsRegionConfigKey])
+	scope.configRegions = stackConfigRegions(plan.Config)
 	known := make(map[string]bool, len(state))
 	for _, r := range state {
 		known[r.URN] = true
@@ -143,6 +144,19 @@ func awsProviderRegion(resourceType string, inputs, outputs map[string]any) stri
 	return regionValue(outputs["region"])
 }
 
+// stackConfigRegions reads the stack config region for the aws and aws-native
+// packages, the only two read. aws uses aws:region alone. aws-native uses
+// aws-native:region and falls back to aws:region only when that key is absent,
+// so a present but rejected aws-native:region gives no region.
+func stackConfigRegions(config map[string]any) map[string]string {
+	awsRegion := regionValue(config[awsRegionConfigKey])
+	nativeRegion := awsRegion
+	if value, ok := config[awsNativeRegionConfigKey]; ok {
+		nativeRegion = regionValue(value)
+	}
+	return map[string]string{"aws": awsRegion, "aws-native": nativeRegion}
+}
+
 func regionValue(value any) string {
 	if history.IsPulumiSecret(value) {
 		return ""
@@ -166,7 +180,7 @@ func (p providerScope) annotateSteps(steps []engine.PlanStep) {
 }
 
 // withProviderRegion returns props with the region of the resource's provider,
-// or the stack's aws:region when the provider gives none, under
+// or the stack config region of its package when the provider gives none, under
 // proto.ProviderRegionProperty. It applies only to AWS resources. A copy is
 // returned, so props is never modified, and the adapter uses the value only
 // after the resource's own region sources.
@@ -176,7 +190,7 @@ func (p providerScope) withProviderRegion(props map[string]any, urn, resourceTyp
 	}
 	region := p.regions[providerURN(p.refs[urn])]
 	if region == "" {
-		region = p.configRegion
+		region = p.configRegions[resourcetype.ExtractPackage(resourceType)]
 	}
 	if region == "" {
 		return props

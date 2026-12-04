@@ -494,8 +494,11 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   The `__` prefix keeps it out of `BuildAttributes`, web redaction, and the
   estimate property list; descriptor and overview JSON and NDJSON strip it.
   With no provider region, the forward and prior scopes fall back to the
-  preview's `config` `aws:region` (`PulumiPlan.Config`, never logged), ahead
-  of the environment. Pulumi never emits a default provider step.
+  preview's `config` (`PulumiPlan.Config`, never logged), ahead of the
+  environment: `aws:region` for an `aws` type, `aws-native:region` for an
+  `aws-native` type, which falls back to `aws:region` only when its own key is
+  absent (`stackConfigRegions`). Those are the only two keys; never add a
+  generic `<pkg>:region` rule. Pulumi never emits a default provider step.
   `DeployedDescriptors` and the state paths do not read it.
 - **Declaration locations** (`internal/sourcepos`, `specs/2017-vscode-cost-extension/`
   R1): a standard-library leaf. `NewResolver(root, runtime).Resolve(position,

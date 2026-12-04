@@ -735,3 +735,69 @@ func TestProviderRegionStackConfigStaysOutOfDeployedState(t *testing.T) {
 	assert.NotContains(t, snapshot.State[1].Properties, proto.ProviderRegionProperty)
 	assert.Equal(t, "us-west-2", instanceDescriptor(t, snapshot.Descriptors()).Properties[proto.ProviderRegionProperty])
 }
+
+const (
+	testNativeInstanceType = "aws-native:ec2:Instance"
+	testNativeInstanceURN  = "urn:pulumi:dev::app::" + testNativeInstanceType + "::native"
+	testNativeProvider     = "urn:pulumi:dev::app::pulumi:providers:aws-native::default_1_20_0::" +
+		proto.UnknownPulumiValue
+)
+
+func TestProviderRegionStackConfigPerPackage(t *testing.T) {
+	t.Parallel()
+	nativeCreate := ingest.PulumiStep{
+		Op:  "create",
+		URN: testNativeInstanceURN,
+		NewState: &ingest.PulumiState{
+			Type: testNativeInstanceType, URN: testNativeInstanceURN, Provider: testNativeProvider,
+			Inputs: map[string]any{"instanceType": "t3.micro"},
+		},
+	}
+	cases := []struct {
+		name   string
+		urn    string
+		config map[string]any
+		want   string
+	}{
+		{
+			name:   "aws-native uses aws-native:region over aws:region",
+			urn:    testNativeInstanceURN,
+			config: map[string]any{"aws-native:region": "eu-central-1", "aws:region": "us-west-2"},
+			want:   "eu-central-1",
+		},
+		{
+			name:   "aws-native falls back to aws:region",
+			urn:    testNativeInstanceURN,
+			config: map[string]any{"aws:region": "us-west-2"},
+			want:   "us-west-2",
+		},
+		{
+			name:   "aws-native rejected aws-native:region does not fall back",
+			urn:    testNativeInstanceURN,
+			config: map[string]any{"aws-native:region": "[secret]", "aws:region": "us-west-2"},
+		},
+		{
+			name:   "aws ignores aws-native:region",
+			urn:    testInstanceURN,
+			config: map[string]any{"aws-native:region": "eu-central-1"},
+		},
+		{
+			name:   "aws uses aws:region when both are set",
+			urn:    testInstanceURN,
+			config: map[string]any{"aws-native:region": "eu-central-1", "aws:region": "us-west-2"},
+			want:   "us-west-2",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			plan := planWithConfig(t, tc.config, defaultProviderInstanceCreate(), nativeCreate)
+			snapshot := (&Snapshot{}).WithPlan(plan)
+			desc := descriptorFor(t, snapshot.Descriptors(), tc.urn)
+			got, _ := desc.Properties[proto.ProviderRegionProperty].(string)
+			assert.Equal(t, tc.want, got)
+			got, _ = stepProperties(t, snapshot.Steps, tc.urn)[proto.ProviderRegionProperty].(string)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
