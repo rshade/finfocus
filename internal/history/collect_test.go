@@ -30,6 +30,7 @@ func TestCollect_StoresPluginPrice(t *testing.T) {
 	}
 	var calls int
 	result, err := Collect(context.Background(), db, exp, CollectOptions{
+		Decode:   decodeTestExport,
 		Parallel: 1,
 		Pricer: func(_ context.Context, resources []PriceResource) ([]PriceQuote, error) {
 			calls++
@@ -68,6 +69,7 @@ func TestCollect_ParallelPricesCheckpointsConcurrently(t *testing.T) {
 
 	var inFlight, peak atomic.Int32
 	result, err := Collect(context.Background(), db, exp, CollectOptions{
+		Decode:   decodeTestExport,
 		Parallel: 4,
 		Pricer: func(_ context.Context, resources []PriceResource) ([]PriceQuote, error) {
 			now := inFlight.Add(1)
@@ -109,6 +111,9 @@ func TestCollect_IncrementalSkipsAndDestroy(t *testing.T) {
 	}
 	result, err := Collect(context.Background(), db, exp, CollectOptions{
 		Parallel: 1,
+		Decode: func(context.Context, []byte) ([]PriceResource, error) {
+			return nil, errors.New("should not decode a destroy")
+		},
 		Pricer: func(context.Context, []PriceResource) ([]PriceQuote, error) {
 			pricedCalls++
 			return nil, errors.New("should not price a destroy")
@@ -140,6 +145,7 @@ func TestCollect_FailFastMissingPlugin(t *testing.T) {
 		},
 	}
 	_, err := Collect(context.Background(), db, exp, CollectOptions{
+		Decode:   decodeTestExport,
 		Parallel: 1,
 		Pricer: func(_ context.Context, resources []PriceResource) ([]PriceQuote, error) {
 			adapter := "aws-public"
@@ -157,6 +163,7 @@ func TestCollect_FailFastMissingPlugin(t *testing.T) {
 	assert.Equal(t, 1, snaps[0].Version)
 
 	fixed, err := Collect(context.Background(), db, exp, CollectOptions{
+		Decode:   decodeTestExport,
 		Parallel: 1,
 		Pricer: func(_ context.Context, resources []PriceResource) ([]PriceQuote, error) {
 			return priced(resources, 5, "aws-public"), nil
@@ -179,6 +186,7 @@ func TestCollect_SkipsPulumiProviderResources(t *testing.T) {
 	}
 	var sent []string
 	result, err := Collect(context.Background(), db, exp, CollectOptions{
+		Decode:   decodeTestExport,
 		Parallel: 1,
 		Pricer: func(_ context.Context, resources []PriceResource) ([]PriceQuote, error) {
 			var quotes []PriceQuote
@@ -217,6 +225,7 @@ func TestCollect_ProviderOnlyStackStoresZero(t *testing.T) {
 		exports: map[int][]byte{1: body},
 	}
 	result, err := Collect(context.Background(), db, exp, CollectOptions{
+		Decode:   decodeTestExport,
 		Parallel: 1,
 		Pricer: func(_ context.Context, resources []PriceResource) ([]PriceQuote, error) {
 			assert.Empty(t, resources)
@@ -242,6 +251,7 @@ func TestCollect_RetryThenSkip(t *testing.T) {
 		fail: map[int]int{1: 3},
 	}
 	result, err := Collect(context.Background(), db, exp, CollectOptions{
+		Decode:   decodeTestExport,
 		Parallel: 1,
 		Pricer: func(_ context.Context, resources []PriceResource) ([]PriceQuote, error) {
 			return priced(resources, 8, "aws-public"), nil
@@ -258,6 +268,7 @@ func TestCollect_RetryThenSkip(t *testing.T) {
 	assert.Equal(t, 2, snaps[0].Version)
 
 	again, err := Collect(context.Background(), db, exp, CollectOptions{
+		Decode:   decodeTestExport,
 		Parallel: 1,
 		Pricer: func(_ context.Context, resources []PriceResource) ([]PriceQuote, error) {
 			return priced(resources, 8, "aws-public"), nil
@@ -286,6 +297,7 @@ func TestCollect_EmptyAndEncrypted(t *testing.T) {
 		}
 		called := false
 		_, err := Collect(context.Background(), db, exp, CollectOptions{
+			Decode: decodeTestExport,
 			Pricer: func(context.Context, []PriceResource) ([]PriceQuote, error) {
 				called = true
 				return nil, errors.New("unused")
@@ -312,9 +324,12 @@ func TestCollect_EmptyAndEncrypted(t *testing.T) {
 			context.Background(),
 			db,
 			exp,
-			CollectOptions{Pricer: func(context.Context, []PriceResource) ([]PriceQuote, error) {
-				return nil, errors.New("should not price")
-			}},
+			CollectOptions{
+				Decode: decodeTestExport,
+				Pricer: func(context.Context, []PriceResource) ([]PriceQuote, error) {
+					return nil, errors.New("should not price")
+				},
+			},
 		)
 		require.ErrorIs(t, err, ErrEncryptedProperty)
 		require.ErrorContains(t, err, "required property 'instanceType' is encrypted")
@@ -335,22 +350,153 @@ func TestCollect_VersionReset(t *testing.T) {
 		history: historyRows(row(1, "update", "succeeded", "2025-04-01T00:00:00Z", "recreated")),
 		exports: map[int][]byte{1: []byte(`{"version":3,"deployment":{"resources":[]}}`)},
 	}
-	_, err := Collect(context.Background(), db, exp, CollectOptions{Confirm: func(string) bool { return false }})
+	_, err := Collect(context.Background(), db, exp, CollectOptions{
+		Decode:  decodeTestExport,
+		Confirm: func(string) bool { return false },
+	})
 	require.ErrorIs(t, err, ErrVersionResetDeclined)
 	stats, err := db.Stats()
 	require.NoError(t, err)
 	assert.Equal(t, uint64(50), stats.LastVersion)
 
-	result, err := Collect(context.Background(), db, exp, CollectOptions{Confirm: func(warning string) bool {
-		assert.Contains(t, warning, "v1 after v50")
-		return true
-	}})
+	result, err := Collect(context.Background(), db, exp, CollectOptions{
+		Decode: decodeTestExport,
+		Confirm: func(warning string) bool {
+			assert.Contains(t, warning, "v1 after v50")
+			return true
+		},
+	})
 	require.NoError(t, err)
 	assert.True(t, result.Plan.Reset)
 	assert.Equal(t, 1, result.Stored)
 	stats, err = db.Stats()
 	require.NoError(t, err)
 	assert.Equal(t, uint64(1), stats.LastVersion)
+}
+
+func TestCollect_RequiresDecoder(t *testing.T) {
+	t.Parallel()
+	db := openCostDB(t, filepath.Join(t.TempDir(), "dev.history.db"))
+	exp := &fakeExporter{
+		history: historyRows(row(1, "update", "succeeded", "2025-01-15T00:00:00Z", "boot")),
+		exports: map[int][]byte{1: exportJSON("urn:web", "t3.micro")},
+	}
+	_, err := Collect(context.Background(), db, exp, CollectOptions{
+		Parallel: 1,
+		Pricer: func(_ context.Context, resources []PriceResource) ([]PriceQuote, error) {
+			return priced(resources, 5, "aws-public"), nil
+		},
+	})
+	require.ErrorContains(t, err, "decoder is required")
+	snaps, err := db.Snapshots(time.Time{}, time.Time{})
+	require.NoError(t, err)
+	assert.Empty(t, snaps)
+}
+
+func TestCollect_DecodeErrorSkipsVersion(t *testing.T) {
+	t.Parallel()
+	db := openCostDB(t, filepath.Join(t.TempDir(), "dev.history.db"))
+	exp := &fakeExporter{
+		history: historyRows(row(1, "update", "succeeded", "2025-01-15T00:00:00Z", "unreadable")),
+		exports: map[int][]byte{1: []byte("{")},
+	}
+	result, err := Collect(context.Background(), db, exp, CollectOptions{
+		Parallel: 1,
+		Decode:   decodeTestExport,
+		Pricer: func(context.Context, []PriceResource) ([]PriceQuote, error) {
+			return nil, errors.New("an unreadable export is never priced")
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 0, result.Stored)
+	require.Len(t, result.Skipped, 1)
+	assert.Equal(t, 1, result.Skipped[0].Version)
+	require.ErrorIs(t, result.Skipped[0].Err, ErrSkipVersion)
+	require.ErrorContains(t, result.Skipped[0].Err, "version 1")
+	snaps, err := db.Snapshots(time.Time{}, time.Time{})
+	require.NoError(t, err)
+	assert.Empty(t, snaps)
+}
+
+func TestCollect_CanceledDecodeIsNotASkip(t *testing.T) {
+	t.Parallel()
+	db := openCostDB(t, filepath.Join(t.TempDir(), "dev.history.db"))
+	exp := &fakeExporter{
+		history: historyRows(row(1, "update", "succeeded", "2025-01-15T00:00:00Z", "boot")),
+		exports: map[int][]byte{1: exportJSON("urn:web", "t3.micro")},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result, err := Collect(ctx, db, exp, CollectOptions{
+		Parallel: 1,
+		Decode: func(context.Context, []byte) ([]PriceResource, error) {
+			cancel()
+			return nil, errors.New("interrupted")
+		},
+	})
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, result.Skipped)
+}
+
+func TestCollect_DropsDecodedPulumiResources(t *testing.T) {
+	t.Parallel()
+	db := openCostDB(t, filepath.Join(t.TempDir(), "dev.history.db"))
+	exp := &fakeExporter{
+		history: historyRows(row(1, "update", "succeeded", "2025-01-15T00:00:00Z", "boot")),
+		exports: map[int][]byte{1: []byte("checkpoint")},
+	}
+	var sent []string
+	result, err := Collect(context.Background(), db, exp, CollectOptions{
+		Parallel: 1,
+		Decode: func(context.Context, []byte) ([]PriceResource, error) {
+			return []PriceResource{
+				{ID: "urn:provider", Type: "pulumi:providers:aws"},
+				{ID: "urn:stack", Type: "pulumi:pulumi:Stack"},
+				{ID: "urn:web", Type: "aws:ec2/instance:Instance", Provider: "aws",
+					Properties: map[string]any{"instanceType": "t3.micro"}},
+			}, nil
+		},
+		Pricer: func(_ context.Context, resources []PriceResource) ([]PriceQuote, error) {
+			for _, resource := range resources {
+				sent = append(sent, resource.ID)
+			}
+			return priced(resources, 7, "aws-public"), nil
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.Stored)
+	assert.Equal(t, []string{"urn:web"}, sent)
+}
+
+// decodeTestExport lists an export's custom resources with their inputs as
+// properties. It merges nothing: the CLI owns the real mapping.
+func decodeTestExport(_ context.Context, data []byte) ([]PriceResource, error) {
+	var file struct {
+		Deployment struct {
+			Resources []struct {
+				URN    string         `json:"urn"`
+				Type   string         `json:"type"`
+				Custom bool           `json:"custom"`
+				Inputs map[string]any `json:"inputs"`
+			} `json:"resources"`
+		} `json:"deployment"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		return nil, err
+	}
+	var resources []PriceResource
+	for _, resource := range file.Deployment.Resources {
+		if !resource.Custom {
+			continue
+		}
+		resources = append(resources, PriceResource{
+			ID:         resource.URN,
+			Type:       resource.Type,
+			Provider:   strings.SplitN(resource.Type, ":", 2)[0],
+			Properties: resource.Inputs,
+		})
+	}
+	return resources, nil
 }
 
 type fakeExporter struct {

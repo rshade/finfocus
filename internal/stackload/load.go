@@ -83,7 +83,10 @@ func emptySnapshot(src Source) *Snapshot {
 func LoadState(ctx context.Context, src Source) (*Snapshot, error) {
 	var data []byte
 	var err error
+	inputPath := src.StatePath
 	switch {
+	case src.StateData != nil:
+		data, inputPath = src.StateData, ""
 	case src.StatePath != "":
 		data, err = os.ReadFile(src.StatePath)
 	case src.ProjectDir != "":
@@ -95,11 +98,11 @@ func LoadState(ctx context.Context, src Source) (*Snapshot, error) {
 		err = errors.New("no state input")
 	}
 	if err != nil {
-		return nil, fileReadError(OperationState, src.StatePath, err)
+		return nil, fileReadError(OperationState, inputPath, err)
 	}
 	state, err := ingest.ParseStackExportWithContext(ctx, data)
 	if err != nil {
-		return nil, invalidInputError(OperationState, src.StatePath, err)
+		return nil, invalidInputError(OperationState, inputPath, err)
 	}
 	result := emptySnapshot(src)
 	result.RawState = state.GetCustomResourcesWithContext(ctx)

@@ -42,6 +42,9 @@ type PriceResource struct {
 	Type       string
 	Provider   string
 	Properties map[string]any
+	// Refs maps an input property name to the URNs that produced it, the same
+	// shape as engine.ResourceDescriptor.Refs.
+	Refs map[string][]string
 }
 
 // PriceQuote is one plugin result. Failed is set when the result carries an error.

@@ -522,7 +522,8 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   Tests of the process-wide helper must not run in parallel and must call
   `ResetPluginEnvDigestsForTest`.
 - `ingest.MergeProperties` (inputs over outputs) is the one merge rule for
-  state, preview, and projected step properties: nested maps merge key by key
+  state, preview, projected step properties, and collected cost-history
+  checkpoints (through stackload): nested maps merge key by key
   (inputs win at any depth), while lists, scalars, and secret envelopes replace
   whole. A shallow merge dropped output-only fields such as
   `rootBlockDevice.volumeId` (#2258). A preview step's `OldProperties` merges
@@ -943,7 +944,11 @@ Diff, forecast, and history:
   resource-observation `history.db`. `internal/history` must not import
   `engine` or `ingest`. A project-tier `cost.history.directory` that leaves
   the project root is ignored with a warning. `collect` fails a checkpoint
-  rather than store an inaccurate total (#549). `collect-daily` stores only
+  rather than store an inaccurate total (#549). `collect` converts each
+  checkpoint in `internal/cli` through `stackload.LoadState`
+  (`Source.StateData`) and `DeployedDescriptors()`; history receives
+  `PriceResource`s through `CollectOptions.Decode` and owns no merge rule
+  (#2339). Stored checkpoints are never repriced. `collect-daily` stores only
   timestamped plugin buckets (`specs/1924-daily-actuals/`).
   `FINFOCUS_HISTORY_ENABLED=false` disables only the resource-observation
   store. `pulumi stack history` is read in pages of 100 until a page adds

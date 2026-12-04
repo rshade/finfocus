@@ -2,17 +2,13 @@ package history
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/sync/errgroup"
-
-	"github.com/rshade/finfocus/internal/resourcetype"
 )
 
 const (
@@ -30,6 +26,10 @@ type Exporter interface {
 // Pricer runs the projected-cost plugin pipeline for one checkpoint.
 type Pricer func(ctx context.Context, resources []PriceResource) ([]PriceQuote, error)
 
+// Decoder turns one checkpoint export into its custom resources, mapped the
+// same way live deployed state is mapped for pricing.
+type Decoder func(ctx context.Context, export []byte) ([]PriceResource, error)
+
 // CollectOptions controls one collect run.
 type CollectOptions struct {
 	From        time.Time
@@ -37,6 +37,7 @@ type CollectOptions struct {
 	Parallel    int
 	SkipDestroy bool
 	Confirm     func(warning string) bool
+	Decode      Decoder
 	Pricer      Pricer
 	OpenPricer  func(ctx context.Context) (Pricer, error)
 	OnPlan      func(CollectPlan)
@@ -187,6 +188,7 @@ func needsPrice(updates []StackUpdate) bool {
 type collectJob struct {
 	db       *CostDB
 	exp      Exporter
+	decode   Decoder
 	pricer   Pricer
 	selected []StackUpdate
 	progress func(CollectProgress)
@@ -204,7 +206,14 @@ func runCollect(
 	if parallel < 1 {
 		parallel = defaultParallel
 	}
-	job := collectJob{db: db, exp: exp, pricer: pricer, selected: prepared.selected, progress: opt.Progress}
+	job := collectJob{
+		db:       db,
+		exp:      exp,
+		decode:   opt.Decode,
+		pricer:   pricer,
+		selected: prepared.selected,
+		progress: opt.Progress,
+	}
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(parallel)
 	var mu sync.Mutex
@@ -251,15 +260,15 @@ func (j collectJob) one(ctx context.Context, update StackUpdate) error {
 	if update.Kind == historyKindDestroy {
 		return j.db.Put(ZeroSnapshot(update.Start, update.Version), AnnotationFrom(update))
 	}
+	if j.decode == nil {
+		return errors.New("decoder is required")
+	}
 	data, err := exportVersion(ctx, j.exp, update.Version)
 	if err != nil {
 		return err
 	}
-	resources, err := resourcesFromExport(data)
+	resources, err := j.resources(ctx, update.Version, data)
 	if err != nil {
-		if errors.Is(err, ErrSkipVersion) {
-			return fmt.Errorf("version %d: %w", update.Version, err)
-		}
 		return err
 	}
 	if name := EncryptedProperty(resources); name != "" {
@@ -286,41 +295,24 @@ func (j collectJob) one(ctx context.Context, update StackUpdate) error {
 // custom, but they have no cloud cost and the engine never prices them.
 const pulumiInternalPrefix = "pulumi:"
 
-func resourcesFromExport(data []byte) ([]PriceResource, error) {
-	var file struct {
-		Deployment struct {
-			Resources []struct {
-				URN     string         `json:"urn"`
-				Type    string         `json:"type"`
-				Custom  bool           `json:"custom"`
-				Inputs  map[string]any `json:"inputs"`
-				Outputs map[string]any `json:"outputs"`
-			} `json:"resources"`
-		} `json:"deployment"`
+// resources decodes an export and drops Pulumi's own resources. An export
+// that cannot be decoded is skipped, like one that cannot be exported.
+func (j collectJob) resources(ctx context.Context, version int, data []byte) ([]PriceResource, error) {
+	decoded, err := j.decode(ctx, data)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		return nil, fmt.Errorf("%w: version %d: %w", ErrSkipVersion, version, err)
 	}
-	if err := json.Unmarshal(data, &file); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrSkipVersion, err)
-	}
-	resources := make([]PriceResource, 0, len(file.Deployment.Resources))
-	for _, resource := range file.Deployment.Resources {
-		if !resource.Custom || strings.HasPrefix(resource.Type, pulumiInternalPrefix) {
+	resources := make([]PriceResource, 0, len(decoded))
+	for _, resource := range decoded {
+		if strings.HasPrefix(resource.Type, pulumiInternalPrefix) {
 			continue
 		}
-		resources = append(resources, PriceResource{
-			ID:         resource.URN,
-			Type:       resource.Type,
-			Provider:   resourcetype.ExtractProvider(resource.Type),
-			Properties: mergeProperties(resource.Outputs, resource.Inputs),
-		})
+		resources = append(resources, resource)
 	}
 	return resources, nil
-}
-
-func mergeProperties(base, overlay map[string]any) map[string]any {
-	merged := make(map[string]any, len(base)+len(overlay))
-	maps.Copy(merged, base)
-	maps.Copy(merged, overlay)
-	return merged
 }
 
 func exportVersion(ctx context.Context, exp Exporter, version int) ([]byte, error) {

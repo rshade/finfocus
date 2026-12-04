@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,7 +14,9 @@ import (
 
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/detect"
+	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/history"
+	"github.com/rshade/finfocus/internal/proto"
 )
 
 func TestCollect_ParsesStackHistory(t *testing.T) {
@@ -164,6 +167,129 @@ func TestCollect_AutoPruneKeepsNewest(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, snaps, 1)
 	assert.Equal(t, 2, snaps[0].Version)
+}
+
+func TestCollect_PricesCheckpointLikeProjected(t *testing.T) {
+	t.Parallel()
+	const (
+		providerURN = "urn:pulumi:dev::demo::pulumi:providers:aws::default"
+		instanceURN = "urn:pulumi:dev::demo::aws:ec2/instance:Instance::web"
+		roleURN     = "urn:pulumi:dev::demo::aws:iam/role:Role::app"
+		eipURN      = "urn:pulumi:dev::demo::aws:ec2/eip:Eip::ip"
+	)
+	providerRef := providerURN + "::prov-1"
+	export := mustJSON(t, map[string]any{
+		"version": 3,
+		"deployment": map[string]any{"resources": []any{
+			map[string]any{
+				"urn": providerURN, "type": "pulumi:providers:aws", "custom": true, "id": "prov-1",
+				"inputs": map[string]any{"region": "us-west-2"},
+			},
+			map[string]any{
+				"urn": instanceURN, "type": "aws:ec2/instance:Instance", "custom": true, "id": "i-1",
+				"provider": providerRef,
+				"inputs": map[string]any{
+					"instanceType":    "t3.large",
+					"rootBlockDevice": map[string]any{"volumeType": "gp3"},
+				},
+				"outputs": map[string]any{
+					"instanceType": "t3.large",
+					"rootBlockDevice": map[string]any{
+						"volumeType": "gp3", "volumeSize": 200, "volumeId": "vol-1",
+					},
+				},
+			},
+			map[string]any{
+				"urn": roleURN, "type": "aws:iam/role:Role", "custom": true, "id": "app",
+				"provider": providerRef,
+				"inputs":   map[string]any{"name": "app"},
+			},
+			map[string]any{
+				"urn": eipURN, "type": "aws:ec2/eip:Eip", "custom": true, "id": "eip-1",
+				"provider":             providerRef,
+				"inputs":               map[string]any{"instance": "i-1"},
+				"propertyDependencies": map[string]any{"instance": []string{instanceURN}},
+			},
+		}},
+	})
+	var mu sync.Mutex
+	var sent []history.PriceResource
+	record := func(ctx context.Context, resources []history.PriceResource) ([]history.PriceQuote, error) {
+		mu.Lock()
+		sent = append(sent, resources...)
+		mu.Unlock()
+		return fixedPrice(5, "aws-public")(ctx, resources)
+	}
+	cmd, _ := preparedHistoryCmd(t, NewCostHistoryCollectCmd(), "--stack", "dev", "--parallel", "1")
+	require.NoError(t, runCollect(cmd, collectDeps{
+		dir:  t.TempDir(),
+		look: pulumiLook,
+		run: scriptedHistoryPulumi(
+			historyBody(t, histRow(1, "2025-05-01T00:00:00Z", "ship")),
+			map[int][]byte{1: export},
+			[]byte(`[{"name":"dev"}]`),
+		),
+		price: record,
+	}))
+
+	byID := make(map[string]history.PriceResource, len(sent))
+	for _, resource := range sent {
+		byID[resource.ID] = resource
+	}
+	assert.NotContains(t, byID, providerURN, "provider resources are never priced")
+	require.Contains(t, byID, instanceURN)
+	root, ok := byID[instanceURN].Properties["rootBlockDevice"].(map[string]any)
+	require.True(t, ok, "rootBlockDevice is a map")
+	assert.EqualValues(t, 200, root["volumeSize"])
+	assert.Equal(t, "vol-1", root["volumeId"])
+	assert.Equal(t, "gp3", root["volumeType"])
+	require.Contains(t, byID, roleURN)
+	assert.Equal(t, "us-west-2", byID[roleURN].Properties[proto.ProviderRegionProperty])
+	require.Contains(t, byID, eipURN)
+	assert.Equal(t, map[string][]string{"instance": {instanceURN}}, byID[eipURN].Refs)
+
+	request := historyDescriptors(sent)
+	engine.ApplyCrossResourceRefs(context.Background(), request)
+	for _, desc := range request {
+		if desc.ID == eipURN {
+			assert.Equal(t, instanceURN, desc.Properties["ref.instance.urn"])
+			assert.Equal(t, "t3.large", desc.Properties["ref.instance.sku"])
+		}
+	}
+}
+
+func TestCollect_EncryptedCheckpointStillFails(t *testing.T) {
+	t.Parallel()
+	export := mustJSON(t, map[string]any{
+		"version": 3,
+		"deployment": map[string]any{"resources": []any{map[string]any{
+			"urn": "urn:pulumi:dev::demo::aws:ec2/instance:Instance::web", "custom": true,
+			"type": "aws:ec2/instance:Instance",
+			"inputs": map[string]any{"instanceType": map[string]any{
+				"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270",
+				"ciphertext":                       "v1:abc",
+			}},
+		}}},
+	})
+	dir := t.TempDir()
+	cmd, _ := preparedHistoryCmd(t, NewCostHistoryCollectCmd(), "--stack", "dev", "--parallel", "1")
+	err := runCollect(cmd, collectDeps{
+		dir:  dir,
+		look: pulumiLook,
+		run: scriptedHistoryPulumi(
+			historyBody(t, histRow(1, "2025-05-01T00:00:00Z", "secret")),
+			map[int][]byte{1: export},
+			[]byte(`[{"name":"dev"}]`),
+		),
+		price: func(context.Context, []history.PriceResource) ([]history.PriceQuote, error) {
+			return nil, errors.New("an encrypted checkpoint is never priced")
+		},
+	})
+	require.ErrorIs(t, err, history.ErrEncryptedProperty)
+	require.ErrorContains(t, err, "required property 'instanceType' is encrypted")
+	snaps, err := openHistory(t, dir).Snapshots(time.Time{}, time.Time{})
+	require.NoError(t, err)
+	assert.Empty(t, snaps)
 }
 
 func fixedPrice(monthly float64, adapter string) history.Pricer {
