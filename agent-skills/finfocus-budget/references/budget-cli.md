@@ -11,10 +11,11 @@
 | `--exit-code` | `1` | Overrides `cost.budgets.global.exit_code` for this command, range 0-255 |
 | `--budget-scope` | empty (all scopes) | Which budget sections to print |
 
-`finfocus overview` has the same three flags. `--exit-on-threshold` on
-overview is documented as applying to non-TTY output.
+`finfocus overview` accepts `--exit-on-threshold`, `--exit-code`, and `--notify`.
+`--exit-on-threshold` on overview applies to non-TTY output. Overview does
+not accept `--budget-scope`: it does not render scoped config budgets.
 
-`--budget-scope` is a comma-separated list:
+`--budget-scope` (on `cost` only) is a comma-separated list:
 
 | Value | Shows |
 | --- | --- |

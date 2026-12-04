@@ -61,7 +61,6 @@ type overviewParams struct {
 	noPagination    bool
 	exitOnThreshold bool
 	exitCode        int
-	budgetScope     string
 	stateOnly       bool
 	cfg             *config.Config
 }
@@ -71,7 +70,7 @@ type overviewParams struct {
 // and recommendations. It supports auto-detection of the Pulumi project/stack or explicit
 // --pulumi-state / --pulumi-json inputs, and is configured with flags for date range, adapter,
 // output format, resource filtering, interactive/plain mode, pagination, confirmation behavior,
-// and budget controls (exit-on-threshold, exit-code, notify, budget-scope).
+// and budget controls (exit-on-threshold, exit-code, notify).
 func NewOverviewCmd() *cobra.Command {
 	var params overviewParams
 
@@ -141,8 +140,6 @@ for existing state without running a plan.`,
 	cmd.Flags().IntVar(&params.exitCode, "exit-code", 1,
 		"Exit code to use when budget thresholds are exceeded (0-255)")
 	cmd.Flags().Bool(notifyFlag, false, notifyFlagUsage)
-	cmd.Flags().StringVar(&params.budgetScope, "budget-scope", "",
-		"Filter budget scopes to display: global, provider, provider=aws, tag, type (comma-separated)")
 	cmd.Flags().BoolVar(&params.stateOnly, "state-only", false,
 		"skip pulumi preview (faster, but won't detect pending changes); mutually exclusive with --pulumi-json")
 	cmd.Flags().String("profile", "", usageProfileFlagHelp)

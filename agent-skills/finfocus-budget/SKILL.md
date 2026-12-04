@@ -95,7 +95,8 @@ parent field to open a provider gate.
 finfocus cost projected --pulumi-json plan.json --exit-on-threshold --exit-code 2
 ```
 
-`overview` accepts the same flags and the same exit path. Its
+`overview` accepts `--exit-on-threshold`, `--exit-code`, and `--notify` and
+the same exit path. It does not accept `--budget-scope`. Its
 `--exit-on-threshold` help text says the exit applies in non-TTY output.
 On the global-only path, exit code `0` logs a warning and still exits 0.
 A budget evaluation failure uses exit code 1.
