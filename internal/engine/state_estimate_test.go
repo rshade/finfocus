@@ -111,7 +111,9 @@ func TestStateEstimate_CreatedAfterWindowProjectedOnly(t *testing.T) {
 	assert.Equal(t, estimateTo, result.EndDate)
 	assert.Equal(t, FormatPeriod(estimateFrom, estimateTo), result.CostPeriod)
 	assert.Contains(t, result.Notes, noteCreatedAfterWindow)
-	assert.Zero(t, plugin.projectedCalls.Load())
+	assert.Zero(t, result.Monthly, "a $0 row with a Monthly is displayed and aggregated as that Monthly")
+	assert.Equal(t, "0.00", formatCostDisplay(result))
+	assert.EqualValues(t, 1, plugin.projectedCalls.Load())
 }
 
 func TestStateEstimate_CreatedAfterWindowAggregatesDaily(t *testing.T) {
@@ -211,6 +213,41 @@ func TestStateEstimate_CreatedAfterWindowWithoutPluginIsSkipped(t *testing.T) {
 		assert.Equal(t, adapterNone, result.Adapter)
 		assert.Equal(t, ConfidenceUnknown, result.Confidence)
 		assert.Contains(t, result.Notes, noteNoActualCostData)
+		assert.NotContains(t, result.Notes, noteCreatedAfterWindow)
+	})
+}
+
+// A plugin can match a resource (Supports fails open) and still return no
+// projected price. A resource created after the window then keeps the no-data
+// handling instead of a $0 estimate.
+func TestStateEstimate_CreatedAfterWindowUnpricedIsSkipped(t *testing.T) {
+	t.Parallel()
+
+	estimateFrom, estimateTo := estimateWindow()
+	eng := New([]*pluginhost.Client{projectedOnlyClient("unpriced", &mockBatchCostSourceClient{})}, nil)
+	request := func(fallback bool) ActualCostRequest {
+		return ActualCostRequest{
+			Resources:        []ResourceDescriptor{estimateResource(estimateTo.Add(5 * 24 * time.Hour))},
+			From:             estimateFrom,
+			To:               estimateTo,
+			FallbackEstimate: fallback,
+		}
+	}
+
+	t.Run("skipped without fallback", func(t *testing.T) {
+		t.Parallel()
+		results, err := eng.GetActualCostWithOptionsAndErrors(context.Background(), request(false))
+		require.NoError(t, err)
+		assert.Empty(t, results.Results)
+	})
+
+	t.Run("placeholder with fallback", func(t *testing.T) {
+		t.Parallel()
+		results, err := eng.GetActualCostWithOptionsAndErrors(context.Background(), request(true))
+		require.NoError(t, err)
+		require.Len(t, results.Results, 1)
+		result := results.Results[0]
+		assert.Equal(t, adapterNone, result.Adapter)
 		assert.NotContains(t, result.Notes, noteCreatedAfterWindow)
 	})
 }

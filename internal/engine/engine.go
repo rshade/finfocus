@@ -1871,8 +1871,9 @@ func (e *Engine) getActualCostForResource(
 // The rate is the projected monthly cost over HoursPerMonth: a projected
 // result's Hourly is the plugin's unit_price, which is in the plugin's billing
 // unit and not always hourly. A resource that did not exist before the window
-// ends gets $0 over the requested window and no projected call.
-// Returns nil if state-based estimation is not possible for this resource.
+// ends gets $0 over the requested window.
+// Returns nil if state-based estimation is not possible for this resource,
+// including when no plugin returns a projected price.
 func (e *Engine) tryStateBasedEstimation(
 	ctx context.Context,
 	resource ResourceDescriptor,
@@ -1896,16 +1897,6 @@ func (e *Engine) tryStateBasedEstimation(
 		ref = request.To
 	}
 
-	isExternal := IsExternalResource(resource)
-	if !created.Before(ref) {
-		// Only a resource some plugin could price gets the $0 row; any other
-		// is left to the caller's no-data handling, as before.
-		if matches, _ := e.selectPluginMatchesForResource(ctx, resource, "ProjectedCosts"); len(matches) == 0 {
-			return nil
-		}
-		return estimateCreatedAfterWindow(resource, request.From, ref, isExternal)
-	}
-
 	projected, rateErr := e.projectedResultForEstimate(ctx, resource)
 	if rateErr != nil {
 		log.Debug().Ctx(ctx).Str("resource_id", resource.ID).Err(rateErr).
@@ -1913,6 +1904,11 @@ func (e *Engine) tryStateBasedEstimation(
 		return nil
 	}
 	hourlyRate := projected.Monthly / HoursPerMonth
+
+	isExternal := IsExternalResource(resource)
+	if !created.Before(ref) {
+		return estimateCreatedAfterWindow(resource, request.From, ref, isExternal)
+	}
 
 	start := created
 	if !request.From.IsZero() && request.From.After(created) {
@@ -1950,7 +1946,9 @@ func (e *Engine) tryStateBasedEstimation(
 }
 
 // estimateCreatedAfterWindow is the $0 state estimate over [from, ref] for a
-// resource that did not exist before ref.
+// resource that did not exist before ref. Monthly stays 0: readers such as
+// formatCostDisplay and calculateCostForPeriod show Monthly in place of a $0
+// TotalCost, which would report a run rate as spend in the window.
 func estimateCreatedAfterWindow(resource ResourceDescriptor, from, ref time.Time, isExternal bool) *CostResult {
 	notes := noteCreatedAfterWindow
 	if isExternal {

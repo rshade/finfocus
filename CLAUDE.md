@@ -894,7 +894,10 @@ Actual cost:
 - The state estimate prices `projected.Monthly / HoursPerMonth`, never
   `CostResult.Hourly` (that's `unit_price`, in the plugin's unit). A resource
   not created before the window end gets $0 over the requested window, checked
-  against `ref` (the earlier of `To` and now).
+  against `ref` (the earlier of `To` and now), and only when a plugin returns
+  a projected price. Otherwise it's skipped or gets the `--fallback-estimate`
+  placeholder. That row keeps `Monthly` 0: `formatCostDisplay` and
+  `calculateCostForPeriod` show `Monthly` in place of a $0 `TotalCost`.
 
 Budgets:
 
