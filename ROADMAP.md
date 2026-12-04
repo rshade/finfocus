@@ -6,46 +6,110 @@ guardrails in `CONTEXT.md`.
 
 ## Table of Contents
 
-- [Immediate Focus (Post v0.5.8)](#immediate-focus-post-v058)
+- [Immediate Focus (v0.5.13 Bug-Fix Run)](#immediate-focus-v0513-bug-fix-run)
 - [Near-Term Vision (Forecasting & Profiles)](#near-term-vision-forecasting--profiles)
 - [Future Vision (Later)](#future-vision-later---notifications-integrations--backlog)
 - [Completed Milestones](#completed-milestones)
 - [Cross-Repository Feature Matrix](#cross-repository-feature-matrix)
 - [Boundary Safeguards](#boundary-safeguards)
 
-## Immediate Focus (Post v0.5.8)
+## Immediate Focus (v0.5.13 Bug-Fix Run)
 
-*v0.5.8 released 2026-11-15. Everything below targets the next release.*
+*v0.5.12 is the latest release. Everything below is in the v0.5.13 milestone
+(odd patch versions are bug-fix runs).*
 
-- [ ] Let plugin conformance probe with the plugin's own provider, so a
-      Kubernetes-only plugin can pass
-      ([#2166](https://github.com/rshade/finfocus/issues/2166)) [M]
-  - *Promoted by /roadmap sync on 2026-11-16 — a bug in shipped v0.5.8
-    tooling that fails the opencost plugin on 5 of 10 checks, with the
-    cause already identified.*
+- [ ] Fall back to the stack's `aws:region` for AWS resources with no region
+      ([#2190](https://github.com/rshade/finfocus/issues/2190)) [M]
+- [ ] Six open event streams block every other dashboard request
+      ([#2293](https://github.com/rshade/finfocus/issues/2293)) [M]
+- [ ] `cost history collect` prices checkpoints differently from
+      `cost projected` ([#2339](https://github.com/rshade/finfocus/issues/2339)) [M]
+- [ ] The state-based actual-cost estimate charges a plugin's unit price per
+      hour ([#2345](https://github.com/rshade/finfocus/issues/2345)) [M]
+- [ ] One failed cost lookup removes the resource from both overview totals
+      ([#2346](https://github.com/rshade/finfocus/issues/2346)) [M]
+- [ ] `config get`, `config list`, and the Config page ignore the plugin's
+      secret flag ([#2338](https://github.com/rshade/finfocus/issues/2338)) [M]
+      *A design choice comes first: how `config` reads descriptors without
+      starting plugins*
+- [ ] A list-price actual-cost estimate hides a billing plugin's real cost
+      ([#2341](https://github.com/rshade/finfocus/issues/2341)) [L]
+      *Also rewrites spec 126 FR-014: the bill wins once it exists*
+- [ ] `cost actual --group-by` lists dates as providers and drops estimated
+      spend ([#2347](https://github.com/rshade/finfocus/issues/2347)) [M]
 
 ## Near-Term Vision (Forecasting & Profiles)
 
 - [ ] **v0.5.7 Follow-ups** *(found while shipping and verifying 0.5.4 to
       0.5.7)*
-  - [ ] Keep the web Forecast view pricing unchanged resources after Run
-        preview ([#1971](https://github.com/rshade/finfocus/issues/1971)) [S]
-        *Follow-up to #1903, which closed 2026-11-02; check whether it still
-        reproduces*
   - [ ] Run the web Logs e2e test that was compiled but never run
         ([#2021](https://github.com/rshade/finfocus/issues/2021)) [S]
+- [ ] **Bug Backlog — v0.5.15 Bug-Fix Run** *(v0.5.15 milestone, except
+      the #2296 hardening item)*
+  - [ ] Resolve cross-resource references against the whole plan on every
+        surface: `--filter`, overview, analyzer
+        ([#2192](https://github.com/rshade/finfocus/issues/2192)) [M]
+  - [ ] `cost estimate` shows $0.00 with no reason when the region is
+        missing ([#2274](https://github.com/rshade/finfocus/issues/2274)) [M]
+  - [ ] An interrupted plugin install can leave a partial version that reads
+        as installed ([#2294](https://github.com/rshade/finfocus/issues/2294)) [M]
+        *PR #2316 (install plugin versions atomically, merged 2026-11-30)
+        looks like the fix; confirm and close*
+  - [ ] `cost actual` monthly projection divides by whole days, up to 2x
+        high for partial-day windows
+        ([#2396](https://github.com/rshade/finfocus/issues/2396)) [S]
+  - [ ] `cost push` ignores `--project-dir`
+        ([#2366](https://github.com/rshade/finfocus/issues/2366)) [S]
+  - [ ] Add framing and nosniff headers and stop listing static directories
+        ([#2296](https://github.com/rshade/finfocus/issues/2296)) [S]
+- [ ] **Overview Scoped Budgets** *(PR #2377 is parked until v0.5.13 ships;
+      PR #2361 removes the inert flag)*
+  - [ ] `overview --budget-scope` has no effect since v0.3.3
+        ([#2359](https://github.com/rshade/finfocus/issues/2359)) [S]
+  - [ ] Show scoped config budgets in overview and honor `--budget-scope`
+        ([#2362](https://github.com/rshade/finfocus/issues/2362)) [L]
+  - [ ] Group and polish the Overview budget health panel for scoped budgets
+        ([#2378](https://github.com/rshade/finfocus/issues/2378)) [M]
+        *UX-only `web-ui` follow-up for #2362*
 - [ ] **Shift-Left Quick Wins** *(filed from the 2026-11-16 brainstorm, ideas
-      3 and 7 in Future Vision)*
-  - [ ] Run the cost check automatically when infrastructure code changes
-        ([#2175](https://github.com/rshade/finfocus/issues/2175)) [M]
-        *A hook for the existing `cost-check` skill: Claude Code `Stop`, git
-        `pre-push` or `pre-commit`*
+      3 and 7 in Future Vision; #2175 shipped 2026-11-16)*
   - [ ] Compare the cost of two stacks of one project
         ([#2174](https://github.com/rshade/finfocus/issues/2174)) [L]
         *Builds on the multi-stack dashboard and shared plugins (#2086)*
-- [ ] **Estimate What-If Usability** *(#1731 shipped 2026-10-18)*
-  - [ ] Show cost-affecting properties by default in What-If
-        ([#1732](https://github.com/rshade/finfocus/issues/1732)) [M]
+  - [ ] Implement-recommendations MCP prompt and skill that apply cost
+        recommendations to Pulumi code
+        ([#2373](https://github.com/rshade/finfocus/issues/2373)) [L]
+        *v0.5.16 milestone*
+- [ ] **Editor & Web Follow-ups**
+  - [ ] VS Code extension: owner checks, release confirmation, and
+        Windows/.NET locations
+        ([#2267](https://github.com/rshade/finfocus/issues/2267)) [L]
+        *Needs people and other editors, not CI*
+  - [ ] Polish the Declared at row in the overview resource detail
+        ([#2199](https://github.com/rshade/finfocus/issues/2199)) [S]
+- [ ] **ITAM & Lifecycle Cost — Phase 1 Quick Wins** *(from the 2026-12-03 ITAM and
+      lifecycle brainstorm. No spec change and no support dates)*
+  - [ ] Epic: ITAM and lifecycle cost
+        ([#2384](https://github.com/rshade/finfocus/issues/2384)) [L]
+        *The checklist of every piece across spec, core, plugins, and
+        finfocus-action, ordered quick wins, then spec, then spec-dependent*
+  - [ ] Export the stack's resources as an asset register with costs
+        ([#2385](https://github.com/rshade/finfocus/issues/2385)) [L]
+  - [ ] Add current EC2 generations to the carbon plugin
+        ([#2386](https://github.com/rshade/finfocus/issues/2386)) [M]
+  - *Cross-Repo Phase 1:* extended support from an explicit tag in
+    [aws-public issue 510](https://github.com/rshade/finfocus-plugin-aws-public/issues/510), declared license
+    model in [aws-public issue 511](https://github.com/rshade/finfocus-plugin-aws-public/issues/511), SQL Azure
+    Hybrid Benefit in [azure-public issue 119](https://github.com/rshade/finfocus-plugin-azure-public/issues/119),
+    3-year commitment terms in [aws-ce issue 120](https://github.com/rshade/finfocus-plugin-aws-ce/issues/120),
+    and the Flexera spikes [flexera issue 42](https://github.com/rshade/finfocus-plugin-flexera/issues/42)
+    (Technopedia lifecycle dates) and [flexera issue 43](https://github.com/rshade/finfocus-plugin-flexera/issues/43)
+    (license position).
+  - *Phase 2 (spec):* [finfocus-spec issue 691](https://github.com/rshade/finfocus-spec/issues/691) decides where
+    support dates live, then [finfocus-spec issue 692](https://github.com/rshade/finfocus-spec/issues/692)
+    (support lifecycle), [finfocus-spec issue 693](https://github.com/rshade/finfocus-spec/issues/693) (license
+    model and entitlements), and [finfocus-spec issue 694](https://github.com/rshade/finfocus-spec/issues/694)
+    (scoring context). Phase 3 is under Future Vision.
 - [ ] **Kubernetes Cost Allocation — Usage & Pricing**
   - *Cross-Repo:* spot pricing for EC2 nodes was tracked in
     [finfocus-plugin-aws-ce issue 56](https://github.com/rshade/finfocus-plugin-aws-ce/issues/56)
@@ -67,26 +131,41 @@ guardrails in `CONTEXT.md`.
 
 - [ ] Refine web resource labels and table layout for shared stack inventory
       ([#1905](https://github.com/rshade/finfocus/issues/1905)) [M]
-- [ ] **Web Parity — Base API Hooks (later)** *(Constitution Principle VII)*
-  - [ ] Cost cluster allocation through a web API hook
-        ([#1861](https://github.com/rshade/finfocus/issues/1861)) [L]
-        *The base hook a web view of #1840 or Jev idea 8 would extend*
-- [ ] **External Notifications** *(Slack and webhook shipped in #220;
-      these reuse its destination interface)*
-  - [ ] Email (SMTP) destination for budget alert notifications
-        ([#1702](https://github.com/rshade/finfocus/issues/1702)) [M]
-  - [ ] PagerDuty (Events API v2) destination for budget alert notifications
-        ([#1703](https://github.com/rshade/finfocus/issues/1703)) [M]
-- [ ] **Cost Time Machine** *(Phases 1 and 3 and the follow-ups shipped
-      2026-10-03; Phase 2 stays here because it needs visual TUI
-      verification)*
-  - [ ] Phase 2 — Interactive TUI: ntcharts TimeSeriesLineChart with
-        pan/zoom, provider split, budget overlay
-        ([#550](https://github.com/rshade/finfocus/issues/550)) [L]
-- [ ] Plugin integrity verification strategy (#164) [M]
-- [ ] Custom plugin registry sources for the web UI and CLI
-      ([#1766](https://github.com/rshade/finfocus/issues/1766)) [L]
-      *Follow-up to #1765*
+- [ ] Per-policy enforcement config, so `cost-threshold` can block a deploy
+      ([#2191](https://github.com/rshade/finfocus/issues/2191)) [M]
+- [ ] **Docs Prose Lint — Remaining Vale Rules** *(nine Google rules were
+      re-enabled 2026-11-19; these are the large ones left)*
+  - [ ] Satisfy Google.Acronyms and re-enable it
+        ([#2226](https://github.com/rshade/finfocus/issues/2226)) [L]
+  - [ ] Satisfy Google.Parens and re-enable it
+        ([#2227](https://github.com/rshade/finfocus/issues/2227)) [L]
+  - [ ] Satisfy Google.Colons and re-enable it
+        ([#2228](https://github.com/rshade/finfocus/issues/2228)) [L]
+  - [ ] Satisfy Google.Headings and re-enable it
+        ([#2229](https://github.com/rshade/finfocus/issues/2229)) [L]
+  - [ ] Restore Google.Spacing and Google.LyHyphens to error
+        ([#2230](https://github.com/rshade/finfocus/issues/2230)) [S]
+  - [ ] Restore Vale.Spelling and Vale.Terms to error
+        ([#2231](https://github.com/rshade/finfocus/issues/2231)) [M]
+  - [ ] Restore the Microsoft Vale style and per-directory sections
+        ([#2232](https://github.com/rshade/finfocus/issues/2232)) [L]
+  - [ ] Diagram node text fails contrast
+        ([#2213](https://github.com/rshade/finfocus/issues/2213)) [S]
+- [ ] **Docs & CI Tooling**
+  - [ ] List FinFocus on Context7 with a `context7.json`
+        ([#2183](https://github.com/rshade/finfocus/issues/2183)) [S]
+  - [ ] `finfocus docs search` and `get`, exposed through `finfocus mcp`
+        ([#2184](https://github.com/rshade/finfocus/issues/2184)) [M]
+  - [ ] Catch misspellings in code and docs with typos
+        ([#2195](https://github.com/rshade/finfocus/issues/2195)) [S]
+  - [ ] Run documented CLI examples with testscript
+        ([#2198](https://github.com/rshade/finfocus/issues/2198)) [L]
+- [ ] **External Notifications** *(Slack and webhook shipped in #220; email
+      #1702 and PagerDuty #1703 shipped 2026-11-19 and 2026-11-20)*
+  - [ ] Attach cost estimates to ServiceNow change requests
+        ([#2380](https://github.com/rshade/finfocus/issues/2380)) [L]
+        *ITIL change enablement. Needs a change-estimate event beside budget
+        alerts, and a `CONTEXT.md` exception for opt-in output delivery*
 - [ ] Optional: what-if estimate mode priced as spot
       ([#1841](https://github.com/rshade/finfocus/issues/1841)) [M]
       *Left the Spot Market Advisor epic (#367) when it closed 2026-11-11.
@@ -136,10 +215,6 @@ guardrails in `CONTEXT.md`.
   - *Transferred:* the OpenCost plugin returning pre-allocated rows (was
     #1531) now lives in
     [finfocus-plugin-opencost issue 48](https://github.com/rshade/finfocus-plugin-opencost/issues/48)
-- [ ] **Plugin Host Pooling** *(cross-repo; same-environment sharing across
-      web stacks shipped in #2086)*
-  - [ ] Pool opted-in plugins and pass per-request credentials
-        ([#1539](https://github.com/rshade/finfocus/issues/1539)) [L]
 - [ ] **Encrypted Support Bundles**
   - [ ] `finfocus support` command for encrypted support bundles
         ([#1981](https://github.com/rshade/finfocus/issues/1981)) [L]
@@ -152,6 +227,52 @@ guardrails in `CONTEXT.md`.
         ([#1863](https://github.com/rshade/finfocus/issues/1863)) [M]
         *Unblocked: `cost anomalies` (#1590) and the daily series (#1862)
         shipped 2026-10-31 and 2026-11-02*
+  - [ ] Show plugin-reported anomalies in `cost anomalies`
+        ([#2379](https://github.com/rshade/finfocus/issues/2379)) [M]
+        *Cross-Repo:* waits on typed anomaly details in
+        [finfocus-spec issue 690](https://github.com/rshade/finfocus-spec/issues/690).
+        The Flexera plugin sends them in
+        [finfocus-plugin-flexera issue 38](https://github.com/rshade/finfocus-plugin-flexera/issues/38)
+- [ ] **Flexera Portfolio Decisions** *(from the 2026-12-02 research into
+      Flexera's products; plugin items are in the
+      [Flexera plugin roadmap](https://github.com/rshade/finfocus-plugin-flexera/blob/main/ROADMAP.md))*
+  - [ ] Decide how to report AI token spend that no Pulumi resource owns
+        ([#2381](https://github.com/rshade/finfocus/issues/2381))
+        *Research. Bedrock, Azure OpenAI, and Vertex AI already have resources
+        and go through the plugin*
+  - [ ] Decide whether to build a Spot (Ocean, Elastigroup, Eco) plugin
+        ([#2382](https://github.com/rshade/finfocus/issues/2382))
+        *Research. Waits on the live dimension check in
+        [finfocus-plugin-flexera issue 36](https://github.com/rshade/finfocus-plugin-flexera/issues/36)*
+- [ ] **ITAM & Lifecycle Cost — Phase 3** *(the epic is under Near-Term
+      Vision; each item waits on the finfocus-spec change named in its issue)*
+  - [ ] Show support-lifecycle price jumps in projected, overview, and
+        forecast ([#2387](https://github.com/rshade/finfocus/issues/2387)) [L]
+  - [ ] Show the saving from a version upgrade in What-If
+        ([#2388](https://github.com/rshade/finfocus/issues/2388)) [M]
+  - [ ] Lifetime cost to end of support
+        ([#2389](https://github.com/rshade/finfocus/issues/2389)) [M]
+  - [ ] Warn when a commitment outlasts the resource's support
+        ([#2390](https://github.com/rshade/finfocus/issues/2390)) [M]
+  - [ ] Lifecycle rule in cost-policy linting
+        ([#2391](https://github.com/rshade/finfocus/issues/2391)) [M]
+  - [ ] Send lifecycle and vulnerability context to scorer plugins
+        ([#2392](https://github.com/rshade/finfocus/issues/2392)) [M]
+  - [ ] Show license headroom for bring-your-own-license resources
+        ([#2393](https://github.com/rshade/finfocus/issues/2393)) [M]
+  - *Cross-Repo Phase 3:* support lifecycle and upgrade recommendations in
+    [aws-public issue 512](https://github.com/rshade/finfocus-plugin-aws-public/issues/512) and
+    [aws-public issue 513](https://github.com/rshade/finfocus-plugin-aws-public/issues/513), AKS lifecycle in
+    [azure-public issue 120](https://github.com/rshade/finfocus-plugin-azure-public/issues/120), VM series
+    upgrades in [azure-public issue 121](https://github.com/rshade/finfocus-plugin-azure-public/issues/121)
+    (needs a boundary decision there), the PR comment in
+    [finfocus-action issue 179](https://github.com/rshade/finfocus-action/issues/179), and Flexera lifecycle,
+    entitlements, and vulnerabilities in
+    [flexera issue 44](https://github.com/rshade/finfocus-plugin-flexera/issues/44),
+    [flexera issue 45](https://github.com/rshade/finfocus-plugin-flexera/issues/45), and
+    [flexera issue 46](https://github.com/rshade/finfocus-plugin-flexera/issues/46).
+  - *Not filed:* finfocus-plugin-gcp-public is not on GitHub yet; GKE and
+    Cloud SQL lifecycle wait for it.
 - [ ] **Recommendation Scoring — Jev Plugin Ideas** *(brainstorm 2026-10-01;
       ideas only, no issues or specs yet)*
   - *Placement rule:* Jev stays in `plugins/scorer`. Core and
@@ -333,6 +454,36 @@ guardrails in `CONTEXT.md`.
 
 ### 2026-Q4
 
+- [x] #2337 `config`: mask hyphenated credential names such as `api-key`.
+      Closed 2026-12-03. [S]
+- [x] #2348 `pluginhost`: keep foreign listeners out of never-bind tests.
+      Closed 2026-12-03. [S]
+- [x] #2297 `webui`: end the dashboard on a second interrupt.
+      Closed 2026-12-03. [M]
+- [x] #2295 `webui`: no sideways scroll on narrow screens for unpriced rows.
+      Closed 2026-12-03. [S]
+- [x] #1971 `webui`: Forecast keeps unchanged resources after Run preview.
+      Closed 2026-12-02. [S]
+- [x] #1539 `pluginhost`: pool opted-in plugins with per-request credentials.
+      Closed 2026-11-26. [L]
+- [x] #1732 `estimate`: show cost-affecting properties by default in What-If.
+      Closed 2026-11-21. [M]
+- [x] #1703 `notification`: PagerDuty Events API v2 budget alert destination.
+      Closed 2026-11-20. [M]
+- [x] #164 `registry`: plugin integrity verification strategy decided.
+      Closed 2026-11-20. [M]
+- [x] #1766 `registry`: custom plugin registry sources for web and CLI.
+      Closed 2026-11-20. [L]
+- [x] #1861 `webui`: cost cluster allocation through a web API hook.
+      Closed 2026-11-20. [L]
+- [x] #1702 `notification`: email (SMTP) budget alert destination.
+      Closed 2026-11-19. [M]
+- [x] #550 `tui`: interactive cost history view with ntcharts.
+      Closed 2026-11-19. [L]
+- [x] #2166 `conformance`: probe with the plugin's own provider.
+      Closed 2026-11-19. [M]
+- [x] #2175 `skills`: run the cost check when infrastructure code changes.
+      Closed 2026-11-16. [M]
 - [x] #2086 `webui`: share plugin processes across stacks with one environment.
       Closed 2026-11-16. [L]
 - [x] #2098 `webui`: text marker on stack tabs while a stack loads.
@@ -859,6 +1010,7 @@ guardrails in `CONTEXT.md`.
 | Blast Radius | Lineage | Impact Tree | Parent/child | N/A |
 | GreenOps Receipt | CarbonFootprint | Converter | CCF Math | N/A |
 | Spot Market Advisor | FocusPricingCategory.DYNAMIC, on-demand equivalent (v0.7.7) | Spot badge, savings (#1836 to #1841) | On-demand equivalent (#1838) | SpotHistory (#56) |
+| ITAM & Lifecycle Cost (#2384) | Support lifecycle, license model, scoring context (finfocus-spec 691 to 694) | Asset register, lifecycle display, What-If, policy, license headroom (#2385 to #2393) | Extended-support and license pricing, upgrade recommendations (510 to 513); azure-public 119 to 121; flexera 42 to 46 | 3-year terms (120) |
 | Dev Mode | UsageProfile (v0.5.5) | --profile | Burstable | IOPS warn |
 | What-If Analysis | EstimateCost | cost estimate | PropertyDelta | N/A |
 | Rec Lifecycle | DismissRecommendation, GetRecommendationHistory (v0.7.7) | dismiss/snooze, plugin history (#1816) | Dismiss | N/A |
