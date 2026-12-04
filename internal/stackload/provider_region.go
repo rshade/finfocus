@@ -13,6 +13,9 @@ import (
 
 const (
 	pulumiProviderTypePrefix = "pulumi:providers:"
+	awsProvider              = "aws"
+	awsPackage               = "aws"
+	awsNativePackage         = "aws-native"
 	awsRegionConfigKey       = "aws:region"
 	awsNativeRegionConfigKey = "aws-native:region"
 	// pulumiBlindedSecret is how a preview shows a secret value.
@@ -135,7 +138,7 @@ func isDeleteOperation(op string) bool {
 // no region.
 func awsProviderRegion(resourceType string, inputs, outputs map[string]any) string {
 	pkg, isProvider := strings.CutPrefix(resourceType, pulumiProviderTypePrefix)
-	if !isProvider || resourcetype.NormalizeProvider(pkg) != "aws" {
+	if !isProvider || resourcetype.NormalizeProvider(pkg) != awsProvider {
 		return ""
 	}
 	if value, ok := inputs["region"]; ok {
@@ -154,7 +157,7 @@ func stackConfigRegions(config map[string]any) map[string]string {
 	if value, ok := config[awsNativeRegionConfigKey]; ok {
 		nativeRegion = regionValue(value)
 	}
-	return map[string]string{"aws": awsRegion, "aws-native": nativeRegion}
+	return map[string]string{awsPackage: awsRegion, awsNativePackage: nativeRegion}
 }
 
 func regionValue(value any) string {
@@ -185,7 +188,7 @@ func (p providerScope) annotateSteps(steps []engine.PlanStep) {
 // returned, so props is never modified, and the adapter uses the value only
 // after the resource's own region sources.
 func (p providerScope) withProviderRegion(props map[string]any, urn, resourceType string) map[string]any {
-	if resourcetype.ExtractProvider(resourceType) != "aws" {
+	if resourcetype.ExtractProvider(resourceType) != awsProvider {
 		return props
 	}
 	region := p.regions[providerURN(p.refs[urn])]
