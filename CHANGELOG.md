@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.13](https://github.com/rshade/finfocus/compare/v0.5.12...v0.5.13) (2026-12-05)
+
+
+### Added
+
+* **overview:** show scoped config budgets and honor --budget-scope ([#2377](https://github.com/rshade/finfocus/issues/2377)) ([fc8e078](https://github.com/rshade/finfocus/commit/fc8e0785cfc4732638c89870d4a168f725f13126))
+* **webui:** move Plugins, Config, and Logs into a header Settings menu ([#2365](https://github.com/rshade/finfocus/issues/2365)) ([de68b61](https://github.com/rshade/finfocus/commit/de68b61a0680998730d9666136cb2c496371c40c))
+
+
+### Fixed
+
+* **config:** treat hyphenated credential names such as api-key as credentials ([#2369](https://github.com/rshade/finfocus/issues/2369)) ([3e35721](https://github.com/rshade/finfocus/commit/3e35721d108266d070e4b860691eeaf04948ec59)), closes [#2337](https://github.com/rshade/finfocus/issues/2337)
+* **engine:** price state-based actual estimates from the projected monthly cost ([#2394](https://github.com/rshade/finfocus/issues/2394)) ([cdea54a](https://github.com/rshade/finfocus/commit/cdea54ab2a163b834acc1610e4513e4e6e99541b))
+* **engine:** project actual monthly costs from exact elapsed hours ([#2400](https://github.com/rshade/finfocus/issues/2400)) ([d473c50](https://github.com/rshade/finfocus/commit/d473c507f775abeaa621991ab199c2a356d90a9e))
+* **history:** price collected checkpoints through the shared stack loader ([#2376](https://github.com/rshade/finfocus/issues/2376)) ([ad54252](https://github.com/rshade/finfocus/commit/ad54252b292af8989c169bb021871ddcc2496130))
+* **overview:** count a resource's priced side when its other cost lookup fails ([#2399](https://github.com/rshade/finfocus/issues/2399)) ([4617764](https://github.com/rshade/finfocus/commit/461776403087c702c043385bf271ca5db7d65ea5)), closes [#2346](https://github.com/rshade/finfocus/issues/2346)
+* **webui:** end the dashboard on a second interrupt and cancel every stack before joining ([#2374](https://github.com/rshade/finfocus/issues/2374)) ([57505cc](https://github.com/rshade/finfocus/commit/57505ccf67440d3fa181964d30078f08f5eff1d4)), closes [#2297](https://github.com/rshade/finfocus/issues/2297)
+* **webui:** keep hidden table text from widening the page on narrow screens ([#2372](https://github.com/rshade/finfocus/issues/2372)) ([9856f81](https://github.com/rshade/finfocus/commit/9856f8167922ad04f8799994a72d3794cef77b36))
+* **webui:** keep the phone header to two rows on a settings page ([#2368](https://github.com/rshade/finfocus/issues/2368)) ([89c99e1](https://github.com/rshade/finfocus/commit/89c99e10916485ba64817bde81a9aa2f7d1e9f10)), closes [#2284](https://github.com/rshade/finfocus/issues/2284)
+
+
+### Documentation
+
+* **roadmap:** describe the ITAM plan as generic plugin capabilities ([#2398](https://github.com/rshade/finfocus/issues/2398)) ([43a3281](https://github.com/rshade/finfocus/commit/43a328166146b38951f312010bfe94c04270013d))
+* **roadmap:** sync for the v0.5.13 bug-fix run and add ITAM and Flexera plans ([#2397](https://github.com/rshade/finfocus/issues/2397)) ([a07a2d7](https://github.com/rshade/finfocus/commit/a07a2d78564130912134c0d1f1e36197b26c7368))
+
 ## [0.5.12](https://github.com/rshade/finfocus/compare/v0.5.11...v0.5.12) (2026-12-02)
 
 
