@@ -28,7 +28,8 @@ const (
 // and its overall health always cover every scope, and Headline is always the
 // global budget, so a selection changes only the list. Each entry keeps the
 // health the scoped evaluation assigned, which is the health budget exit codes
-// use. Returns nil when result holds no scope.
+// use. A disabled scope (amount 0) is left out of the list and the summary.
+// Returns nil when result holds no enabled scope.
 func BuildScopedBudgetResult(
 	ctx context.Context,
 	result *ScopedBudgetResult,
@@ -38,9 +39,6 @@ func BuildScopedBudgetResult(
 		return nil
 	}
 	scopes := result.AllScopes()
-	if len(scopes) == 0 {
-		return nil
-	}
 
 	currency := defaultCurrency
 	if result.Global != nil && result.Global.Currency != "" {
@@ -51,6 +49,9 @@ func BuildScopedBudgetResult(
 	shown := make([]*pbc.Budget, 0, len(scopes))
 	var headline *pbc.Budget
 	for _, status := range scopes {
+		if status.Budget.IsDisabled() {
+			continue
+		}
 		budget := scopedStatusToProto(status, currency)
 		all = append(all, budget)
 		if status.ScopeType == ScopeTypeGlobal {
@@ -59,6 +60,9 @@ func BuildScopedBudgetResult(
 		if include == nil || include(status) {
 			shown = append(shown, budget)
 		}
+	}
+	if len(all) == 0 {
+		return nil
 	}
 
 	return &BudgetResult{

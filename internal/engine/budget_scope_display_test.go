@@ -150,6 +150,41 @@ func TestBuildScopedBudgetResult_ForecastedAlertBecomesForecastThreshold(t *test
 	assert.True(t, thresholds[0].GetTriggered())
 }
 
+// TestBuildScopedBudgetResult_SkipsDisabledScopes verifies that a scope with
+// amount 0, which config treats as disabled, is neither listed nor counted in
+// the summary, and that a result holding only disabled scopes builds nothing.
+func TestBuildScopedBudgetResult_SkipsDisabledScopes(t *testing.T) {
+	t.Parallel()
+
+	basis := engine.SpendBasisFullPeriod
+	scoped := fiveScopeResult()
+	scoped.ByProvider["gcp"] = engine.CalculateProviderBudgetStatus("gcp", &config.ScopedBudget{}, 0, basis)
+	scoped.ByType["aws:s3/bucket:Bucket"] = engine.CalculateTypeBudgetStatus(
+		"aws:s3/bucket:Bucket", &config.ScopedBudget{}, 0, basis)
+
+	result := engine.BuildScopedBudgetResult(context.Background(), scoped, nil)
+	require.NotNil(t, result)
+	ids := make([]string, 0, len(result.Budgets))
+	for _, budget := range result.Budgets {
+		ids = append(ids, budget.GetId())
+	}
+	assert.NotContains(t, ids, "config-provider-gcp")
+	assert.NotContains(t, ids, "config-type-aws:s3/bucket:Bucket")
+	assert.Len(t, ids, 5)
+	require.NotNil(t, result.Summary)
+	assert.Equal(t, int32(5), result.Summary.GetTotalBudgets())
+
+	disabledGlobal := engine.CalculateProviderBudgetStatus("", &config.ScopedBudget{}, 0, basis)
+	disabledGlobal.ScopeType = engine.ScopeTypeGlobal
+	onlyDisabled := &engine.ScopedBudgetResult{
+		Global: disabledGlobal,
+		ByProvider: map[string]*engine.ScopedBudgetStatus{
+			"gcp": engine.CalculateProviderBudgetStatus("gcp", &config.ScopedBudget{}, 0, basis),
+		},
+	}
+	assert.Nil(t, engine.BuildScopedBudgetResult(context.Background(), onlyDisabled, nil))
+}
+
 func TestBuildScopedBudgetResult_NilOrEmpty(t *testing.T) {
 	t.Parallel()
 
