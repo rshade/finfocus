@@ -104,7 +104,7 @@ func (e *Engine) actualFromPlugin(
 			ResourceID:   resource.ID,
 			Adapter:      client.Name,
 			Currency:     defaultCurrency,
-			Notes:        "Created after the requested window; no spend in it",
+			Notes:        noteCreatedAfterWindow,
 			StartDate:    from,
 			EndDate:      to,
 			CostPeriod:   FormatPeriod(from, to),

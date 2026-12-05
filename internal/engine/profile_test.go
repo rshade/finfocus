@@ -89,16 +89,16 @@ func TestGetProjectedCostSendsUsageProfile(t *testing.T) {
 	assert.Zero(t, plugin.batchCalls)
 }
 
-func TestHourlyRateLookupOmitsUsageProfile(t *testing.T) {
+func TestEstimateLookupOmitsUsageProfile(t *testing.T) {
 	t.Parallel()
 
 	plugin := &recordingCostClient{}
 	eng := New([]*pluginhost.Client{{Name: "aws", API: plugin}}, nil).
 		WithUsageProfile(pbc.UsageProfile_USAGE_PROFILE_DEV)
 
-	hourly, err := eng.getHourlyRateForResource(context.Background(), profileResource())
+	projected, err := eng.projectedResultForEstimate(context.Background(), profileResource())
 	require.NoError(t, err)
-	assert.InDelta(t, 0.01, hourly, 1e-9)
+	assert.InDelta(t, 10, projected.Monthly, 1e-9)
 	plugin.mu.Lock()
 	defer plugin.mu.Unlock()
 	require.NotEmpty(t, plugin.projected)

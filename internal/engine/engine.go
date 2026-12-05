@@ -62,6 +62,8 @@ const (
 	matchSourceAutomatic = "automatic"
 	// adapterNone marks placeholder cost results when no plugin or spec provided pricing.
 	adapterNone = "none"
+	// adapterEstimate marks actual cost results estimated from state.
+	adapterEstimate = "estimate"
 	// noteNoPricingInfo is the message used for placeholder cost results without pricing data.
 	noteNoPricingInfo = "No pricing information available"
 	// noteNoActualCostData is the placeholder note when no plugin returned actual cost.
@@ -1866,6 +1868,10 @@ func (e *Engine) getActualCostForResource(
 }
 
 // tryStateBasedEstimation attempts to calculate costs using state-based estimation.
+// The rate is the projected monthly cost over HoursPerMonth: a projected
+// result's Hourly is the plugin's unit_price, which is in the plugin's billing
+// unit and not always hourly. A resource that did not exist before the window
+// ends gets $0 over the requested window and no projected call.
 // Returns nil if state-based estimation is not possible for this resource.
 func (e *Engine) tryStateBasedEstimation(
 	ctx context.Context,
@@ -1885,24 +1891,34 @@ func (e *Engine) tryStateBasedEstimation(
 		return nil
 	}
 
-	hourlyRate, rateErr := e.getHourlyRateForResource(ctx, resource)
-	if rateErr != nil {
-		log.Debug().Ctx(ctx).Str("resource_id", resource.ID).Err(rateErr).
-			Msg("cannot get hourly rate for state-based estimation")
-		return nil
-	}
-
 	ref := time.Now()
 	if !request.To.IsZero() && request.To.Before(time.Now()) {
 		ref = request.To
 	}
+
+	isExternal := IsExternalResource(resource)
+	if !created.Before(ref) {
+		// Only a resource some plugin could price gets the $0 row; any other
+		// is left to the caller's no-data handling, as before.
+		if matches, _ := e.selectPluginMatchesForResource(ctx, resource, "ProjectedCosts"); len(matches) == 0 {
+			return nil
+		}
+		return estimateCreatedAfterWindow(resource, request.From, ref, isExternal)
+	}
+
+	projected, rateErr := e.projectedResultForEstimate(ctx, resource)
+	if rateErr != nil {
+		log.Debug().Ctx(ctx).Str("resource_id", resource.ID).Err(rateErr).
+			Msg("cannot get projected cost for state-based estimation")
+		return nil
+	}
+	hourlyRate := projected.Monthly / HoursPerMonth
 
 	start := created
 	if !request.From.IsZero() && request.From.After(created) {
 		start = request.From
 	}
 
-	isExternal := IsExternalResource(resource)
 	stateCost := CalculateStateCost(StateCostInput{
 		Resource:   resource,
 		HourlyRate: hourlyRate,
@@ -1910,7 +1926,6 @@ func (e *Engine) tryStateBasedEstimation(
 		IsExternal: isExternal,
 	}, ref)
 
-	confidence := DetermineConfidence(false, isExternal)
 	notes := stateCost.Notes
 	if notes != "" {
 		notes += "; " + UptimeAssumptionNote
@@ -1921,11 +1936,12 @@ func (e *Engine) tryStateBasedEstimation(
 	return &CostResult{
 		ResourceType: resource.Type,
 		ResourceID:   resource.ID,
-		Adapter:      "estimate",
+		Adapter:      adapterEstimate,
 		Currency:     defaultCurrency,
+		Monthly:      projected.Monthly,
 		Hourly:       hourlyRate,
 		TotalCost:    stateCost.TotalCost,
-		Confidence:   confidence,
+		Confidence:   DetermineConfidence(false, isExternal),
 		Notes:        notes,
 		StartDate:    start,
 		EndDate:      ref,
@@ -1933,17 +1949,38 @@ func (e *Engine) tryStateBasedEstimation(
 	}
 }
 
-// getHourlyRateForResource gets the hourly rate for a resource from projected cost.
-func (e *Engine) getHourlyRateForResource(
+// estimateCreatedAfterWindow is the $0 state estimate over [from, ref] for a
+// resource that did not exist before ref.
+func estimateCreatedAfterWindow(resource ResourceDescriptor, from, ref time.Time, isExternal bool) *CostResult {
+	notes := noteCreatedAfterWindow
+	if isExternal {
+		notes += "; " + noteImportedResource
+	}
+	return &CostResult{
+		ResourceType: resource.Type,
+		ResourceID:   resource.ID,
+		Adapter:      adapterEstimate,
+		Currency:     defaultCurrency,
+		Confidence:   DetermineConfidence(false, isExternal),
+		Notes:        notes,
+		StartDate:    from,
+		EndDate:      ref,
+		CostPeriod:   FormatPeriod(from, ref),
+	}
+}
+
+// projectedResultForEstimate returns the first projected result a matching
+// plugin gives for a resource. A $0 month is a price and is returned as is.
+func (e *Engine) projectedResultForEstimate(
 	ctx context.Context,
 	resource ResourceDescriptor,
-) (float64, error) {
+) (*CostResult, error) {
 	matches, _ := e.selectPluginMatchesForResource(ctx, resource, "ProjectedCosts")
 	for _, match := range matches {
 		if ctx.Err() != nil {
 			break
 		}
-		// Actual cost's hourly lookup must not carry a planning hint.
+		// Actual cost's projected lookup must not carry a planning hint.
 		costResult, err := retryRateLimited(ctx, 0, func(attemptCtx context.Context) (*CostResult, error) {
 			return e.getProjectedCostFromPlugin(
 				attemptCtx, match.Client, resource, pbc.UsageProfile_USAGE_PROFILE_UNSPECIFIED,
@@ -1953,10 +1990,10 @@ func (e *Engine) getHourlyRateForResource(
 			continue
 		}
 		if costResult != nil {
-			return costResult.Hourly, nil
+			return costResult, nil
 		}
 	}
-	return 0, errors.New("no plugin returned projected cost")
+	return nil, errors.New("no plugin returned projected cost")
 }
 
 func (e *Engine) getProjectedCostFromPlugin(

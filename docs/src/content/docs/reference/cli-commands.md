@@ -431,6 +431,14 @@ Get actual historical costs from plugins. Flags and examples:
 and `--pulumi-state` are both omitted, FinFocus auto-detects the Pulumi project
 and runs `pulumi stack export`.
 
+### Runtime estimates
+
+When no plugin reports actual cost for a resource, FinFocus estimates it from
+state: the projected monthly cost times the hours the resource ran in the
+window, divided by 730. The estimate starts at `--from`, or when the resource
+was created if that's later. A resource created after the window shows $0 for
+that window.
+
 ### Confidence Levels
 
 `--estimate-confidence` asks the plugin for a confidence level and keeps that
