@@ -80,7 +80,7 @@ func CalculateStateCost(input StateCostInput, referenceTime time.Time) StateCost
 
 	var notes string
 	if input.IsExternal {
-		notes = "Note: Imported resource - timestamp reflects import time, not actual creation"
+		notes = noteImportedResource
 	}
 
 	return StateCostResult{
@@ -222,3 +222,11 @@ func windowDailyCosts(total float64, from, billedFrom, to time.Time) []float64 {
 // UptimeAssumptionNote is the standard note documenting the 100% uptime assumption.
 // Per spec T023a, this should be included in all state-based cost estimates.
 const UptimeAssumptionNote = "Note: Estimate assumes 100% uptime. Stopped/restarted resources are not tracked."
+
+// noteCreatedAfterWindow marks a $0 row for a resource that did not exist
+// before the end of the requested window.
+const noteCreatedAfterWindow = "Created after the requested window; no spend in it"
+
+// noteImportedResource marks a state estimate for an imported resource, whose
+// pulumi:created is the import time.
+const noteImportedResource = "Note: Imported resource - timestamp reflects import time, not actual creation"

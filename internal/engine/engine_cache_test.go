@@ -29,7 +29,7 @@ func TestActualCacheMissesWholeDayProjectionEntries(t *testing.T) {
 		FallbackEstimate: true,
 	}
 	key := generateActualCostCacheKey(request)
-	oldKey := strings.Replace(key, "/actual-v3", "/actual-v2", 1)
+	oldKey := strings.Replace(key, "/actual-v4", "/actual-v2", 1)
 	mc := newMockCache(true)
 	mc.preloadResults(oldKey, []CostResult{{
 		ResourceType: "aws:ec2:Instance",
@@ -625,7 +625,7 @@ func TestActualCostCacheIntegration(t *testing.T) {
 		// The pre-fix key had no version segment and wrote every bound as a
 		// date, so a 2026-11-01T00:00Z..2026-11-11T12:00Z window was stored
 		// under exactly this key.
-		preFixKey := strings.TrimSuffix(generateActualCostCacheKey(request), "/actual-v3")
+		preFixKey := strings.TrimSuffix(generateActualCostCacheKey(request), "/actual-v4")
 		require.NotEqual(t, generateActualCostCacheKey(request), preFixKey)
 		mc.preloadResults(preFixKey, []CostResult{{
 			ResourceType: "aws:ec2:Instance", ResourceID: "i-1", Adapter: "aws-public", Currency: "USD", TotalCost: 999,
@@ -663,6 +663,47 @@ func TestActualCostCacheIntegration(t *testing.T) {
 		assert.Equal(t, 0, mc.getCalls, "cache disabled should skip Get")
 		assert.Equal(t, 0, mc.setCalls, "cache disabled should skip Set")
 	})
+}
+
+// Actual-v2 and actual-v3 entries may hold a state estimate priced from
+// unit_price, so neither may be served after the estimate changed.
+func TestBuildActualKey_IgnoresPreV4Entries(t *testing.T) {
+	t.Parallel()
+
+	for _, version := range []string{"actual-v2", "actual-v3"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			mc := newMockCache(true)
+
+			request := ActualCostRequest{
+				Resources:        []ResourceDescriptor{{Type: "aws:ec2:Instance", ID: "i-1", Provider: "aws"}},
+				From:             time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
+				To:               time.Date(2026, 11, 11, 0, 0, 0, 0, time.UTC),
+				FallbackEstimate: true,
+			}
+			key := generateActualCostCacheKey(request)
+			require.True(t, strings.HasSuffix(key, "/actual-v4"))
+			oldKey := strings.TrimSuffix(key, "/actual-v4") + "/" + version
+			mc.preloadResults(oldKey, []CostResult{
+				{
+					ResourceType: "aws:ec2:Instance",
+					ResourceID:   "i-1",
+					Adapter:      "estimate",
+					Currency:     "USD",
+					TotalCost:    999,
+				},
+			})
+
+			eng := New(nil, nil)
+			eng.cache = mc
+
+			results, err := eng.GetActualCostWithOptionsAndErrors(context.Background(), request)
+			require.NoError(t, err)
+			require.Len(t, results.Results, 1)
+			assert.NotContains(t, results.Results[0].Adapter, "(cached)")
+			assert.Zero(t, results.Results[0].TotalCost)
+		})
+	}
 }
 
 // T008: Tests for storeProjectedCostCache TTL override when ExpiresAt is set.

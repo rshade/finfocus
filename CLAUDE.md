@@ -868,7 +868,7 @@ Pricing and plugin calls:
 Cache:
 
 - Anything stored in cached `[]CostResult` JSON or that changes what a key
-  holds needs a key suffix bump (`/pricing-v1`, `/recs-v3`, `/actual-v2`).
+  holds needs a key suffix bump (`/pricing-v1`, `/recs-v3`, `/actual-v4`).
 - Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
   price depends on its own environment must send `expires_at` = now.
 - Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and
@@ -891,6 +891,13 @@ Actual cost:
   the one batch step. Batches are sent per start hour; that is safe only
   because every `batch_cost` plugin prices from recorded billing. A batch
   descriptor carries `arn`.
+- The state estimate prices `projected.Monthly / HoursPerMonth`, never
+  `CostResult.Hourly` (that's `unit_price`, in the plugin's unit). A resource
+  not created before the window end gets $0 over the requested window, checked
+  against `ref` (the earlier of `To` and now), and only when a plugin returns
+  a projected price. Otherwise it's skipped or gets the `--fallback-estimate`
+  placeholder. That row keeps `Monthly` 0: `formatCostDisplay` and
+  `calculateCostForPeriod` show `Monthly` in place of a $0 `TotalCost`.
 
 Budgets:
 
@@ -965,9 +972,7 @@ Diff, forecast, and history:
 
 Known state (2026-12-01):
 
-- Open defects: #2345 (state estimate multiplies `CostResult.Hourly`, which is
-  `unit_price` for a projected result), #2347 (actual fetches group rows
-  before returning them).
+- Open defects: #2347 (actual fetches group rows before returning them).
 - `OverviewRow.ProjectedPricingFailed` is set when a projected result reads
   `NO_COST_DATA` but a plugin call failed. It does not by itself prove an
   outage: aws-public 0.2.5 sets it for route tables and Elastic IPs
