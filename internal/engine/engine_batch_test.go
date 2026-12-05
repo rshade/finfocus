@@ -756,7 +756,7 @@ func testBatchActualQueryDateRange(t *testing.T) {
 
 	// Verify rate fields derived from the request time window (24h)
 	from, to := start.AsTime(), end.AsTime()
-	assert.InDelta(t, 5.0*avgDaysPerMonth/1.0, results[0].actualResult.Monthly, 0.001)
+	assert.InDelta(t, 5.0/24.0*hoursPerMonth, results[0].actualResult.Monthly, 0.001)
 	assert.InDelta(t, 5.0/24.0, results[0].actualResult.Hourly, 0.001)
 	require.Len(t, results[0].actualResult.DailyCosts, 1)
 	assert.InDelta(t, 5.0, results[0].actualResult.DailyCosts[0], 0.001)
@@ -1723,8 +1723,8 @@ func TestMapProtoActualCostResultToEngine(t *testing.T) {
 		}
 		engineResult := mapProtoActualCostResultToEngine(resource, "cost-plugin", result, from, to)
 
-		// 7-day window: monthly = 70 * 30.44 / 7, hourly = 70 / (7*24)
-		assert.InDelta(t, 70.0*avgDaysPerMonth/7.0, engineResult.Monthly, 0.001)
+		// 7-day window: monthly = 70 / (7*24) * 730, hourly = 70 / (7*24).
+		assert.InDelta(t, 70.0/(7*24)*hoursPerMonth, engineResult.Monthly, 0.001)
 		assert.InDelta(t, 70.0/(7*24), engineResult.Hourly, 0.001)
 		require.Len(t, engineResult.DailyCosts, 7)
 		for _, dc := range engineResult.DailyCosts {
@@ -1761,42 +1761,54 @@ func TestMapProtoActualCostResultToEngine(t *testing.T) {
 func TestMapProtoActualCostResultToEngine_ParityWithPerResourcePath(t *testing.T) {
 	t.Parallel()
 
-	resource := ResourceDescriptor{
-		Type:     "aws:ec2:Instance",
-		ID:       "i-parity",
-		Provider: "aws",
+	for _, duration := range []time.Duration{
+		12 * time.Hour, 24 * time.Hour, 24*time.Hour + 48*time.Minute,
+		36 * time.Hour, 47*time.Hour + 54*time.Minute, 48 * time.Hour,
+		(21*24 + 6) * time.Hour,
+	} {
+		t.Run(duration.String(), func(t *testing.T) {
+			t.Parallel()
+
+			resource := ResourceDescriptor{
+				Type:     "aws:ec2:Instance",
+				ID:       "i-parity",
+				Provider: "aws",
+			}
+			from := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+			to := from.Add(duration)
+			const hourlyRate = 0.0832
+			totalCost := hourlyRate * duration.Hours()
+
+			// Batch path
+			batch := mapProtoActualCostResultToEngine(resource, "parity-plugin",
+				&proto.ActualCostResult{Currency: "USD", TotalCost: totalCost}, from, to)
+
+			// Non-batch path via a mock plugin
+			mockAPI := &mockBatchCostSourceClient{
+				getActualCostFunc: func(_ context.Context, _ *proto.GetActualCostRequest, _ ...grpc.CallOption) (*proto.GetActualCostResponse, error) {
+					return &proto.GetActualCostResponse{
+						Results: []*proto.ActualCostResult{{Currency: "USD", TotalCost: totalCost}},
+					}, nil
+				},
+			}
+			client := makeBatchCapableClient("parity-plugin", mockAPI)
+			eng := New([]*pluginhost.Client{client}, nil)
+
+			single, err := eng.getActualCostFromPlugin(context.Background(), client, resource, from, to)
+			require.NoError(t, err)
+
+			assert.InDelta(t, 60.736, single.Monthly, 1e-9)
+			assert.InDelta(t, 60.736, batch.Monthly, 1e-9)
+			assert.InDelta(t, single.Hourly, batch.Hourly, 1e-9)
+			assert.Equal(t, single.DailyCosts, batch.DailyCosts)
+			assert.Equal(t, single.Notes, batch.Notes)
+			assert.Equal(t, single.StartDate, batch.StartDate)
+			assert.Equal(t, single.EndDate, batch.EndDate)
+			assert.Equal(t, single.CostPeriod, batch.CostPeriod)
+			assert.InDelta(t, single.TotalCost, batch.TotalCost, 1e-9)
+			assert.Equal(t, single.Currency, batch.Currency)
+		})
 	}
-	from := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
-	to := time.Date(2026, 3, 8, 0, 0, 0, 0, time.UTC)
-	const totalCost = 70.0
-
-	// Batch path
-	batch := mapProtoActualCostResultToEngine(resource, "parity-plugin",
-		&proto.ActualCostResult{Currency: "USD", TotalCost: totalCost}, from, to)
-
-	// Non-batch path via a mock plugin
-	mockAPI := &mockBatchCostSourceClient{
-		getActualCostFunc: func(_ context.Context, _ *proto.GetActualCostRequest, _ ...grpc.CallOption) (*proto.GetActualCostResponse, error) {
-			return &proto.GetActualCostResponse{
-				Results: []*proto.ActualCostResult{{Currency: "USD", TotalCost: totalCost}},
-			}, nil
-		},
-	}
-	client := makeBatchCapableClient("parity-plugin", mockAPI)
-	eng := New([]*pluginhost.Client{client}, nil)
-
-	single, err := eng.getActualCostFromPlugin(context.Background(), client, resource, from, to)
-	require.NoError(t, err)
-
-	assert.InDelta(t, single.Monthly, batch.Monthly, 1e-9)
-	assert.InDelta(t, single.Hourly, batch.Hourly, 1e-9)
-	assert.Equal(t, single.DailyCosts, batch.DailyCosts)
-	assert.Equal(t, single.Notes, batch.Notes)
-	assert.Equal(t, single.StartDate, batch.StartDate)
-	assert.Equal(t, single.EndDate, batch.EndDate)
-	assert.Equal(t, single.CostPeriod, batch.CostPeriod)
-	assert.InDelta(t, single.TotalCost, batch.TotalCost, 1e-9)
-	assert.Equal(t, single.Currency, batch.Currency)
 }
 
 // TestBatchChunkTimeout covers the per-chunk BatchCost RPC timeout computation:
