@@ -12,7 +12,15 @@
 | `--budget-scope` | empty (all scopes) | Which budget sections to print |
 
 `finfocus overview` has the same three flags. `--exit-on-threshold` on
-overview is documented as applying to non-TTY output.
+overview is documented as applying to non-TTY output. When no plugin returns
+budgets, overview lists every configured scope: plain output prints the same
+`BUDGET STATUS` block as `cost projected`, and JSON `budgets` holds one entry
+per scope with a `scope` field (`global`, `provider:aws`, `tag:team:platform`,
+`type:aws:ec2/instance:Instance`). `--budget-scope` selects which entries are
+listed. It never changes the exit code or notifications, which still cover
+every scope, and it never filters plugin budgets. The `budgetDisplay` footer
+shows the global budget's spend and limit with the worst health of every
+scope. The web dashboard has no scope selection and lists every scope.
 
 `--budget-scope` is a comma-separated list:
 
@@ -30,6 +38,7 @@ overview is documented as applying to non-TTY output.
 finfocus cost projected --pulumi-json plan.json --budget-scope=provider=aws,global
 finfocus cost projected --pulumi-json plan.json --exit-on-threshold --exit-code 2
 finfocus overview --exit-on-threshold --exit-code 2
+finfocus overview --plain --yes --budget-scope=provider,type
 ```
 
 An empty `--budget-scope` shows every scope.

@@ -47,6 +47,11 @@ type BudgetResult struct {
 	Budgets []*pbc.Budget          // Filtered budgets with health status
 	Summary *ExtendedBudgetSummary // Aggregated statistics
 	Errors  []error                // Any errors during processing
+	// Headline is the budget whose spend and limit a one-line footer shows.
+	// Config results with provider, tag, or type scopes set it to the global
+	// budget, because overlapping scopes count the same cost more than once.
+	// Nil means the footer sums Budgets.
+	Headline *pbc.Budget
 }
 
 // ExtendedBudgetSummary provides detailed budget health breakdown.
@@ -71,6 +76,10 @@ type BudgetHealthResult struct {
 	Currency     string                 `json:"currency"`
 	Limit        float64                `json:"limit"`
 	CurrentSpend float64                `json:"currentSpend"`
+	// Scope names a config budget's scope ("global", "provider:aws",
+	// "tag:team:platform", "type:aws:ec2/instance:Instance"). Plugin budgets
+	// leave it empty.
+	Scope string `json:"-"` // serialized via custom MarshalJSON
 }
 
 // HealthStatusLabel converts a BudgetHealthStatus enum to its short label.
@@ -124,6 +133,7 @@ type budgetHealthJSON struct {
 	Currency     string  `json:"currency"`
 	Limit        float64 `json:"limit"`
 	CurrentSpend float64 `json:"currentSpend"`
+	Scope        string  `json:"scope,omitempty"`
 }
 
 // MarshalJSON implements [json.Marshaler], converting Health to a string label.
@@ -138,6 +148,7 @@ func (b BudgetHealthResult) MarshalJSON() ([]byte, error) {
 		Currency:     b.Currency,
 		Limit:        b.Limit,
 		CurrentSpend: b.CurrentSpend,
+		Scope:        b.Scope,
 	})
 }
 
@@ -165,6 +176,7 @@ func (b *BudgetHealthResult) UnmarshalJSON(data []byte) error {
 	b.Currency = raw.Currency
 	b.Limit = raw.Limit
 	b.CurrentSpend = raw.CurrentSpend
+	b.Scope = raw.Scope
 	return nil
 }
 
@@ -651,7 +663,7 @@ func ConfigBudgetToProto(status *BudgetStatus, name, id string) *pbc.Budget {
 	budget := &pbc.Budget{
 		Id:     id,
 		Name:   name,
-		Source: "config",
+		Source: configBudgetSource,
 		Amount: &pbc.BudgetAmount{
 			Limit:    status.Budget.Amount,
 			Currency: status.Currency,
@@ -663,19 +675,7 @@ func ConfigBudgetToProto(status *BudgetStatus, name, id string) *pbc.Budget {
 			PercentageForecasted: status.ForecastPercentage,
 			Health:               health,
 		},
-	}
-
-	// Map config alert thresholds to proto thresholds.
-	for _, alert := range status.Alerts {
-		thresholdType := pbc.ThresholdType_THRESHOLD_TYPE_ACTUAL
-		if alert.Type == config.AlertTypeForecasted {
-			thresholdType = pbc.ThresholdType_THRESHOLD_TYPE_FORECASTED
-		}
-		budget.Thresholds = append(budget.Thresholds, &pbc.BudgetThreshold{
-			Percentage: alert.Threshold,
-			Type:       thresholdType,
-			Triggered:  alert.Status == ThresholdStatusExceeded,
-		})
+		Thresholds: thresholdsFromAlerts(status.Alerts),
 	}
 
 	// Apply default thresholds if none were configured.
@@ -734,10 +734,11 @@ func BuildConfigBudgetResult(
 		return nil
 	}
 
-	protoBudget := ConfigBudgetToProto(status, "Global Budget", "config-global")
+	protoBudget := ConfigBudgetToProto(status, globalBudgetName, globalBudgetID)
 	if protoBudget == nil {
 		return nil
 	}
+	protoBudget.Metadata = map[string]string{BudgetScopeMetadataKey: globalScope}
 
 	budgets := []*pbc.Budget{protoBudget}
 	return &BudgetResult{

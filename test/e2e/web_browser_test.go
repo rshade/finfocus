@@ -135,6 +135,10 @@ func (f webFixture) start(t *testing.T, source string, encrypted bool, fixtureEn
 		require.NoErrorf(t, parseErr, "WEB_BUDGET=%s", amount)
 		budget := "cost:\n  budgets:\n    global:\n      amount: " + amount +
 			"\n      currency: USD\n      period: monthly\n"
+		if slices.Contains(fixtureEnv, "WEB_SCOPED_BUDGET=true") {
+			budget += "    providers:\n      aws:\n        amount: 300\n" +
+				"    types:\n      \"aws:ec2/instance:Instance\":\n        amount: 80\n"
+		}
 		config = append(config, []byte(budget)...)
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(home, "config.yaml"), config, 0o600))
@@ -1054,6 +1058,36 @@ func TestWebUIProgressiveLoading(t *testing.T) {
 		page,
 		`() => { const list = document.querySelector('.phase-checklist'); const progress = document.querySelector('.progress-line'); return !!list && list.hidden && !!progress && progress.hidden && [...document.querySelectorAll('.overview-table tbody tr')].filter(r=>r.textContent.includes('progress-') && r.textContent.includes('$')).length === 12 }`,
 	)
+}
+
+// TestWebUIScopedConfigBudgets checks that the Overview budget panel lists every
+// configured budget scope and that its footer reads the global budget.
+func TestWebUIScopedConfigBudgets(t *testing.T) {
+	f := newWebFixture(t)
+	browser := webBrowser(t)
+	plan := filepath.Join(f.root, "testdata/simple-plan.json")
+	s := f.start(t, plan, false, "WEB_BUDGET=500", "WEB_SCOPED_BUDGET=true", "WEB_STATE="+deployedState(t, plan))
+	page := webPage(t, browser, s, playwright.ColorSchemeLight)
+	webWait(
+		t,
+		page,
+		`() => { const footer = document.querySelector('.budget-footer'); return !!footer && footer.textContent.includes('Type: aws:ec2/instance:Instance'); }`,
+	)
+	panel, err := page.Locator(".budget-footer").TextContent()
+	require.NoError(t, err)
+	assert.Contains(t, panel, "/ $500.00", "the footer reads the global budget")
+	for _, name := range []string{"Global Budget", "Provider: aws", "Type: aws:ec2/instance:Instance"} {
+		assert.Contains(t, panel, name)
+	}
+
+	payload := s.query(t, "/api/overview/budget", nil)
+	entries, ok := payload["budgets"].([]any)
+	require.True(t, ok)
+	scopes := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		scopes = append(scopes, entry.(map[string]any)["scope"].(string))
+	}
+	assert.Equal(t, []string{"global", "provider:aws", "type:aws:ec2/instance:Instance"}, scopes)
 }
 
 func TestWebUISharedPresentation(t *testing.T) {

@@ -32,11 +32,13 @@ func healthBadgeStyle(health pbc.BudgetHealthStatus) lipgloss.Style {
 // color-coded health badge with aggregated spend/limit and utilization percentage.
 // Returns an empty string when budgets are not loaded or unavailable.
 func renderBudgetFooter(m OverviewModel) string {
-	if !m.budgetLoaded || m.budgetResult == nil || len(m.budgetResult.Budgets) == 0 {
+	if !m.budgetLoaded {
 		return ""
 	}
-
 	display := viewmodel.BuildBudgetDisplay(m.budgetResult)
+	if display.FooterDisplay == "" {
+		return ""
+	}
 	footer := "Budget: " + healthBadgeStyle(display.Health).Render(display.HealthDisplay)
 	if display.AmountsDisplay != "" {
 		footer += " " + display.AmountsDisplay

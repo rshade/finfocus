@@ -254,7 +254,7 @@ func TestBudgetHealthPayloadOmitsNotificationDestinations(t *testing.T) {
 	allowed := map[string]bool{
 		"budgetID": true, "budgetName": true, "provider": true, "health": true,
 		"utilization": true, "forecasted": true, "currency": true, "limit": true,
-		"currentSpend": true,
+		"currentSpend": true, "scope": true,
 	}
 	for _, entry := range decoded {
 		for key := range entry {

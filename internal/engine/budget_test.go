@@ -1406,6 +1406,21 @@ func TestBuildConfigBudgetResult_HealthStatus(t *testing.T) {
 	}
 }
 
+func TestBuildConfigBudgetResult_GlobalScopeAndNoHeadline(t *testing.T) {
+	t.Parallel()
+
+	cfg := &config.BudgetsConfig{Global: &config.ScopedBudget{Amount: 500, Currency: "USD"}}
+	result := BuildConfigBudgetResult(context.Background(), cfg, 50)
+	require.NotNil(t, result)
+	require.Len(t, result.Budgets, 1)
+	assert.Equal(t, "global", result.Budgets[0].GetMetadata()["scope"])
+	assert.Nil(t, result.Headline, "a global-only result keeps the summed footer")
+
+	health := CalculateBudgetHealthResults(context.Background(), result.Budgets)
+	require.Len(t, health, 1)
+	assert.Equal(t, "global", health[0].Scope)
+}
+
 func TestBuildConfigBudgetResult_Summary(t *testing.T) {
 	t.Parallel()
 

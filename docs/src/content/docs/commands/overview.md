@@ -141,9 +141,19 @@ the budget display the dashboard serves (`healthDisplay`, `amountsDisplay`,
 `footerDisplay`, `details`); it is present, with empty `details`, when there
 is no budget.
 
-When no plugin returns a budget, JSON output applies the budget from
-`cost.budgets.global` in the config, the same fallback the interactive
-dashboard and `--web` use, and `budgets` then includes it.
+When no plugin returns a budget, JSON output applies the budgets in
+`cost.budgets` in the config, the same fallback the interactive dashboard and
+`--web` use. `budgets` then lists one entry per enabled scope, in the order
+global, providers, tags, types, and each entry's `scope` names it (`global`,
+`provider:aws`, `tag:team:platform`, `type:aws:ec2/instance:Instance`). A
+scope with `amount: 0` is off and isn't listed. Each entry's health is the
+health `--exit-on-threshold` evaluates, except when the rows mix
+currencies. Mixed currencies aren't supported: the display counts every
+amount in the global budget's currency, while `--exit-on-threshold` and
+budget notifications skip evaluation. Because one
+resource counts toward several scopes, `budgetDisplay` takes its spend and
+limit from the global budget, and its health is the worst across every
+configured scope. Plugin budgets have no `scope`.
 
 In non-interactive runs (plain, JSON, NDJSON), SIGINT and SIGTERM cancel the
 load: the Pulumi child stops and every plugin closes before finfocus exits.
@@ -356,7 +366,7 @@ the output mode.
 | Mode | Budget Shown | Details |
 |------|-------------|---------|
 | Interactive TUI | Footer bar + detail view | Color-coded health badge, spend/limit, utilization %. Press Enter for per-budget breakdown with forecasts and triggered alerts |
-| Plain (`--plain`) | Not rendered | Budget enforcement available via `--exit-on-threshold` |
+| Plain (`--plain`) | BUDGET STATUS block after the table | The block `cost projected` prints, filtered by `--budget-scope`. Scoped budgets show overall health and a section per scope kind. A global-only budget shows its budget box |
 | JSON (`--output json`) | `budgets` array in output | Full budget health objects with utilization, forecasted spend, triggered thresholds |
 | NDJSON (`--output ndjson`) | Not included | NDJSON is resource-scoped, but budgets are stack-scoped |
 
@@ -367,15 +377,17 @@ the output mode.
 | `--exit-on-threshold` | Exit non-zero when budget threshold exceeded | Plain, JSON |
 | `--exit-code` | Exit code when threshold exceeded (0-255) | Plain, JSON |
 | `--notify` | Send budget notifications for exceeded thresholds | Plain, JSON, NDJSON |
-| `--budget-scope` | Filter budget scopes (global, provider, tag, type) | All modes |
+| `--budget-scope` | Choose which configured budget scopes are listed: `global`, `provider`, `provider=aws`, `tag`, `tag=team:platform`, `type`, `type=aws:ec2/instance:Instance`, comma-separated, as on `cost projected`. Display only: exit codes and notifications still cover every scope, and plugin budgets are never filtered | Interactive TUI, plain, JSON |
 
-### Why is budget status missing in plain or NDJSON mode?
+### Why is budget status missing in NDJSON mode?
 
-Plain mode focuses on the resource table for piping and CI/CD use. Use
-`--exit-on-threshold` for budget enforcement in non-interactive environments.
 NDJSON emits one object per resource and budgets are stack-scoped, so they
-don't fit the per-line streaming model. Use `--output json` or the interactive
-TUI to see full budget details.
+don't fit the per-line streaming model. Use `--output json`, plain output, or
+the interactive TUI to see budget details, and `--exit-on-threshold` for
+budget enforcement in CI/CD.
+
+The web dashboard has no scope selection: it shows every configured scope
+under Budget health.
 
 ## Output formats
 
@@ -485,12 +497,16 @@ Structured JSON object:
   },
   "budgets": [
     {
-      "budgetID": "global",
+      "budgetID": "config-global",
+      "budgetName": "Global Budget",
+      "provider": "config",
       "health": "WARNING",
       "utilization": 85.2,
+      "forecasted": 85.2,
+      "currency": "USD",
       "limit": 5000.00,
       "currentSpend": 4260.00,
-      "forecastedSpend": 5800.00
+      "scope": "global"
     }
   ],
   "errors": [ ... ]

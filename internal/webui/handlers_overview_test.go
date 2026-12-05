@@ -676,3 +676,53 @@ func TestOverviewResourceDeclaredAt(t *testing.T) {
 		assert.NotContains(t, body.Display, "declaredAt")
 	})
 }
+
+func TestOverviewBudgetScopedEntries(t *testing.T) {
+	t.Parallel()
+
+	basis := engine.SpendBasisFullPeriod
+	hook := "https://hooks.example.test/secret-path"
+	globalCfg := &config.ScopedBudget{
+		Amount:   500,
+		Currency: "USD",
+		Alerts: []config.AlertConfig{{
+			Threshold:     10,
+			Type:          config.AlertTypeActual,
+			Notifications: []config.NotificationDestination{{Type: "webhook", URL: hook}},
+		}},
+	}
+	global := engine.CalculateProviderBudgetStatus("", globalCfg, 100, basis)
+	global.ScopeType = engine.ScopeTypeGlobal
+	scoped := &engine.ScopedBudgetResult{
+		Global: global,
+		ByProvider: map[string]*engine.ScopedBudgetStatus{
+			"aws": engine.CalculateProviderBudgetStatus("aws", &config.ScopedBudget{Amount: 300}, 100, basis),
+		},
+		ByType: map[string]*engine.ScopedBudgetStatus{
+			"aws:ec2/instance:Instance": engine.CalculateTypeBudgetStatus(
+				"aws:ec2/instance:Instance", &config.ScopedBudget{Amount: 80}, 76, basis),
+		},
+	}
+
+	session := NewSession(context.Background(), SessionOptions{})
+	session.SetData(nil, overviewFixtureRows(), engine.DateRange{}, "dev")
+	session.Budget(engine.BuildScopedBudgetResult(context.Background(), scoped, nil), nil)
+	s := newRunningServer(t, Options{Session: session})
+
+	resp := overviewRequest(t, s, "GET", "/api/overview/budget", "")
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.NotContains(t, string(body), hook, "notification destinations never reach the browser")
+
+	var payload BudgetPayload
+	require.NoError(t, json.Unmarshal(body, &payload))
+	require.Len(t, payload.Budgets, 3)
+	assert.Equal(t, []string{"global", "provider:aws", "type:aws:ec2/instance:Instance"}, []string{
+		payload.Budgets[0].Scope, payload.Budgets[1].Scope, payload.Budgets[2].Scope,
+	})
+	assert.Equal(t, "Budget: CRITICAL $100.00 / $500.00 (20.0%)", payload.Display.FooterDisplay)
+	require.Len(t, payload.Display.Details, 3)
+	assert.Equal(t, "Type: aws:ec2/instance:Instance", payload.Display.Details[2].Name)
+}

@@ -691,26 +691,24 @@ func evaluateScopedBudgetIfConfigured(
 	if cfg == nil {
 		return nil
 	}
+	return scopedBudgetResult(cmd.Context(), cfg.Cost.Budgets, spend, overrides)
+}
 
-	// Get budgets configuration
-	budgetsCfg := cfg.Cost.Budgets
-	if budgetsCfg == nil || !budgetsCfg.IsEnabled() {
+// scopedBudgetResult allocates spend to every configured scope and evaluates
+// each one. It is the single scoped evaluation behind budget exit codes and
+// overview's budget display. Returns nil when budgets are disabled or only a
+// global budget is configured.
+func scopedBudgetResult(
+	ctx context.Context,
+	budgetsCfg *config.BudgetsConfig,
+	spend budgetSpend,
+	overrides BudgetFlagOverrides,
+) *engine.ScopedBudgetResult {
+	if budgetsCfg == nil || !budgetsCfg.IsEnabled() || !budgetsCfg.HasScopedBudgets() {
 		return nil
 	}
-
-	// Check if we have scoped budgets (provider/tag/type)
-	if !budgetsCfg.HasScopedBudgets() {
-		// Fall back to legacy rendering for global-only budgets
-		return nil
-	}
-
-	// Create scoped budget evaluator
 	eval := engine.NewScopedBudgetEvaluator(budgetsCfg)
-
-	// Allocate costs and evaluate all scopes
-	result := evaluateScopedBudgets(cmd.Context(), eval, budgetsCfg, spend, overrides)
-
-	return result
+	return evaluateScopedBudgets(ctx, eval, budgetsCfg, spend, overrides)
 }
 
 // renderScopedBudgetIfConfigured renders scoped budget status if configured.

@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -588,7 +590,7 @@ func TestRenderProviderSection_SortedOutput(t *testing.T) {
 		},
 	}
 
-	output := renderProviderSection(providers, nil, false)
+	output := renderProviderSection(providers, NewBudgetScopeFilter(""), false)
 
 	// AWS should appear before AZURE, which should appear before GCP
 	awsIdx := strings.Index(output, "AWS")
@@ -601,4 +603,128 @@ func TestRenderProviderSection_SortedOutput(t *testing.T) {
 
 	assert.Less(t, awsIdx, azureIdx, "AWS should come before AZURE")
 	assert.Less(t, azureIdx, gcpIdx, "AZURE should come before GCP")
+}
+
+func scopeFilterFixture() *engine.ScopedBudgetResult {
+	basis := engine.SpendBasisFullPeriod
+	global := engine.CalculateProviderBudgetStatus("", &config.ScopedBudget{Amount: 500, Currency: "USD"}, 100, basis)
+	global.ScopeType = engine.ScopeTypeGlobal
+	tag := config.TagBudget{Selector: "team:platform", ScopedBudget: config.ScopedBudget{Amount: 100, Currency: "USD"}}
+	env := config.TagBudget{Selector: "env:prod", ScopedBudget: config.ScopedBudget{Amount: 400, Currency: "USD"}}
+	result := &engine.ScopedBudgetResult{
+		Global: global,
+		ByProvider: map[string]*engine.ScopedBudgetStatus{
+			"aws": engine.CalculateProviderBudgetStatus(
+				"aws",
+				&config.ScopedBudget{Amount: 300, Currency: "USD"},
+				100,
+				basis,
+			),
+			"azure": engine.CalculateProviderBudgetStatus(
+				"azure",
+				&config.ScopedBudget{Amount: 150, Currency: "USD"},
+				0,
+				basis,
+			),
+		},
+		ByTag: []*engine.ScopedBudgetStatus{
+			engine.CalculateTagBudgetStatus(&tag, 76, basis),
+			engine.CalculateTagBudgetStatus(&env, 24, basis),
+		},
+		ByType: map[string]*engine.ScopedBudgetStatus{
+			"aws:ec2/instance:Instance": engine.CalculateTypeBudgetStatus(
+				"aws:ec2/instance:Instance", &config.ScopedBudget{Amount: 80, Currency: "USD"}, 76, basis),
+			"aws:s3/bucket:Bucket": engine.CalculateTypeBudgetStatus(
+				"aws:s3/bucket:Bucket", &config.ScopedBudget{Amount: 50, Currency: "USD"}, 24, basis),
+		},
+	}
+	result.OverallHealth = pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_CRITICAL
+	result.CriticalScopes = []string{"type:aws:ec2/instance:Instance"}
+	return result
+}
+
+type scopeFilterCase struct {
+	name, flag string
+	want       []string
+}
+
+// scopeFilterCases lists --budget-scope values and the scopes each selects.
+func scopeFilterCases() []scopeFilterCase {
+	return []scopeFilterCase{
+		{"all", "", []string{
+			"global", "provider:aws", "provider:azure", "tag:team:platform", "tag:env:prod",
+			"type:aws:ec2/instance:Instance", "type:aws:s3/bucket:Bucket",
+		}},
+		{"global", "global", []string{"global"}},
+		{"provider", "provider", []string{"provider:aws", "provider:azure"}},
+		{"provider-aws", "provider=aws", []string{"provider:aws"}},
+		{"provider-aws-upper", "provider=AWS", []string{"provider:aws"}},
+		{"tag", "tag", []string{"tag:team:platform", "tag:env:prod"}},
+		{"tag-selector", "tag=team:platform", []string{"tag:team:platform"}},
+		{"type", "type", []string{"type:aws:ec2/instance:Instance", "type:aws:s3/bucket:Bucket"}},
+		{"type-exact", "type=aws:ec2/instance:Instance", []string{"type:aws:ec2/instance:Instance"}},
+		{"global-type", "global,type", []string{
+			"global", "type:aws:ec2/instance:Instance", "type:aws:s3/bucket:Bucket",
+		}},
+		{"unrecognized", "bogus", []string{
+			"global", "provider:aws", "provider:azure", "tag:team:platform", "tag:env:prod",
+			"type:aws:ec2/instance:Instance", "type:aws:s3/bucket:Bucket",
+		}},
+	}
+}
+
+func TestBudgetScopeFilterIncludes(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range scopeFilterCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			filter := NewBudgetScopeFilter(tc.flag)
+			var got []string
+			for _, status := range scopeFilterFixture().AllScopes() {
+				if filter.Includes(status) {
+					got = append(got, status.ScopeIdentifier())
+				}
+			}
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestBudgetScopeFilterIncludesRejectsMissingInput(t *testing.T) {
+	t.Parallel()
+
+	aws := scopeFilterFixture().ByProvider["aws"]
+	var nilFilter *BudgetScopeFilter
+	assert.False(t, nilFilter.Includes(aws), "a nil filter selects nothing")
+	assert.False(t, NewBudgetScopeFilter("").Includes(nil), "a nil scope is never selected")
+	unknown := &engine.ScopedBudgetStatus{ScopeType: "unknown", ScopeKey: "aws"}
+	assert.False(t, NewBudgetScopeFilter("").Includes(unknown), "an unknown scope kind is never selected")
+}
+
+// TestScopedBudgetRenderParity pins cost projected's scoped output for every
+// filter value, so moving the selection rule into Includes cannot change it.
+func TestScopedBudgetRenderParity(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range scopeFilterCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			filter := NewBudgetScopeFilter(tc.flag)
+			var plain bytes.Buffer
+			require.NoError(t, renderPlainScopedBudget(&plain, scopeFilterFixture(), filter))
+			var styled bytes.Buffer
+			require.NoError(t, renderStyledScopedBudget(&styled, scopeFilterFixture(), filter, false))
+			got := plain.String() + "\n----- styled -----\n" + styled.String()
+
+			path := filepath.Join("testdata", "budget_scope_render", tc.name+".golden")
+			if os.Getenv("UPDATE_GOLDEN") != "" {
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
+				require.NoError(t, os.WriteFile(path, []byte(got), 0o600))
+			}
+			want, err := os.ReadFile(path)
+			require.NoError(t, err, "golden file %s missing; run UPDATE_GOLDEN=1", path)
+			assert.Equal(t, string(want), got)
+		})
+	}
 }

@@ -852,13 +852,8 @@ func (p *OverviewPipeline) deliverBudget(
 	p.fallbackBudget = false
 	p.mu.Unlock()
 	if p.cfg.budgetFallback && (br.result == nil || len(br.result.Budgets) == 0) {
-		cfg := config.GetGlobalConfig()
-		var budgetsCfg *config.BudgetsConfig
-		if cfg != nil {
-			budgetsCfg = cfg.Cost.Budgets
-		}
-		totalCost := sumOverviewProjectedCost(rows)
-		if configResult := engine.BuildConfigBudgetResult(ctx, budgetsCfg, totalCost); configResult != nil {
+		configResult := overviewConfigBudget(ctx, configuredBudgets(), rows, p.cfg.params.budgetScope)
+		if configResult != nil {
 			p.mu.Lock()
 			p.fallbackBudget = true
 			p.mu.Unlock()
@@ -885,13 +880,36 @@ func (p *OverviewPipeline) RefreshFallbackBudget(ctx context.Context, rows []eng
 	if !fallback || p.OnBudget == nil {
 		return
 	}
-	var budgetsCfg *config.BudgetsConfig
-	if cfg := config.GetGlobalConfig(); cfg != nil {
-		budgetsCfg = cfg.Cost.Budgets
-	}
-	if result := engine.BuildConfigBudgetResult(ctx, budgetsCfg, sumOverviewProjectedCost(rows)); result != nil {
+	if result := overviewConfigBudget(ctx, configuredBudgets(), rows, p.cfg.params.budgetScope); result != nil {
 		p.OnBudget(result, nil)
 	}
+}
+
+// configuredBudgets returns the merged config's budgets, or nil.
+func configuredBudgets() *config.BudgetsConfig {
+	if cfg := config.GetGlobalConfig(); cfg != nil {
+		return cfg.Cost.Budgets
+	}
+	return nil
+}
+
+// overviewConfigBudget evaluates the configured budgets against the overview
+// rows for display. With provider, tag, or type budgets it runs the scoped
+// evaluation the budget exit path runs, so shown health matches the exit
+// decision, and lists the scopes --budget-scope selects (every scope when
+// empty). With only a global budget it evaluates that budget against the
+// projected total. Returns nil when no budget is enabled.
+func overviewConfigBudget(
+	ctx context.Context,
+	budgetsCfg *config.BudgetsConfig,
+	rows []engine.OverviewRow,
+	scope string,
+) *engine.BudgetResult {
+	scoped := scopedBudgetResult(ctx, budgetsCfg, overviewBudgetSpend(rows), BudgetFlagOverrides{})
+	if scoped != nil {
+		return engine.BuildScopedBudgetResult(ctx, scoped, NewBudgetScopeFilter(scope).Includes)
+	}
+	return engine.BuildConfigBudgetResult(ctx, budgetsCfg, sumOverviewProjectedCost(rows))
 }
 
 // tuiOverviewLoader is the state-first TUI loading flow: stack export (or

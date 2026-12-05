@@ -566,3 +566,27 @@ func TestGolden_InitializingChecklist(t *testing.T) {
 
 	testGolden(t, "overview_initializing_checklist", sized.View().Content)
 }
+
+// TestGolden_DetailView_ScopedBudgets verifies the detail view's budget section
+// lists every configured scope in order when config scopes are shown.
+func TestGolden_DetailView_ScopedBudgets(t *testing.T) {
+	t.Parallel()
+
+	rows := []engine.OverviewRow{
+		{
+			URN:    "urn:pulumi:prod::myapp::aws:ec2/instance:Instance::web-server",
+			Type:   "aws:ec2/instance:Instance",
+			Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{
+				MonthlyCost: 76.00,
+				Currency:    "USD",
+			},
+		},
+	}
+
+	model := newGoldenModel(t, rows)
+	model.budgetLoaded = true
+	model.budgetResult = scopedTUIBudgetResult()
+	output := model.renderDetailViewForDay(goldenDayOfMonth)
+	testGolden(t, "detail_scoped_budgets", output)
+}

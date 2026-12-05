@@ -132,6 +132,32 @@ func NewBudgetScopeFilter(scopeFlag string) *BudgetScopeFilter {
 	return filter
 }
 
+// Includes reports whether the filter selects a scope: the scope's kind is
+// shown and, when the filter names keys for that kind, the scope's key is one
+// of them (case-insensitive). It is the one selection rule behind the
+// --budget-scope flag of cost projected and overview.
+func (f *BudgetScopeFilter) Includes(status *engine.ScopedBudgetStatus) bool {
+	if f == nil || status == nil {
+		return false
+	}
+	switch status.ScopeType {
+	case engine.ScopeTypeGlobal:
+		return f.ShowGlobal
+	case engine.ScopeTypeProvider:
+		return f.ShowProvider && selectsScopeKey(f.ProviderFilter, status.ScopeKey)
+	case engine.ScopeTypeTag:
+		return f.ShowTag && selectsScopeKey(f.TagFilter, status.ScopeKey)
+	case engine.ScopeTypeType:
+		return f.ShowType && selectsScopeKey(f.TypeFilter, status.ScopeKey)
+	}
+	return false
+}
+
+// selectsScopeKey reports whether key is selected by keys; no keys selects all.
+func selectsScopeKey(keys []string, key string) bool {
+	return len(keys) == 0 || containsIgnoreCase(keys, key)
+}
+
 // RenderScopedBudgetStatus renders the hierarchical scoped budget result to the writer.
 // Plain text wins over color. A non-terminal writer stays plain unless color was
 // forced, and high contrast recolors the styled box, like the global budget box.
@@ -211,7 +237,7 @@ func renderStyledScopedBudget(
 		}
 		content.WriteString(sectionStyle.Render("BY PROVIDER"))
 		content.WriteString("\n")
-		content.WriteString(renderProviderSection(result.ByProvider, filter.ProviderFilter, highContrast))
+		content.WriteString(renderProviderSection(result.ByProvider, filter, highContrast))
 		sectionsRendered++
 	}
 
@@ -222,7 +248,7 @@ func renderStyledScopedBudget(
 		}
 		content.WriteString(sectionStyle.Render("BY TAG"))
 		content.WriteString("\n")
-		content.WriteString(renderTagSection(result.ByTag, filter.TagFilter, highContrast))
+		content.WriteString(renderTagSection(result.ByTag, filter, highContrast))
 		sectionsRendered++
 	}
 
@@ -233,7 +259,7 @@ func renderStyledScopedBudget(
 		}
 		content.WriteString(sectionStyle.Render("BY TYPE"))
 		content.WriteString("\n")
-		content.WriteString(renderTypeSection(result.ByType, filter.TypeFilter, highContrast))
+		content.WriteString(renderTypeSection(result.ByType, filter, highContrast))
 	}
 
 	// Critical scopes warning
@@ -324,7 +350,7 @@ func writePlainProviderSectionWrapper(
 		return nil
 	}
 	return writePlainSection(w, "BY PROVIDER", "-----------", func() error {
-		return renderPlainProviderSection(w, providers, filter.ProviderFilter)
+		return renderPlainProviderSection(w, providers, filter)
 	})
 }
 
@@ -338,7 +364,7 @@ func writePlainTagSectionWrapper(
 		return nil
 	}
 	return writePlainSection(w, "BY TAG", "------", func() error {
-		return renderPlainTagSection(w, tags, filter.TagFilter)
+		return renderPlainTagSection(w, tags, filter)
 	})
 }
 
@@ -352,7 +378,7 @@ func writePlainTypeSectionWrapper(
 		return nil
 	}
 	return writePlainSection(w, "BY TYPE", "-------", func() error {
-		return renderPlainTypeSection(w, types, filter.TypeFilter)
+		return renderPlainTypeSection(w, types, filter)
 	})
 }
 
@@ -468,7 +494,7 @@ func renderPlainScopedStatusLine(w io.Writer, status *engine.ScopedBudgetStatus)
 // renderProviderSection renders the BY PROVIDER section content.
 func renderProviderSection(
 	providers map[string]*engine.ScopedBudgetStatus,
-	filterProviders []string,
+	filter *BudgetScopeFilter,
 	highContrast bool,
 ) string {
 	var content strings.Builder
@@ -481,12 +507,10 @@ func renderProviderSection(
 	sort.Strings(keys)
 
 	for _, key := range keys {
-		// Apply provider filter if specified
-		if len(filterProviders) > 0 && !containsIgnoreCase(filterProviders, key) {
+		status := providers[key]
+		if !filter.Includes(status) {
 			continue
 		}
-
-		status := providers[key]
 		labelStyle := lipgloss.NewStyle().Bold(true)
 		content.WriteString(labelStyle.Render(strings.ToUpper(key)))
 		content.WriteString("\n")
@@ -501,7 +525,7 @@ func renderProviderSection(
 func renderPlainProviderSection(
 	w io.Writer,
 	providers map[string]*engine.ScopedBudgetStatus,
-	filterProviders []string,
+	filter *BudgetScopeFilter,
 ) error {
 	keys := make([]string, 0, len(providers))
 	for key := range providers {
@@ -510,11 +534,10 @@ func renderPlainProviderSection(
 	sort.Strings(keys)
 
 	for _, key := range keys {
-		if len(filterProviders) > 0 && !containsIgnoreCase(filterProviders, key) {
+		status := providers[key]
+		if !filter.Includes(status) {
 			continue
 		}
-
-		status := providers[key]
 		if _, err := fmt.Fprintf(w, "%s:\n", strings.ToUpper(key)); err != nil {
 			return err
 		}
@@ -526,12 +549,11 @@ func renderPlainProviderSection(
 }
 
 // renderTagSection renders the BY TAG section content.
-func renderTagSection(tags []*engine.ScopedBudgetStatus, filterTags []string, highContrast bool) string {
+func renderTagSection(tags []*engine.ScopedBudgetStatus, filter *BudgetScopeFilter, highContrast bool) string {
 	var content strings.Builder
 
 	for _, status := range tags {
-		// Apply tag filter if specified
-		if len(filterTags) > 0 && !containsIgnoreCase(filterTags, status.ScopeKey) {
+		if !filter.Includes(status) {
 			continue
 		}
 
@@ -546,10 +568,9 @@ func renderTagSection(tags []*engine.ScopedBudgetStatus, filterTags []string, hi
 }
 
 // renderPlainTagSection renders the plain text BY TAG section.
-func renderPlainTagSection(w io.Writer, tags []*engine.ScopedBudgetStatus, filterTags []string) error {
+func renderPlainTagSection(w io.Writer, tags []*engine.ScopedBudgetStatus, filter *BudgetScopeFilter) error {
 	for _, status := range tags {
-		// Apply tag filter if specified
-		if len(filterTags) > 0 && !containsIgnoreCase(filterTags, status.ScopeKey) {
+		if !filter.Includes(status) {
 			continue
 		}
 
@@ -564,7 +585,11 @@ func renderPlainTagSection(w io.Writer, tags []*engine.ScopedBudgetStatus, filte
 }
 
 // renderTypeSection renders the BY TYPE section content.
-func renderTypeSection(types map[string]*engine.ScopedBudgetStatus, filterTypes []string, highContrast bool) string {
+func renderTypeSection(
+	types map[string]*engine.ScopedBudgetStatus,
+	filter *BudgetScopeFilter,
+	highContrast bool,
+) string {
 	var content strings.Builder
 
 	keys := make([]string, 0, len(types))
@@ -574,12 +599,10 @@ func renderTypeSection(types map[string]*engine.ScopedBudgetStatus, filterTypes 
 	sort.Strings(keys)
 
 	for _, key := range keys {
-		// Apply type filter if specified
-		if len(filterTypes) > 0 && !containsIgnoreCase(filterTypes, key) {
+		status := types[key]
+		if !filter.Includes(status) {
 			continue
 		}
-
-		status := types[key]
 		labelStyle := lipgloss.NewStyle().Bold(true)
 		content.WriteString(labelStyle.Render(key))
 		content.WriteString("\n")
@@ -594,7 +617,7 @@ func renderTypeSection(types map[string]*engine.ScopedBudgetStatus, filterTypes 
 func renderPlainTypeSection(
 	w io.Writer,
 	types map[string]*engine.ScopedBudgetStatus,
-	filterTypes []string,
+	filter *BudgetScopeFilter,
 ) error {
 	keys := make([]string, 0, len(types))
 	for key := range types {
@@ -603,12 +626,10 @@ func renderPlainTypeSection(
 	sort.Strings(keys)
 
 	for _, key := range keys {
-		// Apply type filter if specified
-		if len(filterTypes) > 0 && !containsIgnoreCase(filterTypes, key) {
+		status := types[key]
+		if !filter.Includes(status) {
 			continue
 		}
-
-		status := types[key]
 		if _, err := fmt.Fprintf(w, "%s:\n", key); err != nil {
 			return err
 		}

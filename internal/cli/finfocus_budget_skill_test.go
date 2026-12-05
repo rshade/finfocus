@@ -3,6 +3,7 @@ package cli
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -54,6 +55,7 @@ func TestFinfocusBudgetSkillDocumentsLiveContract(t *testing.T) {
 	assert.Contains(t, docs, "finfocus cost projected")
 	assert.Contains(t, docs, "finfocus cost actual")
 	assert.Contains(t, docs, "finfocus overview")
+	assertSkillDocumentsOverviewScopes(t, docs)
 
 	for _, cmd := range []*cobra.Command{
 		NewConfigInitCmd(), NewConfigListCmd(), NewConfigGetCmd(), NewConfigSetCmd(),
@@ -371,6 +373,28 @@ func assertBudgetFlags(t *testing.T, cmd *cobra.Command, persistent bool) {
 	scope := flags.Lookup("budget-scope")
 	require.NotNil(t, scope)
 	assert.Empty(t, scope.DefValue)
+}
+
+// assertSkillDocumentsOverviewScopes checks the skill's overview scope text
+// against the scope identifiers and selection the code produces.
+func assertSkillDocumentsOverviewScopes(t *testing.T, docs string) {
+	t.Helper()
+
+	scoped := overviewConfigBudget(context.Background(), fiveBudgetConfig(), scopedBudgetRows(), "provider,type")
+	require.NotNil(t, scoped)
+	health := engine.CalculateBudgetHealthResults(context.Background(), scoped.Budgets)
+	scopes := map[string]bool{}
+	for _, entry := range health {
+		scopes[entry.Scope] = true
+	}
+	for _, scope := range []string{"provider:aws", "type:aws:ec2/instance:Instance"} {
+		assert.True(t, scopes[scope], "overview lists %s", scope)
+		assert.Contains(t, docs, "`"+scope+"`")
+	}
+	assert.False(t, scopes["global"], "--budget-scope provider,type hides the global entry")
+	assert.Contains(t, docs, "`global`, `provider:aws`, `tag:team:platform`")
+	assert.Contains(t, docs, "It never changes the exit code or notifications")
+	assert.Contains(t, docs, "Plain `overview` prints the same\nbanner")
 }
 
 func readBudgetSkill(t *testing.T) string {

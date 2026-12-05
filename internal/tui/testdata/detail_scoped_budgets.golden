@@ -1,0 +1,41 @@
+╭────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ RESOURCE DETAIL                                                                                │
+│                                                                                                │
+│ URN:    urn:pulumi:prod::myapp::aws:ec2/instance:Instance::web-server                          │
+│ Type:   aws:ec2/instance:Instance                                                              │
+│ Status: active                                                                                 │
+│                                                                                                │
+│ PROJECTED COST (Monthly)                                                                       │
+│   Total: $76.00                                                                                │
+│                                                                                                │
+│ BUDGET STATUS                                                                                  │
+│   OK  Global Budget                                                                            │
+│     Limit:       $500.00                                                                       │
+│     Spend:       $100.00                                                                       │
+│     Forecasted:  $100.00                                                                       │
+│     Utilization: 20.0%                                                                         │
+│                                                                                                │
+│   OK  Provider: aws                                                                            │
+│     Limit:       $300.00                                                                       │
+│     Spend:       $100.00                                                                       │
+│     Forecasted:  $100.00                                                                       │
+│     Utilization: 33.3%                                                                         │
+│                                                                                                │
+│   OK  Tag: team:platform                                                                       │
+│     Limit:       $100.00                                                                       │
+│     Spend:       $76.00                                                                        │
+│     Forecasted:  $76.00                                                                        │
+│     Utilization: 76.0%                                                                         │
+│     ALERT: 50% threshold triggered (THRESHOLD_TYPE_ACTUAL)                                     │
+│                                                                                                │
+│   CRITICAL  Type: aws:ec2/instance:Instance                                                    │
+│     Limit:       $80.00                                                                        │
+│     Spend:       $76.00                                                                        │
+│     Forecasted:  $76.00                                                                        │
+│     Utilization: 95.0%                                                                         │
+│     ALERT: 50% threshold triggered (THRESHOLD_TYPE_ACTUAL)                                     │
+│     ALERT: 80% threshold triggered (THRESHOLD_TYPE_ACTUAL)                                     │
+│                                                                                                │
+│                                                                                                │
+│ Press ESC to return                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────╯

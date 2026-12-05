@@ -902,6 +902,11 @@ Budgets:
 - A command that evaluates scoped budgets must fill `budgetSpend.Tags`
   (`engine.BudgetTagIndex`), or tag budgets read $0 (#2319). `cost actual`
   evaluates ungrouped results.
+- Overview config budgets (`specs/2280-overview-scoped-budgets/`) go through
+  `overviewConfigBudget` → `scopedBudgetResult`, the evaluation the exit code
+  uses; never evaluate a scope a second way for display. `--budget-scope` is
+  display only, and `BudgetScopeFilter.Includes` is the one selection rule.
+  The footer reads `BudgetResult.Headline`, never a sum of overlapping scopes.
 
 Recommendations:
 

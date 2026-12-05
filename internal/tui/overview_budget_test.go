@@ -1,12 +1,17 @@
 package tui
 
 import (
+	"context"
+	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 
+	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 )
 
@@ -329,4 +334,52 @@ func TestRenderDetailBudgetStatus(t *testing.T) {
 			}
 		})
 	}
+}
+
+func scopedTUIBudgetResult() *engine.BudgetResult {
+	basis := engine.SpendBasisFullPeriod
+	global := engine.CalculateProviderBudgetStatus("", &config.ScopedBudget{Amount: 500, Currency: "USD"}, 100, basis)
+	global.ScopeType = engine.ScopeTypeGlobal
+	tag := config.TagBudget{Selector: "team:platform", ScopedBudget: config.ScopedBudget{Amount: 100}}
+	scoped := &engine.ScopedBudgetResult{
+		Global: global,
+		ByProvider: map[string]*engine.ScopedBudgetStatus{
+			"aws": engine.CalculateProviderBudgetStatus("aws", &config.ScopedBudget{Amount: 300}, 100, basis),
+		},
+		ByTag: []*engine.ScopedBudgetStatus{engine.CalculateTagBudgetStatus(&tag, 76, basis)},
+		ByType: map[string]*engine.ScopedBudgetStatus{
+			"aws:ec2/instance:Instance": engine.CalculateTypeBudgetStatus(
+				"aws:ec2/instance:Instance", &config.ScopedBudget{Amount: 80}, 76, basis),
+		},
+	}
+	return engine.BuildScopedBudgetResult(context.Background(), scoped, nil)
+}
+
+func TestRenderBudgetFooter_ScopedConfigUsesGlobal(t *testing.T) {
+	t.Parallel()
+
+	result := scopedTUIBudgetResult()
+	require.NotNil(t, result)
+	footer := ansi.Strip(renderBudgetFooter(testModelWithBudget(result)))
+	assert.Equal(t, "Budget: CRITICAL $100.00 / $500.00 (20.0%)", footer)
+
+	hidden := *result
+	hidden.Budgets = nil
+	footer = ansi.Strip(renderBudgetFooter(testModelWithBudget(&hidden)))
+	assert.Equal(t, "Budget: CRITICAL $100.00 / $500.00 (20.0%)", footer,
+		"a selection that lists no entry keeps the global footer")
+	assert.Empty(t, renderDetailBudgetStatus(testModelWithBudget(&hidden)))
+}
+
+func TestRenderDetailBudgetStatus_EveryScope(t *testing.T) {
+	t.Parallel()
+
+	detail := ansi.Strip(renderDetailBudgetStatus(testModelWithBudget(scopedTUIBudgetResult())))
+	for _, name := range []string{
+		"Global Budget", "Provider: aws", "Tag: team:platform", "Type: aws:ec2/instance:Instance",
+	} {
+		assert.Contains(t, detail, name)
+	}
+	assert.Less(t, strings.Index(detail, "Global Budget"), strings.Index(detail, "Provider: aws"))
+	assert.Less(t, strings.Index(detail, "Tag: team:platform"), strings.Index(detail, "Type: aws:ec2"))
 }

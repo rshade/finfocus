@@ -72,6 +72,9 @@ type overviewParams struct {
 // --pulumi-state / --pulumi-json inputs, and is configured with flags for date range, adapter,
 // output format, resource filtering, interactive/plain mode, pagination, confirmation behavior,
 // and budget controls (exit-on-threshold, exit-code, notify, budget-scope).
+// --budget-scope selects which configured budget scopes the JSON, interactive,
+// and plain output list, with cost projected's syntax; it never changes exit
+// codes or notifications and never filters plugin budgets.
 func NewOverviewCmd() *cobra.Command {
 	var params overviewParams
 
@@ -106,6 +109,10 @@ for existing state without running a plan.`,
 
   # Non-interactive plain text output
   finfocus overview --plain --yes
+
+  # List only the provider and type budgets (display only; exit codes still
+  # evaluate every configured budget)
+  finfocus overview --plain --yes --budget-scope provider,type
 
   # Fast cost-only overview (skip pulumi preview)
   finfocus overview --state-only`,
@@ -343,13 +350,15 @@ func finalizeOverviewOutput(
 		return renderErr
 	}
 
-	// Budget evaluation (non-TTY path only).
+	// Budget evaluation (non-TTY path only). Plain table output also prints the
+	// budget block cost projected prints, filtered by --budget-scope.
 	overrides := applyOverviewBudgetFlags(cmd, params)
 	spend := overviewBudgetSpend(result.Rows)
 	if overviewUsesTerraform(params) {
 		recordTerraformProjection(ctx, cmd, spend.Results)
 	}
-	if budgetErr := evaluateBudgetStatusWithoutRender(cmd, spend, overrides); budgetErr != nil {
+	renderBudget := params.output == outputFormatTable
+	if budgetErr := evaluateBudgetStatusWithRender(cmd, spend, renderBudget, overrides); budgetErr != nil {
 		audit.logFailure(ctx, budgetErr)
 		return toAxExitError(ctx, budgetErr)
 	}
