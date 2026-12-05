@@ -2189,6 +2189,8 @@ func observationsFromProto(points []proto.ActualCostPoint) []DailyObservation {
 // human-readable Notes for an actual cost result over the [from, to] time window.
 // It is shared by the per-resource and batch actual-cost paths so both produce
 // identical derived fields.
+// Monthly projects the exact elapsed hours to a 730-hour month; DailyCosts
+// retains one averaged bucket per whole day.
 func deriveActualCostWindow(
 	totalCost float64, from, to time.Time,
 ) (float64, float64, []float64, string) {
@@ -2207,10 +2209,7 @@ func deriveActualCostWindow(
 
 	// Calculate monthly projection, avoiding divide by zero
 	var monthly float64
-	if totalDays > 0 {
-		monthly = totalCost * avgDaysPerMonth / float64(totalDays)
-	} else if totalHours > 0 {
-		// If less than a day, project based on hourly rate
+	if totalHours > 0 {
 		monthly = (totalCost / totalHours) * hoursPerMonth
 	}
 

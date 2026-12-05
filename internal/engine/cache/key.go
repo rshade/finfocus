@@ -57,10 +57,11 @@ func BuildProjectedKey(provider, resourceType, region, sku string) string {
 // name a sub-day window that a whole-day request now formats identically. The
 // version keeps any of those entries from being read. Bump it whenever what an
 // actual key identifies changes.
-const actualKeyFormat = "actual-v2"
+// Version 3 also invalidates monthly projections derived from truncated days.
+const actualKeyFormat = "actual-v3"
 
 // BuildActualKey constructs a key for whole-query actual cost caching.
-// Format: actual/{provider}/{types}/{from}/{to}/{filter-hash}/actual-v2
+// Format: actual/{provider}/{types}/{from}/{to}/{filter-hash}/actual-v3
 // Each bound is written in UTC by actualKeyBound, so the time of day is part of
 // the key and equal instants in different zones share an entry.
 // Empty segments use "_" as a placeholder to ensure fixed-position keys

@@ -19,6 +19,34 @@ import (
 	"github.com/rshade/finfocus/internal/proto"
 )
 
+func TestActualCacheMissesWholeDayProjectionEntries(t *testing.T) {
+	t.Parallel()
+
+	request := ActualCostRequest{
+		Resources:        []ResourceDescriptor{{Type: "aws:ec2:Instance", ID: "i-1", Provider: "aws"}},
+		From:             time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC),
+		To:               time.Date(2026, 3, 2, 23, 54, 0, 0, time.UTC),
+		FallbackEstimate: true,
+	}
+	key := generateActualCostCacheKey(request)
+	oldKey := strings.Replace(key, "/actual-v3", "/actual-v2", 1)
+	mc := newMockCache(true)
+	mc.preloadResults(oldKey, []CostResult{{
+		ResourceType: "aws:ec2:Instance",
+		ResourceID:   "i-1",
+		Adapter:      "aws-public",
+		Currency:     "USD",
+		Monthly:      121.3119232,
+	}})
+	eng := New(nil, nil)
+	eng.cache = mc
+
+	results, err := eng.GetActualCostWithOptionsAndErrors(context.Background(), request)
+	require.NoError(t, err)
+	require.Len(t, results.Results, 1)
+	assert.NotContains(t, results.Results[0].Adapter, "(cached)")
+}
+
 func TestProjectedCacheMissesPreGrowthEntries(t *testing.T) {
 	t.Parallel()
 	resource := ResourceDescriptor{
@@ -597,7 +625,7 @@ func TestActualCostCacheIntegration(t *testing.T) {
 		// The pre-fix key had no version segment and wrote every bound as a
 		// date, so a 2026-11-01T00:00Z..2026-11-11T12:00Z window was stored
 		// under exactly this key.
-		preFixKey := strings.TrimSuffix(generateActualCostCacheKey(request), "/actual-v2")
+		preFixKey := strings.TrimSuffix(generateActualCostCacheKey(request), "/actual-v3")
 		require.NotEqual(t, generateActualCostCacheKey(request), preFixKey)
 		mc.preloadResults(preFixKey, []CostResult{{
 			ResourceType: "aws:ec2:Instance", ResourceID: "i-1", Adapter: "aws-public", Currency: "USD", TotalCost: 999,
