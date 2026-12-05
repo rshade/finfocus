@@ -51,7 +51,11 @@ func NewCostPushCmd() *cobra.Command {
 		Long: `Compute deployed-state projected and month-to-date costs using the same
 calculations as 'finfocus overview --state-only' and publish them to Pulumi Cloud
 as stack tags (finfocus:projected, finfocus:mtd, finfocus:unpriced) and a
-finfocus-cost stack annotation.`,
+finfocus-cost stack annotation.
+
+Use --project-dir to discover and price a Pulumi project outside the working
+directory. Without it, discovery starts in the working directory.
+FINFOCUS_PROJECT_DIR selects configuration only.`,
 		Example: `  # Publish deployed costs for the current stack
   finfocus cost push
 
@@ -59,7 +63,10 @@ finfocus-cost stack annotation.`,
   finfocus cost push --dry-run
 
   # Publish a specific stack as JSON
-  finfocus cost push --stack prod --output json`,
+  finfocus cost push --stack prod --output json
+
+  # Preview costs for a project in another directory
+  finfocus cost push --project-dir ./infra --stack prod --dry-run`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runCostPush(cmd, costPushDeps{})
@@ -121,7 +128,8 @@ func runCostPush(cmd *cobra.Command, deps costPushDeps) error {
 	}
 	if deps.resolveTarget == nil {
 		deps.resolveTarget = func(resolveCtx context.Context, flag string) (esc.Session, pulumicloud.StackRef, error) {
-			return resolveDefaultCostPushTarget(resolveCtx, flag, deps.httpClient)
+			projectDir, _ := cmd.Flags().GetString("project-dir")
+			return resolveDefaultCostPushTarget(resolveCtx, flag, projectDir, deps.httpClient)
 		}
 	}
 	if deps.gatherState == nil {
@@ -167,11 +175,13 @@ func executeCostPush(
 
 	now := deps.now().UTC()
 	dateRange := utcMTDWindow(now)
+	projectDir, _ := cmd.Flags().GetString("project-dir")
 	params := overviewParams{
-		stack:     stackFlag,
-		stateOnly: true,
-		output:    output,
-		cfg:       config.New(),
+		projectDir: projectDir,
+		stack:      stackFlag,
+		stateOnly:  true,
+		output:     output,
+		cfg:        config.New(),
 	}
 
 	log.Info().
@@ -234,10 +244,13 @@ func executeCostPush(
 
 func resolveDefaultCostPushTarget(
 	ctx context.Context,
-	stackFlag string,
+	stackFlag, startDir string,
 	httpClient *http.Client,
 ) (esc.Session, pulumicloud.StackRef, error) {
-	source, srcErr := DetectProjectSource(".")
+	if startDir == "" {
+		startDir = "."
+	}
+	source, srcErr := DetectProjectSource(startDir)
 	if srcErr != nil {
 		return esc.Session{}, pulumicloud.StackRef{}, toValidationError(
 			ctx, fmt.Errorf("pulumi project required for cost push: %w", srcErr),
@@ -249,7 +262,7 @@ func resolveDefaultCostPushTarget(
 		)
 	}
 
-	projectDir, err := pulumi.FindProject(".")
+	projectDir, err := pulumi.FindProject(startDir)
 	if err != nil {
 		return esc.Session{}, pulumicloud.StackRef{}, toValidationError(
 			ctx, fmt.Errorf("find Pulumi project: %w", err),

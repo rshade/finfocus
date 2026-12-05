@@ -322,13 +322,22 @@ func buildAltIDIndex(
 // Pulumi binary cannot be found, the project directory cannot be located, or the current
 // stack cannot be determined.
 func detectPulumiProject(ctx context.Context, stack string) (string, string, error) {
+	return detectPulumiProjectFrom(ctx, stack, ".")
+}
+
+// detectPulumiProjectFrom starts discovery at startDir; an empty directory uses
+// the working directory.
+func detectPulumiProjectFrom(ctx context.Context, stack, startDir string) (string, string, error) {
 	log := logging.FromContext(ctx)
 
 	if _, binErr := pulumidetect.FindBinary(); binErr != nil {
 		return "", "", fmt.Errorf("find pulumi binary: %w", binErr)
 	}
 
-	projectDir, err := pulumidetect.FindProject(".")
+	if startDir == "" {
+		startDir = "."
+	}
+	projectDir, err := pulumidetect.FindProject(startDir)
 	if err != nil {
 		return "", "", fmt.Errorf("find pulumi project: %w", err)
 	}

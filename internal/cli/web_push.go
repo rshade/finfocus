@@ -104,7 +104,7 @@ func (d *webData) initPushTarget(ctx context.Context) {
 		return
 	}
 	target := &pushTarget{usageProfile: config.UsageProfileLabel(profile)}
-	target.session, target.ref, err = resolveDefaultCostPushTarget(ctx, d.params.stack, p.httpClient)
+	target.session, target.ref, err = resolveDefaultCostPushTarget(ctx, d.params.stack, d.params.projectDir, p.httpClient)
 	switch {
 	case errors.Is(err, writers.ErrPermissionDenied):
 		target.err = err

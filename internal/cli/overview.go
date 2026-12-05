@@ -40,6 +40,7 @@ const overviewOperationReplace = "replace"
 
 // overviewParams holds the parameters for the overview command.
 type overviewParams struct {
+	projectDir     string
 	pulumiJSON     string
 	pulumiState    string
 	terraformPlan  string
@@ -1557,7 +1558,11 @@ func overviewTerraformSource(params overviewParams) (string, bool, error) {
 	if params.pulumiJSON != "" || params.pulumiState != "" {
 		return "", false, nil
 	}
-	source, err := DetectProjectSource(".")
+	startDir := params.projectDir
+	if startDir == "" {
+		startDir = "."
+	}
+	source, err := DetectProjectSource(startDir)
 	if err != nil {
 		return "", false, fmt.Errorf("auto-detecting Pulumi project or Terraform root: %w", err)
 	}
@@ -1665,7 +1670,7 @@ func loadOverviewSnapshot(
 		source.ProjectDir, _ = pulumidetect.FindProject(".")
 	}
 	if source.StatePath == "" && source.PlanPath == "" {
-		dir, stack, err := detectPulumiProject(ctx, source.Stack)
+		dir, stack, err := detectPulumiProjectFrom(ctx, source.Stack, params.projectDir)
 		if err != nil {
 			return nil, fmt.Errorf("auto-detecting Pulumi project: %w", err)
 		}
