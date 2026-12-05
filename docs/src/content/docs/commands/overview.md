@@ -143,10 +143,14 @@ is no budget.
 
 When no plugin returns a budget, JSON output applies the budgets in
 `cost.budgets` in the config, the same fallback the interactive dashboard and
-`--web` use. `budgets` then lists one entry per configured scope, in the order
+`--web` use. `budgets` then lists one entry per enabled scope, in the order
 global, providers, tags, types, and each entry's `scope` names it (`global`,
-`provider:aws`, `tag:team:platform`, `type:aws:ec2/instance:Instance`). Each
-entry's health is the health `--exit-on-threshold` evaluates. Because one
+`provider:aws`, `tag:team:platform`, `type:aws:ec2/instance:Instance`). A
+scope with `amount: 0` is off and isn't listed. Each entry's health is the
+health `--exit-on-threshold` evaluates, except when the rows mix
+currencies. Mixed currencies aren't supported: the display counts every
+amount in the global budget's currency, while `--exit-on-threshold` and
+budget notifications skip evaluation. Because one
 resource counts toward several scopes, `budgetDisplay` takes its spend and
 limit from the global budget, and its health is the worst across every
 configured scope. Plugin budgets have no `scope`.
