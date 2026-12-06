@@ -627,8 +627,11 @@ Settings, ESC, and secrets:
   key names the key and omits the submitted text. The catalog follows the
   process that is running, including the last process in a replacement chain
   and one that replaced a process which did not announce its port. An
-  identical advertisement retries a catalog write that failed. Catalog writes
-  merge one plugin at a time under the config file lock (#2338).
+  identical advertisement retries a catalog write that failed. A plugin
+  number is left unchanged when the submitted text is the same exact value,
+  such as `1e3` and `1000`. That comparison uses rationals, so a large
+  integer is not rounded. Catalog writes merge one plugin at a time under
+  the config file lock (#2338).
 - `NewClient` injects settings before `Launcher.Start`: `descriptor.env`, or
   `pluginhost.GenericPluginEnv` (`FINFOCUS_PLUGIN_<NAME>_<KEY>`) with no
   descriptor. A parent value already set, including empty, is left alone. The

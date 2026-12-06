@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
@@ -374,9 +376,11 @@ func writeSetting(
 		return DiffEntry{}, true, nil
 	}
 	afterText := string(literal)
+	// formatStored parses numbers as float64. Two different large integers can
+	// share that text, so a number sameStoredValue rejected is still written.
 	if conceal {
 		afterText = "replaced"
-	} else if beforeText == afterText {
+	} else if beforeText == afterText && !isExactNumber(encoded) {
 		return DiffEntry{}, true, nil
 	}
 	if err = setAtPointer(value, pointer, literal); err != nil {
@@ -398,13 +402,14 @@ func sameStoredValue(before *hujson.Value, encoded any) bool {
 	}
 	cloned := before.Clone()
 	cloned.Standardize()
-	// UseNumber keeps a large integer exact. json.Unmarshal into any would
-	// round it through float64 and hide a real change.
 	decoder := json.NewDecoder(bytes.NewReader(cloned.Pack()))
 	decoder.UseNumber()
 	var decoded any
 	if err := decoder.Decode(&decoded); err != nil {
 		return false
+	}
+	if equal, both := sameNumber(decoded, encoded); both {
+		return equal
 	}
 	left, err := json.Marshal(decoded)
 	if err != nil {
@@ -414,7 +419,45 @@ func sameStoredValue(before *hujson.Value, encoded any) bool {
 	if err != nil {
 		return false
 	}
-	return string(left) == string(right)
+	return bytes.Equal(left, right)
+}
+
+// sameNumber reports whether both values are numbers and whether those numbers
+// are equal. 1e3 and 1000 match. A large integer is not rounded through float64.
+func sameNumber(left, right any) (bool, bool) {
+	l, lok := exactRatio(left)
+	r, rok := exactRatio(right)
+	if !lok || !rok {
+		return false, false
+	}
+	return l.Cmp(r) == 0, true
+}
+
+func isExactNumber(value any) bool {
+	_, ok := exactRatio(value)
+	return ok
+}
+
+func exactRatio(value any) (*big.Rat, bool) {
+	switch typed := value.(type) {
+	case json.Number:
+		return new(big.Rat).SetString(typed.String())
+	case int:
+		return new(big.Rat).SetInt64(int64(typed)), true
+	case int64:
+		return new(big.Rat).SetInt64(typed), true
+	case float64:
+		if math.IsNaN(typed) || math.IsInf(typed, 0) {
+			return nil, false
+		}
+		literal, err := json.Marshal(typed)
+		if err != nil {
+			return nil, false
+		}
+		return new(big.Rat).SetString(string(literal))
+	default:
+		return nil, false
+	}
 }
 
 func formatStored(value *hujson.Value, secret bool) string {
