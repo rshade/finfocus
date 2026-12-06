@@ -33,22 +33,23 @@ func actualBudgetSpend(
 	window actualWindow,
 	shownRequest engine.ActualCostRequest,
 	shown []engine.CostResult,
+	shownErrors int,
 ) (budgetSpend, error) {
 	if !budgetConfigured() {
 		return budgetSpend{Results: shown, Total: sumTotalCosts(shown), Basis: engine.SpendBasisMonthToDate}, nil
 	}
 	return monthToDateSpend(ctx, cmd.ErrOrStderr(), fetcher, window.params, window.request,
-		shownRequest, shown, time.Now())
+		shownRequest, shown, shownErrors, time.Now())
 }
 
 // monthToDateSpend reuses shown when the shown window already covers the month
 // to date. Shown rows stay per resource when the command groups them for
 // display. Otherwise it prices a request built for [first of the month at
 // local midnight, now]. The local zone is the one the budget forecast takes
-// the day of month from. Resources the month-to-date query could not price
-// are reported on warn, as the shown query's are in its table, and the budget
-// is still evaluated. Tag budgets match the tags of the resources the priced
-// request held.
+// the day of month from. Resources the reused shown query or the month-to-date
+// query could not price are reported on warn, and the budget is still
+// evaluated. Tag budgets match the tags of the resources the priced request
+// held.
 func monthToDateSpend(
 	ctx context.Context,
 	warn io.Writer,
@@ -57,10 +58,12 @@ func monthToDateSpend(
 	requestFor windowRequest,
 	shownRequest engine.ActualCostRequest,
 	shown []engine.CostResult,
+	shownErrors int,
 	now time.Time,
 ) (budgetSpend, error) {
 	monthStart := startOfMonth(now)
 	if isMonthToDateWindow(params, shownRequest.From, monthStart) {
+		warnIncompleteBudgetSpend(warn, shownErrors)
 		return budgetSpend{
 			Results: shown,
 			Total:   sumTotalCosts(shown),
@@ -78,10 +81,7 @@ func monthToDateSpend(
 	if err != nil {
 		return budgetSpend{}, fmt.Errorf("fetching month-to-date actual costs for the budget: %w", err)
 	}
-	if failed := len(priced.Errors); failed > 0 {
-		fmt.Fprintf(warn, "Warning: %d resource(s) could not be priced for the month-to-date budget; "+
-			"budget totals may be incomplete.\n", failed)
-	}
+	warnIncompleteBudgetSpend(warn, len(priced.Errors))
 	return budgetSpend{
 		Results: priced.Results,
 		Total:   sumTotalCosts(priced.Results),
@@ -90,6 +90,13 @@ func monthToDateSpend(
 		Period: fmt.Sprintf("%s to %s (month to date)",
 			monthStart.Format(time.DateOnly), now.Format(time.DateOnly)),
 	}, nil
+}
+
+func warnIncompleteBudgetSpend(warn io.Writer, failed int) {
+	if failed > 0 {
+		fmt.Fprintf(warn, "Warning: %d resource(s) could not be priced for the month-to-date budget; "+
+			"budget totals may be incomplete.\n", failed)
+	}
 }
 
 // startOfMonth is local midnight on the first of now's month, where the

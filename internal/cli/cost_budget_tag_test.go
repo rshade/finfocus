@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"testing"
@@ -177,7 +178,7 @@ func TestMonthToDateSpendCarriesTagsOfThePricedRequest(t *testing.T) {
 		shown := engine.ActualCostRequest{From: startOfMonth(now), Resources: tagged("shown")}
 
 		spend, err := monthToDateSpend(context.Background(), io.Discard, &windowFetcher{}, costActualParams{},
-			requestFor, shown, nil, now)
+			requestFor, shown, nil, 0, now)
 
 		require.NoError(t, err)
 		assert.Equal(t, map[string]map[string]string{"urn:web": {"team": "shown"}}, spend.Tags)
@@ -188,7 +189,7 @@ func TestMonthToDateSpendCarriesTagsOfThePricedRequest(t *testing.T) {
 		shown := engine.ActualCostRequest{From: now.AddDate(0, -3, 0), Resources: tagged("shown")}
 
 		spend, err := monthToDateSpend(context.Background(), io.Discard, &windowFetcher{}, costActualParams{},
-			requestFor, shown, nil, now)
+			requestFor, shown, nil, 0, now)
 
 		require.NoError(t, err)
 		assert.Equal(t, map[string]map[string]string{"urn:web": {"team": "month"}}, spend.Tags)
@@ -240,12 +241,37 @@ func TestMonthToDateSpendReusesPerResourceRowsWhenGrouped(t *testing.T) {
 		shown := engine.ActualCostRequest{
 			From: startOfMonth(now), GroupBy: "type", Resources: resources,
 		}
+		var warn bytes.Buffer
 
-		spend, err := monthToDateSpend(context.Background(), io.Discard, fetcher, costActualParams{},
-			requestFor, shown, shownResults, now)
+		spend, err := monthToDateSpend(context.Background(), &warn, fetcher, costActualParams{},
+			requestFor, shown, shownResults, 0, now)
 
 		require.NoError(t, err)
 		assert.Empty(t, fetcher.requests)
+		assert.Empty(t, warn.String())
+		assert.Equal(t, shownResults, spend.Results)
+		assert.InDelta(t, 12.0, spend.Total, 1e-9)
+		assert.Equal(t, map[string]map[string]string{"urn:web": {"team": "shown"}}, spend.Tags)
+	})
+
+	t.Run("grouped month to date warns when shown query had pricing errors", func(t *testing.T) {
+		t.Parallel()
+		fetcher := &windowFetcher{}
+		requestFor := windowRequest(func(_ context.Context, from, to time.Time) (engine.ActualCostRequest, error) {
+			return engine.ActualCostRequest{From: from, To: to, GroupBy: "type"}, nil
+		})
+		shown := engine.ActualCostRequest{
+			From: startOfMonth(now), GroupBy: "type", Resources: resources,
+		}
+		var warn bytes.Buffer
+
+		spend, err := monthToDateSpend(context.Background(), &warn, fetcher, costActualParams{},
+			requestFor, shown, shownResults, 2, now)
+
+		require.NoError(t, err)
+		assert.Empty(t, fetcher.requests)
+		assert.Equal(t, "Warning: 2 resource(s) could not be priced for the month-to-date budget; "+
+			"budget totals may be incomplete.\n", warn.String())
 		assert.Equal(t, shownResults, spend.Results)
 		assert.InDelta(t, 12.0, spend.Total, 1e-9)
 		assert.Equal(t, map[string]map[string]string{"urn:web": {"team": "shown"}}, spend.Tags)
@@ -262,7 +288,7 @@ func TestMonthToDateSpendReusesPerResourceRowsWhenGrouped(t *testing.T) {
 		}
 
 		_, err := monthToDateSpend(context.Background(), io.Discard, fetcher, costActualParams{},
-			requestFor, shown, shownResults, now)
+			requestFor, shown, shownResults, 0, now)
 
 		require.NoError(t, err)
 		require.Len(t, fetcher.requests, 1)

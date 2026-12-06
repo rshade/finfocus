@@ -245,7 +245,9 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 	log.Info().Ctx(ctx).Str("operation", "cost_actual").Int("result_count", len(resultWithErrors.Results)).
 		Dur("duration_ms", time.Since(audit.start)).Msg("actual cost calculation complete")
 
-	spend, spendErr := actualBudgetSpend(ctx, cmd, eng, window, request, resultWithErrors.Results)
+	spend, spendErr := actualBudgetSpend(
+		ctx, cmd, eng, window, request, resultWithErrors.Results, len(resultWithErrors.Errors),
+	)
 	if spendErr != nil {
 		audit.logFailure(ctx, spendErr)
 		return toAxExitError(ctx, checkBudgetExit(cmd, nil, spendErr))

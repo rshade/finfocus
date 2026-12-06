@@ -550,6 +550,87 @@ func TestAggregateResultsFunction(t *testing.T) {
 	assert.Contains(t, aggregated.Notes, "2 resources")
 }
 
+func TestAggregateResultsPreservesHistoryImport(t *testing.T) {
+	t.Parallel()
+
+	t.Run("preserves status without summing unreadable counts or aliasing inputs", func(t *testing.T) {
+		t.Parallel()
+
+		status := &engine.HistoryImportStatus{Incomplete: true, UnreadableUpdates: 2}
+		results := []engine.CostResult{
+			{ResourceType: "aws:ec2/instance:Instance", ResourceID: "i-1", TotalCost: 10, HistoryImport: status},
+			{ResourceType: "aws:ec2/instance:Instance", ResourceID: "i-2", TotalCost: 20, HistoryImport: status},
+		}
+
+		aggregated := engine.AggregateResultsInternal(results, "aws:ec2/instance:Instance")
+		require.NotNil(t, aggregated.HistoryImport)
+		assert.Equal(t, engine.HistoryImportStatus{Incomplete: true, UnreadableUpdates: 2}, *aggregated.HistoryImport)
+
+		aggregated.HistoryImport.UnreadableUpdates = 99
+		assert.Equal(t, 2, results[0].HistoryImport.UnreadableUpdates)
+	})
+
+	t.Run("preserves status when only a non-first row carries it", func(t *testing.T) {
+		t.Parallel()
+
+		results := []engine.CostResult{
+			{ResourceType: "aws:ec2/instance:Instance", ResourceID: "i-1", TotalCost: 10},
+			{
+				ResourceType:  "aws:ec2/instance:Instance",
+				ResourceID:    "i-2",
+				TotalCost:     20,
+				HistoryImport: &engine.HistoryImportStatus{Incomplete: true, UnreadableUpdates: 3},
+			},
+		}
+
+		aggregated := engine.AggregateResultsInternal(results, "aws:ec2/instance:Instance")
+		require.NotNil(t, aggregated.HistoryImport)
+		assert.Equal(t, engine.HistoryImportStatus{Incomplete: true, UnreadableUpdates: 3}, *aggregated.HistoryImport)
+	})
+
+	t.Run("leaves HistoryImport nil when all rows are nil", func(t *testing.T) {
+		t.Parallel()
+
+		results := []engine.CostResult{
+			{ResourceType: "aws:ec2/instance:Instance", ResourceID: "i-1", TotalCost: 10},
+			{ResourceType: "aws:ec2/instance:Instance", ResourceID: "i-2", TotalCost: 20},
+		}
+
+		aggregated := engine.AggregateResultsInternal(results, "aws:ec2/instance:Instance")
+		assert.Nil(t, aggregated.HistoryImport)
+	})
+}
+
+func TestDisplayActualResultsPreservesHistoryImport(t *testing.T) {
+	t.Parallel()
+
+	status := &engine.HistoryImportStatus{Incomplete: true, UnreadableUpdates: 2}
+	results := []engine.CostResult{
+		{
+			ResourceType:  "aws:ec2/instance:Instance",
+			ResourceID:    "i-1",
+			Currency:      "USD",
+			TotalCost:     10,
+			HistoryImport: status,
+		},
+		{
+			ResourceType:  "aws:ec2/instance:Instance",
+			ResourceID:    "i-2",
+			Currency:      "USD",
+			TotalCost:     20,
+			HistoryImport: status,
+		},
+	}
+
+	for _, groupBy := range []engine.GroupBy{engine.GroupByType, engine.GroupByProvider} {
+		grouped := engine.DisplayActualResults(results, groupBy)
+		require.Len(t, grouped, 1)
+		assert.Equal(t, "aggregated-2-resources", grouped[0].ResourceID)
+		require.NotNil(t, grouped[0].HistoryImport)
+		assert.Equal(t, *status, *grouped[0].HistoryImport)
+	}
+}
+
 func TestCreateCrossProviderAggregation(t *testing.T) {
 	t.Parallel()
 

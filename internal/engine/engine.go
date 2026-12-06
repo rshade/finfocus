@@ -2917,18 +2917,12 @@ func (e *Engine) GroupResults(results []CostResult, groupBy GroupBy) []CostResul
 	return grouped
 }
 
-// AggregateResultsInternal aggregates multiple CostResult entries into a single CostResult.
-// AggregateResultsInternal sums numeric totals (Monthly, Hourly, TotalCost), merges breakdown maps
-// by summing values for matching keys, and combines daily cost series by aligning indices and summing
-// per-day values. The returned CostResult preserves the Currency, StartDate, EndDate and CostPeriod
-// from the first entry in results, sets ResourceType to groupName, ResourceID to
-// "aggregated-<N>-resources", Adapter to "aggregated", and Notes to indicate the number of
 // AggregateResultsInternal aggregates multiple CostResult entries into a single CostResult that represents the grouped resources.
 //
 // AggregateResultsInternal sums numeric totals (Monthly, Hourly, TotalCost), merges Breakdown maps by summing values for matching keys,
-// and aligns/sums DailyCosts across results, extending the slice to match the longest daily-cost series. The returned result preserves
-// Currency, StartDate, EndDate, and CostPeriod from the first entry, and sets ResourceType to the provided groupName, ResourceID to
-// "aggregated-N-resources", Adapter to "aggregated", and Notes to indicate the number of aggregated resources.
+// aligns/sums DailyCosts across results (extending the slice to match the longest daily-cost series), and preserves HistoryImport across
+// aggregated entries. The returned result preserves Currency, StartDate, EndDate, and CostPeriod from the first entry, and sets ResourceType
+// to the provided groupName, ResourceID to "aggregated-N-resources", Adapter to "aggregated", and Notes to indicate the number of aggregated resources.
 //
 // Parameters:
 //   - results: slice of CostResult entries to aggregate. If empty, an empty CostResult is returned.
@@ -2955,6 +2949,7 @@ func AggregateResultsInternal(results []CostResult, groupName string) CostResult
 	}
 
 	for _, result := range results {
+		aggregated.HistoryImport = mergeHistoryImportStatus(aggregated.HistoryImport, result.HistoryImport)
 		aggregated.Monthly += result.Monthly
 		aggregated.Hourly += result.Hourly
 		aggregated.TotalCost += result.TotalCost
@@ -2982,6 +2977,21 @@ func AggregateResultsInternal(results []CostResult, groupName string) CostResult
 
 	aggregated.Notes = fmt.Sprintf("Aggregated costs from %d resources", len(results))
 	return aggregated
+}
+
+func mergeHistoryImportStatus(dst, src *HistoryImportStatus) *HistoryImportStatus {
+	if src == nil {
+		return dst
+	}
+	if dst == nil {
+		copied := *src
+		return &copied
+	}
+	dst.Incomplete = dst.Incomplete || src.Incomplete
+	if src.UnreadableUpdates > dst.UnreadableUpdates {
+		dst.UnreadableUpdates = src.UnreadableUpdates
+	}
+	return dst
 }
 
 // CreateCrossProviderAggregation creates daily/monthly cross-provider aggregation from cost results.
