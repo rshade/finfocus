@@ -175,15 +175,7 @@ func executeCostPush(
 
 	now := deps.now().UTC()
 	dateRange := utcMTDWindow(now)
-	projectDir, _ := cmd.Flags().GetString("project-dir")
-	ctx = bindProjectDirESC(ctx, cmd, projectDir)
-	params := overviewParams{
-		projectDir: projectDir,
-		stack:      stackFlag,
-		stateOnly:  true,
-		output:     output,
-		cfg:        config.New(),
-	}
+	ctx, params := costPushParams(ctx, cmd, stackFlag, output)
 
 	log.Info().
 		Ctx(ctx).
@@ -241,6 +233,23 @@ func executeCostPush(
 		Int("annotation_bytes", result.AnnotationBytes).
 		Msg("cost push complete")
 	return nil
+}
+
+// costPushParams builds the deployed-state load parameters for the selected
+// project and binds that project's ESC source to the returned context.
+func costPushParams(
+	ctx context.Context,
+	cmd *cobra.Command,
+	stackFlag, output string,
+) (context.Context, overviewParams) {
+	projectDir, _ := cmd.Flags().GetString("project-dir")
+	return bindProjectDirESC(ctx, cmd, projectDir), overviewParams{
+		projectDir: projectDir,
+		stack:      stackFlag,
+		stateOnly:  true,
+		output:     output,
+		cfg:        config.New(),
+	}
 }
 
 // bindProjectDirESC rebinds the ESC source to the stack of the project that
