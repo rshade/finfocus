@@ -9,13 +9,18 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/rshade/ax-go"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/rshade/finfocus/internal/config"
+	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/esc"
 	pulumidetect "github.com/rshade/finfocus/internal/pulumi"
+	"github.com/rshade/finfocus/internal/pulumicloud"
 	"github.com/rshade/finfocus/internal/writers"
 )
 
@@ -34,6 +39,7 @@ func (c costPushCloudTransport) RoundTrip(req *http.Request) (*http.Response, er
 
 type costPushProjectRunner struct {
 	scriptedPulumi
+
 	dirs []string
 }
 
@@ -47,7 +53,7 @@ func (r *costPushProjectRunner) Run(
 	return r.scriptedPulumi.Run(ctx, dir, name, env, args...)
 }
 
-//nolint:paralleltest // Subtests change process-wide environment, cwd, and the Pulumi runner.
+// Subtests change process-wide environment, cwd, and the Pulumi runner.
 func TestCostPushProjectDir(t *testing.T) {
 	state, err := os.ReadFile(overviewFixture(t, "state-no-changes.json"))
 	require.NoError(t, err)
@@ -96,13 +102,23 @@ func TestCostPushProjectDir(t *testing.T) {
 			case "terraform":
 				require.NoError(t, os.WriteFile(filepath.Join(project, "main.tf"), []byte("terraform {}\n"), 0o600))
 			default:
-				require.NoError(t, os.WriteFile(filepath.Join(project, "Pulumi.yaml"), []byte("name: myproj\nruntime: yaml\n"), 0o600))
+				require.NoError(
+					t,
+					os.WriteFile(filepath.Join(project, "Pulumi.yaml"), []byte("name: myproj\nruntime: yaml\n"), 0o600),
+				)
 			}
 			switch tt.cwdKind {
 			case "selected":
 				cwd = project
 			case "pulumi":
-				require.NoError(t, os.WriteFile(filepath.Join(cwd, "Pulumi.yaml"), []byte("name: wrong-project\nruntime: yaml\n"), 0o600))
+				require.NoError(
+					t,
+					os.WriteFile(
+						filepath.Join(cwd, "Pulumi.yaml"),
+						[]byte("name: wrong-project\nruntime: yaml\n"),
+						0o600,
+					),
+				)
 			case "terraform":
 				require.NoError(t, os.WriteFile(filepath.Join(cwd, "main.tf"), []byte("terraform {}\n"), 0o600))
 			}
@@ -151,6 +167,66 @@ func TestCostPushProjectDir(t *testing.T) {
 				require.NoError(t, dirErr)
 				assert.Equal(t, wantDir, gotDir, "Pulumi must run in the selected project")
 			}
+		})
+	}
+}
+
+// Subtests change process-wide environment and cwd.
+func TestCostPushProjectDirBindsSelectedStackESC(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		useFlag     bool
+		wantProject string
+	}{
+		{name: "flag selects the project's stack environments", useFlag: true, wantProject: "proj-b"},
+		{name: "no flag keeps the working project's environments", wantProject: "proj-a"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("FINFOCUS_HOME", t.TempDir())
+			t.Setenv("FINFOCUS_PROJECT_DIR", "")
+
+			base := t.TempDir()
+			dirs := map[string]string{"proj-a": filepath.Join(base, "a"), "proj-b": filepath.Join(base, "b")}
+			for name, dir := range dirs {
+				require.NoError(t, os.MkdirAll(dir, 0o700))
+				require.NoError(t, os.WriteFile(
+					filepath.Join(dir, "Pulumi.yaml"), []byte("name: "+name+"\nruntime: yaml\n"), 0o600,
+				))
+				require.NoError(t, os.WriteFile(
+					filepath.Join(dir, "Pulumi.dev.yaml"), []byte("environment:\n  - "+name+"-env\n"), 0o600,
+				))
+			}
+			t.Chdir(dirs["proj-a"])
+
+			cloud := newFakePulumiCloudServer(t, 42, nil)
+			now := time.Date(2026, 12, 1, 18, 30, 0, 0, time.UTC)
+			var stackCtx pulumidetect.StackContext
+			deps := costPushDeps{
+				now:        func() time.Time { return now },
+				httpClient: cloud.server.Client(),
+				resolveTarget: func(context.Context, string) (esc.Session, pulumicloud.StackRef, error) {
+					return esc.Session{Backend: cloud.server.URL, Token: "t", Org: "myorg"},
+						pulumicloud.StackRef{Org: "myorg", Project: tt.wantProject, Stack: "dev"}, nil
+				},
+				gatherState: func(
+					ctx context.Context, _ *cobra.Command, _ overviewParams, period engine.DateRange,
+				) (costPushGatherResult, error) {
+					src, ok := esc.SourceFromContext(ctx)
+					require.True(t, ok, "pricing must receive an ESC source")
+					stackCtx = src.Options().Stack
+					return costPushGatherResult{rows: sampleDeployedRows(period), usageProfile: "default"}, nil
+				},
+			}
+			args := []string{"cost", "push", "--dry-run", "--output", "json", "--stack", "dev"}
+			if tt.useFlag {
+				args = append(args, "--project-dir", dirs["proj-b"])
+			}
+
+			code, stdout, stderr := runCostPushForTest(t, args, deps)
+			require.Zero(t, code, "stdout: %s; stderr: %s", stdout, stderr)
+			assert.Equal(t, tt.wantProject, stackCtx.ProjectName)
+			assert.Equal(t, "dev", stackCtx.Stack)
+			assert.Equal(t, []string{tt.wantProject + "-env"}, stackCtx.Environment.Imports)
 		})
 	}
 }

@@ -176,6 +176,7 @@ func executeCostPush(
 	now := deps.now().UTC()
 	dateRange := utcMTDWindow(now)
 	projectDir, _ := cmd.Flags().GetString("project-dir")
+	ctx = bindProjectDirESC(ctx, cmd, projectDir)
 	params := overviewParams{
 		projectDir: projectDir,
 		stack:      stackFlag,
@@ -240,6 +241,23 @@ func executeCostPush(
 		Int("annotation_bytes", result.AnnotationBytes).
 		Msg("cost push complete")
 	return nil
+}
+
+// bindProjectDirESC rebinds the ESC source to the stack of the project that
+// --project-dir selects, so pricing plugins receive that stack's environment
+// imports. The root pre-run binds the working directory's project; without the
+// flag that is the priced project, and ctx is returned unchanged.
+func bindProjectDirESC(ctx context.Context, cmd *cobra.Command, projectDir string) context.Context {
+	if projectDir == "" {
+		return ctx
+	}
+	root, ok := esc.SourceFromContext(ctx)
+	if !ok || root == nil {
+		return ctx
+	}
+	opts := root.Options()
+	opts.Stack = loadESCStack(cmd, projectDir)
+	return esc.WithSource(ctx, esc.NewSource(opts))
 }
 
 func resolveDefaultCostPushTarget(
