@@ -340,9 +340,11 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
 - Real-stack checks use `../finfocus-demo` (stack `dev` in Pulumi Cloud, AWS
   creds from an ESC environment attached with `pulumi config env add`; it
   rewrites the tracked `Pulumi.dev.yaml`; never commit that change, since the
-  demo's CI has its own credentials). `pulumi preview` needs
-  no spend; web Cost reads deployed state plus history, while Estimate and
-  Recommendations include preview-only creates through the shared inventory. Always `pulumi destroy` afterwards. Never
+  demo's CI has its own credentials). The stack stays deployed so it has real
+  billing data; checks against it are read-only (`stack export`, `preview`),
+  never `up`, `destroy`, or `refresh`. Web Cost reads deployed state plus
+  history, while Estimate and Recommendations include preview-only creates
+  through the shared inventory. Never
   `pkill -f <name>` or `pgrep -f <name>` from a shell whose own command line
   contains the name: it matches and kills the shell. Anchor the pattern.
 - The aws-public router starts a per-region child

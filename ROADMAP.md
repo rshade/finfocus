@@ -22,10 +22,6 @@ guardrails in `CONTEXT.md`.
       ([#2190](https://github.com/rshade/finfocus/issues/2190)) [M]
 - [ ] Six open event streams block every other dashboard request
       ([#2293](https://github.com/rshade/finfocus/issues/2293)) [M]
-- [ ] The state-based actual-cost estimate charges a plugin's unit price per
-      hour ([#2345](https://github.com/rshade/finfocus/issues/2345)) [M]
-- [ ] One failed cost lookup removes the resource from both overview totals
-      ([#2346](https://github.com/rshade/finfocus/issues/2346)) [M]
 - [ ] `config get`, `config list`, and the Config page ignore the plugin's
       secret flag ([#2338](https://github.com/rshade/finfocus/issues/2338)) [M]
       *A design choice comes first: how `config` reads descriptors without
@@ -53,17 +49,12 @@ guardrails in `CONTEXT.md`.
         as installed ([#2294](https://github.com/rshade/finfocus/issues/2294)) [M]
         *PR #2316 (install plugin versions atomically, merged 2026-11-30)
         looks like the fix; confirm and close*
-  - [ ] `cost actual` monthly projection divides by whole days, up to 2x
-        high for partial-day windows
-        ([#2396](https://github.com/rshade/finfocus/issues/2396)) [S]
   - [ ] `cost push` ignores `--project-dir`
         ([#2366](https://github.com/rshade/finfocus/issues/2366)) [S]
   - [ ] Add framing and nosniff headers and stop listing static directories
         ([#2296](https://github.com/rshade/finfocus/issues/2296)) [S]
-- [ ] **Overview Scoped Budgets** *(PR #2377 is parked until v0.5.13 ships;
-      PR #2361 removes the inert flag)*
-  - [ ] `overview --budget-scope` has no effect since v0.3.3
-        ([#2359](https://github.com/rshade/finfocus/issues/2359)) [S]
+- [ ] **Overview Scoped Budgets** *(PR #2377 merged 2026-12-05 and fixed
+      #2359; #2362 is still open, so confirm it and close it)*
   - [ ] Show scoped config budgets in overview and honor `--budget-scope`
         ([#2362](https://github.com/rshade/finfocus/issues/2362)) [L]
   - [ ] Group and polish the Overview budget health panel for scoped budgets
@@ -446,6 +437,14 @@ guardrails in `CONTEXT.md`.
 
 ### 2026-Q4
 
+- [x] #2345 `engine`: price state-based actual estimates from projected monthly cost.
+      Closed 2026-12-05. [M]
+- [x] #2359 `overview`: make `--budget-scope` take effect again.
+      Closed 2026-12-05. [S]
+- [x] #2396 `engine`: project actual monthly costs from exact elapsed hours.
+      Closed 2026-12-05. [S]
+- [x] #2346 `overview`: count a resource's priced side when its other lookup fails.
+      Closed 2026-12-04. [M]
 - [x] #2339 `history`: price checkpoints through the shared stack loader.
       Closed 2026-12-04. [M]
 - [x] #2337 `config`: mask hyphenated credential names such as `api-key`.
