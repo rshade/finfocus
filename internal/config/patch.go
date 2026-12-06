@@ -281,12 +281,15 @@ func applyKnownChange(
 	key, pointer string,
 	change Change,
 ) (DiffEntry, bool, error) {
-	secret := change.Secret || setting.Secret || IsSecretSetting(key) || concealedPluginKey(key)
+	secret := change.Secret || setting.Secret || IsSecretSetting(key)
+	// Concealment hides stored text in a preview. It does not decide whether
+	// an empty write is rejected or the redaction placeholder is a no-op.
+	conceal := secret || concealedPluginKey(key)
 	if !change.Clear && unchangedSecret(change.Value, secret) {
 		return DiffEntry{}, true, nil
 	}
 	before := readAt(value, pointer)
-	beforeText := formatStored(before, secret)
+	beforeText := formatStored(before, conceal)
 	if shouldClearSetting(setting, change) {
 		return clearSetting(value, pointer, key, before, beforeText)
 	}
@@ -297,7 +300,7 @@ func applyKnownChange(
 	if err != nil {
 		return DiffEntry{}, false, err
 	}
-	return writeSetting(value, setting, key, pointer, *change.Value, secret, before, beforeText)
+	return writeSetting(value, setting, key, pointer, *change.Value, secret, conceal, before, beforeText)
 }
 
 // storedPluginSetting keeps a plugin value's stored type. A plugin may read
@@ -344,7 +347,7 @@ func writeSetting(
 	value *hujson.Value,
 	setting Setting,
 	key, pointer, raw string,
-	secret bool,
+	secret, conceal bool,
 	before *hujson.Value,
 	beforeText string,
 ) (DiffEntry, bool, error) {
@@ -369,10 +372,9 @@ func writeSetting(
 		return DiffEntry{}, true, nil
 	}
 	afterText := string(literal)
-	if secret {
+	if conceal {
 		afterText = "replaced"
-	}
-	if !secret && beforeText == afterText {
+	} else if beforeText == afterText {
 		return DiffEntry{}, true, nil
 	}
 	if err = setAtPointer(value, pointer, literal); err != nil {

@@ -107,6 +107,43 @@ func TestPatchPreviewHidesUnrecordedPluginValue(t *testing.T) {
 	assert.NotContains(t, result.Diff[0].After, "next-value")
 }
 
+func TestPatchUnrecordedPluginWriteStaysOnCredentialRule(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	ResetPluginSecretsForTest()
+	t.Cleanup(ResetPluginSecretsForTest)
+
+	path := filepath.Join(t.TempDir(), "config.hujson")
+	require.NoError(t, os.WriteFile(path, []byte(`{"plugins":{"shown":{"region":"us-east-1"}}}`), 0o600))
+	version, err := FileVersion(path)
+	require.NoError(t, err)
+
+	empty := ""
+	result, err := PatchFile(path, TierGlobal, version, []Change{{
+		Key: "plugins.shown.region", Value: &empty,
+	}}, false)
+	require.NoError(t, err)
+	require.Len(t, result.Diff, 1)
+	assert.Equal(t, "set", result.Diff[0].Before)
+	assert.NotContains(t, result.Diff[0].Before, "us-east-1")
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "us-east-1")
+
+	version, err = FileVersion(path)
+	require.NoError(t, err)
+	placeholder := RedactedValue
+	result, err = PatchFile(path, TierGlobal, version, []Change{{
+		Key: "plugins.shown.region", Value: &placeholder,
+	}}, false)
+	require.NoError(t, err)
+	require.Len(t, result.Diff, 1)
+	assert.Equal(t, "replaced", result.Diff[0].After)
+	assert.NotContains(t, result.Diff[0].After, placeholder)
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), placeholder)
+}
+
 func TestPersistKeepsConcurrentPluginCatalogs(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	ResetPluginSecretsForTest()

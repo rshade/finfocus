@@ -250,6 +250,11 @@ func applyAdvertisedSettings(
 	state launchState,
 ) (pluginConnection, launchState, error) {
 	if state.unproven || started.info == nil && !state.channel {
+		// The process that is running already answered. Record that answer
+		// even when its settings must not change the environment it received.
+		if state.unproven && started.info != nil {
+			rememberAdvertisedSettings(in.installName, started.info.GetSettings())
+		}
 		return started, state, nil
 	}
 	next := in.stateFor(ctx, started.info, state.settings)
@@ -261,10 +266,13 @@ func applyAdvertisedSettings(
 		return pluginConnection{}, launchState{}, err
 	}
 	if !next.channel {
-		// A process that replaced an unproven one received next, as below.
-		if started.info != nil && !next.unproven {
+		// Record the process that is running. An unproven replacement keeps
+		// the environment it already received, so its settings are not resolved again.
+		if started.info != nil {
 			rememberAdvertisedSettings(in.installName, started.info.GetSettings())
-			next = in.state(ctx, started.info.GetSettings(), false)
+			if !next.unproven {
+				next = in.state(ctx, started.info.GetSettings(), false)
+			}
 		}
 		return started, next, nil
 	}

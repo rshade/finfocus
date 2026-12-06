@@ -91,6 +91,44 @@ func TestNewClient_RestartRecordsReplacementSecret(t *testing.T) {
 	assert.Equal(t, config.RedactedValue, cfg.MaskedForDisplay().Plugins["recorder"].Config["dsn"])
 }
 
+// A process that advertises per-request credentials and then fails to announce
+// its port is replaced by one that keeps the credentials in its environment.
+// The catalog has to follow that replacement: the first answer can mark a key
+// public, and the process that actually runs can mark it secret.
+//
+//nolint:paralleltest // isolatePoolConfig sets FINFOCUS_HOME and FINFOCUS_PROJECT_DIR
+func TestPoolCredentials_UnprovenReplacementRecordsSecret(t *testing.T) {
+	isolatePoolConfig(t)
+	pluginhost.ResetPluginEnvDigestsForTest()
+	t.Cleanup(pluginhost.ResetPluginEnvDigestsForTest)
+	config.ResetPluginSecretsForTest()
+	t.Cleanup(config.ResetPluginSecretsForTest)
+
+	dsn := func(secret bool) *pbc.PluginSetting {
+		return &pbc.PluginSetting{
+			Key: "dsn", Env: "RECORDER_DSN", Secret: secret,
+			Type: pbc.PluginSettingType_PLUGIN_SETTING_TYPE_STRING,
+		}
+	}
+	launcher := &credentialLauncher{
+		t:           t,
+		unannounced: true,
+		specs: []launchSpec{
+			{settings: []*pbc.PluginSetting{dsn(false)}},
+			{settings: []*pbc.PluginSetting{dsn(true)}},
+		},
+	}
+	pool := newTestPool(t)
+	client := acquire(declaredContext(t, credentialAPI(t), "a"), t, pool, launcher)
+	t.Cleanup(func() { _ = client.Close() })
+	require.GreaterOrEqual(t, launcher.refused, 1)
+
+	cfg := &config.Config{Plugins: map[string]config.PluginConfig{
+		poolPlugin: {Config: map[string]any{"dsn": "dsn-value"}},
+	}}
+	assert.Equal(t, config.RedactedValue, cfg.MaskedForDisplay().Plugins[poolPlugin].Config["dsn"])
+}
+
 func TestNewClient_ESCRestartsOnce(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	t.Setenv("FINFOCUS_PROJECT_DIR", t.TempDir())
