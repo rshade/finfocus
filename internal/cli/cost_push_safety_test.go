@@ -417,13 +417,13 @@ func TestCostPushResolveDefaultTargetErrors(t *testing.T) {
 	t.Chdir(project)
 
 	// Missing project marker -> exit 2.
-	_, _, err := resolveDefaultCostPushTarget(context.Background(), "", nil)
+	_, _, err := resolveDefaultCostPushTarget(context.Background(), "", "", nil)
 	require.Error(t, err)
 	assert.Equal(t, ax.ExitValidation, ax.ErrorExitCode(err))
 
 	// Terraform project -> exit 2.
 	require.NoError(t, os.WriteFile(filepath.Join(project, "main.tf"), []byte("terraform {}\n"), 0o600))
-	_, _, err = resolveDefaultCostPushTarget(context.Background(), "", nil)
+	_, _, err = resolveDefaultCostPushTarget(context.Background(), "", "", nil)
 	require.Error(t, err)
 	assert.Equal(t, ax.ExitValidation, ax.ErrorExitCode(err))
 
@@ -434,7 +434,7 @@ func TestCostPushResolveDefaultTargetErrors(t *testing.T) {
 	t.Setenv("PULUMI_HOME", t.TempDir())
 	t.Setenv("PULUMI_BACKEND_URL", "https://api.pulumi.com")
 	t.Setenv("PULUMI_ACCESS_TOKEN", "")
-	_, _, err = resolveDefaultCostPushTarget(context.Background(), "dev", nil)
+	_, _, err = resolveDefaultCostPushTarget(context.Background(), "dev", "", nil)
 	require.Error(t, err)
 	assert.Equal(t, ax.ExitValidation, ax.ErrorExitCode(err))
 	assert.Contains(t, err.Error(), "requires a Pulumi Cloud login and organization (not_logged_in)")

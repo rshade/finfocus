@@ -18,6 +18,10 @@ Compute deployed-state projected and month-to-date costs using the same
 calculations as 'finfocus overview --state-only' and publish them to Pulumi Cloud
 as stack tags (finfocus:projected, finfocus:mtd, finfocus:unpriced) and a
 finfocus-cost stack annotation.
+
+Use --project-dir to discover and price a Pulumi project outside the working
+directory. Without it, discovery starts in the working directory.
+FINFOCUS_PROJECT_DIR selects configuration only.
 ```
 
 ```text
@@ -35,6 +39,9 @@ finfocus cost push [flags]
 
   # Publish a specific stack as JSON
   finfocus cost push --stack prod --output json
+
+  # Preview costs for a project in another directory
+  finfocus cost push --project-dir ./infra --stack prod --dry-run
 ```
 
 ## Options

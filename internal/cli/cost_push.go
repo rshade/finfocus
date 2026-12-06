@@ -51,7 +51,11 @@ func NewCostPushCmd() *cobra.Command {
 		Long: `Compute deployed-state projected and month-to-date costs using the same
 calculations as 'finfocus overview --state-only' and publish them to Pulumi Cloud
 as stack tags (finfocus:projected, finfocus:mtd, finfocus:unpriced) and a
-finfocus-cost stack annotation.`,
+finfocus-cost stack annotation.
+
+Use --project-dir to discover and price a Pulumi project outside the working
+directory. Without it, discovery starts in the working directory.
+FINFOCUS_PROJECT_DIR selects configuration only.`,
 		Example: `  # Publish deployed costs for the current stack
   finfocus cost push
 
@@ -59,7 +63,10 @@ finfocus-cost stack annotation.`,
   finfocus cost push --dry-run
 
   # Publish a specific stack as JSON
-  finfocus cost push --stack prod --output json`,
+  finfocus cost push --stack prod --output json
+
+  # Preview costs for a project in another directory
+  finfocus cost push --project-dir ./infra --stack prod --dry-run`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runCostPush(cmd, costPushDeps{})
@@ -121,7 +128,8 @@ func runCostPush(cmd *cobra.Command, deps costPushDeps) error {
 	}
 	if deps.resolveTarget == nil {
 		deps.resolveTarget = func(resolveCtx context.Context, flag string) (esc.Session, pulumicloud.StackRef, error) {
-			return resolveDefaultCostPushTarget(resolveCtx, flag, deps.httpClient)
+			projectDir, _ := cmd.Flags().GetString("project-dir")
+			return resolveDefaultCostPushTarget(resolveCtx, flag, projectDir, deps.httpClient)
 		}
 	}
 	if deps.gatherState == nil {
@@ -167,12 +175,7 @@ func executeCostPush(
 
 	now := deps.now().UTC()
 	dateRange := utcMTDWindow(now)
-	params := overviewParams{
-		stack:     stackFlag,
-		stateOnly: true,
-		output:    output,
-		cfg:       config.New(),
-	}
+	ctx, params := costPushParams(ctx, cmd, stackFlag, output)
 
 	log.Info().
 		Ctx(ctx).
@@ -232,12 +235,49 @@ func executeCostPush(
 	return nil
 }
 
+// costPushParams builds the deployed-state load parameters for the selected
+// project and binds that project's ESC source to the returned context.
+func costPushParams(
+	ctx context.Context,
+	cmd *cobra.Command,
+	stackFlag, output string,
+) (context.Context, overviewParams) {
+	projectDir, _ := cmd.Flags().GetString("project-dir")
+	return bindProjectDirESC(ctx, cmd, projectDir), overviewParams{
+		projectDir: projectDir,
+		stack:      stackFlag,
+		stateOnly:  true,
+		output:     output,
+		cfg:        config.New(),
+	}
+}
+
+// bindProjectDirESC rebinds the ESC source to the stack of the project that
+// --project-dir selects, so pricing plugins receive that stack's environment
+// imports. The root pre-run binds the working directory's project; without the
+// flag that is the priced project, and ctx is returned unchanged.
+func bindProjectDirESC(ctx context.Context, cmd *cobra.Command, projectDir string) context.Context {
+	if projectDir == "" {
+		return ctx
+	}
+	root, ok := esc.SourceFromContext(ctx)
+	if !ok || root == nil {
+		return ctx
+	}
+	opts := root.Options()
+	opts.Stack = loadESCStack(cmd, projectDir)
+	return esc.WithSource(ctx, esc.NewSource(opts))
+}
+
 func resolveDefaultCostPushTarget(
 	ctx context.Context,
-	stackFlag string,
+	stackFlag, startDir string,
 	httpClient *http.Client,
 ) (esc.Session, pulumicloud.StackRef, error) {
-	source, srcErr := DetectProjectSource(".")
+	if startDir == "" {
+		startDir = "."
+	}
+	source, srcErr := DetectProjectSource(startDir)
 	if srcErr != nil {
 		return esc.Session{}, pulumicloud.StackRef{}, toValidationError(
 			ctx, fmt.Errorf("pulumi project required for cost push: %w", srcErr),
@@ -249,7 +289,7 @@ func resolveDefaultCostPushTarget(
 		)
 	}
 
-	projectDir, err := pulumi.FindProject(".")
+	projectDir, err := pulumi.FindProject(startDir)
 	if err != nil {
 		return esc.Session{}, pulumicloud.StackRef{}, toValidationError(
 			ctx, fmt.Errorf("find Pulumi project: %w", err),
