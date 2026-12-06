@@ -45,6 +45,14 @@ reload or a second tab picks up the current state instead of starting the
 load again. Per-view choices, such as expanded clusters, stay in the page
 that made them, so two tabs don't interfere with each other.
 
+Browsers allow six HTTP/1.1 connections per host, the loopback server speaks
+HTTP/1.1, and every open event stream uses one connection. A tab hidden for
+30 seconds (`HIDDEN_RELEASE_MS` in `static/app.js`) closes its overview and
+Logs streams and reconnects when shown again. The snapshot sent on every
+connection means it loses nothing. A tab opened in the background connects
+when first shown. Several visible windows on one session still share the
+limit: six or more of them stall until one closes.
+
 The dashboard refreshes only where the terminal UI does: an on-demand
 `pulumi preview` and estimate recalculation. There is no timed refresh. You
 relaunch for fresh actual costs.

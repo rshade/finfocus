@@ -6,6 +6,7 @@ const STATUS_URL = '/api/logs/status';
 const RETRY_START_MS = 1000;
 const RETRY_MAX_MS = 15000;
 const EVENT_SOURCE_CLOSED = 2;
+const NO_VISIBILITY = { hidden: () => false, onChange: () => () => {}, releaseMs: 0 };
 
 // probeLogs shows the nav entry only when status reports logs are enabled.
 // The status route is always registered: a disabled server answers 200 with
@@ -129,11 +130,36 @@ export async function mount(container, ctx, deps = {}) {
       timer = setTimer(connect, wait);
     });
   }
-  connect();
+
+  // A hidden tab gives its connection back after the release delay and
+  // reconnects when shown; the replayed snapshot is deduplicated by seq.
+  const visibility = ctx.visibility ?? NO_VISIBILITY;
+  let releaseTimer = null;
+  const release = () => {
+    releaseTimer = null;
+    clearTimer(timer);
+    timer = null;
+    source?.close();
+    source = null;
+    status.textContent = '';
+  };
+  const stopVisibility = visibility.onChange(() => {
+    clearTimer(releaseTimer);
+    releaseTimer = null;
+    if (visibility.hidden()) {
+      releaseTimer = setTimer(release, visibility.releaseMs);
+    } else if (source === null) {
+      connect();
+    }
+  });
+
+  if (!visibility.hidden()) connect();
 
   return {
     unmount() {
       alive = false;
+      stopVisibility();
+      clearTimer(releaseTimer);
       clearTimer(timer);
       source?.close();
       viewer.destroy?.();

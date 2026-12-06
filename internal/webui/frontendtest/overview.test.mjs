@@ -1032,6 +1032,48 @@ for (const close of ['Cancel', 'Escape']) {
   });
 }
 
+// A resumed stream sends a fresh snapshot that still requires the passphrase.
+const lockedSnapshot = { rows: [], phases: [], ready: false, passphraseRequired: true, stack: 'dev' };
+
+test('a repeated locked snapshot keeps the open prompt and its typed passphrase', async () => {
+  const t = await setup();
+  t.stream.emit('snapshot', lockedSnapshot);
+  const dialog = t.container.querySelector('.passphrase-dialog');
+  const input = t.container.querySelector('#passphrase-input');
+  assert.equal(dialog.open, true);
+  input.value = 'half-typed';
+  t.stream.emit('snapshot', lockedSnapshot);
+  assert.equal(dialog.open, true);
+  assert.equal(input.value, 'half-typed');
+  t.mounted.unmount();
+});
+
+test('a cancelled prompt stays closed after a repeated locked snapshot and Unlock stays offered', async () => {
+  const t = await setup();
+  t.stream.emit('snapshot', lockedSnapshot);
+  const dialog = t.container.querySelector('.passphrase-dialog');
+  t.container.querySelector('.dialog-cancel').dispatch('click');
+  assert.equal(dialog.open, false);
+  t.stream.emit('snapshot', lockedSnapshot);
+  assert.equal(dialog.open, false);
+  const reopen = t.container.querySelectorAll('button').find((button) => !button.closest('dialog')
+    && !hiddenInside(button, t.container) && /unlock/i.test(button.textContent));
+  assert.ok(reopen, 'Unlock stack must stay offered while the passphrase is required');
+  t.mounted.unmount();
+});
+
+test('a passphrase_required rejection still reopens a cancelled prompt', async () => {
+  const t = await setup();
+  t.stream.emit('snapshot', lockedSnapshot);
+  const dialog = t.container.querySelector('.passphrase-dialog');
+  t.container.querySelector('.dialog-cancel').dispatch('click');
+  t.stream.emit('snapshot', lockedSnapshot);
+  assert.equal(dialog.open, false);
+  t.stream.emit('passphrase_required', { stack: 'dev' });
+  assert.equal(dialog.open, true);
+  t.mounted.unmount();
+});
+
 // ---- Pulumi Cloud cost push controls (US3 / T036) -------------------------
 
 test('push control stays hidden when pushEnabled is false', async () => {

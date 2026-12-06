@@ -1236,8 +1236,13 @@ export function mount(container, ctx) {
       errorBanner.textContent = '';
       for (const error of data.errors) onError(error);
     }
-    if (data?.passphraseRequired) onPassphraseRequired({ stack: data.stack });
-    else if (data?.passphraseRequired === false) {
+    // Every reconnect, including a hidden tab's resume, sends a snapshot. One
+    // that repeats a known requirement must not reopen a cancelled prompt or
+    // clear typed text; only a passphrase_required rejection reopens it.
+    if (data?.passphraseRequired) {
+      if (state.passphraseRequired) renderUnlockPrompt();
+      else onPassphraseRequired({ stack: data.stack });
+    } else if (data?.passphraseRequired === false) {
       state.passphraseRequired = false;
       passphraseDialog.close();
       renderUnlockPrompt();
