@@ -575,6 +575,11 @@ Notes on these sources:
   default provider. An explicit provider with no `region` input deploys to the
   `AWS_REGION` region, but core prices its resources in the stack config
   region when the preview has one.
+- The same stack config region prices the before side of a change and a
+  deleted resource, when the deployed provider records no region. If
+  `AWS_REGION` differs from the config region, a resource that this affects can
+  show a cost change that comes from the region difference alone. Set `region`
+  on the explicit provider to avoid it.
 - A run without a preview, such as `overview --state-only`, has no preview
   config and relies on the provider in state, which records the region a
   deployed default provider uses.
