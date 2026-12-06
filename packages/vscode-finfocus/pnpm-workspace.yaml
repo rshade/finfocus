@@ -2,3 +2,6 @@ allowBuilds:
   '@vscode/vsce-sign': false
 overrides:
   'serialize-javascript@<7.1.3': ^7.1.3
+  # glob before 14 expects minimatch pattern parts to be regular expressions.
+  'glob@<14': ^15.0.0
+  'minimatch@<11': ^11.0.10
