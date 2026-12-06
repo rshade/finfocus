@@ -880,7 +880,7 @@ Pricing and plugin calls:
 Cache:
 
 - Anything stored in cached `[]CostResult` JSON or that changes what a key
-  holds needs a key suffix bump (`/pricing-v1`, `/recs-v3`, `/actual-v4`).
+  holds needs a key suffix bump (`/pricing-v1`, `/recs-v3`, `/actual-v5`).
 - Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
   price depends on its own environment must send `expires_at` = now.
 - Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and
@@ -903,6 +903,15 @@ Actual cost:
   the one batch step. Batches are sent per start hour; that is safe only
   because every `batch_cost` plugin prices from recorded billing. A batch
   descriptor carries `arn`.
+- `GetActualCost*` returns per-resource rows. `--group-by` is display-only
+  (`DisplayActualResults` for resource, type, provider, and date;
+  `CreateCrossProviderAggregation` for daily and monthly). `group_by` is not
+  part of the actual cache key. The suffix is `/actual-v5`, so a grouped v4
+  entry is not read (#2347). The web listing groups the unsorted rows, then
+  sorts the groups, so a group's currency and period stay those of the first
+  fetched row. The web Cost detail request sends the listing's text filter.
+  `handleActualResource` applies `FilterCostResults` before
+  `DisplayActualResults`, so a filtered group id matches the listed row.
 - The state estimate prices `projected.Monthly / HoursPerMonth`, never
   `CostResult.Hourly` (that's `unit_price`, in the plugin's unit). A resource
   not created before the window end gets $0 over the requested window, checked
@@ -920,7 +929,8 @@ Budgets:
   never extrapolated by day of month.
 - A command that evaluates scoped budgets must fill `budgetSpend.Tags`
   (`engine.BudgetTagIndex`), or tag budgets read $0 (#2319). `cost actual`
-  evaluates ungrouped results.
+  evaluates the per-resource rows, including when the listing is grouped. A
+  grouped month-to-date window reuses those rows.
 - Overview config budgets (`specs/2280-overview-scoped-budgets/`) go through
   `overviewConfigBudget` → `scopedBudgetResult`, the evaluation the exit code
   uses; never evaluate a scope a second way for display. `--budget-scope` is
@@ -982,9 +992,8 @@ Diff, forecast, and history:
   `ComputeBlastRadius` fills all copy; the TUI and `overview.js` never format
   a number. The web publishes a preview's graph only after its rows price.
 
-Known state (2026-12-01):
+Known state (2026-12-06):
 
-- Open defects: #2347 (actual fetches group rows before returning them).
 - `OverviewRow.ProjectedPricingFailed` is set when a projected result reads
   `NO_COST_DATA` but a plugin call failed. It does not by itself prove an
   outage: aws-public 0.2.5 sets it for route tables and Elastic IPs

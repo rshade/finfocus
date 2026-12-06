@@ -115,7 +115,7 @@ func TestMonthToDateSpend(t *testing.T) {
 
 			spend, err := monthToDateSpend(
 				context.Background(), &warn, fetcher, tc.params, adapterRequest("aws-public"),
-				engine.ActualCostRequest{From: tc.from}, shown, now,
+				engine.ActualCostRequest{From: tc.from}, shown, 0, now,
 			)
 
 			require.NoError(t, err)
@@ -124,6 +124,7 @@ func TestMonthToDateSpend(t *testing.T) {
 			if !tc.wantQuery {
 				assert.Empty(t, fetcher.requests, "a month-to-date window is reused")
 				assert.Empty(t, spend.Period)
+				assert.Empty(t, warn.String())
 				return
 			}
 			require.Len(t, fetcher.requests, 1)
@@ -150,7 +151,7 @@ func TestMonthToDateSpendFetchError(t *testing.T) {
 	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
 
 	_, err := monthToDateSpend(context.Background(), io.Discard, fetcher, costActualParams{},
-		adapterRequest(""), engine.ActualCostRequest{From: now.AddDate(0, -3, 0)}, nil, now)
+		adapterRequest(""), engine.ActualCostRequest{From: now.AddDate(0, -3, 0)}, nil, 0, now)
 
 	require.ErrorContains(t, err, "plugin unavailable")
 }
@@ -163,12 +164,40 @@ func TestMonthToDateSpendWarnsAboutUnpricedResources(t *testing.T) {
 	var warn bytes.Buffer
 
 	spend, err := monthToDateSpend(context.Background(), &warn, fetcher, costActualParams{},
-		adapterRequest(""), engine.ActualCostRequest{From: now.AddDate(0, -3, 0)}, nil, now)
+		adapterRequest(""), engine.ActualCostRequest{From: now.AddDate(0, -3, 0)}, nil, 0, now)
 
 	require.NoError(t, err)
 	assert.Equal(t, "Warning: 1 resource(s) could not be priced for the month-to-date budget; "+
 		"budget totals may be incomplete.\n", warn.String())
 	assert.NotEmpty(t, spend.Period, "the budget is still evaluated")
+}
+
+func TestMonthToDateSpendReuseWarnsAboutUnpricedResources(t *testing.T) {
+	t.Parallel()
+
+	fetcher := &windowFetcher{}
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	shown := []engine.CostResult{{ResourceID: "urn:web", TotalCost: 12.5, Currency: "USD"}}
+	var warn bytes.Buffer
+
+	spend, err := monthToDateSpend(
+		context.Background(),
+		&warn,
+		fetcher,
+		costActualParams{},
+		adapterRequest(""),
+		engine.ActualCostRequest{From: startOfMonth(now)},
+		shown,
+		1,
+		now,
+	)
+
+	require.NoError(t, err)
+	assert.Empty(t, fetcher.requests)
+	assert.InDelta(t, 12.5, spend.Total, 1e-9)
+	assert.Equal(t, shown, spend.Results)
+	assert.Equal(t, "Warning: 1 resource(s) could not be priced for the month-to-date budget; "+
+		"budget totals may be incomplete.\n", warn.String())
 }
 
 func TestCoverMonthToDate(t *testing.T) {
@@ -319,7 +348,7 @@ func TestActualBudgetSpendWithoutBudgetMakesNoQuery(t *testing.T) {
 	shown := []engine.CostResult{{TotalCost: 221.86, Currency: "USD"}}
 	request := engine.ActualCostRequest{From: time.Now().AddDate(0, -3, 0), To: time.Now()}
 
-	spend, err := actualBudgetSpend(context.Background(), &cobra.Command{}, fetcher, actualWindow{}, request, shown)
+	spend, err := actualBudgetSpend(context.Background(), &cobra.Command{}, fetcher, actualWindow{}, request, shown, 0)
 
 	require.NoError(t, err)
 	assert.Empty(t, fetcher.requests)

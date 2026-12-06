@@ -1560,17 +1560,6 @@ func (e *Engine) GetActualCostWithOptions(
 	}
 	dropDailyObservations(results, request.RetainDailyObservations)
 
-	// Group results if requested
-	if request.GroupBy != "" {
-		log.Debug().
-			Ctx(ctx).
-			Str("component", "engine").
-			Str("group_by", request.GroupBy).
-			Int("pre_group_count", len(results)).
-			Msg("grouping results")
-		results = e.GroupResults(results, GroupBy(request.GroupBy))
-	}
-
 	// Log partial errors
 	if len(partialErrors) > 0 {
 		log.Warn().
@@ -1695,11 +1684,6 @@ func (e *Engine) GetActualCostWithOptionsAndErrors(
 	// Day buckets are for daily collection. Other callers get the results they
 	// always had, and their cache entries carry no buckets.
 	dropDailyObservations(result.Results, request.RetainDailyObservations)
-
-	// Group results if requested
-	if request.GroupBy != "" {
-		result.Results = e.GroupResults(result.Results, GroupBy(request.GroupBy))
-	}
 
 	// Store results in cache only when no errors occurred
 	e.storeActualCostCacheIfClean(ctx, request, result)
@@ -2870,7 +2854,18 @@ func countUnit(n int, unit string) string {
 	return strconv.Itoa(n) + " " + unit + "s"
 }
 
+// DisplayActualResults prepares per-resource actual rows for a listing.
+// Daily and monthly rows stay per resource so period aggregation can read
+// each one. Other groupings are GroupResults, in group-key order.
+func DisplayActualResults(results []CostResult, groupBy GroupBy) []CostResult {
+	if groupBy == GroupByNone || groupBy.IsTimeBasedGrouping() {
+		return results
+	}
+	return (&Engine{}).GroupResults(results, groupBy)
+}
+
 // GroupResults groups cost results by the specified grouping strategy.
+// A group of one row keeps that row. Groups are returned in key order.
 func (e *Engine) GroupResults(results []CostResult, groupBy GroupBy) []CostResult {
 	if groupBy == GroupByNone {
 		return results
@@ -2903,32 +2898,31 @@ func (e *Engine) GroupResults(results []CostResult, groupBy GroupBy) []CostResul
 		groups[key] = append(groups[key], result)
 	}
 
-	var grouped []CostResult
-	for groupKey, groupResults := range groups {
+	keys := make([]string, 0, len(groups))
+	for key := range groups {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
+	grouped := make([]CostResult, 0, len(keys))
+	for _, groupKey := range keys {
+		groupResults := groups[groupKey]
 		if len(groupResults) == 1 {
 			grouped = append(grouped, groupResults[0])
-		} else {
-			// Aggregate multiple results into one
-			aggregated := AggregateResultsInternal(groupResults, groupKey)
-			grouped = append(grouped, aggregated)
+			continue
 		}
+		grouped = append(grouped, AggregateResultsInternal(groupResults, groupKey))
 	}
 
 	return grouped
 }
 
-// AggregateResultsInternal aggregates multiple CostResult entries into a single CostResult.
-// AggregateResultsInternal sums numeric totals (Monthly, Hourly, TotalCost), merges breakdown maps
-// by summing values for matching keys, and combines daily cost series by aligning indices and summing
-// per-day values. The returned CostResult preserves the Currency, StartDate, EndDate and CostPeriod
-// from the first entry in results, sets ResourceType to groupName, ResourceID to
-// "aggregated-<N>-resources", Adapter to "aggregated", and Notes to indicate the number of
 // AggregateResultsInternal aggregates multiple CostResult entries into a single CostResult that represents the grouped resources.
 //
 // AggregateResultsInternal sums numeric totals (Monthly, Hourly, TotalCost), merges Breakdown maps by summing values for matching keys,
-// and aligns/sums DailyCosts across results, extending the slice to match the longest daily-cost series. The returned result preserves
-// Currency, StartDate, EndDate, and CostPeriod from the first entry, and sets ResourceType to the provided groupName, ResourceID to
-// "aggregated-N-resources", Adapter to "aggregated", and Notes to indicate the number of aggregated resources.
+// aligns/sums DailyCosts across results (extending the slice to match the longest daily-cost series), and preserves HistoryImport across
+// aggregated entries. The returned result preserves Currency, StartDate, EndDate, and CostPeriod from the first entry, and sets ResourceType
+// to the provided groupName, ResourceID to "aggregated-N-resources", Adapter to "aggregated", and Notes to indicate the number of aggregated resources.
 //
 // Parameters:
 //   - results: slice of CostResult entries to aggregate. If empty, an empty CostResult is returned.
@@ -2955,6 +2949,7 @@ func AggregateResultsInternal(results []CostResult, groupName string) CostResult
 	}
 
 	for _, result := range results {
+		aggregated.HistoryImport = mergeHistoryImportStatus(aggregated.HistoryImport, result.HistoryImport)
 		aggregated.Monthly += result.Monthly
 		aggregated.Hourly += result.Hourly
 		aggregated.TotalCost += result.TotalCost
@@ -2982,6 +2977,21 @@ func AggregateResultsInternal(results []CostResult, groupName string) CostResult
 
 	aggregated.Notes = fmt.Sprintf("Aggregated costs from %d resources", len(results))
 	return aggregated
+}
+
+func mergeHistoryImportStatus(dst, src *HistoryImportStatus) *HistoryImportStatus {
+	if src == nil {
+		return dst
+	}
+	if dst == nil {
+		copied := *src
+		return &copied
+	}
+	dst.Incomplete = dst.Incomplete || src.Incomplete
+	if src.UnreadableUpdates > dst.UnreadableUpdates {
+		dst.UnreadableUpdates = src.UnreadableUpdates
+	}
+	return dst
 }
 
 // CreateCrossProviderAggregation creates daily/monthly cross-provider aggregation from cost results.
@@ -4549,9 +4559,11 @@ func generateProjectedCostResourceKey(resource ResourceDescriptor) (string, erro
 // is available. It collects all resource types, and includes a hashed filter map that contains:
 // - fallback_estimate flag
 // - adapter (when set)
-// - group_by (when set)
 // - sorted resource IDs (when present)
 // - all request tags (prefixed with "tag:")
+//
+// GroupBy is not part of the key. The fetch stores per-resource rows, and
+// grouping is applied when those rows are shown.
 //
 // The resulting string is suitable for use as a cache key and is deterministic for equivalent
 // request contents.
@@ -4567,14 +4579,14 @@ func generateActualCostCacheKey(request ActualCostRequest) string {
 	// empty or multi-provider requests. This is an approximation — requests
 	// spanning multiple providers will use the first resource's provider in the
 	// key, but uniqueness is still preserved because sorted resourceIDs and
-	// filters (including tags, adapter, groupBy) are hashed into the key via
+	// filters (including tags and adapter) are hashed into the key via
 	// cache.BuildActualKey.
 	provider := "multi"
 	if len(request.Resources) > 0 && request.Resources[0].Provider != "" {
 		provider = request.Resources[0].Provider
 	}
 
-	// Build filters map for hashing (includes tags, adapter, groupBy, etc.).
+	// Build filters map for hashing (includes tags, adapter, and resource IDs).
 	filters := make(map[string]string)
 	filters["fallback_estimate"] = strconv.FormatBool(request.FallbackEstimate)
 	// A window price and a state-based estimate share From/To. Keep them apart
@@ -4591,9 +4603,6 @@ func generateActualCostCacheKey(request ActualCostRequest) string {
 	}
 	if request.Adapter != "" {
 		filters["adapter"] = request.Adapter
-	}
-	if request.GroupBy != "" {
-		filters["group_by"] = request.GroupBy
 	}
 	// Include resource IDs in filter hash for determinism.
 	resourceIDs := make([]string, 0, len(request.Resources))

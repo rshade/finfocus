@@ -113,3 +113,70 @@ func renderHistoryView(
 	)
 	return output.String()
 }
+
+func TestIncompleteActualGroupedMachineOutputPreservesRowHistoryImport(t *testing.T) {
+	t.Parallel()
+
+	status := &engine.HistoryImportStatus{Incomplete: true, UnreadableUpdates: 2}
+	start := time.Date(2026, time.October, 1, 0, 0, 0, 0, time.UTC)
+	end := start.Add(48 * time.Hour)
+	view := &engine.CostResultWithErrors{
+		HistoryImport: status,
+		Results: []engine.CostResult{
+			{
+				ResourceType:  "aws:ec2/instance:Instance",
+				ResourceID:    "i-1",
+				Currency:      "USD",
+				TotalCost:     10,
+				StartDate:     start,
+				EndDate:       end,
+				HistoryImport: status,
+			},
+			{
+				ResourceType:  "aws:ec2/instance:Instance",
+				ResourceID:    "i-2",
+				Currency:      "USD",
+				TotalCost:     20,
+				StartDate:     start,
+				EndDate:       end,
+				HistoryImport: status,
+			},
+		},
+	}
+
+	for _, format := range []string{"json", "ndjson"} {
+		for _, group := range []string{"type", "provider"} {
+			t.Run(fmt.Sprintf("%s/%s", format, group), func(t *testing.T) {
+				t.Parallel()
+
+				output := renderHistoryView(t, view, format, group, false, false)
+				if format == "json" {
+					var envelope struct {
+						Results       []engine.CostResult        `json:"results"`
+						HistoryImport engine.HistoryImportStatus `json:"historyImport"`
+					}
+					require.NoError(t, json.Unmarshal([]byte(output), &envelope))
+					assert.Equal(t, *status, envelope.HistoryImport)
+					require.Len(t, envelope.Results, 1)
+					assert.Equal(t, "aggregated-2-resources", envelope.Results[0].ResourceID)
+					require.NotNil(t, envelope.Results[0].HistoryImport)
+					assert.Equal(t, *status, *envelope.Results[0].HistoryImport)
+					return
+				}
+
+				lines := strings.Split(strings.TrimSpace(output), "\n")
+				require.Len(t, lines, 2)
+				var row engine.CostResult
+				require.NoError(t, json.Unmarshal([]byte(lines[0]), &row))
+				assert.Equal(t, "aggregated-2-resources", row.ResourceID)
+				require.NotNil(t, row.HistoryImport)
+				assert.Equal(t, *status, *row.HistoryImport)
+				assert.JSONEq(
+					t,
+					`{"type":"historyImport","historyImport":{"incomplete":true,"unreadableUpdates":2}}`,
+					lines[1],
+				)
+			})
+		}
+	}
+}

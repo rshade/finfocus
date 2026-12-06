@@ -485,6 +485,11 @@ func TestGroupResults(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			grouped := eng.GroupResults(results, tt.groupBy)
 			assert.Len(t, grouped, tt.expectedGroups)
+			assert.Equal(t, grouped, eng.GroupResults(results, tt.groupBy))
+			if tt.groupBy == engine.GroupByType {
+				assert.Equal(t, "aws:ec2/instance:Instance", grouped[0].ResourceType)
+				assert.Equal(t, "gcp:compute/instance:Instance", grouped[1].ResourceType)
+			}
 
 			// Calculate total cost across all groups
 			var totalCost float64
@@ -494,6 +499,25 @@ func TestGroupResults(t *testing.T) {
 			assert.InDelta(t, tt.expectedTotalSum, totalCost, 0.01)
 		})
 	}
+}
+
+func TestDisplayActualResultsKeepsTimeRows(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	results := []engine.CostResult{
+		{ResourceType: "aws:ec2:Instance", ResourceID: "i-1", TotalCost: 10, StartDate: start},
+		{ResourceType: "aws:ec2:Instance", ResourceID: "i-2", TotalCost: 20, StartDate: start},
+	}
+
+	assert.Equal(t, results, engine.DisplayActualResults(results, engine.GroupByNone))
+	assert.Equal(t, results, engine.DisplayActualResults(results, engine.GroupByDaily))
+	assert.Equal(t, results, engine.DisplayActualResults(results, engine.GroupByMonthly))
+
+	grouped := engine.DisplayActualResults(results, engine.GroupByType)
+	require.Len(t, grouped, 1)
+	assert.Equal(t, "aggregated-2-resources", grouped[0].ResourceID)
+	assert.InDelta(t, 30.0, grouped[0].TotalCost, 1e-9)
 }
 
 func TestAggregateResultsFunction(t *testing.T) {
@@ -524,6 +548,87 @@ func TestAggregateResultsFunction(t *testing.T) {
 	assert.InDelta(t, 250.0, aggregated.Monthly, 0.01)
 	assert.InDelta(t, 25.0, aggregated.Breakdown["compute"], 0.01)
 	assert.Contains(t, aggregated.Notes, "2 resources")
+}
+
+func TestAggregateResultsPreservesHistoryImport(t *testing.T) {
+	t.Parallel()
+
+	t.Run("preserves status without summing unreadable counts or aliasing inputs", func(t *testing.T) {
+		t.Parallel()
+
+		status := &engine.HistoryImportStatus{Incomplete: true, UnreadableUpdates: 2}
+		results := []engine.CostResult{
+			{ResourceType: "aws:ec2/instance:Instance", ResourceID: "i-1", TotalCost: 10, HistoryImport: status},
+			{ResourceType: "aws:ec2/instance:Instance", ResourceID: "i-2", TotalCost: 20, HistoryImport: status},
+		}
+
+		aggregated := engine.AggregateResultsInternal(results, "aws:ec2/instance:Instance")
+		require.NotNil(t, aggregated.HistoryImport)
+		assert.Equal(t, engine.HistoryImportStatus{Incomplete: true, UnreadableUpdates: 2}, *aggregated.HistoryImport)
+
+		aggregated.HistoryImport.UnreadableUpdates = 99
+		assert.Equal(t, 2, results[0].HistoryImport.UnreadableUpdates)
+	})
+
+	t.Run("preserves status when only a non-first row carries it", func(t *testing.T) {
+		t.Parallel()
+
+		results := []engine.CostResult{
+			{ResourceType: "aws:ec2/instance:Instance", ResourceID: "i-1", TotalCost: 10},
+			{
+				ResourceType:  "aws:ec2/instance:Instance",
+				ResourceID:    "i-2",
+				TotalCost:     20,
+				HistoryImport: &engine.HistoryImportStatus{Incomplete: true, UnreadableUpdates: 3},
+			},
+		}
+
+		aggregated := engine.AggregateResultsInternal(results, "aws:ec2/instance:Instance")
+		require.NotNil(t, aggregated.HistoryImport)
+		assert.Equal(t, engine.HistoryImportStatus{Incomplete: true, UnreadableUpdates: 3}, *aggregated.HistoryImport)
+	})
+
+	t.Run("leaves HistoryImport nil when all rows are nil", func(t *testing.T) {
+		t.Parallel()
+
+		results := []engine.CostResult{
+			{ResourceType: "aws:ec2/instance:Instance", ResourceID: "i-1", TotalCost: 10},
+			{ResourceType: "aws:ec2/instance:Instance", ResourceID: "i-2", TotalCost: 20},
+		}
+
+		aggregated := engine.AggregateResultsInternal(results, "aws:ec2/instance:Instance")
+		assert.Nil(t, aggregated.HistoryImport)
+	})
+}
+
+func TestDisplayActualResultsPreservesHistoryImport(t *testing.T) {
+	t.Parallel()
+
+	status := &engine.HistoryImportStatus{Incomplete: true, UnreadableUpdates: 2}
+	results := []engine.CostResult{
+		{
+			ResourceType:  "aws:ec2/instance:Instance",
+			ResourceID:    "i-1",
+			Currency:      "USD",
+			TotalCost:     10,
+			HistoryImport: status,
+		},
+		{
+			ResourceType:  "aws:ec2/instance:Instance",
+			ResourceID:    "i-2",
+			Currency:      "USD",
+			TotalCost:     20,
+			HistoryImport: status,
+		},
+	}
+
+	for _, groupBy := range []engine.GroupBy{engine.GroupByType, engine.GroupByProvider} {
+		grouped := engine.DisplayActualResults(results, groupBy)
+		require.Len(t, grouped, 1)
+		assert.Equal(t, "aggregated-2-resources", grouped[0].ResourceID)
+		require.NotNil(t, grouped[0].HistoryImport)
+		assert.Equal(t, *status, *grouped[0].HistoryImport)
+	}
 }
 
 func TestCreateCrossProviderAggregation(t *testing.T) {
@@ -763,7 +868,7 @@ func TestGetActualCostWithOptions(t *testing.T) {
 				To:        to,
 				GroupBy:   "provider",
 			},
-			expectedResults: 1, // Both are AWS resources, should be grouped
+			expectedResults: 2, // The fetch stays per resource; display groups.
 		},
 	}
 
@@ -775,15 +880,8 @@ func TestGetActualCostWithOptions(t *testing.T) {
 			require.NoError(t, err)
 			assert.Len(t, results, tt.expectedResults)
 
-			// Check results based on test case
 			for _, result := range results {
-				if tt.name == "group by provider" {
-					// When grouped, adapter should be "aggregated"
-					assert.Equal(t, "aggregated", result.Adapter)
-				} else {
-					// Individual results should have "none" adapter
-					assert.Equal(t, "none", result.Adapter)
-				}
+				assert.Equal(t, "none", result.Adapter)
 				assert.Equal(t, "7 days", result.CostPeriod)
 			}
 		})
@@ -1003,7 +1101,7 @@ func TestGetActualCostWithOptionsAndErrors(t *testing.T) {
 		assert.False(t, result.HasErrors())
 	})
 
-	t.Run("groups results when groupBy is specified", func(t *testing.T) {
+	t.Run("groupBy does not group the fetch", func(t *testing.T) {
 		t.Parallel()
 		eng := engine.New(nil, nil)
 		request := engine.ActualCostRequest{
@@ -1021,8 +1119,9 @@ func TestGetActualCostWithOptionsAndErrors(t *testing.T) {
 
 		require.NoError(t, err)
 		require.NotNil(t, result)
-		// Results should be grouped by type
-		assert.GreaterOrEqual(t, len(result.Results), 1)
+		require.Len(t, result.Results, 2)
+		ids := []string{result.Results[0].ResourceID, result.Results[1].ResourceID}
+		assert.ElementsMatch(t, []string{"i-123", "i-456"}, ids)
 	})
 }
 

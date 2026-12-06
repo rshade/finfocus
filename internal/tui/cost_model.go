@@ -174,10 +174,11 @@ func NewCostViewModelFromActual(
 	results []engine.CostResult,
 	groupBy engine.GroupBy,
 ) *CostViewModel {
+	shown := engine.DisplayActualResults(results, groupBy)
 	m := &CostViewModel{
 		state:      ViewStateList,
-		allResults: results,
-		results:    results,
+		allResults: shown,
+		results:    shown,
 		ctx:        ctx,
 		groupBy:    groupBy,
 		isActual:   true,
@@ -185,16 +186,16 @@ func NewCostViewModelFromActual(
 	}
 
 	if groupBy.IsTimeBasedGrouping() {
-		aggs, err := engine.CreateCrossProviderAggregation(results, groupBy)
+		aggs, err := engine.CreateCrossProviderAggregation(shown, groupBy)
 		if err != nil {
 			// Fall back to non-aggregated view on error.
-			m.table = NewActualCostTable(results, defaultHeight)
+			m.table = NewActualCostTable(shown, defaultHeight)
 			return m
 		}
 		m.aggregations = aggs
 		m.table = NewAggregationTable(aggs, defaultHeight)
 	} else {
-		m.table = NewActualCostTable(results, defaultHeight)
+		m.table = NewActualCostTable(shown, defaultHeight)
 	}
 	return m
 }

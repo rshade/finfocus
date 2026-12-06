@@ -75,8 +75,9 @@ func SparklinePoints(trend string) string {
 	return strings.Join(points, " ")
 }
 
-// BuildActualCostPage applies shared filtering, sorting, aggregation and formatting.
-// Results have already been grouped by the engine fetch; grouping is never repeated.
+// BuildActualCostPage filters per-resource actual rows, then groups only the
+// listing. Summaries stay on the per-resource rows. Daily and monthly listings
+// aggregate those rows; other listings use DisplayActualResults.
 func BuildActualCostPage(
 	ctx context.Context,
 	results []engine.CostResult,
@@ -88,6 +89,10 @@ func BuildActualCostPage(
 	totalTrend string,
 ) (ActualCostPage, error) {
 	filtered := FilterCostResults(append([]engine.CostResult{}, results...), filter)
+	// Group from arrival order. Sorting first would take Currency and
+	// CostPeriod from whichever row the sort put first, and the detail
+	// request does not receive the sort.
+	arrival := append([]engine.CostResult(nil), filtered...)
 	SortCostResults(filtered, sort, true)
 	page := ActualCostPage{
 		SummaryDisplay: BuildCostSummaryDisplay(ctx, filtered),
@@ -135,10 +140,15 @@ func BuildActualCostPage(
 		}
 		return page, nil
 	}
+	listed := filtered
+	if group != engine.GroupByNone {
+		listed = engine.DisplayActualResults(arrival, group)
+		SortCostResults(listed, sort, true)
+	}
 	var start, end int
-	page.Page, page.TotalPages, start, end = PageBounds(len(filtered), requested)
-	page.Results = filtered[start:end]
-	for _, r := range filtered[start:end] {
+	page.Page, page.TotalPages, start, end = PageBounds(len(listed), requested)
+	page.Results = listed[start:end]
+	for _, r := range listed[start:end] {
 		page.Rows = append(
 			page.Rows,
 			CostDisplay{

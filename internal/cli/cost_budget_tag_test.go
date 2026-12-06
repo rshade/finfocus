@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"testing"
@@ -177,7 +178,7 @@ func TestMonthToDateSpendCarriesTagsOfThePricedRequest(t *testing.T) {
 		shown := engine.ActualCostRequest{From: startOfMonth(now), Resources: tagged("shown")}
 
 		spend, err := monthToDateSpend(context.Background(), io.Discard, &windowFetcher{}, costActualParams{},
-			requestFor, shown, nil, now)
+			requestFor, shown, nil, 0, now)
 
 		require.NoError(t, err)
 		assert.Equal(t, map[string]map[string]string{"urn:web": {"team": "shown"}}, spend.Tags)
@@ -188,7 +189,7 @@ func TestMonthToDateSpendCarriesTagsOfThePricedRequest(t *testing.T) {
 		shown := engine.ActualCostRequest{From: now.AddDate(0, -3, 0), Resources: tagged("shown")}
 
 		spend, err := monthToDateSpend(context.Background(), io.Discard, &windowFetcher{}, costActualParams{},
-			requestFor, shown, nil, now)
+			requestFor, shown, nil, 0, now)
 
 		require.NoError(t, err)
 		assert.Equal(t, map[string]map[string]string{"urn:web": {"team": "month"}}, spend.Tags)
@@ -221,20 +222,76 @@ func TestOverviewBudgetSpendReadsProjectedTags(t *testing.T) {
 	}, spend.Tags)
 }
 
-func TestMonthToDateSpendPricesGroupedWindowPerResource(t *testing.T) {
+func TestMonthToDateSpendReusesPerResourceRowsWhenGrouped(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
-	fetcher := &windowFetcher{}
-	requestFor := windowRequest(func(_ context.Context, from, to time.Time) (engine.ActualCostRequest, error) {
-		return engine.ActualCostRequest{From: from, To: to, GroupBy: "type"}, nil
+	resources := []engine.ResourceDescriptor{{
+		ID: "urn:web", Type: "aws:ec2/instance:Instance",
+		Properties: map[string]any{"tags": map[string]any{"team": "shown"}},
+	}}
+	shownResults := []engine.CostResult{{ResourceID: "urn:web", TotalCost: 12}}
+
+	t.Run("month to date reuses the shown rows", func(t *testing.T) {
+		t.Parallel()
+		fetcher := &windowFetcher{}
+		requestFor := windowRequest(func(_ context.Context, from, to time.Time) (engine.ActualCostRequest, error) {
+			return engine.ActualCostRequest{From: from, To: to, GroupBy: "type"}, nil
+		})
+		shown := engine.ActualCostRequest{
+			From: startOfMonth(now), GroupBy: "type", Resources: resources,
+		}
+		var warn bytes.Buffer
+
+		spend, err := monthToDateSpend(context.Background(), &warn, fetcher, costActualParams{},
+			requestFor, shown, shownResults, 0, now)
+
+		require.NoError(t, err)
+		assert.Empty(t, fetcher.requests)
+		assert.Empty(t, warn.String())
+		assert.Equal(t, shownResults, spend.Results)
+		assert.InDelta(t, 12.0, spend.Total, 1e-9)
+		assert.Equal(t, map[string]map[string]string{"urn:web": {"team": "shown"}}, spend.Tags)
 	})
-	shown := engine.ActualCostRequest{From: startOfMonth(now), GroupBy: "type"}
 
-	_, err := monthToDateSpend(context.Background(), io.Discard, fetcher, costActualParams{},
-		requestFor, shown, []engine.CostResult{{ResourceID: "aggregated-2-resources"}}, now)
+	t.Run("grouped month to date warns when shown query had pricing errors", func(t *testing.T) {
+		t.Parallel()
+		fetcher := &windowFetcher{}
+		requestFor := windowRequest(func(_ context.Context, from, to time.Time) (engine.ActualCostRequest, error) {
+			return engine.ActualCostRequest{From: from, To: to, GroupBy: "type"}, nil
+		})
+		shown := engine.ActualCostRequest{
+			From: startOfMonth(now), GroupBy: "type", Resources: resources,
+		}
+		var warn bytes.Buffer
 
-	require.NoError(t, err)
-	require.Len(t, fetcher.requests, 1, "grouped shown results are not reused")
-	assert.Empty(t, fetcher.requests[0].GroupBy)
+		spend, err := monthToDateSpend(context.Background(), &warn, fetcher, costActualParams{},
+			requestFor, shown, shownResults, 2, now)
+
+		require.NoError(t, err)
+		assert.Empty(t, fetcher.requests)
+		assert.Equal(t, "Warning: 2 resource(s) could not be priced for the month-to-date budget; "+
+			"budget totals may be incomplete.\n", warn.String())
+		assert.Equal(t, shownResults, spend.Results)
+		assert.InDelta(t, 12.0, spend.Total, 1e-9)
+		assert.Equal(t, map[string]map[string]string{"urn:web": {"team": "shown"}}, spend.Tags)
+	})
+
+	t.Run("a grouped window outside the month still fetches per resource", func(t *testing.T) {
+		t.Parallel()
+		fetcher := &windowFetcher{}
+		requestFor := windowRequest(func(_ context.Context, from, to time.Time) (engine.ActualCostRequest, error) {
+			return engine.ActualCostRequest{From: from, To: to, GroupBy: "type", Resources: resources}, nil
+		})
+		shown := engine.ActualCostRequest{
+			From: now.AddDate(0, -3, 0), GroupBy: "type", Resources: resources,
+		}
+
+		_, err := monthToDateSpend(context.Background(), io.Discard, fetcher, costActualParams{},
+			requestFor, shown, shownResults, 0, now)
+
+		require.NoError(t, err)
+		require.Len(t, fetcher.requests, 1)
+		assert.Empty(t, fetcher.requests[0].GroupBy)
+	})
 }
