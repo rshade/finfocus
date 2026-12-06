@@ -5,8 +5,10 @@
 //
 // View module contract: each view lives at ./views/<name>.js and exports
 //   export function mount(container, ctx) -> { unmount? } | void
-// where ctx = { api, stream, el, navigate }. Views subscribe to stream events
-// in mount and must unsubscribe in unmount.
+// where ctx = { api, stream, visibility, el, navigate }. Views subscribe to
+// stream events in mount and must unsubscribe in unmount. A view that opens
+// its own event stream releases it through ctx.visibility while the tab is
+// hidden.
 //
 // Several stacks (FR-007): when the server lists two or more stacks the shell
 // shows a tab bar, addresses become #/s/<stack>/<view>, and every request goes
@@ -171,20 +173,43 @@ export function mergeRunStatus(current, data) {
 
 const SESSION_CHECK_TIMEOUT_MS = 5000;
 
+// HIDDEN_RELEASE_MS is how long a tab stays hidden before it closes its event
+// streams. Browsers allow six HTTP/1.1 connections per host, and every open
+// stream holds one, so background tabs give theirs back to the visible one.
+export const HIDDEN_RELEASE_MS = 30000;
+
+// pageVisibility is the page's one visibility source. Views read it from
+// ctx.visibility and never touch document directly.
+function pageVisibility(doc) {
+  return {
+    hidden: () => doc.visibilityState === 'hidden',
+    onChange(fn) {
+      doc.addEventListener('visibilitychange', fn);
+      return () => doc.removeEventListener?.('visibilitychange', fn);
+    },
+    releaseMs: HIDDEN_RELEASE_MS,
+  };
+}
+
+// pause releases the connection of a hidden tab; resume, which only a paused
+// stream accepts, reconnects it. A never-started stream stays idle when shown,
+// and an expired sign-in stays failed.
 const STREAM_TRANSITIONS = {
-  idle: { start: 'connecting', close: 'closed' },
-  connecting: { start: 'connecting', open: 'open', error: 'authenticating', close: 'closed' },
-  open: { start: 'connecting', error: 'authenticating', close: 'closed' },
+  idle: { start: 'connecting', pause: 'paused', close: 'closed' },
+  connecting: { start: 'connecting', open: 'open', error: 'authenticating', pause: 'paused', close: 'closed' },
+  open: { start: 'connecting', error: 'authenticating', pause: 'paused', close: 'closed' },
   authenticating: {
     start: 'connecting',
     open: 'open',
     recovered: 'reconnecting',
     exhausted: 'backoff',
     unauthorized: 'failed',
+    pause: 'paused',
     close: 'closed',
   },
-  reconnecting: { start: 'connecting', open: 'open', error: 'authenticating', close: 'closed' },
-  backoff: { start: 'connecting', retry: 'connecting', close: 'closed' },
+  reconnecting: { start: 'connecting', open: 'open', error: 'authenticating', pause: 'paused', close: 'closed' },
+  backoff: { start: 'connecting', retry: 'connecting', pause: 'paused', close: 'closed' },
+  paused: { start: 'connecting', resume: 'connecting', close: 'closed' },
   failed: { close: 'closed' },
   closed: { reset: 'idle' },
 };
@@ -208,6 +233,9 @@ export class OverviewStream {
     this.retryTimer = null;
     this.authAbort = null;
     this.authTimer = null;
+    this.hidden = false;
+    this.releaseMs = HIDDEN_RELEASE_MS;
+    this.releaseTimer = null;
     this.state = 'idle';
     this.snapshot = null;
     this.passphraseGeneration = 0;
@@ -290,17 +318,42 @@ export class OverviewStream {
     this.statusNode.dataset.state = state;
   }
 
+  // A stream started in a hidden tab waits, paused, until the tab is shown.
   start() {
-    this.dispatch('start');
+    this.dispatch(this.hidden ? 'pause' : 'start');
   }
 
   close() {
     this.dispatch('close');
   }
 
+  // hide releases the connection once the tab has stayed hidden for
+  // releaseMs; show cancels a pending release or reconnects a released one.
+  // The server sends a full snapshot on every connection, so nothing is lost.
+  hide() {
+    this.hidden = true;
+    this.clearRelease();
+    if (this.state === 'idle') return;
+    this.releaseTimer = setTimeout(() => {
+      this.releaseTimer = null;
+      this.dispatch('pause');
+    }, this.releaseMs);
+  }
+
+  show() {
+    this.hidden = false;
+    this.clearRelease();
+    this.dispatch('resume');
+  }
+
+  clearRelease() {
+    clearTimeout(this.releaseTimer);
+    this.releaseTimer = null;
+  }
+
   // reset ends the connection and forgets everything the stream learned, so
   // the same object can serve another stack. Handlers stay: a view removes its
-  // own on unmount.
+  // own on unmount. Visibility is the tab's, so it survives a reset.
   reset() {
     this.close();
     this.dispatch('reset');
@@ -402,6 +455,14 @@ export class OverviewStream {
     }, this.retryDelayMs);
   }
 
+  // A paused stream holds no connection and runs no session check or backoff.
+  // Its status is empty and neutral: data-state "idle" has no style.
+  enter_paused() {
+    this.shutdown();
+    this.source = null;
+    this.setStatus('', 'idle');
+  }
+
   enter_failed() {
     this.shutdown();
     this.source = null;
@@ -414,6 +475,7 @@ export class OverviewStream {
   }
 
   shutdown() {
+    this.clearRelease();
     clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.abortSessionCheck();
@@ -487,6 +549,7 @@ const viewContainer = document.getElementById('view');
 const statusNode = document.getElementById('connection-status');
 const announcer = document.getElementById('view-announcer');
 const stream = new OverviewStream('/api/overview/stream', statusNode);
+const visibility = pageVisibility(document);
 const settingsMenu = createSettingsMenu();
 const viewNav = document.querySelector('.app-nav');
 const viewStrip = viewNav ? createViewStrip(viewNav) : null;
@@ -494,6 +557,7 @@ const viewStrip = viewNav ? createViewStrip(viewNav) : null;
 const ctx = {
   api,
   stream,
+  visibility,
   el,
   navigate(name) {
     location.hash = stackState.multi ? `#/s/${stackState.active}/${name}` : `#/${name}`;
@@ -982,6 +1046,8 @@ document.querySelector('.skip-link')?.addEventListener('click', (event) => {
   event.preventDefault();
   document.getElementById('main')?.focus();
 });
+if (visibility.hidden()) stream.hide();
+visibility.onChange(() => (visibility.hidden() ? stream.hide() : stream.show()));
 if (!stackState.multi) stream.start();
 if (openedFromOtherSite) history.replaceState(null, '', `#/${DEFAULT_ROUTE}`);
 renderRoute();

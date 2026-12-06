@@ -98,7 +98,7 @@ class FakeNode {
   }
 }
 
-async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse, stackNames, stackName, openedFrom } = {}) {
+async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse, stackNames, stackName, openedFrom, visibility = 'visible' } = {}) {
   // The server lists the stacks in the shell page only for two or more, so the
   // page carries a meta tag exactly when it has them.
   if (stackNames === undefined && stacks.length > 0) stackNames = stacks.map((entry) => entry.name).join(',');
@@ -171,6 +171,9 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
     addEventListener: (name, fn) => docListeners.set(name, fn),
     get activeElement() {
       return doc.activeElement;
+    },
+    get visibilityState() {
+      return visibility;
     },
   };
 
@@ -292,6 +295,10 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
       listener(name === 'error' ? new MessageEvent(JSON.stringify(data)) : { data: JSON.stringify(data) });
     },
     names: () => tablist.tabs.map((tab) => tab.dataset.stack),
+    setVisibility(next) {
+      visibility = next;
+      docListeners.get('visibilitychange')?.();
+    },
   };
 }
 
@@ -660,6 +667,25 @@ test('a switch that is superseded does not leave the stream stopped', async () =
   await pending;
   assert.equal(t.openSources().length, 1);
   assert.equal(t.openSources()[0].url, '/s/a/api/overview/stream');
+});
+
+test('a single-stack page opened in a background tab opens its stream only when shown', async () => {
+  const t = await setup({ visibility: 'hidden' });
+  assert.equal(t.EventSource.all.length, 0);
+  t.setVisibility('visible');
+  assert.equal(t.openSources().length, 1);
+  assert.equal(t.openSources()[0].url, '/api/overview/stream');
+});
+
+test('switching stacks in a hidden tab activates the stack but opens no stream until shown', async () => {
+  const t = await setup({ stacks: entries('a', 'b'), visibility: 'hidden' });
+  await t.hashchange('#/s/b/overview');
+  assert.ok(t.fetches.some((f) => f.method === 'POST' && f.url === '/api/stacks/b/activate'));
+  assert.equal(t.EventSource.all.length, 0);
+  assert.equal(t.mounts.at(-1).view, 'overview');
+  t.setVisibility('visible');
+  assert.equal(t.openSources().length, 1);
+  assert.equal(t.openSources()[0].url, '/s/b/api/overview/stream');
 });
 
 // ---- a broken stack keeps its tab (US3) -----------------------------------

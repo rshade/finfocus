@@ -52,9 +52,31 @@ async function setup({ failure } = {}) {
     EventSource: FakeSource,
     createViewer: async (host, options) => { created.push(options); return viewer; },
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
-    clearTimeout: () => {},
+    clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].cleared = true; },
   };
   return { mod, api, created, pushed, state, timers, deps, container: new Node('div') };
+}
+
+// fakeVisibility stands in for ctx.visibility, the page's one visibility source.
+function fakeVisibility({ hidden = false, releaseMs = 30000 } = {}) {
+  const listeners = new Set();
+  return {
+    state: { hidden },
+    releaseMs,
+    hidden() { return this.state.hidden; },
+    onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    set(hiddenNow) {
+      this.state.hidden = hiddenNow;
+      for (const fn of [...listeners]) fn();
+    },
+    get listenerCount() { return listeners.size; },
+  };
+}
+
+const pendingTimers = (t) => t.timers.filter((timer) => !timer.cleared && !timer.fired);
+function fire(timer) {
+  timer.fired = true;
+  timer.fn();
 }
 
 test('probe leaves the nav entry hidden on 404 and shows it on 200', async () => {
@@ -197,4 +219,88 @@ test('a snapshot with new sources refreshes the viewer sources', async () => {
   await t.mod.namespace.mount(t.container, { api: t.api }, t.deps);
   FakeSource.all[0].emit('snapshot', { entries: [], sources: [{ name: 'core' }, { name: 'aws-public' }, { name: 'kubernetes' }] });
   assert.equal(t.state.sources.join(','), 'core,aws-public,kubernetes');
+});
+
+// ---- hidden tabs release their stream (#2293) -------------------------------
+
+const statusOf = (t) => t.container.children.find((child) => child.className === 'logs-status');
+
+test('a Logs view mounted in a hidden tab connects only when shown', async () => {
+  const t = await setup();
+  const visibility = fakeVisibility({ hidden: true });
+  await t.mod.namespace.mount(t.container, { api: t.api, visibility }, t.deps);
+  assert.equal(FakeSource.all.length, 0);
+  assert.equal(statusOf(t).textContent, '');
+  visibility.set(false);
+  assert.equal(FakeSource.all.length, 1);
+  assert.equal(statusOf(t).textContent, 'Connecting…');
+});
+
+test('a Logs view hidden past the delay closes its stream and resumes without repeating lines', async () => {
+  const t = await setup();
+  const visibility = fakeVisibility();
+  await t.mod.namespace.mount(t.container, { api: t.api, visibility }, t.deps);
+  const first = FakeSource.all[0];
+  first.listeners.get('open')();
+  first.emit('snapshot', { entries: [{ seq: 1, message: 'one' }, { seq: 2, message: 'two' }] });
+  visibility.set(true);
+  const [release] = pendingTimers(t);
+  assert.equal(release.ms, 30000);
+  fire(release);
+  assert.equal(first.closed, true);
+  assert.equal(statusOf(t).textContent, '');
+  assert.equal(pendingTimers(t).length, 0);
+  visibility.set(false);
+  assert.equal(FakeSource.all.length, 2);
+  FakeSource.all[1].emit('snapshot', { entries: [{ seq: 1, message: 'one' }, { seq: 2, message: 'two' }, { seq: 3, message: 'three' }] });
+  assert.equal(t.pushed.map((e) => e.message).join(','), 'one,two,three');
+
+  visibility.set(true);
+  fire(pendingTimers(t)[0]);
+  visibility.set(false);
+  assert.equal(FakeSource.all.length, 3);
+  FakeSource.all[2].emit('snapshot', { entries: [{ seq: 6, message: 'six' }] });
+  const warnings = t.pushed.filter((e) => e.level === 'warn');
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].message, '2 log lines were dropped from the buffer');
+  assert.equal(t.pushed.filter((e) => e.level !== 'warn').map((e) => e.message).join(','), 'one,two,three,six');
+});
+
+test('a Logs view hidden and shown within the delay keeps its stream', async () => {
+  const t = await setup();
+  const visibility = fakeVisibility();
+  await t.mod.namespace.mount(t.container, { api: t.api, visibility }, t.deps);
+  visibility.set(true);
+  assert.equal(pendingTimers(t).length, 1);
+  visibility.set(false);
+  assert.equal(pendingTimers(t).length, 0);
+  assert.equal(FakeSource.all.length, 1);
+  assert.equal(FakeSource.all[0].closed, false);
+});
+
+test('a release during a retry wait cancels the retry, and showing reconnects once', async () => {
+  const t = await setup();
+  const visibility = fakeVisibility();
+  await t.mod.namespace.mount(t.container, { api: t.api, visibility }, t.deps);
+  FakeSource.all[0].readyState = 2;
+  FakeSource.all[0].listeners.get('error')();
+  const [retry] = pendingTimers(t);
+  visibility.set(true);
+  fire(pendingTimers(t).find((timer) => timer !== retry));
+  assert.equal(retry.cleared, true);
+  visibility.set(false);
+  assert.equal(FakeSource.all.length, 2);
+});
+
+test('an unmounted Logs view ignores visibility changes', async () => {
+  const t = await setup();
+  const visibility = fakeVisibility();
+  const mounted = await t.mod.namespace.mount(t.container, { api: t.api, visibility }, t.deps);
+  visibility.set(true);
+  const [release] = pendingTimers(t);
+  mounted.unmount();
+  assert.equal(release.cleared, true);
+  assert.equal(visibility.listenerCount, 0);
+  visibility.set(false);
+  assert.equal(FakeSource.all.length, 1);
 });
