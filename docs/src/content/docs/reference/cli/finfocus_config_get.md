@@ -18,6 +18,9 @@ Gets a configuration value using dot notation from the project config (when a pr
 
 Note: Sensitive values should be stored as environment variables (e.g., FINFOCUS_VANTAGE_TOKEN)
 and will not appear in configuration files.
+
+Plugin settings print as [REDACTED] until the plugin advertises the key.
+A setting the plugin marks secret stays [REDACTED].
 ```
 
 ```text

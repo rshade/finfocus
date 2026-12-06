@@ -14,6 +14,10 @@ const globalTierConfig = `{"plugins":{"global-only":{"region":"eu-west-1"},
 //nolint:paralleltest // sets env and the global config singleton
 func TestConfigGetResolvesProjectTierPlugins(t *testing.T) {
 	notifyHome(t, globalTierConfig)
+	noteKnownPluginSettings(t, map[string][]string{
+		"aws-public": {"log_level"},
+		"both":       {"log_level"},
+	})
 	project := writeProject(t, "config.hujson", `{"plugins":{"both":{"log_level":"debug"},
   "aws-public":{"log_level":"trace"}}}`)
 
@@ -50,6 +54,7 @@ func TestConfigGetResolvesProjectTierPlugins(t *testing.T) {
 //nolint:paralleltest // sets env and the global config singleton
 func TestConfigGetFallsBackToGlobalPlugins(t *testing.T) {
 	notifyHome(t, globalTierConfig)
+	noteKnownPluginSettings(t, map[string][]string{"global-only": {"region"}})
 	project := writeProject(t, "config.hujson", `{"output":{"precision":4}}`)
 
 	result := runCLI(t, "config", "get", "plugins.global-only.region", "--project-dir", project)

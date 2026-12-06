@@ -227,6 +227,11 @@ func TestNewWithProjectDir_MatchesConfigPage(t *testing.T) {
 	t.Setenv("PULUMI_HOME", "")
 	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
 	t.Cleanup(config.SetCatalogPluginNamesForTest(nil))
+	config.ResetPluginSecretsForTest()
+	t.Cleanup(config.ResetPluginSecretsForTest)
+	config.NotePluginCatalog("custom-billing", []config.PluginSettingNote{
+		{Key: "region", Secret: false},
+	})
 	globalPath := filepath.Join(home, "config.hujson")
 	require.NoError(t, os.WriteFile(globalPath, []byte(`{"output": {"precision": 3}}`), 0o600))
 	projectDir := filepath.Join(t.TempDir(), ".finfocus")

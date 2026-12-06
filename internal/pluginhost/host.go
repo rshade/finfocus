@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"sync"
+	"testing"
 	"time"
 
 	"google.golang.org/grpc"
@@ -126,8 +128,36 @@ func (in launchInputs) stateFor(
 ) launchState {
 	if info != nil {
 		known = info.GetSettings()
+		rememberAdvertisedSettings(in.installName, known)
 	}
 	return in.state(ctx, known, in.credentials.usable() && advertisesCredentials(info))
+}
+
+// rememberAdvertisedSettings records the settings a successful GetPluginInfo
+// returned. config get does not launch a plugin; it can only honor a secret
+// flag that a launch already recorded. A test that has not isolated
+// FINFOCUS_HOME does not write the user's config directory.
+func rememberAdvertisedSettings(installName string, settings []*pbc.PluginSetting) {
+	if installName == "" {
+		return
+	}
+	notes := make([]config.PluginSettingNote, 0, len(settings))
+	for _, setting := range settings {
+		if setting == nil || setting.GetKey() == "" {
+			continue
+		}
+		notes = append(notes, config.PluginSettingNote{
+			Key:    setting.GetKey(),
+			Secret: setting.GetSecret(),
+		})
+	}
+	if !config.NotePluginCatalog(installName, notes) {
+		return
+	}
+	if testing.Testing() && os.Getenv("FINFOCUS_HOME") == "" && os.Getenv("PULUMI_HOME") == "" {
+		return
+	}
+	_ = config.PersistPluginSecretKeys()
 }
 
 // launchOutcome is what a successful launch ended with: what the final process
@@ -233,6 +263,7 @@ func applyAdvertisedSettings(
 	if !next.channel {
 		// A process that replaced an unproven one received next, as below.
 		if started.info != nil && !next.unproven {
+			rememberAdvertisedSettings(in.installName, started.info.GetSettings())
 			next = in.state(ctx, started.info.GetSettings(), false)
 		}
 		return started, next, nil

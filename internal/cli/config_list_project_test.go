@@ -10,6 +10,10 @@ import (
 //nolint:paralleltest // sets env and the global config singleton
 func TestConfigListResolvesProjectTier(t *testing.T) {
 	notifyHome(t, globalTierConfig)
+	noteKnownPluginSettings(t, map[string][]string{
+		"aws-public": {"log_level"},
+		"both":       {"log_level"},
+	})
 	project := writeProject(t, "config.hujson", `{"plugins":{"both":{"log_level":"debug"},
   "aws-public":{"log_level":"trace"}}}`)
 

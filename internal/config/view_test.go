@@ -80,8 +80,14 @@ func TestBuildPageSourcesAndUnresolvedProject(t *testing.T) {
 	assert.NotContains(t, body, "stored-header")
 	assert.NotContains(t, body, RedactedValue)
 	assert.Contains(t, body, "plugins.aws.region")
+	assert.NotContains(t, body, "us-east-1")
+	region := findSetting(t, page, "plugins.aws.region")
+	assert.True(t, region.Secret)
+	assert.False(t, region.Effective.show)
+	assert.False(t, region.Tiers[SourceGlobal].show)
 	auth := findSetting(t, page, "plugins.aws.auth")
-	assert.False(t, auth.Secret)
+	assert.True(t, auth.Secret)
+	assert.False(t, auth.Tiers[SourceGlobal].show)
 	shown, ok := auth.Tiers[SourceGlobal].Value.(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "default", shown["profile"])
@@ -131,7 +137,7 @@ func TestBuildPageProjectSectionShadowsGlobal(t *testing.T) {
 func TestMaskedForDisplayHidesPluginCredentials(t *testing.T) {
 	t.Parallel()
 	cfg := &Config{Plugins: map[string]PluginConfig{
-		"aws": {Config: map[string]any{
+		"unlisted": {Config: map[string]any{
 			"region":     "us-east-1",
 			"secret_key": "stored-secret",
 			"token":      "",
@@ -139,15 +145,12 @@ func TestMaskedForDisplayHidesPluginCredentials(t *testing.T) {
 		}},
 	}}
 	masked := cfg.MaskedForDisplay()
-	assert.Equal(t, "us-east-1", masked.Plugins["aws"].Config["region"])
-	assert.Equal(t, RedactedValue, masked.Plugins["aws"].Config["secret_key"])
-	assert.Empty(t, masked.Plugins["aws"].Config["token"])
-	auth, ok := masked.Plugins["aws"].Config["auth"].(map[string]any)
-	require.True(t, ok)
-	assert.Equal(t, "default", auth["profile"])
-	assert.Equal(t, RedactedValue, auth["token"])
-	assert.Equal(t, "stored-secret", cfg.Plugins["aws"].Config["secret_key"])
-	original, ok := cfg.Plugins["aws"].Config["auth"].(map[string]any)
+	assert.Equal(t, RedactedValue, masked.Plugins["unlisted"].Config["region"])
+	assert.Equal(t, RedactedValue, masked.Plugins["unlisted"].Config["secret_key"])
+	assert.Empty(t, masked.Plugins["unlisted"].Config["token"])
+	assert.Equal(t, RedactedValue, masked.Plugins["unlisted"].Config["auth"])
+	assert.Equal(t, "stored-secret", cfg.Plugins["unlisted"].Config["secret_key"])
+	original, ok := cfg.Plugins["unlisted"].Config["auth"].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "nested-secret", original["token"])
 }
@@ -155,15 +158,15 @@ func TestMaskedForDisplayHidesPluginCredentials(t *testing.T) {
 func TestMaskedForDisplayHidesHyphenatedPluginCredential(t *testing.T) {
 	t.Parallel()
 	cfg := &Config{Plugins: map[string]PluginConfig{
-		"recorder": {Config: map[string]any{
+		"hyphenated": {Config: map[string]any{
 			"api-key": "stored-secret",
 			"region":  "us-east-1",
 		}},
 	}}
 	masked := cfg.MaskedForDisplay()
-	assert.Equal(t, RedactedValue, masked.Plugins["recorder"].Config["api-key"])
-	assert.Equal(t, "us-east-1", masked.Plugins["recorder"].Config["region"])
-	assert.Equal(t, "stored-secret", cfg.Plugins["recorder"].Config["api-key"],
+	assert.Equal(t, RedactedValue, masked.Plugins["hyphenated"].Config["api-key"])
+	assert.Equal(t, RedactedValue, masked.Plugins["hyphenated"].Config["region"])
+	assert.Equal(t, "stored-secret", cfg.Plugins["hyphenated"].Config["api-key"],
 		"MaskedForDisplay must not mutate the original config")
 }
 
@@ -185,23 +188,36 @@ func TestBuildPageMasksNotedPluginSecret(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	ResetPluginSecretsForTest()
 	t.Cleanup(ResetPluginSecretsForTest)
-	NotePluginSecretKeys([]string{"plugins.recorder.license"})
+	NotePluginCatalog("recorder", []PluginSettingNote{
+		{Key: "license", Secret: true},
+		{Key: "region", Secret: false},
+	})
 
 	global := filepath.Join(t.TempDir(), "config.hujson")
 	require.NoError(t, os.WriteFile(global, []byte(`{
-	  "plugins": {"recorder": {"license": "sekrit", "region": "us-east-1"}}
+	  "plugins": {"recorder": {"license": "sekrit", "region": "us-east-1", "dsn": "dsn-value"}}
 	}`), 0o600))
 	page, err := buildPage(global, "", nil)
 	require.NoError(t, err)
 
 	license := findSetting(t, page, "plugins.recorder.license")
 	assert.True(t, license.Secret)
+	assert.False(t, license.Effective.show)
 	region := findSetting(t, page, "plugins.recorder.region")
 	assert.False(t, region.Secret)
+	assert.True(t, region.Effective.show)
+	dsn := findSetting(t, page, "plugins.recorder.dsn")
+	assert.True(t, dsn.Secret)
+	assert.False(t, dsn.Effective.show)
+	looked, ok := LookupSetting("plugins.recorder.dsn")
+	require.True(t, ok)
+	assert.False(t, looked.Secret)
 	encoded, err := json.Marshal(page)
 	require.NoError(t, err)
-	assert.NotContains(t, string(encoded), "sekrit")
-	assert.Contains(t, string(encoded), "us-east-1")
+	body := string(encoded)
+	assert.NotContains(t, body, "sekrit")
+	assert.NotContains(t, body, "dsn-value")
+	assert.Contains(t, body, "us-east-1")
 }
 
 func TestBuildPageResolvesZeroScoringTimeout(t *testing.T) {
@@ -321,6 +337,9 @@ func TestBuildPageHyphenatedPluginEnv(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	t.Setenv("FINFOCUS_PLUGIN_DIR", "")
 	t.Cleanup(SetCatalogPluginNamesForTest([]string{"aws-ce"}))
+	ResetPluginSecretsForTest()
+	t.Cleanup(ResetPluginSecretsForTest)
+	NotePluginCatalog("aws-ce", []PluginSettingNote{{Key: "region", Secret: false}})
 	global := filepath.Join(t.TempDir(), "config.hujson")
 	require.NoError(t, os.WriteFile(global, []byte(`{"plugins": {"aws-ce": {"region": "us-east-1"}}}`), 0o600))
 

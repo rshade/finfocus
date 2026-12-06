@@ -85,8 +85,12 @@ func maskPlugins(plugins map[string]PluginConfig) map[string]PluginConfig {
 	for name, plugin := range plugins {
 		cloned := make(map[string]any, len(plugin.Config))
 		for key, value := range plugin.Config {
-			if credentialSetting(name, key) && presentSecret(value) {
-				cloned[key] = RedactedValue
+			if concealPluginSetting(name, key) {
+				if presentSecret(value) {
+					cloned[key] = RedactedValue
+				} else {
+					cloned[key] = value
+				}
 				continue
 			}
 			cloned[key] = maskNestedCredentials(value)
@@ -119,8 +123,26 @@ func maskNestedCredentials(value any) any {
 	}
 }
 
-func credentialSetting(pluginName, key string) bool {
-	return IsCredentialName(key) || IsCredentialName(pluginName)
+// concealedPluginKey reports whether a dotted plugin key must stay out of
+// displayed text, including a config preview diff.
+func concealedPluginKey(key string) bool {
+	name, configKey, ok := splitPluginKey(key)
+	if !ok {
+		return false
+	}
+	return concealPluginSetting(name, configKey)
+}
+
+// concealPluginSetting reports whether a plugin setting value must not be
+// shown. Credential-like names and advertised secrets are concealed, and so
+// is any plugins.<name>.* value whose descriptor has not been recorded.
+func concealPluginSetting(pluginName, key string) bool {
+	if IsCredentialName(key) || IsCredentialName(pluginName) {
+		return true
+	}
+	dotted := keyPluginsPrefix + pluginName + "." + key
+	noted, known := pluginDisplayRecord(dotted)
+	return noted || !known
 }
 
 func presentSecret(value any) bool {

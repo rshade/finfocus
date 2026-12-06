@@ -182,7 +182,11 @@ func pageSettings(globalDoc, projectDoc map[string]any, envValues map[string]any
 }
 
 func settingView(setting Setting, globalDoc, projectDoc, envValues map[string]any) SettingView {
-	secret := setting.Secret || IsSecretSetting(setting.Key)
+	noted, known := pluginDisplayRecord(setting.Key)
+	secret := setting.Secret || noted || IsSecretSetting(setting.Key) || !known
+	// The page copy is secret so an omitted value renders as set. LookupSetting
+	// stays on the credential-name rule, so config set is unchanged.
+	setting.Secret = secret
 	tiers := map[string]TierValue{
 		SourceDefault: tierFrom(defaultValue(setting.Key), secret),
 		SourceGlobal:  tierFrom(storedValue(globalDoc, setting.Key), secret),

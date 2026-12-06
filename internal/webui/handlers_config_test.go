@@ -19,12 +19,15 @@ import (
 )
 
 func TestConfigAPIRedactsAndRejects(t *testing.T) {
-	t.Parallel()
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	config.ResetPluginSecretsForTest()
+	t.Cleanup(config.ResetPluginSecretsForTest)
+	config.NotePluginCatalog("aws", []config.PluginSettingNote{{Key: "region", Secret: false}})
 	global := filepath.Join(t.TempDir(), "config.hujson")
 	const secret = "stored-secret-value"
 	require.NoError(t, os.WriteFile(global, []byte(`{
 	  "output": {"precision": 2},
-	  "plugins": {"aws": {"region": "us-east-1", "secret_key": "`+secret+`"}},
+	  "plugins": {"aws": {"region": "us-east-1", "secret_key": "`+secret+`", "dsn": "dsn-value"}},
 	  "cost": {"budgets": {"global": {"alerts": [{"threshold": 80, "type": "actual", "notifications": [
 	    {"type": "webhook", "url": "https://hooks.example/notify-secret"}
 	  ]}]}}}
@@ -49,6 +52,7 @@ func TestConfigAPIRedactsAndRejects(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.StatusCode)
 	assert.NotContains(t, body, secret)
 	assert.NotContains(t, body, "notify-secret")
+	assert.NotContains(t, body, "dsn-value")
 	assert.Contains(t, body, "us-east-1")
 	assert.Contains(t, body, `"projectAvailable":false`)
 

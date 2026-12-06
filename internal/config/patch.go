@@ -281,7 +281,7 @@ func applyKnownChange(
 	key, pointer string,
 	change Change,
 ) (DiffEntry, bool, error) {
-	secret := change.Secret || setting.Secret || IsSecretSetting(key)
+	secret := change.Secret || setting.Secret || IsSecretSetting(key) || concealedPluginKey(key)
 	if !change.Clear && unchangedSecret(change.Value, secret) {
 		return DiffEntry{}, true, nil
 	}
@@ -297,7 +297,7 @@ func applyKnownChange(
 	if err != nil {
 		return DiffEntry{}, false, err
 	}
-	return writeSetting(value, setting, key, pointer, *change.Value, secret, beforeText)
+	return writeSetting(value, setting, key, pointer, *change.Value, secret, before, beforeText)
 }
 
 // storedPluginSetting keeps a plugin value's stored type. A plugin may read
@@ -345,6 +345,7 @@ func writeSetting(
 	setting Setting,
 	key, pointer, raw string,
 	secret bool,
+	before *hujson.Value,
 	beforeText string,
 ) (DiffEntry, bool, error) {
 	if secret && strings.TrimSpace(raw) == "" {
@@ -364,6 +365,9 @@ func writeSetting(
 	if err != nil {
 		return DiffEntry{}, false, err
 	}
+	if sameStoredValue(before, encoded) {
+		return DiffEntry{}, true, nil
+	}
 	afterText := string(literal)
 	if secret {
 		afterText = "replaced"
@@ -382,6 +386,27 @@ func unchangedSecret(value *string, secret bool) bool {
 		return false
 	}
 	return *value == RedactedValue
+}
+
+func sameStoredValue(before *hujson.Value, encoded any) bool {
+	if before == nil {
+		return false
+	}
+	cloned := before.Clone()
+	cloned.Standardize()
+	var decoded any
+	if err := json.Unmarshal(cloned.Pack(), &decoded); err != nil {
+		return false
+	}
+	left, err := json.Marshal(decoded)
+	if err != nil {
+		return false
+	}
+	right, err := json.Marshal(encoded)
+	if err != nil {
+		return false
+	}
+	return string(left) == string(right)
 }
 
 func formatStored(value *hujson.Value, secret bool) string {

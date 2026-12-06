@@ -24,7 +24,8 @@ func NewConfigListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   cmdNameList,
 		Short: "List all configuration values",
-		Long:  "Lists all configuration values from the project config (when a project is detected) over the global config file, in the specified style.",
+		Long: "Lists all configuration values from the project config (when a project is detected) over the global config file, in the specified style. " +
+			"Plugin settings print as [REDACTED] until the plugin advertises the key. A setting the plugin marks secret stays [REDACTED].",
 		Example: `  # List all configuration (default YAML style)
   finfocus config list
 

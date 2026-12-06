@@ -276,7 +276,13 @@ func mustVersion(t *testing.T, path string) string {
 }
 
 func TestPatchPreviewRedactsNestedCredentialsInBefore(t *testing.T) {
-	t.Parallel()
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	ResetPluginSecretsForTest()
+	t.Cleanup(ResetPluginSecretsForTest)
+	NotePluginCatalog("aws", []PluginSettingNote{
+		{Key: "auth", Secret: false},
+		{Key: "endpoints", Secret: false},
+	})
 	const secret = "stored-secret"
 	const endpoint = "https://example.test"
 	const stored = `{"plugins":{"aws":{` +
@@ -291,9 +297,8 @@ func TestPatchPreviewRedactsNestedCredentialsInBefore(t *testing.T) {
 		{"remove object", "plugins.aws.auth", Change{Key: "plugins.aws.auth", Clear: true}, "default"},
 		{"remove array", "plugins.aws.endpoints", Change{Key: "plugins.aws.endpoints", Clear: true}, endpoint},
 	}
-	for _, tt := range tests {
+	for _, tt := range tests { //nolint:paralleltest // parent holds the process-wide plugin catalog
 		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
 			path := filepath.Join(t.TempDir(), "config.hujson")
 			require.NoError(t, os.WriteFile(path, []byte(stored), 0o600))
 			version, err := FileVersion(path)

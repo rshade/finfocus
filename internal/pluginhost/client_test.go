@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,8 +29,10 @@ type mockCostSourceServer struct {
 
 	name           string
 	pluginInfo     *pbc.GetPluginInfoResponse
+	pluginInfoSeq  []*pbc.GetPluginInfoResponse
 	pluginInfoErr  error
 	pluginInfoWait time.Duration
+	infoCall       atomic.Int32
 }
 
 func (s *mockCostSourceServer) Name(
@@ -52,6 +55,9 @@ func (s *mockCostSourceServer) GetPluginInfo(
 	}
 	if s.pluginInfoErr != nil {
 		return nil, s.pluginInfoErr
+	}
+	if call := int(s.infoCall.Add(1)) - 1; call < len(s.pluginInfoSeq) {
+		return s.pluginInfoSeq[call], nil
 	}
 	return s.pluginInfo, nil
 }
