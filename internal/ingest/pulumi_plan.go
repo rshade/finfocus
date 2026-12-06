@@ -19,6 +19,10 @@ const (
 type PulumiPlan struct {
 	Steps         []PulumiStep   `json:"steps"`
 	ChangeSummary map[string]int `json:"changeSummary,omitempty"`
+	// Config is the preview's stack configuration. Pulumi blinds secret values
+	// as "[secret]", but non-secret values, credentials included, appear in
+	// plain text, so Config must never be logged or serialized.
+	Config map[string]any `json:"config,omitempty"`
 }
 
 // PulumiStep represents a single resource operation step in a Pulumi plan.

@@ -1309,11 +1309,12 @@ func ResolveSKUAndRegion(
 //
 //  1. Resource inputs: the region property, then availabilityZone.
 //  2. The region segment of an ARN property.
-//  3. ProviderRegionProperty, the region of the resource's Pulumi provider.
+//  3. ProviderRegionProperty: the region of the resource's Pulumi provider, or
+//     the stack's region config from the preview when the provider gives none
+//     (aws:region; for aws-native, aws-native:region, then aws:region only when
+//     aws-native:region is absent, since a blank or secret native value is
+//     rejected without falling back).
 //  4. AWS_REGION, then AWS_DEFAULT_REGION environment variables.
-//
-// Stack configuration (aws:region) is not read here; the engine reads a
-// provider's region from state and preview into ProviderRegionProperty.
 func resolveSKUAndRegion(
 	ctx context.Context,
 	provider, resourceType string,

@@ -11,15 +11,26 @@ import (
 	"github.com/rshade/finfocus/internal/resourcetype"
 )
 
-const pulumiProviderTypePrefix = "pulumi:providers:"
+const (
+	pulumiProviderTypePrefix = "pulumi:providers:"
+	awsProvider              = "aws"
+	awsPackage               = "aws"
+	awsNativePackage         = "aws-native"
+	awsRegionConfigKey       = "aws:region"
+	awsNativeRegionConfigKey = "aws-native:region"
+	// pulumiBlindedSecret is how a preview shows a secret value.
+	pulumiBlindedSecret = "[secret]"
+)
 
 // providerScope finds the AWS region of a resource through the provider it
 // names. refs maps a resource URN to its provider reference, which is
 // <provider-urn>::<provider-id>, and regions maps a provider URN to the region
-// that provider configures.
+// that provider configures. configRegions maps a Pulumi package to the stack
+// config region from the preview, used when the provider gives no region.
 type providerScope struct {
-	refs    map[string]string
-	regions map[string]string
+	refs          map[string]string
+	regions       map[string]string
+	configRegions map[string]string
 }
 
 // stateProviderScope covers the deployed inventory only.
@@ -45,6 +56,7 @@ func inventoryProviderScope(state []ingest.StackExportResource, plan *ingest.Pul
 	if plan == nil {
 		return scope
 	}
+	scope.configRegions = stackConfigRegions(plan.Config)
 	for _, step := range plan.Steps {
 		if step.URN == "" {
 			continue
@@ -69,6 +81,7 @@ func priorProviderScope(state []ingest.StackExportResource, plan *ingest.PulumiP
 	if plan == nil {
 		return scope
 	}
+	scope.configRegions = stackConfigRegions(plan.Config)
 	known := make(map[string]bool, len(state))
 	for _, r := range state {
 		known[r.URN] = true
@@ -125,7 +138,7 @@ func isDeleteOperation(op string) bool {
 // no region.
 func awsProviderRegion(resourceType string, inputs, outputs map[string]any) string {
 	pkg, isProvider := strings.CutPrefix(resourceType, pulumiProviderTypePrefix)
-	if !isProvider || resourcetype.NormalizeProvider(pkg) != "aws" {
+	if !isProvider || resourcetype.NormalizeProvider(pkg) != awsProvider {
 		return ""
 	}
 	if value, ok := inputs["region"]; ok {
@@ -134,12 +147,25 @@ func awsProviderRegion(resourceType string, inputs, outputs map[string]any) stri
 	return regionValue(outputs["region"])
 }
 
+// stackConfigRegions reads the stack config region for the aws and aws-native
+// packages, the only two read. aws uses aws:region alone. aws-native uses
+// aws-native:region and falls back to aws:region only when that key is absent,
+// so a present but rejected aws-native:region gives no region.
+func stackConfigRegions(config map[string]any) map[string]string {
+	awsRegion := regionValue(config[awsRegionConfigKey])
+	nativeRegion := awsRegion
+	if value, ok := config[awsNativeRegionConfigKey]; ok {
+		nativeRegion = regionValue(value)
+	}
+	return map[string]string{awsPackage: awsRegion, awsNativePackage: nativeRegion}
+}
+
 func regionValue(value any) string {
 	if history.IsPulumiSecret(value) {
 		return ""
 	}
 	region, ok := value.(string)
-	if !ok || region == proto.UnknownPulumiValue {
+	if !ok || region == proto.UnknownPulumiValue || region == pulumiBlindedSecret || strings.TrimSpace(region) == "" {
 		return ""
 	}
 	return region
@@ -156,16 +182,19 @@ func (p providerScope) annotateSteps(steps []engine.PlanStep) {
 	}
 }
 
-// withProviderRegion returns props with the region of the resource's provider
-// under proto.ProviderRegionProperty. It applies only to AWS resources whose
-// provider configures a region. A copy is returned, so props is never
-// modified, and the adapter uses the value only after the resource's own
-// region sources.
+// withProviderRegion returns props with the region of the resource's provider,
+// or the stack config region of its package when the provider gives none, under
+// proto.ProviderRegionProperty. It applies only to AWS resources. A copy is
+// returned, so props is never modified, and the adapter uses the value only
+// after the resource's own region sources.
 func (p providerScope) withProviderRegion(props map[string]any, urn, resourceType string) map[string]any {
-	if resourcetype.ExtractProvider(resourceType) != "aws" {
+	if resourcetype.ExtractProvider(resourceType) != awsProvider {
 		return props
 	}
 	region := p.regions[providerURN(p.refs[urn])]
+	if region == "" {
+		region = p.configRegions[resourcetype.ExtractPackage(resourceType)]
+	}
 	if region == "" {
 		return props
 	}
