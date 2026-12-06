@@ -216,6 +216,15 @@ original comments that the format can carry.
    person saves from the page or runs `config set`, **Then** the tier is
    converted to the current format and the requested change is applied to
    that file.
+6. **Given** a plugin setting whose descriptor has not been recorded and
+   whose name is not a credential, **When** the person runs `config get`,
+   `config list`, or opens Config, **Then** the stored value is concealed.
+   An empty write is stored, submitting the masked placeholder stores that
+   placeholder, and a clear removes the key. A credential-named key still
+   rejects an empty write and leaves the placeholder unchanged. A rejected
+   write names the setting and omits the submitted text. A stored empty
+   value stays present, so the page can remove it, and the value stays
+   concealed.
 
 ### Edge Cases
 
@@ -280,10 +289,18 @@ original comments that the format can carry.
   `config set`.
 - **FR-010**: Notification URLs, notification headers, and plugin settings
   whose names are credentials never reach the browser. They are shown as set
-  or unset. The same masking applies to `config get` and `config list`.
+  or unset. The same masking applies to `config get` and `config list`. A
+  plugin setting with no recorded descriptor is concealed the same way
+  (#2338).
 - **FR-011**: Replacing a secret writes the new value. Omitting the secret,
   or submitting the masked placeholder, leaves the stored value unchanged.
-  The masked placeholder is never written.
+  The masked placeholder is never written. Those write rules apply to
+  credential names and to settings a plugin marked secret. Concealment of
+  an unrecorded plugin setting does not use them: an empty write is stored,
+  submitting the masked placeholder stores that placeholder, and a clear
+  removes the key. A validation error for a concealed value names the
+  setting and omits the submitted text. A stored empty value of an
+  unrecorded non-credential stays present on the page.
 - **FR-012**: Each loaded view has a version. A save whose version no longer
   matches the file is rejected with a conflict message and a prompt to
   reload. Overlapping saves of the same file are applied one at a time. An

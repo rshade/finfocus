@@ -459,6 +459,35 @@ func TestPatchSecretScalarFailuresDoNotEchoTheValue(t *testing.T) {
 	}
 }
 
+func TestPatchLargeIntegerChangeStaysExact(t *testing.T) {
+	t.Parallel()
+	const stored = "9007199254740993"
+	const next = "9007199254740992"
+	path := filepath.Join(t.TempDir(), "config.hujson")
+	require.NoError(t, os.WriteFile(path, []byte(`{"plugins":{"aws":{"api_key":`+stored+`}}}`), 0o600))
+	version, err := FileVersion(path)
+	require.NoError(t, err)
+
+	unchanged, err := PatchFile(path, TierGlobal, version, []Change{{
+		Key: "plugins.aws.api_key", Value: strPtr(stored),
+	}}, false)
+	require.NoError(t, err)
+	assert.Empty(t, unchanged.Diff)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), stored)
+
+	changed, err := PatchFile(path, TierGlobal, version, []Change{{
+		Key: "plugins.aws.api_key", Value: strPtr(next),
+	}}, false)
+	require.NoError(t, err)
+	require.NotEmpty(t, changed.Diff)
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), next)
+	assert.NotContains(t, string(data), stored)
+}
+
 func TestPatchKeepsLargePluginIntegersExact(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "config.hujson")

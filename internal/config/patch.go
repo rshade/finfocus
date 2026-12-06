@@ -398,8 +398,12 @@ func sameStoredValue(before *hujson.Value, encoded any) bool {
 	}
 	cloned := before.Clone()
 	cloned.Standardize()
+	// UseNumber keeps a large integer exact. json.Unmarshal into any would
+	// round it through float64 and hide a real change.
+	decoder := json.NewDecoder(bytes.NewReader(cloned.Pack()))
+	decoder.UseNumber()
 	var decoded any
-	if err := json.Unmarshal(cloned.Pack(), &decoded); err != nil {
+	if err := decoder.Decode(&decoded); err != nil {
 		return false
 	}
 	left, err := json.Marshal(decoded)

@@ -10,8 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//nolint:paralleltest // the default log path reads the process environment
 func TestBuildPageSourcesAndUnresolvedProject(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	ResetPluginSecretsForTest()
+	t.Cleanup(ResetPluginSecretsForTest)
+
 	global := filepath.Join(t.TempDir(), "config.hujson")
 	require.NoError(t, os.WriteFile(global, []byte(`{
 	  "output": {"precision": 2, "default_format": "table"},
@@ -182,6 +185,34 @@ func findSetting(t *testing.T, page Page, key string) SettingView {
 	}
 	require.Truef(t, ok, "setting %s not found", key)
 	return found
+}
+
+func TestBuildPageEmptyUnrecordedPluginValueStaysPresent(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	ResetPluginSecretsForTest()
+	t.Cleanup(ResetPluginSecretsForTest)
+
+	global := filepath.Join(t.TempDir(), "config.hujson")
+	require.NoError(t, os.WriteFile(global, []byte(`{"plugins":{"aws":{"region":"","secret_key":""}}}`), 0o600))
+	page, err := buildPage(global, "", nil)
+	require.NoError(t, err)
+
+	region := findSetting(t, page, "plugins.aws.region")
+	assert.True(t, region.Secret)
+	assert.True(t, region.Tiers[SourceGlobal].Set)
+	assert.False(t, region.Tiers[SourceGlobal].show)
+	assert.Equal(t, SourceGlobal, region.Effective.Source)
+	assert.False(t, region.Effective.show)
+	looked, ok := LookupSetting("plugins.aws.region")
+	require.True(t, ok)
+	assert.False(t, looked.Secret)
+	encoded, err := json.Marshal(region.Tiers[SourceGlobal])
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"set":true}`, string(encoded))
+
+	secret := findSetting(t, page, "plugins.aws.secret_key")
+	assert.True(t, secret.Secret)
+	assert.False(t, secret.Tiers[SourceGlobal].Set)
 }
 
 func TestBuildPageMasksNotedPluginSecret(t *testing.T) {

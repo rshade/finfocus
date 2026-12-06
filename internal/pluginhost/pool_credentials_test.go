@@ -21,6 +21,7 @@ import (
 
 	"github.com/rshade/finfocus-spec/sdk/go/pluginsdk"
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/esc"
 	"github.com/rshade/finfocus/internal/esc/esctest"
 	"github.com/rshade/finfocus/internal/logging"
@@ -575,6 +576,43 @@ func TestPoolCredentials_SettingAdvertisedAfterRestartIsNotRecorded(t *testing.T
 			assert.Equal(t, tt.carried, carried(t, second))
 		})
 	}
+}
+
+// The last process in a replacement chain is the one that is running. Its
+// secret flags replace the answer recorded from the process it replaced.
+//
+//nolint:paralleltest // isolatePoolConfig sets FINFOCUS_HOME and FINFOCUS_PROJECT_DIR
+func TestPoolCredentials_FinalReplacementRecordsSecret(t *testing.T) {
+	isolatePoolConfig(t)
+	config.ResetPluginSecretsForTest()
+	t.Cleanup(config.ResetPluginSecretsForTest)
+	api := credentialAPI(t)
+	setting := func(key, env, fallback string, secret bool) *pbc.PluginSetting {
+		return &pbc.PluginSetting{
+			Key: key, Env: env, DefaultValue: fallback, Secret: secret,
+			Type: pbc.PluginSettingType_PLUGIN_SETTING_TYPE_STRING,
+		}
+	}
+	launcher := &credentialLauncher{t: t, specs: []launchSpec{
+		{settings: []*pbc.PluginSetting{setting("region", "RECORDER_REGION", "from-first", false)}},
+		{optOut: true, settings: []*pbc.PluginSetting{setting("region", "RECORDER_REGION", "from-second", false)}},
+		{optOut: true, settings: []*pbc.PluginSetting{
+			setting("region", "RECORDER_REGION", "from-final", true),
+			setting("batch", "RECORDER_BATCH", "from-batch", false),
+		}},
+	}}
+	pool := newTestPool(t)
+
+	client := acquire(declaredContext(t, api, "a"), t, pool, launcher)
+	t.Cleanup(func() { _ = client.Close() })
+	require.GreaterOrEqual(t, len(launcher.environments()), 3)
+
+	cfg := &config.Config{Plugins: map[string]config.PluginConfig{
+		poolPlugin: {Config: map[string]any{"region": "us-east-1", "batch": "visible-batch"}},
+	}}
+	masked := cfg.MaskedForDisplay().Plugins[poolPlugin].Config
+	assert.Equal(t, config.RedactedValue, masked["region"])
+	assert.Equal(t, "visible-batch", masked["batch"])
 }
 
 // A failed port proof is remembered even when the replacement process reports

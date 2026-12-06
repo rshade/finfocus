@@ -151,9 +151,9 @@ func rememberAdvertisedSettings(installName string, settings []*pbc.PluginSettin
 			Secret: setting.GetSecret(),
 		})
 	}
-	if !config.NotePluginCatalog(installName, notes) {
-		return
-	}
+	// An unchanged advertisement still retries a write that failed earlier.
+	// The catalog stays dirty until a write succeeds.
+	config.NotePluginCatalog(installName, notes)
 	if testing.Testing() && os.Getenv("FINFOCUS_HOME") == "" && os.Getenv("PULUMI_HOME") == "" {
 		return
 	}
@@ -284,7 +284,16 @@ func applyAdvertisedSettings(
 	if sameDelivery(next.delivered, settled.delivered) {
 		return started, settled, nil
 	}
-	return restartPlugin(ctx, launcher, binPath, in, started, settled)
+	replaced, state, err := restartPlugin(ctx, launcher, binPath, in, started, settled)
+	if err != nil {
+		return pluginConnection{}, launchState{}, err
+	}
+	// The process that is running answered after the one stateFor recorded.
+	// Record that answer without resolving its environment again.
+	if replaced.info != nil {
+		rememberAdvertisedSettings(in.installName, replaced.info.GetSettings())
+	}
+	return replaced, state, nil
 }
 
 // restartPlugin replaces a running process by one that receives next.

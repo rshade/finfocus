@@ -619,13 +619,16 @@ Settings, ESC, and secrets:
   startup, not when `config get` runs. An empty value stays empty.
   `config get` does not start a plugin. The page's copy of an unrecorded
   key is secret so the editor says the value is set; `LookupSetting` and
-  `config set` stay on the credential-name rule. A preview diff hides the
-  stored text of an unrecorded key. That concealment does not reject an
-  empty write or treat the redaction placeholder as unchanged. A validation
-  error for a concealed key names the key and omits the submitted text. The catalog
-  follows the process that is running, including one that replaced a process
-  which did not announce its port. Catalog writes merge one plugin at a time
-  under the config file lock (#2338).
+  `config set` stay on the credential-name rule. A stored empty value of an
+  unrecorded non-credential stays present, so the page can remove it, and
+  the value stays concealed. A preview diff hides the stored text of an
+  unrecorded key. That concealment does not reject an empty write or treat
+  the redaction placeholder as unchanged. A validation error for a concealed
+  key names the key and omits the submitted text. The catalog follows the
+  process that is running, including the last process in a replacement chain
+  and one that replaced a process which did not announce its port. An
+  identical advertisement retries a catalog write that failed. Catalog writes
+  merge one plugin at a time under the config file lock (#2338).
 - `NewClient` injects settings before `Launcher.Start`: `descriptor.env`, or
   `pluginhost.GenericPluginEnv` (`FINFOCUS_PLUGIN_<NAME>_<KEY>`) with no
   descriptor. A parent value already set, including empty, is left alone. The

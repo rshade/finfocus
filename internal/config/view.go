@@ -183,19 +183,22 @@ func pageSettings(globalDoc, projectDoc map[string]any, envValues map[string]any
 
 func settingView(setting Setting, globalDoc, projectDoc, envValues map[string]any) SettingView {
 	noted, known := pluginDisplayRecord(setting.Key)
-	secret := setting.Secret || noted || IsSecretSetting(setting.Key) || !known
-	// The page copy is secret so an omitted value renders as set. LookupSetting
-	// stays on the credential-name rule, so config set is unchanged.
-	setting.Secret = secret
+	credential := setting.Secret || noted || IsSecretSetting(setting.Key)
+	// Concealment hides the value. It does not make an empty stored string
+	// absent: only a credential does that. The page copy stays secret so the
+	// editor says the value is set. LookupSetting stays on the credential-name
+	// rule, so config set is unchanged.
+	conceal := credential || !known
+	setting.Secret = conceal
 	tiers := map[string]TierValue{
-		SourceDefault: tierFrom(defaultValue(setting.Key), secret),
-		SourceGlobal:  tierFrom(storedValue(globalDoc, setting.Key), secret),
-		SourceProject: tierFrom(storedValue(projectDoc, setting.Key), secret),
-		SourceEnv:     tierFrom(envValue(envValues, setting.Key), secret),
+		SourceDefault: tierFrom(defaultValue(setting.Key), conceal, credential),
+		SourceGlobal:  tierFrom(storedValue(globalDoc, setting.Key), conceal, credential),
+		SourceProject: tierFrom(storedValue(projectDoc, setting.Key), conceal, credential),
+		SourceEnv:     tierFrom(envValue(envValues, setting.Key), conceal, credential),
 	}
 	source, value, set := effective(setting.Key, projectDoc, tiers)
 	effectiveValue := EffectiveValue{Source: source}
-	if set && !secret {
+	if set && !conceal {
 		effectiveValue.Value = resolvedValue(setting.Key, value)
 		effectiveValue.show = true
 	}
@@ -292,12 +295,12 @@ func effective(key string, projectDoc map[string]any, tiers map[string]TierValue
 	return SourceDefault, tiers[SourceDefault].Value, tiers[SourceDefault].Set
 }
 
-func tierFrom(value any, secret bool) TierValue {
-	if !presentValue(value, secret) {
+func tierFrom(value any, conceal, credential bool) TierValue {
+	if !presentValue(value, credential) {
 		return TierValue{}
 	}
 	shown := TierValue{Set: true, Value: normalizeJSON(value)}
-	if !secret {
+	if !conceal {
 		shown.show = true
 	}
 	return shown

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"testing"
 	"time"
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
@@ -84,9 +85,12 @@ func notePluginSettingCatalog(
 		}
 		notes = append(notes, config.PluginSettingNote{Key: descriptor.Key, Secret: descriptor.Secret})
 	}
-	if config.NotePluginCatalog(name, notes) {
-		_ = config.PersistPluginSecretKeys()
+	// An unchanged descriptor list still retries a write that failed earlier.
+	config.NotePluginCatalog(name, notes)
+	if testing.Testing() && os.Getenv("FINFOCUS_HOME") == "" && os.Getenv("PULUMI_HOME") == "" {
+		return
 	}
+	_ = config.PersistPluginSecretKeys()
 }
 
 func loadPluginSettingState(
