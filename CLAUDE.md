@@ -621,7 +621,8 @@ Settings, ESC, and secrets:
   key is secret so the editor says the value is set; `LookupSetting` and
   `config set` stay on the credential-name rule. A preview diff hides the
   stored text of an unrecorded key. That concealment does not reject an
-  empty write or treat the redaction placeholder as unchanged. The catalog
+  empty write or treat the redaction placeholder as unchanged. A validation
+  error for a concealed key names the key and omits the submitted text. The catalog
   follows the process that is running, including one that replaced a process
   which did not announce its port. Catalog writes merge one plugin at a time
   under the config file lock (#2338).

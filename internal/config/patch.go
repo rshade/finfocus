@@ -357,7 +357,9 @@ func writeSetting(
 	encoded, err := encodeSetting(setting, raw)
 	if err != nil {
 		message := err.Error()
-		if secret {
+		// Concealment covers an unrecorded plugin value as well as a secret,
+		// so a rejected write does not echo the text the user submitted.
+		if conceal {
 			message = lastSegment(key) + " has an invalid value"
 		}
 		return DiffEntry{}, false, &TierValidationError{Result: ValidationResult{

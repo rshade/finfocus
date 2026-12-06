@@ -144,6 +144,44 @@ func TestPatchUnrecordedPluginWriteStaysOnCredentialRule(t *testing.T) {
 	assert.Contains(t, string(data), placeholder)
 }
 
+func TestPatchUnrecordedBoolErrorOmitsSubmittedValue(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	ResetPluginSecretsForTest()
+	t.Cleanup(ResetPluginSecretsForTest)
+
+	path := filepath.Join(t.TempDir(), "config.hujson")
+	require.NoError(t, os.WriteFile(path, []byte(`{"plugins":{"shown":{"enabled":true}}}`), 0o600))
+	version, err := FileVersion(path)
+	require.NoError(t, err)
+
+	submitted := "super-secret-token"
+	_, err = PatchFile(path, TierGlobal, version, []Change{{
+		Key: "plugins.shown.enabled", Value: &submitted,
+	}}, false)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), submitted)
+	assert.Contains(t, err.Error(), "invalid value")
+}
+
+func TestPatchRecordedBoolErrorKeepsSubmittedValue(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	ResetPluginSecretsForTest()
+	t.Cleanup(ResetPluginSecretsForTest)
+	NotePluginCatalog("shown", []PluginSettingNote{{Key: "enabled", Secret: false}})
+
+	path := filepath.Join(t.TempDir(), "config.hujson")
+	require.NoError(t, os.WriteFile(path, []byte(`{"plugins":{"shown":{"enabled":true}}}`), 0o600))
+	version, err := FileVersion(path)
+	require.NoError(t, err)
+
+	submitted := "not-a-bool"
+	_, err = PatchFile(path, TierGlobal, version, []Change{{
+		Key: "plugins.shown.enabled", Value: &submitted,
+	}}, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), submitted)
+}
+
 func TestPersistKeepsConcurrentPluginCatalogs(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	ResetPluginSecretsForTest()
