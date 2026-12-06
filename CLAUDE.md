@@ -91,7 +91,10 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   first published core release whose overview JSON includes `location`, and it
   can name only a release that already exists. If the `pnpm` shim fails with a missing
   corepack `pnpm.cjs`, run `node_modules/.bin/tsc --noEmit -p jsconfig.json` for
-  the type check.
+  the type check. Lift `minimatch` below 11 only together with `glob` below 14
+  (`packages/vscode-finfocus/pnpm-workspace.yaml`). glob 10 and 13 treat pattern
+  parts as regular expressions, and minimatch 11 does not produce those, so the
+  editor runner would match nothing (#2342).
 - VS Code extension process ownership (`packages/vscode-finfocus/src/shutdown.js`,
   `processTree.js`): `node --test "test/integration/*.test.js"` runs real process trees
   (needs `bash` for job control, Linux or macOS); `real_cli_shutdown.test.js`
