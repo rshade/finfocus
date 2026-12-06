@@ -362,9 +362,9 @@ func parseTagFilter(groupBy string) (map[string]string, string) {
 }
 
 // renderActualCostOutput renders actual cost results to writer using the specified outputFormat.
-// If actualGroupBy indicates a time-based grouping, it first creates a cross-provider aggregation
-// and renders that aggregation; otherwise it renders the raw results. The estimateConfidence flag
-// controls whether confidence values are included in non-aggregated output.
+// Time-based grouping aggregates the per-resource rows. Other groupings are
+// applied here. The estimateConfidence flag controls whether confidence values
+// are included in non-aggregated output.
 //
 // Parameters:
 //   - writer: destination for rendered output.
@@ -401,7 +401,8 @@ func renderActualCostOutput(
 		)
 	}
 
-	return engine.RenderActualCostResults(writer, outputFormat, results, estimateConfidence)
+	listed := engine.DisplayActualResults(results, groupByType)
+	return engine.RenderActualCostResults(writer, outputFormat, listed, estimateConfidence)
 }
 
 // validateActualParams validates all parameters for the actual cost command.

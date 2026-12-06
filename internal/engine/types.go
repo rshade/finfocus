@@ -637,7 +637,7 @@ type ActualCostRequest struct {
 	From                    time.Time
 	To                      time.Time
 	Adapter                 string
-	GroupBy                 string
+	GroupBy                 string // Display grouping. The fetch returns per-resource rows and does not apply it.
 	Tags                    map[string]string
 	EstimateConfidence      bool // Show confidence level in output
 	FallbackEstimate        bool // When true, include $0 placeholder results for resources with no plugin data

@@ -88,9 +88,9 @@ for (const view of ['cost','recommendations']) {
 
 test('cost detail keeps successful rendered group and tag during pending edits',async()=>{
  const t=await setup('cost');t.calls[0].resolve(costPage('initial'));await flush();
- const group=t.container.querySelector('#cost-group');const tag=t.container.querySelector('#cost-tag');group.value='provider';tag.value='env=prod';group.dispatch('change');t.calls.at(-1).resolve(costPage('grouped'));await flush();
- group.value='type';tag.value='env=next';group.dispatch('change');const launcher=t.container.querySelector('.detail-button');launcher.dispatch('click');
- let path=new URL(t.calls.at(-1).path,'http://localhost');assert.equal(path.searchParams.get('groupBy'),'provider');assert.equal(path.searchParams.get('tag'),'env=prod');
+ const group=t.container.querySelector('#cost-group');const tag=t.container.querySelector('#cost-tag');const filter=t.container.querySelector('#cost-filter');group.value='provider';tag.value='env=prod';filter.value='web';group.dispatch('change');t.calls.at(-1).resolve(costPage('grouped'));await flush();
+ group.value='type';tag.value='env=next';filter.value='next';group.dispatch('change');const launcher=t.container.querySelector('.detail-button');launcher.dispatch('click');
+ let path=new URL(t.calls.at(-1).path,'http://localhost');assert.equal(path.searchParams.get('groupBy'),'provider');assert.equal(path.searchParams.get('tag'),'env=prod');assert.equal(path.searchParams.get('filter'),'web');
  t.container.querySelector('dialog').close();tag.value='env=uncommitted';launcher.dispatch('click');path=new URL(t.calls.at(-1).path,'http://localhost');assert.equal(path.searchParams.get('tag'),'env=prod');t.mounted.unmount();
 });
 

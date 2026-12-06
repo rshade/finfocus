@@ -42,7 +42,8 @@ func actualBudgetSpend(
 }
 
 // monthToDateSpend reuses shown when the shown window already covers the month
-// to date and is not grouped, and otherwise prices a request built for [first of the month at
+// to date. Shown rows stay per resource when the command groups them for
+// display. Otherwise it prices a request built for [first of the month at
 // local midnight, now]. The local zone is the one the budget forecast takes
 // the day of month from. Resources the month-to-date query could not price
 // are reported on warn, as the shown query's are in its table, and the budget
@@ -59,9 +60,7 @@ func monthToDateSpend(
 	now time.Time,
 ) (budgetSpend, error) {
 	monthStart := startOfMonth(now)
-	// Grouped rows carry an aggregate ID that matches no resource's tags, so
-	// tag budgets need the per-resource results.
-	if shownRequest.GroupBy == "" && isMonthToDateWindow(params, shownRequest.From, monthStart) {
+	if isMonthToDateWindow(params, shownRequest.From, monthStart) {
 		return budgetSpend{
 			Results: shown,
 			Total:   sumTotalCosts(shown),

@@ -57,9 +57,7 @@ func TestActualQueryParity(t *testing.T) {
 					ActualCosts: func(_ context.Context, got string, tags map[string]string) (*engine.CostResultWithErrors, error) {
 						assert.Equal(t, group, got)
 						assert.Equal(t, map[string]string{"env": "prod"}, tags)
-						return &engine.CostResultWithErrors{
-							Results: engine.New(nil, nil).GroupResults(fixture, engine.GroupBy(got)),
-						}, nil
+						return &engine.CostResultWithErrors{Results: fixture}, nil
 					},
 				},
 			)
@@ -80,10 +78,7 @@ func TestActualQueryParity(t *testing.T) {
 			}
 			require.NoError(t, json.NewDecoder(resp.Body).Decode(&page))
 			if engine.GroupBy(group).IsTimeBasedGrouping() {
-				want, err := engine.CreateCrossProviderAggregation(
-					engine.New(nil, nil).GroupResults(fixture, engine.GroupBy(group)),
-					engine.GroupBy(group),
-				)
+				want, err := engine.CreateCrossProviderAggregation(fixture, engine.GroupBy(group))
 				require.NoError(t, err)
 				var got []engine.CrossProviderAggregation
 				require.NoError(t, json.Unmarshal(page.Results, &got))
@@ -95,19 +90,121 @@ func TestActualQueryParity(t *testing.T) {
 				require.NoError(t, json.Unmarshal(page.Results, &got))
 				assert.Equal(t, engine.New(nil, nil).GroupResults(fixture, engine.GroupBy(group)), got)
 			}
-			wantCarbon, _ := engine.AggregateSustainability(
-				context.Background(),
-				engine.New(nil, nil).GroupResults(fixture, engine.GroupBy(group)),
-			)
+			wantCarbon, _ := engine.AggregateSustainability(context.Background(), fixture)
 			assert.Equal(t, wantCarbon, page.Carbon)
 			assert.Equal(t, wantCarbon, page.Summary.Carbon)
-			assert.Equal(
-				t,
-				engine.AggregateResults(engine.New(nil, nil).GroupResults(fixture, engine.GroupBy(group))).Summary,
-				page.Summary.CostSummary,
-			)
+			assert.Equal(t, engine.AggregateResults(fixture).Summary, page.Summary.CostSummary)
 		})
 	}
+}
+
+func TestActualDailyQueryKeepsStateEstimate(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	fixture := []engine.CostResult{
+		{
+			ResourceID:   "i-billed",
+			ResourceType: "aws:ec2:Instance",
+			Currency:     "USD",
+			TotalCost:    10,
+			DailyCosts:   []float64{10},
+			StartDate:    start,
+			EndDate:      start.AddDate(0, 0, 1),
+		},
+		{
+			ResourceID:   "i-estimated",
+			ResourceType: "aws:ec2:Instance",
+			Currency:     "USD",
+			TotalCost:    57.60,
+			StartDate:    start,
+			EndDate:      start.AddDate(0, 0, 1),
+		},
+	}
+	session := NewSession(context.Background(), SessionOptions{
+		ActualCosts: func(context.Context, string, map[string]string) (*engine.CostResultWithErrors, error) {
+			return &engine.CostResultWithErrors{Results: fixture}, nil
+		},
+	})
+	session.SetData(engine.New(nil, nil), nil, engine.DateRange{}, "dev")
+	s := newRunningServer(t, Options{Session: session})
+
+	daily := overviewRequest(t, s, "POST", "/api/cost/actual/query", `{"groupBy":"daily"}`)
+	require.Equal(t, http.StatusOK, daily.StatusCode)
+	var dailyPage viewmodel.ActualCostPage
+	require.NoError(t, json.NewDecoder(daily.Body).Decode(&dailyPage))
+	assert.Equal(t, "$67.60 USD", dailyPage.TotalDisplay)
+	require.Len(t, dailyPage.Rows, 1)
+	assert.Equal(t, "$67.60 USD", dailyPage.Rows[0].Cost)
+	require.Len(t, dailyPage.SummaryDisplay.Providers, 1)
+	assert.Equal(t, "aws", dailyPage.SummaryDisplay.Providers[0].Name)
+	var periods []engine.CrossProviderAggregation
+	require.NoError(t, json.Unmarshal(mustResults(t, dailyPage), &periods))
+	require.Len(t, periods, 1)
+	assert.InDelta(t, 67.60, periods[0].Providers["aws"], 1e-9)
+	assert.NotContains(t, periods[0].Providers, "2026-09-01")
+
+	byType := overviewRequest(t, s, "POST", "/api/cost/actual/query", `{"groupBy":"type"}`)
+	require.Equal(t, http.StatusOK, byType.StatusCode)
+	var typePage viewmodel.ActualCostPage
+	require.NoError(t, json.NewDecoder(byType.Body).Decode(&typePage))
+	assert.Equal(t, "$67.60 USD", typePage.TotalDisplay)
+	require.Len(t, typePage.Rows, 1)
+	assert.Equal(t, "aggregated-2-resources", typePage.Rows[0].ID)
+	assert.Equal(t, 2, typePage.SummaryDisplay.ResourceCount)
+	detail := overviewRequest(
+		t, s, "GET", "/api/cost/actual/resource?id=aggregated-2-resources&groupBy=type", "",
+	)
+	require.Equal(t, http.StatusOK, detail.StatusCode)
+}
+
+func TestActualGroupedDetailUsesListingFilter(t *testing.T) {
+	t.Parallel()
+
+	session := NewSession(context.Background(), SessionOptions{
+		ActualCosts: func(context.Context, string, map[string]string) (*engine.CostResultWithErrors, error) {
+			return &engine.CostResultWithErrors{Results: []engine.CostResult{
+				{ResourceID: "i-web-1", ResourceType: "aws:ec2:Instance", Currency: "USD", TotalCost: 10},
+				{ResourceID: "i-web-2", ResourceType: "aws:ec2:Instance", Currency: "USD", TotalCost: 20},
+				{ResourceID: "i-other", ResourceType: "aws:ec2:Instance", Currency: "USD", TotalCost: 30},
+			}}, nil
+		},
+	})
+	session.SetData(engine.New(nil, nil), nil, engine.DateRange{}, "dev")
+	s := newRunningServer(t, Options{Session: session})
+
+	listed := overviewRequest(t, s, "POST", "/api/cost/actual/query", `{"groupBy":"type","filter":"web"}`)
+	require.Equal(t, http.StatusOK, listed.StatusCode)
+	var page viewmodel.ActualCostPage
+	require.NoError(t, json.NewDecoder(listed.Body).Decode(&page))
+	require.Len(t, page.Rows, 1)
+	assert.Equal(t, "aggregated-2-resources", page.Rows[0].ID)
+
+	missing := overviewRequest(
+		t, s, "GET", "/api/cost/actual/resource?id=aggregated-2-resources&groupBy=type", "",
+	)
+	assert.Equal(t, http.StatusNotFound, missing.StatusCode)
+
+	detail := overviewRequest(
+		t, s, "GET",
+		"/api/cost/actual/resource?id=aggregated-2-resources&groupBy=type&filter=web",
+		"",
+	)
+	require.Equal(t, http.StatusOK, detail.StatusCode)
+
+	alone := overviewRequest(
+		t, s, "GET",
+		"/api/cost/actual/resource?id=i-other&groupBy=type&filter=other",
+		"",
+	)
+	require.Equal(t, http.StatusOK, alone.StatusCode)
+}
+
+func mustResults(t *testing.T, page viewmodel.ActualCostPage) []byte {
+	t.Helper()
+	raw, err := json.Marshal(page.Results)
+	require.NoError(t, err)
+	return raw
 }
 
 func TestActualDetailGroupContext(t *testing.T) {

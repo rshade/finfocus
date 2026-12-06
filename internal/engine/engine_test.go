@@ -485,6 +485,11 @@ func TestGroupResults(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			grouped := eng.GroupResults(results, tt.groupBy)
 			assert.Len(t, grouped, tt.expectedGroups)
+			assert.Equal(t, grouped, eng.GroupResults(results, tt.groupBy))
+			if tt.groupBy == engine.GroupByType {
+				assert.Equal(t, "aws:ec2/instance:Instance", grouped[0].ResourceType)
+				assert.Equal(t, "gcp:compute/instance:Instance", grouped[1].ResourceType)
+			}
 
 			// Calculate total cost across all groups
 			var totalCost float64
@@ -494,6 +499,25 @@ func TestGroupResults(t *testing.T) {
 			assert.InDelta(t, tt.expectedTotalSum, totalCost, 0.01)
 		})
 	}
+}
+
+func TestDisplayActualResultsKeepsTimeRows(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	results := []engine.CostResult{
+		{ResourceType: "aws:ec2:Instance", ResourceID: "i-1", TotalCost: 10, StartDate: start},
+		{ResourceType: "aws:ec2:Instance", ResourceID: "i-2", TotalCost: 20, StartDate: start},
+	}
+
+	assert.Equal(t, results, engine.DisplayActualResults(results, engine.GroupByNone))
+	assert.Equal(t, results, engine.DisplayActualResults(results, engine.GroupByDaily))
+	assert.Equal(t, results, engine.DisplayActualResults(results, engine.GroupByMonthly))
+
+	grouped := engine.DisplayActualResults(results, engine.GroupByType)
+	require.Len(t, grouped, 1)
+	assert.Equal(t, "aggregated-2-resources", grouped[0].ResourceID)
+	assert.InDelta(t, 30.0, grouped[0].TotalCost, 1e-9)
 }
 
 func TestAggregateResultsFunction(t *testing.T) {
@@ -763,7 +787,7 @@ func TestGetActualCostWithOptions(t *testing.T) {
 				To:        to,
 				GroupBy:   "provider",
 			},
-			expectedResults: 1, // Both are AWS resources, should be grouped
+			expectedResults: 2, // The fetch stays per resource; display groups.
 		},
 	}
 
@@ -775,15 +799,8 @@ func TestGetActualCostWithOptions(t *testing.T) {
 			require.NoError(t, err)
 			assert.Len(t, results, tt.expectedResults)
 
-			// Check results based on test case
 			for _, result := range results {
-				if tt.name == "group by provider" {
-					// When grouped, adapter should be "aggregated"
-					assert.Equal(t, "aggregated", result.Adapter)
-				} else {
-					// Individual results should have "none" adapter
-					assert.Equal(t, "none", result.Adapter)
-				}
+				assert.Equal(t, "none", result.Adapter)
 				assert.Equal(t, "7 days", result.CostPeriod)
 			}
 		})
@@ -1003,7 +1020,7 @@ func TestGetActualCostWithOptionsAndErrors(t *testing.T) {
 		assert.False(t, result.HasErrors())
 	})
 
-	t.Run("groups results when groupBy is specified", func(t *testing.T) {
+	t.Run("groupBy does not group the fetch", func(t *testing.T) {
 		t.Parallel()
 		eng := engine.New(nil, nil)
 		request := engine.ActualCostRequest{
@@ -1021,8 +1038,9 @@ func TestGetActualCostWithOptionsAndErrors(t *testing.T) {
 
 		require.NoError(t, err)
 		require.NotNil(t, result)
-		// Results should be grouped by type
-		assert.GreaterOrEqual(t, len(result.Results), 1)
+		require.Len(t, result.Results, 2)
+		ids := []string{result.Results[0].ResourceID, result.Results[1].ResourceID}
+		assert.ElementsMatch(t, []string{"i-123", "i-456"}, ids)
 	})
 }
 

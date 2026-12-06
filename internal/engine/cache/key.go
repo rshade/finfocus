@@ -61,10 +61,13 @@ func BuildProjectedKey(provider, resourceType, region, sku string) string {
 // Version 4 marks the change to state-based estimate rows (priced from the
 // projected monthly cost, with Monthly set and $0 for a resource created after
 // the window), which changed what a cached actual result holds.
-const actualKeyFormat = "actual-v4"
+// Version 5 stores per-resource rows only. A v4 entry may already be grouped,
+// and grouping is applied when the result is shown, so those entries must not
+// be read.
+const actualKeyFormat = "actual-v5"
 
 // BuildActualKey constructs a key for whole-query actual cost caching.
-// Format: actual/{provider}/{types}/{from}/{to}/{filter-hash}/actual-v4
+// Format: actual/{provider}/{types}/{from}/{to}/{filter-hash}/actual-v5
 // Each bound is written in UTC by actualKeyBound, so the time of day is part of
 // the key and equal instants in different zones share an entry.
 // Empty segments use "_" as a placeholder to ensure fixed-position keys

@@ -103,6 +103,96 @@ func TestActualCostPageGroupingFilteringAndPagination(t *testing.T) {
 	assert.Empty(t, SparklinePoints("bad"))
 }
 
+func TestActualCostGroupingKeepsPerResourceSummary(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	results := []engine.CostResult{
+		{
+			ResourceID:   "i-billed",
+			ResourceType: "aws:ec2:Instance",
+			Currency:     "USD",
+			TotalCost:    10,
+			DailyCosts:   []float64{10},
+			StartDate:    start,
+			EndDate:      start.AddDate(0, 0, 1),
+		},
+		{
+			ResourceID:   "i-estimated",
+			ResourceType: "aws:ec2:Instance",
+			Currency:     "USD",
+			TotalCost:    57.60,
+			StartDate:    start,
+			EndDate:      start.AddDate(0, 0, 1),
+		},
+	}
+
+	daily, err := BuildActualCostPage(
+		context.Background(), results, engine.GroupByDaily, "", SortByCost, 1, nil, "",
+	)
+	require.NoError(t, err)
+	assert.Equal(t, "$67.60 USD", daily.TotalDisplay)
+	require.Len(t, daily.Aggregations, 1)
+	assert.InDelta(t, 67.60, daily.Aggregations[0].Total, 1e-9)
+	assert.InDelta(t, 67.60, daily.Aggregations[0].Providers["aws"], 1e-9)
+	assert.NotContains(t, daily.Aggregations[0].Providers, "2026-09-01")
+	require.Len(t, daily.SummaryDisplay.Providers, 1)
+	assert.Equal(t, "aws", daily.SummaryDisplay.Providers[0].Name)
+	assert.Equal(t, 2, daily.SummaryDisplay.ResourceCount)
+
+	byType, err := BuildActualCostPage(
+		context.Background(), results, engine.GroupByType, "", SortByCost, 1, nil, "",
+	)
+	require.NoError(t, err)
+	assert.Equal(t, "$67.60 USD", byType.TotalDisplay)
+	require.Len(t, byType.Rows, 1)
+	assert.Equal(t, "aggregated-2-resources", byType.Rows[0].ID)
+	assert.True(t, byType.Rows[0].CanDetail)
+	assert.Equal(t, 2, byType.SummaryDisplay.ResourceCount)
+}
+
+func TestActualCostGroupingKeepsInputOrderAcrossSorts(t *testing.T) {
+	t.Parallel()
+
+	january := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	june := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	rows := []engine.CostResult{
+		{
+			ResourceID:   "i-a",
+			ResourceType: "aws:ec2:Instance",
+			Currency:     "EUR",
+			TotalCost:    10,
+			CostPeriod:   "31 days",
+			StartDate:    january,
+			EndDate:      january.AddDate(0, 1, 0),
+		},
+		{
+			ResourceID:   "i-b",
+			ResourceType: "aws:ec2:Instance",
+			Currency:     "USD",
+			TotalCost:    80,
+			CostPeriod:   "30 days",
+			StartDate:    june,
+			EndDate:      june.AddDate(0, 1, 0),
+		},
+	}
+	for _, field := range []SortField{SortByCost, SortByName} {
+		page, err := BuildActualCostPage(
+			context.Background(), rows, engine.GroupByType, "", field, 1, nil, "",
+		)
+		require.NoError(t, err)
+		require.Len(t, page.Rows, 1)
+		assert.Equal(t, "$90.00 EUR", page.Rows[0].Cost)
+		assert.Equal(t, "EUR", page.Rows[0].Currency)
+		listed, ok := page.Results.([]engine.CostResult)
+		require.True(t, ok)
+		require.Len(t, listed, 1)
+		assert.Equal(t, "EUR", listed[0].Currency)
+		assert.Equal(t, "31 days", listed[0].CostPeriod)
+		assert.True(t, january.Equal(listed[0].StartDate))
+	}
+}
+
 func TestActualCostTimeAggregationError(t *testing.T) {
 	t.Parallel()
 	_, err := BuildActualCostPage(
