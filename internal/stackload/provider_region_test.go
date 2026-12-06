@@ -687,7 +687,7 @@ func TestProviderRegionStackConfigRejectedValues(t *testing.T) {
 	}
 }
 
-func TestProviderRegionStackConfigReachesTheBeforeSide(t *testing.T) {
+func TestProviderRegionStackConfigStaysOffTheBeforeSide(t *testing.T) {
 	t.Parallel()
 	config := map[string]any{"aws:region": "us-west-2"}
 	plain := map[string]any{"instanceType": "t3.micro"}
@@ -698,13 +698,14 @@ func TestProviderRegionStackConfigReachesTheBeforeSide(t *testing.T) {
 		NewState: instanceState(testDefaultProvider, map[string]any{"instanceType": "t3.small"}),
 	})
 	desc := instanceDescriptor(t, (&Snapshot{}).WithPlan(update).Descriptors())
-	assert.Equal(t, "us-west-2", desc.OldProperties[proto.ProviderRegionProperty])
+	assert.NotContains(t, desc.OldProperties, proto.ProviderRegionProperty)
+	assert.Equal(t, "us-west-2", desc.Properties[proto.ProviderRegionProperty])
 
 	deletion := planWithConfig(t, config, ingest.PulumiStep{
 		Op: "delete", URN: testInstanceURN, OldState: instanceState(testDefaultProvider, plain),
 	})
 	desc = instanceDescriptor(t, (&Snapshot{}).WithPlan(deletion).Descriptors())
-	assert.Equal(t, "us-west-2", desc.Properties[proto.ProviderRegionProperty])
+	assert.NotContains(t, desc.Properties, proto.ProviderRegionProperty)
 }
 
 func TestProviderRegionStackConfigChangesProjectedCacheKey(t *testing.T) {
