@@ -53,7 +53,7 @@ export function mount(container, { api, stream }) {
     launcher = button; launcherID = row.id; launcherType = row.type; detailAbort?.abort(); detailAbort = new AbortController();
     const current = ++detailVersion;
     detailContent.replaceChildren(el('p', { role: 'status', text: 'Loading details…' })); dialog.showModal();
-    const path = `/api/cost/actual/resource?id=${encodeURIComponent(row.id)}&type=${encodeURIComponent(row.type)}&groupBy=${encodeURIComponent(context.groupBy)}&tag=${encodeURIComponent(context.tag)}`;
+    const path = `/api/cost/actual/resource?id=${encodeURIComponent(row.id)}&type=${encodeURIComponent(row.type)}&groupBy=${encodeURIComponent(context.groupBy)}&tag=${encodeURIComponent(context.tag)}&filter=${encodeURIComponent(context.filter)}`;
     try {
       const detail = await api.get(path, { signal: detailAbort.signal });
       if (!alive || current !== detailVersion || !dialog.open) return;

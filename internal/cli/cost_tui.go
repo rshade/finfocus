@@ -173,7 +173,8 @@ func renderActualResourceTable(
 	if engine.GroupBy(groupBy).IsTimeBasedGrouping() {
 		return renderActualCostOutput(w, engine.OutputTable, results, groupBy, opts.ShowConfidence)
 	}
-	return engine.RenderActualCostTable(w, results, opts)
+	listed := engine.DisplayActualResults(results, engine.GroupBy(groupBy))
+	return engine.RenderActualCostTable(w, listed, opts)
 }
 
 func actualTableOptions(

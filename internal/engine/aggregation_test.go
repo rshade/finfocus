@@ -356,6 +356,47 @@ func TestCreateCrossProviderAggregation_SortingOrder(t *testing.T) {
 	assert.Equal(t, "2024-12-31", aggregations[2].Period)
 }
 
+// A billed row carries DailyCosts. A state estimate has only TotalCost.
+// Period totals must include both, and the provider must stay the cloud.
+func TestCrossProviderAggregationKeepsEstimateWithoutDailyCosts(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	results := []CostResult{
+		{
+			ResourceType: "aws:ec2:Instance",
+			ResourceID:   "i-billed",
+			Currency:     "USD",
+			TotalCost:    10,
+			DailyCosts:   []float64{10},
+			StartDate:    start,
+			EndDate:      start.AddDate(0, 0, 1),
+		},
+		{
+			ResourceType: "aws:ec2:Instance",
+			ResourceID:   "i-estimated",
+			Currency:     "USD",
+			TotalCost:    57.60,
+			StartDate:    start,
+			EndDate:      start.AddDate(0, 0, 1),
+		},
+	}
+
+	for _, group := range []GroupBy{GroupByDaily, GroupByMonthly} {
+		t.Run(string(group), func(t *testing.T) {
+			t.Parallel()
+			aggregations, err := CreateCrossProviderAggregation(results, group)
+			require.NoError(t, err)
+			require.Len(t, aggregations, 1)
+			assert.Contains(t, aggregations[0].Providers, "aws")
+			assert.NotContains(t, aggregations[0].Providers, "2026-09-01")
+			assert.NotContains(t, aggregations[0].Providers, "2026-09")
+			assert.InDelta(t, 67.60, aggregations[0].Total, 1e-9)
+			assert.InDelta(t, 67.60, aggregations[0].Providers["aws"], 1e-9)
+		})
+	}
+}
+
 // TestAggregateResults_SingleResource tests aggregation with one resource.
 func TestAggregateResults_SingleResource(t *testing.T) {
 	t.Parallel()

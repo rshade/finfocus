@@ -158,7 +158,11 @@ func (s *Server) handleActualResource(w http.ResponseWriter, r *http.Request) {
 	}
 	result = cloneData(result)
 	done()
-	for _, cost := range result.Results {
+	// The listing groups after the text filter, so the detail must too.
+	// Otherwise a filtered group id is not in the unfiltered grouping.
+	listed := viewmodel.FilterCostResults(result.Results, r.URL.Query().Get("filter"))
+	rows := engine.DisplayActualResults(listed, engine.GroupBy(group))
+	for _, cost := range rows {
 		if cost.ResourceID == id &&
 			(r.URL.Query().Get("type") == "" || cost.ResourceType == r.URL.Query().Get("type")) {
 			s.WriteJSON(w, http.StatusOK, viewmodel.BuildActualCostDetail(cost))
