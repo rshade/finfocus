@@ -579,7 +579,8 @@ test('resource detail places Declared at after Type and shows the server text', 
   assert.deepEqual(labels.slice(0, 3), ['Address', 'Type', 'Declared at']);
   const path = list.querySelector('.declared-at');
   assert.equal(path.textContent, 'lib/net/<b>vpc.ts:4');
-  assert.equal(path.querySelectorAll('wbr').length, 2);
+  assert.deepEqual(path.children.map((child) => (typeof child === 'string' ? child : child.tagName)),
+    ['lib', '/', 'wbr', 'net', '/', 'wbr', '<b>vpc.ts:4']);
   assert.equal(path.querySelector('b'), null);
   const declaredTerm = [...list.querySelectorAll('dt')].find((dt) => dt.querySelector('.declared-at-label'));
   assert.equal(declaredTerm.attrs.title, 'Where this resource is declared in the program.');

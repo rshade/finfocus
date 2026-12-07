@@ -846,8 +846,8 @@ export function mount(container, ctx) {
       const nodes = [];
       path.split('/').forEach((part, index) => {
         if (index > 0) {
-          nodes.push(el('wbr'));
           nodes.push('/');
+          nodes.push(el('wbr'));
         }
         nodes.push(part);
       });

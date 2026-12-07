@@ -835,7 +835,9 @@ Web session:
   root flags also change `internal/cli/testdata/schema-root.golden.json`.
 - Cluster web hook (`specs/2021-cluster-web-hook/`): uses
   `Session.beginQueryWithin(ctx, 0)`, not the 2-minute `queryTimeout`. A
-  discovered policy file is named by tier, never by path.
+  discovered policy file is named by tier, never by path. A 503
+  `not_ready` stays loading and the view retries when the overview stream
+  is ready. A 502 stays a failure.
 - The Config page and `config set` write through `config.PatchFile`, never
   `Config.Save` (it folds in environment variables and drops comments). A
   caller mistake is `config.InvalidChangeError` (400); other write errors are

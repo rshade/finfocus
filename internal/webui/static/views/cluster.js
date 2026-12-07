@@ -32,8 +32,9 @@ function bulletList(items) {
   return el('ul', { class: 'cluster-list' }, items.map(text => el('li', { text })));
 }
 
-export function mount(container, { api, navigate }) {
+export function mount(container, { api, navigate, stream }) {
   let alive = true, version = 0, policyVersion = 0, queryAbort, policyAbort;
+  let waitingQuery = false, waitingPolicy = false;
   const heading = el('h2', { tabindex: '-1', text: 'Cluster' });
   const intro = el('p', { class: 'cluster-intro', text: 'Kubernetes cost allocation, the same as finfocus cost cluster. A policy file you choose is read in this browser and sent as text.' });
   const error = el('p', { id: 'cluster-error', class: 'error-banner', role: 'alert' }); error.hidden = true;
@@ -223,14 +224,23 @@ export function mount(container, { api, navigate }) {
       if (!alive || current !== version) return;
       const doc = await api.post('/api/cluster/query', query, { signal });
       if (!alive || current !== version) return;
+      waitingQuery = false;
       if (doc.status === 'unavailable') showUnavailable(doc);
       else render(doc);
     } catch (err) {
       if (!alive || current !== version || err.name === 'AbortError') return;
       if (invalidQuery(err)) {
+        waitingQuery = false;
         setStatus('invalid', err.message);
         return;
       }
+      if (err.status === 503) {
+        waitingQuery = true;
+        error.hidden = true;
+        setStatus('loading', 'Waiting for stack data…');
+        return;
+      }
+      waitingQuery = false;
       error.textContent = err.message; error.hidden = false;
       setStatus('failed', 'Unable to run the allocation.');
     } finally {
@@ -260,6 +270,7 @@ export function mount(container, { api, navigate }) {
       const doc = await api.post('/api/cluster/policy', query, { signal });
       if (!alive || current !== policyVersion) return;
       if (doc.status === 'unavailable') {
+        waitingPolicy = false;
         policyMessage('unavailable', `The policy is unavailable: ${doc.error}`);
         return;
       }
@@ -267,16 +278,36 @@ export function mount(container, { api, navigate }) {
         el('dt', { text: 'Source' }), el('dd', { text: doc.display.source }),
         el('dt', { text: 'Digest' }), el('dd', {}, el('code', { text: doc.display.digest })));
       policyText.textContent = JSON.stringify(doc.effective ?? {}, null, 2);
+      waitingPolicy = false;
       policyFacts.hidden = false; policyText.hidden = false;
       policyMessage('done', 'Effective policy loaded.');
     } catch (err) {
       if (!alive || current !== policyVersion || err.name === 'AbortError') return;
-      if (invalidQuery(err)) policyMessage('invalid', err.message);
-      else policyMessage('failed', `Unable to load the policy. ${err.message}`);
+      if (invalidQuery(err)) {
+        waitingPolicy = false;
+        policyMessage('invalid', err.message);
+      } else if (err.status === 503) {
+        waitingPolicy = true;
+        policyMessage('loading', 'Waiting for stack data…');
+      } else {
+        waitingPolicy = false;
+        policyMessage('failed', `Unable to load the policy. ${err.message}`);
+      }
     }
   }
 
   form.addEventListener('submit', event => { event.preventDefault(); return run(); });
   policyPanel.addEventListener('toggle', () => (policyPanel.open ? loadPolicy() : undefined));
-  return { unmount() { alive = false; version += 1; policyVersion += 1; queryAbort?.abort(); policyAbort?.abort(); } };
+  const retryWaiting = () => {
+    if (waitingQuery) run();
+    if (waitingPolicy && policyPanel.open) loadPolicy();
+  };
+  const stopReady = stream?.on?.('ready', retryWaiting);
+  const stopSnapshot = stream?.on?.('snapshot', (data) => { if (data?.ready) retryWaiting(); });
+  return {
+    unmount() {
+      alive = false; version += 1; policyVersion += 1; queryAbort?.abort(); policyAbort?.abort();
+      stopReady?.(); stopSnapshot?.();
+    },
+  };
 }

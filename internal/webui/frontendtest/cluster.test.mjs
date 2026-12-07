@@ -25,7 +25,7 @@ function apiError(status, code, message) {
   return Object.assign(new Error(message), { status, code });
 }
 
-async function setup() {
+async function setup({ stream } = {}) {
   const document = new Node('document'); document.doc = document; document.createElement = tag => new Node(tag, document);
   const context = vm.createContext({ document, AbortController, console });
   const app = new vm.SyntheticModule(['el'], function () {
@@ -45,7 +45,7 @@ async function setup() {
   const navigated = [];
   const api = { post(path, body, options) { return new Promise((resolve, reject) => calls.push({ path, body, options, resolve, reject })); } };
   const container = document.createElement('div'); document.append(container);
-  const mounted = mod.namespace.mount(container, { api, navigate: name => navigated.push(name) });
+  const mounted = mod.namespace.mount(container, { api, navigate: name => navigated.push(name), stream });
   const field = id => container.querySelector(`#${id}`);
   field('cluster-group-by').value = 'namespace'; // a browser select starts on its first option
   const submit = async (values = {}) => {
@@ -180,6 +180,30 @@ test('a 400 shows the message as written and reveals only the named plugin choic
   await t.fail(t.calls[1], apiError(400, 'invalid_cluster_query', 'several plugins provide allocation (a, b); choose one with --allocator'));
   assert.equal(t.field('cluster-allocator').parent.hidden, false);
   assert.equal(t.field('cluster-usage-source').parent.hidden, false, 'a revealed field stays');
+});
+
+test('a 503 waits for stack data and retries when the session is ready', async () => {
+  const handlers = new Map();
+  const stream = {
+    on(name, fn) {
+      handlers.set(name, fn);
+      return () => handlers.delete(name);
+    },
+  };
+  const t = await setup({ stream });
+  await t.submit();
+  await t.fail(t.calls[0], apiError(503, 'not_ready', 'cluster data is loading'));
+  assert.equal(t.field('cluster-error').hidden, true);
+  assert.equal(t.field('cluster-status').dataset.state, 'loading');
+  assert.equal(t.text('#cluster-status'), 'Waiting for stack data…');
+  handlers.get('ready')();
+  await flush(); await flush();
+  assert.equal(t.calls.length, 2);
+  await t.answer(t.calls[1], { status: 'unavailable', code: 'cluster_plugin_missing', capability: 'usage_stats', error: 'no installed plugin provides usage_stats' });
+  assert.equal(t.field('cluster-status').dataset.state, 'unavailable');
+  handlers.get('ready')();
+  await flush();
+  assert.equal(t.calls.length, 2, 'a later ready event does not run the allocation again');
 });
 
 test('a server failure uses the error banner and clears earlier results', async () => {
