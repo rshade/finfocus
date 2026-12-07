@@ -1262,7 +1262,8 @@ func (e *Engine) GetActualCost(
 
 // GetActualCostWithOptions retrieves actual costs with advanced filtering, grouping, and time range options.
 // Matches are ranked the same way as GetActualCostWithOptionsAndErrors: billed, then unspecified, then estimated.
-// A billed batch result is final. Any other batch result is that plugin's answer, and the search continues.
+// A billed batch result is final, and so is a pre-flight validation placeholder, which no other plugin
+// can price differently. Any other batch result is that plugin's answer, and the search continues.
 //
 //nolint:funlen,gocognit,gocyclo,cyclop,nestif // Comprehensive cost calculation with batch and per-resource paths.
 func (e *Engine) GetActualCostWithOptions(
@@ -1318,13 +1319,14 @@ func (e *Engine) GetActualCostWithOptions(
 	// rateLimitedPlugins records a plugin that rate-limited a batch for a
 	// resource. The unary worker must not call that plugin again. Any other
 	// batch failure leaves the resource to the per-resource worker pool.
-	// A batch result that is not billed stays in verdicts. The worker ranks
-	// it with the later plugins instead of treating it as the only answer.
+	// A batch result that is neither billed nor a validation failure stays in
+	// verdicts. The worker ranks it with the later plugins instead of treating
+	// it as the only answer.
 	rateLimitedPlugins := make(map[int]*pluginhost.Client)
 	verdicts := e.batchActualCosts(ctx, request)
 	for idx, verdict := range verdicts {
 		switch {
-		case verdict.result != nil && actualProvenanceRank(verdict.result.Provenance) == actualProvenanceBilledRank:
+		case verdict.result != nil && isFinalBatchResult(verdict.result):
 			batchHandled[idx] = verdict.result
 		case errors.Is(verdict.err, errBatchRateLimited):
 			rateLimitedPlugins[idx] = verdict.plugin

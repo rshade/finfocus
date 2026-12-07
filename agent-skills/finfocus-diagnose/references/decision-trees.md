@@ -34,11 +34,11 @@ Example keys produced by the builders (empty segments are `_`):
 
 - `projected/aws/aws:ec2/instance:Instance/us-east-1/t3.micro`
 - `projected/_/_/_/_`
-- `actual/aws/ec2+s3/2026-10-01/2026-10-03/_/actual-v5`
-- `actual/aws/ec2/2026-10-01T13:00:00Z/2026-10-01T14:00:00Z/_/actual-v5`
+- `actual/aws/ec2+s3/2026-10-01/2026-10-03/_/actual-v6`
+- `actual/aws/ec2/2026-10-01T13:00:00Z/2026-10-01T14:00:00Z/_/actual-v6`
 - `recommendations/multi/a+b/abc`
 
-Projected keys are `projected/{provider}/{type}/{region}/{sku}`. Actual keys are `actual/{provider}/{types}/{from}/{to}/{filter-hash}/actual-v5` with types sorted and joined by `+`, and `_` when the filter map is empty. Each bound is UTC: a date (`2006-01-02`) at UTC midnight, otherwise RFC3339 with the time of day. Entries written before `actual-v5` are never read and expire by TTL, including v2 entries whose monthly projections used truncated days, v3 entries whose state estimates were priced from the hourly rate, and v4 entries that stored grouped rows. Recommendation keys are `recommendations/multi/{sorted-types}/{inputs-hash}`.
+Projected keys are `projected/{provider}/{type}/{region}/{sku}`. Actual keys are `actual/{provider}/{types}/{from}/{to}/{filter-hash}/actual-v6` with types sorted and joined by `+`, and `_` when the filter map is empty. Each bound is UTC: a date (`2006-01-02`) at UTC midnight, otherwise RFC3339 with the time of day. Entries written before `actual-v6` are never read and expire by TTL, including v2 entries whose monthly projections used truncated days, v3 entries whose state estimates were priced from the hourly rate, v4 entries that stored grouped rows, and v5 entries chosen by plugin order before provenance ranked them. Recommendation keys are `recommendations/multi/{sorted-types}/{inputs-hash}`.
 
 | Symptom | What it means | What to do |
 | --- | --- | --- |

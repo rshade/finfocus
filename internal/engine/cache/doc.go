@@ -23,7 +23,7 @@
 // Keys use human-readable slash-separated paths for easy debugging and prefix scanning:
 //
 //   - projected/{provider}/{type}/{region}/{sku}
-//   - actual/{provider}/{types}/{from}/{to}/{filter-hash}/actual-v5
+//   - actual/{provider}/{types}/{from}/{to}/{filter-hash}/actual-v6
 //   - recommendations/multi/{sorted-types}/{inputs-hash}
 //   - scores/{scorer}/{plugin-version}/{model}/{content-hash}
 //   - scores/{scorer}/{plugin-version}/_model
@@ -39,10 +39,11 @@
 // (2006-01-02); any other bound is RFC3339 with fractional seconds, so two windows
 // on the same date never share an entry. Keys written before that change used a
 // date for every bound, so one of them can name a sub-day window that a whole-day
-// request now formats the same way. The trailing actual-v5 segment keeps those
+// request now formats the same way. The trailing actual-v6 segment keeps those
 // entries, v2's monthly projections based on truncated days, v3's state
-// estimates priced from the hourly rate, and v4's grouped rows from being
-// read; they expire by TTL.
+// estimates priced from the hourly rate, v4's grouped rows, and v5's rows
+// chosen by plugin order before provenance ranked them from being read; they
+// expire by TTL.
 //
 // # Concurrency
 //

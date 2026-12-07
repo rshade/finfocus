@@ -35,6 +35,14 @@ func actualProvenanceRank(p CostProvenance) int {
 	}
 }
 
+// isFinalBatchResult reports a batch result that ends the search for its
+// resource: a bill, or a pre-flight validation placeholder. The placeholder
+// carries no provenance and no price, so ranking it would lose its
+// VALIDATION_ERROR row to the generic no-data row.
+func isFinalBatchResult(result *CostResult) bool {
+	return result.Error != nil || actualProvenanceRank(result.Provenance) == actualProvenanceBilledRank
+}
+
 // costProvenanceFromProto maps a plugin's provenance onto the engine value.
 // An undefined value becomes unspecified, which ranks between a bill and an
 // estimate.
