@@ -69,7 +69,8 @@ Resource shows $0
 │       an empty result stays plain "No pricing information available" and the
 │       errors list shows "plugin call failed: no cost data available".
 ├── Monthly cost 0 and no error note
-│   └── The plugin priced the resource at 0. That is a result. The engine does not ask the next plugin.
+│   ├── cost projected: the plugin priced the resource at 0. That is a result, and the engine does not ask the next plugin.
+│   └── cost actual: only a billed $0 stops the search. An unspecified or estimated $0 goes on to later plugins, and the best-ranked answer is kept (billed, then unspecified, then estimated; the earlier plugin wins a tie).
 └── The resource is missing from the output
     ├── Type starts with "pulumi:" (including pulumi:pulumi:Stack). Skipped, not priced.
     └── cost actual without --fallback-estimate omitted a resource with no actual cost.
@@ -87,7 +88,8 @@ Checks that explain a real zero or a missing row:
 
 Fallback, in the order the engine uses:
 
-- A returned `CostResult`, including monthly cost 0, stops the chain.
+- `cost projected`: a returned `CostResult`, including monthly cost 0, stops the chain.
+- `cost actual`: only a billed result stops the chain. An unspecified or estimated result, including $0, is kept while later plugins are asked, and the best rank wins.
 - An error (including an empty result reported as `no cost data available`) tries the next plugin when fallback is enabled. Default is enabled.
 - `InvalidArgument` is not a special stop. See the error-code reference.
 - Higher priority number is tried first.

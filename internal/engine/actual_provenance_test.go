@@ -31,13 +31,18 @@ type provenancePlugin struct {
 	breakdown  map[string]float64
 	empty      bool
 	fail       error
+	hang       bool
 	calls      atomic.Int32
 }
 
 func (p *provenancePlugin) GetActualCost(
-	_ context.Context, _ *proto.GetActualCostRequest, _ ...grpc.CallOption,
+	ctx context.Context, _ *proto.GetActualCostRequest, _ ...grpc.CallOption,
 ) (*proto.GetActualCostResponse, error) {
 	p.calls.Add(1)
+	if p.hang {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if p.fail != nil {
 		return nil, p.fail
 	}
@@ -75,6 +80,11 @@ func provenanceClients(plugins ...*provenancePlugin) []*pluginhost.Client {
 
 func provenanceWindow() (time.Time, time.Time) {
 	return time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+}
+
+func provenanceCreated() time.Time {
+	from, _ := provenanceWindow()
+	return from.Add(-24 * time.Hour)
 }
 
 func runProvenance(t *testing.T, clients []*pluginhost.Client, resource ResourceDescriptor) *CostResultWithErrors {
@@ -482,4 +492,22 @@ func TestActualCostBilledBatchZeroSkipsStateEstimate(t *testing.T) {
 	assert.Equal(t, CostProvenanceBilled, result.Results[0].Provenance)
 	assert.Equal(t, int32(0), later.calls.Load())
 	assert.Empty(t, result.Errors)
+}
+
+func TestActualCostKeepsAnEstimateWhenALaterPluginHangs(t *testing.T) {
+	t.Parallel()
+
+	estimate := &provenancePlugin{
+		total: 14.10, provenance: pbc.CostProvenance_COST_PROVENANCE_ESTIMATED,
+	}
+	hung := &provenancePlugin{hang: true}
+	result := runProvenance(t, []*pluginhost.Client{
+		makeNonBatchClient("aws-public", estimate),
+		makeNonBatchClient("cloudzero", hung),
+	}, estimateResource(provenanceCreated()))
+
+	require.Len(t, result.Results, 1)
+	assert.Equal(t, "aws-public", result.Results[0].Adapter)
+	assert.InDelta(t, 14.10, result.Results[0].TotalCost, 1e-9)
+	assert.Equal(t, int32(1), hung.calls.Load())
 }

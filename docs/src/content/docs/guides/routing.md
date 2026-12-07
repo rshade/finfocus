@@ -254,9 +254,11 @@ Controls plugin selection order when multiple plugins match the same resource.
 - **Higher priority = preferred**: `priority: 30` is asked before `priority: 10`.
   For actual cost, a billed result from a lower priority still replaces an
   estimate from a higher one.
-- **Equal priority**: matching plugins are asked. Actual cost keeps a
-  billed result ahead of an unspecified one, and that result ahead of an
-  estimate. The earlier plugin is kept when the rank is the same.
+- **Equal priority**: matching plugins are asked one after another, in the
+  order the router offers them (by plugin name). Projected cost stops at the
+  first result. Actual cost stops at the first billed result. Until then it
+  keeps the highest-ranked answer so far: billed, then unspecified, then
+  estimate. On a tie it keeps the plugin asked first.
 - **Priority 0**: the same rule as any other equal priority.
 
 ```yaml
@@ -731,7 +733,8 @@ routing:
 
 ### Equal Priority Behavior
 
-When several plugins share a priority, each one is asked:
+When several plugins share a priority, they're asked one after another, in
+the order the router offers them (by plugin name). The search can stop early:
 
 ```yaml
 routing:
@@ -742,10 +745,12 @@ routing:
       priority: 10 # Same priority
 ```
 
-**Result**: both plugins are asked. For actual cost, a billed amount from
-`aws-ce` is the result once the bill exists. Until then, `aws-public`'s
-list-price estimate fills the gap. The plugin listed first is kept when
-both results have the same rank. Projected cost keeps the first result.
+**Result**: for projected cost, the first plugin that returns a result ends
+the search. For actual cost, only a billed result ends it. An estimate or an
+unspecified result is kept while later plugins are asked, so a billed amount
+from `aws-ce` replaces `aws-public`'s list-price estimate once the bill
+exists. When two results have the same rank, the plugin the router offers
+first is kept.
 
 ### Source Attribution
 

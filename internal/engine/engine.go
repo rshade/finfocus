@@ -1799,7 +1799,9 @@ func (e *Engine) getActualCostForResource(
 		if batch.answers(client) {
 			costResult, err = batch.outcome()
 		} else {
-			costResult, err = e.actualFromPlugin(ctx, client, resource, request.From, request.To, 0)
+			costResult, err = e.actualFromPlugin(
+				ctx, client, resource, request.From, request.To, perResourceTimeout,
+			)
 		}
 		if err != nil {
 			if ctx.Err() != nil {
