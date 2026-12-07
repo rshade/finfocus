@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.10](https://github.com/rshade/finfocus/compare/prometheus-v0.1.9...prometheus-v0.1.10) (2026-12-07)
+
+
+### Dependencies
+
+* bump finfocus-spec to v0.8.0 ([f695b2b](https://github.com/rshade/finfocus/commit/f695b2bc2de05b9b94b527e8327af055a5b94f00))
+* update go dependencies ([#2430](https://github.com/rshade/finfocus/issues/2430)) ([b32204b](https://github.com/rshade/finfocus/commit/b32204b0374072b98bb2ed79c22af09ffc7bb43b))
+
 ## [0.1.9](https://github.com/rshade/finfocus/compare/prometheus-v0.1.8...prometheus-v0.1.9) (2026-11-20)
 
 

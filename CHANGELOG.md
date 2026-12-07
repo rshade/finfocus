@@ -5,6 +5,49 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.13](https://github.com/rshade/finfocus/compare/v0.5.12...v0.5.13) (2026-12-07)
+
+
+### Added
+
+* **overview:** show scoped config budgets and honor --budget-scope ([#2377](https://github.com/rshade/finfocus/issues/2377)) ([fc8e078](https://github.com/rshade/finfocus/commit/fc8e0785cfc4732638c89870d4a168f725f13126))
+* **webui:** move Plugins, Config, and Logs into a header Settings menu ([#2365](https://github.com/rshade/finfocus/issues/2365)) ([de68b61](https://github.com/rshade/finfocus/commit/de68b61a0680998730d9666136cb2c496371c40c))
+
+
+### Fixed
+
+* **cli:** honor --project-dir when pushing stack costs ([#2401](https://github.com/rshade/finfocus/issues/2401)) ([792d725](https://github.com/rshade/finfocus/commit/792d7254c5bfce569b18b6fd97433f28bc8b4d35))
+* **config:** mask plugin settings until a descriptor is recorded ([#2409](https://github.com/rshade/finfocus/issues/2409)) ([5e98b1c](https://github.com/rshade/finfocus/commit/5e98b1cbb075c5639338fcd804b28afadb0d2a85))
+* **config:** treat hyphenated credential names such as api-key as credentials ([#2369](https://github.com/rshade/finfocus/issues/2369)) ([3e35721](https://github.com/rshade/finfocus/commit/3e35721d108266d070e4b860691eeaf04948ec59)), closes [#2337](https://github.com/rshade/finfocus/issues/2337)
+* **engine:** group actual costs only when listing them ([#2406](https://github.com/rshade/finfocus/issues/2406)) ([792ada8](https://github.com/rshade/finfocus/commit/792ada8d9a225c3c57b62fcbcfc70d5dcee1d3c9))
+* **engine:** prefer billed actual cost over an estimate ([#2417](https://github.com/rshade/finfocus/issues/2417)) ([a059cdb](https://github.com/rshade/finfocus/commit/a059cdb6bdffe9b460231d9ad1d1a48172307202))
+* **engine:** price state-based actual estimates from the projected monthly cost ([#2394](https://github.com/rshade/finfocus/issues/2394)) ([cdea54a](https://github.com/rshade/finfocus/commit/cdea54ab2a163b834acc1610e4513e4e6e99541b))
+* **engine:** project actual monthly costs from exact elapsed hours ([#2400](https://github.com/rshade/finfocus/issues/2400)) ([d473c50](https://github.com/rshade/finfocus/commit/d473c507f775abeaa621991ab199c2a356d90a9e))
+* **history:** price collected checkpoints through the shared stack loader ([#2376](https://github.com/rshade/finfocus/issues/2376)) ([ad54252](https://github.com/rshade/finfocus/commit/ad54252b292af8989c169bb021871ddcc2496130))
+* **overview:** count a resource's priced side when its other cost lookup fails ([#2399](https://github.com/rshade/finfocus/issues/2399)) ([4617764](https://github.com/rshade/finfocus/commit/461776403087c702c043385bf271ca5db7d65ea5)), closes [#2346](https://github.com/rshade/finfocus/issues/2346)
+* **overview:** hide a delta that mixes config and env regions ([#2410](https://github.com/rshade/finfocus/issues/2410)) ([b0f7404](https://github.com/rshade/finfocus/commit/b0f740478aabfb418de5e17696b21ac1f33cedb6))
+* **stackload:** fall back to the stack's aws:region for AWS resources with no region ([#2403](https://github.com/rshade/finfocus/issues/2403)) ([89aa727](https://github.com/rshade/finfocus/commit/89aa72704c41c98ce763549a23d70163e28c891f)), closes [#2190](https://github.com/rshade/finfocus/issues/2190)
+* **webui:** end the dashboard on a second interrupt and cancel every stack before joining ([#2374](https://github.com/rshade/finfocus/issues/2374)) ([57505cc](https://github.com/rshade/finfocus/commit/57505ccf67440d3fa181964d30078f08f5eff1d4)), closes [#2297](https://github.com/rshade/finfocus/issues/2297)
+* **webui:** keep hidden table text from widening the page on narrow screens ([#2372](https://github.com/rshade/finfocus/issues/2372)) ([9856f81](https://github.com/rshade/finfocus/commit/9856f8167922ad04f8799994a72d3794cef77b36))
+* **webui:** keep the phone header to two rows on a settings page ([#2368](https://github.com/rshade/finfocus/issues/2368)) ([89c99e1](https://github.com/rshade/finfocus/commit/89c99e10916485ba64817bde81a9aa2f7d1e9f10)), closes [#2284](https://github.com/rshade/finfocus/issues/2284)
+* **webui:** release event streams in hidden dashboard tabs ([#2404](https://github.com/rshade/finfocus/issues/2404)) ([688037c](https://github.com/rshade/finfocus/commit/688037cafeac4ead712e99b268c8d7e8654f15b7)), closes [#2293](https://github.com/rshade/finfocus/issues/2293)
+
+
+### Dependencies
+
+* bump finfocus-spec to v0.8.0 ([f695b2b](https://github.com/rshade/finfocus/commit/f695b2bc2de05b9b94b527e8327af055a5b94f00))
+* update go dependencies ([#2430](https://github.com/rshade/finfocus/issues/2430)) ([b32204b](https://github.com/rshade/finfocus/commit/b32204b0374072b98bb2ed79c22af09ffc7bb43b))
+* **vscode:** drop minimatch below 11 from test tooling ([#2407](https://github.com/rshade/finfocus/issues/2407)) ([532c642](https://github.com/rshade/finfocus/commit/532c6423d7a21d04c3f803ab4efd92cee2bdbd96)), closes [#2342](https://github.com/rshade/finfocus/issues/2342)
+
+
+### Documentation
+
+* **pluginupgrade:** mark actual-cost provenance optional in the v0.7.13 hop ([b1ff2f8](https://github.com/rshade/finfocus/commit/b1ff2f81230f8f151a8c3564f0df938672ac63dc))
+* **roadmap:** describe the ITAM plan as generic plugin capabilities ([#2398](https://github.com/rshade/finfocus/issues/2398)) ([43a3281](https://github.com/rshade/finfocus/commit/43a328166146b38951f312010bfe94c04270013d))
+* **roadmap:** sync for the v0.5.13 bug-fix run and add ITAM and Flexera plans ([#2397](https://github.com/rshade/finfocus/issues/2397)) ([a07a2d7](https://github.com/rshade/finfocus/commit/a07a2d78564130912134c0d1f1e36197b26c7368))
+* say how FinFocus relates to your FinOps tools ([#2408](https://github.com/rshade/finfocus/issues/2408)) ([350595f](https://github.com/rshade/finfocus/commit/350595f5172637b3a137a526065e936bd9ca60fe))
+* say the Action also shows plugin budgets ([#2413](https://github.com/rshade/finfocus/issues/2413)) ([f60c148](https://github.com/rshade/finfocus/commit/f60c1483f92e79283030863d530b36b4f13f44f0))
+
 ## [0.5.12](https://github.com/rshade/finfocus/compare/v0.5.11...v0.5.12) (2026-12-02)
 
 

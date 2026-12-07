@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/rshade/finfocus/compare/vscode-finfocus-v0.1.1...vscode-finfocus-v0.1.2) (2026-12-07)
+
+
+### Dependencies
+
+* **vscode:** drop minimatch below 11 from test tooling ([#2407](https://github.com/rshade/finfocus/issues/2407)) ([532c642](https://github.com/rshade/finfocus/commit/532c6423d7a21d04c3f803ab4efd92cee2bdbd96)), closes [#2342](https://github.com/rshade/finfocus/issues/2342)
+
 ## [0.1.1](https://github.com/rshade/finfocus/compare/vscode-finfocus-v0.1.0...vscode-finfocus-v0.1.1) (2026-12-01)
 
 
