@@ -167,7 +167,7 @@ func CalculateProjectedDelta(rows []OverviewRow, currentDayOfMonth int) (float64
 func calculateProjectedDeltaForRow(row OverviewRow, dayOfMonth int) (float64, bool) {
 	switch row.Status { //nolint:exhaustive // Active/default intentionally excluded.
 	case StatusUpdating, StatusReplacing:
-		if len(row.PropertyDiffs) == 0 {
+		if len(row.PropertyDiffs) == 0 || baselineRegionUnestablished(row) {
 			return 0, false
 		}
 		projected := GetProjectedMonthlyCost(row)
@@ -286,7 +286,7 @@ func CalculateRowDelta(row OverviewRow, dayOfMonth int) (float64, bool) {
 // changeRowDelta is CalculateRowDelta for an updating or replacing row:
 // projected(after) - projected(current), falling back to extrapolated actual.
 func changeRowDelta(row OverviewRow, dayOfMonth int) (float64, bool) {
-	if len(row.PropertyDiffs) == 0 || row.ProjectedLookupFailed() {
+	if len(row.PropertyDiffs) == 0 || row.ProjectedLookupFailed() || baselineRegionUnestablished(row) {
 		return 0, false
 	}
 	projected := GetProjectedMonthlyCost(row)

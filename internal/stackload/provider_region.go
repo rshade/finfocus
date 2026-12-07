@@ -76,12 +76,14 @@ func inventoryProviderScope(state []ingest.StackExportResource, plan *ingest.Pul
 // priorProviderScope covers providers as they are before the preview: deployed
 // state, then the old state a preview step reports for a resource the state
 // does not hold. It prices the before side of an update and a delete.
+// It does not read the preview's stack config. A provider that records no
+// region leaves the before side without one, instead of pricing that resource
+// in the new config region (#2405).
 func priorProviderScope(state []ingest.StackExportResource, plan *ingest.PulumiPlan) providerScope {
 	scope := stateProviderScope(state)
 	if plan == nil {
 		return scope
 	}
-	scope.configRegions = stackConfigRegions(plan.Config)
 	known := make(map[string]bool, len(state))
 	for _, r := range state {
 		known[r.URN] = true

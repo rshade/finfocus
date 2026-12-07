@@ -496,13 +496,21 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   It rides in tags, so projected, recommendation, and actual cache keys cover it.
   The `__` prefix keeps it out of `BuildAttributes`, web redaction, and the
   estimate property list; descriptor and overview JSON and NDJSON strip it.
-  With no provider region, the forward and prior scopes fall back to the
-  preview's `config` (`PulumiPlan.Config`, never logged), ahead of the
-  environment: `aws:region` for an `aws` type, `aws-native:region` for an
-  `aws-native` type, which falls back to `aws:region` only when its own key is
-  absent (`stackConfigRegions`). Those are the only two keys; never add a
-  generic `<pkg>:region` rule. Pulumi never emits a default provider step.
-  `DeployedDescriptors` and the state paths do not read it.
+  With no provider region, the forward scope falls back to the preview's
+  `config` (`PulumiPlan.Config`, never logged), ahead of the environment:
+  `aws:region` for an `aws` type, `aws-native:region` for an `aws-native`
+  type, which falls back to `aws:region` only when its own key is absent
+  (`stackConfigRegions`). The prior scope does not read that config, so a
+  delete and an update's before side keep only the region the deployed
+  provider records (#2405). Overview Delta for that update is unavailable
+  when the before side still has no region, availability zone, or ARN region
+  and the forward config region differs from `AWS_REGION`, then
+  `AWS_DEFAULT_REGION`. A recorded before region, a change to one of those
+  inputs, and a config region that matches the environment keep the delta.
+  State-only rows never read the preview config. Those are the only two
+  config keys; never add a generic `<pkg>:region` rule. Pulumi never emits a
+  default provider step. `DeployedDescriptors` and the state paths do not
+  read it.
 - **Declaration locations** (`internal/sourcepos`, `specs/2017-vscode-cost-extension/`
   R1): a standard-library leaf. `NewResolver(root, runtime).Resolve(position,
   frames)` takes the innermost `stackTrace` frame that names a regular file
@@ -1043,7 +1051,10 @@ Known state (2026-12-06):
 - The Delta column always comes from `CalculateRowDelta()`; never compute it
   inline. Update/replace is projected(after) minus the baseline
   projected(current). Creating is `+projected`, deleting is
-  `-extrapolatedActual`, active is the drift delta.
+  `-extrapolatedActual`, active is the drift delta. An AWS update whose
+  before-side region cannot be established, and whose after side uses a stack
+  config region different from `AWS_REGION` or `AWS_DEFAULT_REGION`, has no
+  delta (#2405).
 - `GetExtrapolatedActual()` and `ForceExtrapolateActual()` use 30 days;
   `CalculateCostDrift()` uses calendar days. Do not unify them.
 - `CostDrift == nil` is normal: day 1-2, drift under 10%, new or deleted, or
