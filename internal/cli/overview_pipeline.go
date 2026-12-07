@@ -18,6 +18,7 @@ import (
 	"github.com/rshade/finfocus/internal/logging"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	pulumidetect "github.com/rshade/finfocus/internal/pulumi"
+	"github.com/rshade/finfocus/internal/resourcetype"
 	"github.com/rshade/finfocus/internal/stackload"
 	"github.com/rshade/finfocus/internal/tui"
 )
@@ -526,9 +527,7 @@ func (p *OverviewPipeline) startEngine(
 	}
 
 	p.emitPhase(OverviewPhasePrepareEngine, overviewPhasePrepareEngineName)
-	if overviewUsesTerraform(p.cfg.params) {
-		data.Rows = resolveTerraformOverviewRows(ctx, clients, data.Rows)
-	}
+	data.Rows = resolveOverviewRows(ctx, clients, data.Rows, overviewUsesTerraform(p.cfg.params))
 	eng, cacheCleanup := p.newEngine(ctx, clients)
 	if err := applyUsageProfile(p.cfg.cmd, eng, usageProfileSource(p.cfg.params.cfg)); err != nil {
 		cacheCleanup()
@@ -669,7 +668,8 @@ func (p *OverviewPipeline) PriceDeployedRows(
 	if snapshot == nil || !snapshot.StateStatus.Loaded {
 		return nil, errors.New("deployed stack state is not loaded")
 	}
-	return p.priceRows(ctx, snapshot.DeployedRows(ctx), clients, eng, dateRange, false)
+	rows := resolveOverviewRows(ctx, clients, snapshot.DeployedRows(ctx), false)
+	return p.priceRows(ctx, rows, clients, eng, dateRange, false)
 }
 
 // enrich prices rows over dateRange and applies the optional dismissal pass to
@@ -1304,6 +1304,22 @@ func (p *OverviewPipeline) waitForPassphraseRetry(ctx context.Context) (*string,
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+// resolveOverviewRows resolves row types through plugins when the input is
+// Terraform or any row carries a token Pulumi's Terraform bridge generated
+// (Pulumi HCL's default provider path). Other Pulumi rows are returned as they
+// are, so a native stack costs no extra work.
+func resolveOverviewRows(
+	ctx context.Context, clients []*pluginhost.Client, rows []engine.OverviewRow, terraformInput bool,
+) []engine.OverviewRow {
+	if terraformInput || slices.ContainsFunc(rows, func(row engine.OverviewRow) bool {
+		_, bridged := resourcetype.BridgedTerraformType(row.Type)
+		return bridged
+	}) {
+		return resolveTerraformOverviewRows(ctx, clients, rows)
+	}
+	return rows
 }
 
 // resolveTerraformOverviewRows applies plugin-owned type and property mappings
