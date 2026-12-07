@@ -286,4 +286,9 @@ func TestSnapshotLocationsResolved(t *testing.T) {
 	assert.False(t, (*Snapshot)(nil).LocationsResolved())
 	assert.False(t, emptySnapshot(Source{}).LocationsResolved())
 	assert.True(t, emptySnapshot(Source{ProjectDir: t.TempDir()}).LocationsResolved())
+	bare := &Snapshot{}
+	bare.UseProjectDir("")
+	assert.False(t, bare.LocationsResolved())
+	bare.UseProjectDir(t.TempDir())
+	assert.True(t, bare.LocationsResolved())
 }

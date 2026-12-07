@@ -53,6 +53,17 @@ func (s *Snapshot) LocationsResolved() bool {
 	return s != nil && s.resolver != nil
 }
 
+// UseProjectDir marks declaration locations as resolved against projectDir.
+// Rows already on the snapshot are left unchanged. An empty directory does
+// nothing, so a load that has no project directory stays unresolved.
+func (s *Snapshot) UseProjectDir(projectDir string) {
+	if s == nil || projectDir == "" {
+		return
+	}
+	s.ProjectDir = projectDir
+	s.resolver = locationResolver(Source{ProjectDir: projectDir})
+}
+
 // WithPlan returns a new snapshot with a preview attached, preserving the receiver.
 func (s *Snapshot) WithPlan(plan *ingest.PulumiPlan) *Snapshot {
 	next := *s

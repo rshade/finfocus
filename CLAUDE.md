@@ -777,6 +777,8 @@ Web session:
   `file:line`. `display.declaredAtNote` is the server sentence when it is
   absent: no recorded location, or no project directory
   (`Snapshot.LocationsResolved` is false, including `--pulumi-state`).
+  A Terraform root still has a directory (`Snapshot.UseProjectDir`), so its
+  rows say no recorded location.
   `bindWebPipeline` sets that on the session at `OnDataReady`. The page
   inserts a break after each `/` and does not write the sentence.
 - `finfocus --web` shuts down on SIGINT and SIGTERM through

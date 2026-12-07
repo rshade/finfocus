@@ -390,6 +390,7 @@ func loadPlainOverviewSnapshot(
 			StateStatus: stackload.Status{Loaded: true},
 			PlanStatus:  stackload.Status{Loaded: !stateOnly},
 		}
+		snapshot.UseProjectDir(dir)
 		return snapshot, resources, stateOnly, nil
 	}
 	if params.pulumiState != "" || params.pulumiJSON != "" {
