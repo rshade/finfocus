@@ -18,19 +18,7 @@ guardrails in `CONTEXT.md`.
 *v0.5.12 is the latest release. Everything below is in the v0.5.13 milestone
 (odd patch versions are bug-fix runs).*
 
-- [ ] Fall back to the stack's `aws:region` for AWS resources with no region
-      ([#2190](https://github.com/rshade/finfocus/issues/2190)) [M]
-- [ ] Six open event streams block every other dashboard request
-      ([#2293](https://github.com/rshade/finfocus/issues/2293)) [M]
-- [ ] `config get`, `config list`, and the Config page ignore the plugin's
-      secret flag ([#2338](https://github.com/rshade/finfocus/issues/2338)) [M]
-      *A design choice comes first: how `config` reads descriptors without
-      starting plugins*
-- [ ] A list-price actual-cost estimate hides a billing plugin's real cost
-      ([#2341](https://github.com/rshade/finfocus/issues/2341)) [L]
-      *Also rewrites spec 126 FR-014: the bill wins once it exists*
-- [ ] `cost actual --group-by` lists dates as providers and drops estimated
-      spend ([#2347](https://github.com/rshade/finfocus/issues/2347)) [M]
+*No active items. #2341, the last v0.5.13 item, is closed.*
 
 ## Near-Term Vision (Forecasting & Profiles)
 
@@ -49,8 +37,6 @@ guardrails in `CONTEXT.md`.
         as installed ([#2294](https://github.com/rshade/finfocus/issues/2294)) [M]
         *PR #2316 (install plugin versions atomically, merged 2026-11-30)
         looks like the fix; confirm and close*
-  - [ ] `cost push` ignores `--project-dir`
-        ([#2366](https://github.com/rshade/finfocus/issues/2366)) [S]
   - [ ] Add framing and nosniff headers and stop listing static directories
         ([#2296](https://github.com/rshade/finfocus/issues/2296)) [S]
 - [ ] **Overview Scoped Budgets** *(PR #2377 merged 2026-12-05 and fixed
@@ -64,7 +50,8 @@ guardrails in `CONTEXT.md`.
       3 and 7 in Future Vision; #2175 shipped 2026-11-16)*
   - [ ] Compare the cost of two stacks of one project
         ([#2174](https://github.com/rshade/finfocus/issues/2174)) [L]
-        *Builds on the multi-stack dashboard and shared plugins (#2086)*
+        *Builds on the multi-stack dashboard and shared plugins (#2086).
+        v0.5.18 milestone*
   - [ ] Implement-recommendations MCP prompt and skill that apply cost
         recommendations to Pulumi code
         ([#2373](https://github.com/rshade/finfocus/issues/2373)) [L]
@@ -76,16 +63,27 @@ guardrails in `CONTEXT.md`.
         *Needs people and other editors, not CI*
   - [ ] Polish the Declared at row in the overview resource detail
         ([#2199](https://github.com/rshade/finfocus/issues/2199)) [S]
-- [ ] **ITAM & Lifecycle Cost — Phase 1 Quick Wins** *(from the 2026-12-03 ITAM and
-      lifecycle brainstorm. No spec change and no support dates)*
+  - [ ] Bring the TUI and web UI colours in line with the FinFocus brand
+        ([#2414](https://github.com/rshade/finfocus/issues/2414)) [M]
+        *v0.5.14 milestone*
+- [ ] **ITAM & Lifecycle Cost — v0.5.14 Start** *(from the 2026-12-03 ITAM and
+      lifecycle brainstorm. finfocus-spec v0.8.0 shipped the lifecycle and
+      license fields on 2026-12-06, so Phase 3 is open; the rest is split across
+      v0.5.14, v0.5.16 and v0.5.18)*
   - [ ] Epic: ITAM and lifecycle cost
         ([#2384](https://github.com/rshade/finfocus/issues/2384)) [L]
         *The checklist of every piece across spec, core, plugins, and
         finfocus-action, ordered quick wins, then spec, then spec-dependent*
-  - [ ] Export the stack's resources as an asset register with costs
-        ([#2385](https://github.com/rshade/finfocus/issues/2385)) [L]
+  - [ ] Show support-lifecycle price jumps in projected, overview, and
+        forecast ([#2387](https://github.com/rshade/finfocus/issues/2387)) [L]
+        *v0.5.14 milestone. aws-public v0.3.2 is the only plugin that fills
+        the lifecycle fields so far*
   - [ ] Add current EC2 generations to the carbon plugin
         ([#2386](https://github.com/rshade/finfocus/issues/2386)) [M]
+        *v0.5.14 milestone*
+  - [ ] Export the stack's resources as an asset register with costs
+        ([#2385](https://github.com/rshade/finfocus/issues/2385)) [L]
+        *v0.5.16 milestone, so the register carries lifecycle columns*
   - *Cross-Repo Phase 1:* extended support from an explicit tag in
     [aws-public issue 510](https://github.com/rshade/finfocus-plugin-aws-public/issues/510), declared license
     model in [aws-public issue 511](https://github.com/rshade/finfocus-plugin-aws-public/issues/511), SQL Azure
@@ -94,11 +92,12 @@ guardrails in `CONTEXT.md`.
     [aws-ce issue 120](https://github.com/rshade/finfocus-plugin-aws-ce/issues/120).
     Billing and asset-management plugins research lifecycle dates and
     license positions in their own roadmaps.
-  - *Phase 2 (spec):* [finfocus-spec issue 691](https://github.com/rshade/finfocus-spec/issues/691) decides where
+  - *Phase 2 (spec), shipped in finfocus-spec v0.8.0:*
+    [finfocus-spec issue 691](https://github.com/rshade/finfocus-spec/issues/691) decided where
     support dates live, then [finfocus-spec issue 692](https://github.com/rshade/finfocus-spec/issues/692)
     (support lifecycle), [finfocus-spec issue 693](https://github.com/rshade/finfocus-spec/issues/693) (license
     model and entitlements), and [finfocus-spec issue 694](https://github.com/rshade/finfocus-spec/issues/694)
-    (scoring context). Phase 3 is under Future Vision.
+    (scoring context). The rest of Phase 3 is under Future Vision.
 - [ ] **Kubernetes Cost Allocation — Usage & Pricing**
   - *Cross-Repo:* spot pricing for EC2 nodes was tracked in
     [finfocus-plugin-aws-ce issue 56](https://github.com/rshade/finfocus-plugin-aws-ce/issues/56)
@@ -122,6 +121,11 @@ guardrails in `CONTEXT.md`.
       ([#1905](https://github.com/rshade/finfocus/issues/1905)) [M]
 - [ ] Per-policy enforcement config, so `cost-threshold` can block a deploy
       ([#2191](https://github.com/rshade/finfocus/issues/2191)) [M]
+- [ ] Opt-in performance telemetry for plugin calls: document the existing
+      OTLP path, add a local summary
+      ([#2448](https://github.com/rshade/finfocus/issues/2448)) [L]
+      *Gated on whether the constitution allows opt-in telemetry. The docs and
+      verification step can go first*
 - [ ] **Docs Prose Lint — Remaining Vale Rules** *(nine Google rules were
       re-enabled 2026-11-19; these are the large ones left)*
   - [ ] Satisfy Google.Acronyms and re-enable it
@@ -230,21 +234,28 @@ guardrails in `CONTEXT.md`.
         own plugin, or billing data already covers them
         ([#2382](https://github.com/rshade/finfocus/issues/2382))
 - [ ] **ITAM & Lifecycle Cost — Phase 3** *(the epic is under Near-Term
-      Vision; each item waits on the finfocus-spec change named in its issue)*
-  - [ ] Show support-lifecycle price jumps in projected, overview, and
-        forecast ([#2387](https://github.com/rshade/finfocus/issues/2387)) [L]
+      Vision; the spec fields shipped in finfocus-spec v0.8.0, and the items
+      follow #2387)*
   - [ ] Show the saving from a version upgrade in What-If
         ([#2388](https://github.com/rshade/finfocus/issues/2388)) [M]
+        *v0.5.16 milestone*
   - [ ] Lifetime cost to end of support
         ([#2389](https://github.com/rshade/finfocus/issues/2389)) [M]
+        *v0.5.16 milestone*
   - [ ] Warn when a commitment outlasts the resource's support
         ([#2390](https://github.com/rshade/finfocus/issues/2390)) [M]
+        *v0.5.18 milestone. aws-ce v0.1.4 added configurable commitment terms*
   - [ ] Lifecycle rule in cost-policy linting
         ([#2391](https://github.com/rshade/finfocus/issues/2391)) [M]
+        *v0.5.18 milestone*
   - [ ] Send lifecycle and vulnerability context to scorer plugins
         ([#2392](https://github.com/rshade/finfocus/issues/2392)) [M]
+        *v0.5.18 milestone*
   - [ ] Show license headroom for bring-your-own-license resources
         ([#2393](https://github.com/rshade/finfocus/issues/2393)) [M]
+        *No milestone yet: no plugin supplies license entitlements. Waits on
+        [flexera issue 43](https://github.com/rshade/finfocus-plugin-flexera/issues/43)
+        and a plugin that implements `LicenseEntitlementSourceService`*
   - *Cross-Repo Phase 3:* support lifecycle and upgrade recommendations in
     [aws-public issue 512](https://github.com/rshade/finfocus-plugin-aws-public/issues/512) and
     [aws-public issue 513](https://github.com/rshade/finfocus-plugin-aws-public/issues/513), AKS lifecycle in
@@ -437,6 +448,20 @@ guardrails in `CONTEXT.md`.
 
 ### 2026-Q4
 
+- [x] #2341 `engine`: prefer billed actual cost over a list-price estimate.
+      Closed 2026-12-07. [L]
+- [x] #2416 `deps`: bump finfocus-spec to v0.8.0 (connect-go v2).
+      Closed 2026-12-07. [S]
+- [x] #2338 `config`: mask plugin settings until a descriptor is recorded.
+      Closed 2026-12-07. [M]
+- [x] #2190 `stackload`: fall back to the stack's `aws:region` for AWS resources.
+      Closed 2026-12-06. [M]
+- [x] #2293 `webui`: stop six open event streams blocking dashboard requests.
+      Closed 2026-12-06. [M]
+- [x] #2347 `cli`: fix `cost actual --group-by` dates and estimated spend.
+      Closed 2026-12-06. [M]
+- [x] #2366 `cli`: make `cost push` honor `--project-dir`.
+      Closed 2026-12-06. [S]
 - [x] #2345 `engine`: price state-based actual estimates from projected monthly cost.
       Closed 2026-12-05. [M]
 - [x] #2359 `overview`: make `--budget-scope` take effect again.
