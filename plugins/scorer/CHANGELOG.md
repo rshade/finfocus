@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.7](https://github.com/rshade/finfocus/compare/scorer-v0.1.6...scorer-v0.1.7) (2026-12-07)
+
+
+### Dependencies
+
+* bump finfocus-spec to v0.8.0 ([f695b2b](https://github.com/rshade/finfocus/commit/f695b2bc2de05b9b94b527e8327af055a5b94f00))
+* update go dependencies ([#2430](https://github.com/rshade/finfocus/issues/2430)) ([b32204b](https://github.com/rshade/finfocus/commit/b32204b0374072b98bb2ed79c22af09ffc7bb43b))
+
 ## [0.1.6](https://github.com/rshade/finfocus/compare/scorer-v0.1.5...scorer-v0.1.6) (2026-11-20)
 
 
