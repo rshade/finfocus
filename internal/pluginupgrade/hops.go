@@ -192,9 +192,9 @@ var hops = []Hop{
 		To:      "v0.7.13",
 		Summary: "Additive release; actual-cost provenance and supported_resources",
 		Manual: []string{
-			"Plugins that return actual cost: set ActualCostResult.provenance to COST_PROVENANCE_BILLED " +
-				"when the number comes from billing data, or COST_PROVENANCE_ESTIMATED when the plugin computed it. " +
-				"Unset stays COST_PROVENANCE_UNSPECIFIED",
+			"Optional, for plugins that return actual cost: set ActualCostResult.provenance to " +
+				"COST_PROVENANCE_BILLED when the number comes from billing data, or COST_PROVENANCE_ESTIMATED " +
+				"when the plugin computed it. Leaving it unset stays valid (COST_PROVENANCE_UNSPECIFIED)",
 			"Plugins that want hosts to skip types they never price: set GetPluginInfo.supported_resources " +
 				"with pluginsdk.WithSupportedResources. An empty map is no hint, and Supports stays the authority",
 			"Conformance: pass pluginsdk.WithExpectedName(PluginName) when the check should reject another served name",
