@@ -18,7 +18,10 @@ func NewConfigGetCmd() *cobra.Command {
 		Long: `Gets a configuration value using dot notation from the project config (when a project is detected) over ~/.finfocus/config.hujson.
 
 Note: Sensitive values should be stored as environment variables (e.g., FINFOCUS_VANTAGE_TOKEN)
-and will not appear in configuration files.`,
+and will not appear in configuration files.
+
+Plugin settings print as [REDACTED] until the plugin advertises the key.
+A setting the plugin marks secret stays [REDACTED].`,
 		Example: `  # Get output format
   finfocus config get output.default_format
 

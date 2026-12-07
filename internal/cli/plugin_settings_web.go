@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"testing"
 	"time"
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
@@ -51,8 +52,7 @@ func pluginSettingsView(
 	if err != nil {
 		return webui.PluginSettingsView{}, err
 	}
-	config.NotePluginSecretKeys(secretSettingKeys(name, state.descriptors))
-	_ = config.PersistPluginSecretKeys()
+	notePluginSettingCatalog(name, state.view.Mode, state.descriptors)
 	return state.view, nil
 }
 
@@ -63,21 +63,34 @@ func preparePluginSettings(
 	if err != nil {
 		return config.WriteRequest{}, err
 	}
-	config.NotePluginSecretKeys(secretSettingKeys(name, state.descriptors))
-	_ = config.PersistPluginSecretKeys()
+	notePluginSettingCatalog(name, state.view.Mode, state.descriptors)
 	return filterPluginChanges(
 		name, state.descriptors, state.project, state.global, os.Environ(), state.origins, request,
 	)
 }
 
-func secretSettingKeys(name string, descriptors []webui.PluginSettingDescriptor) []string {
-	var keys []string
-	for _, descriptor := range descriptors {
-		if descriptor.Secret && descriptor.Key != "" {
-			keys = append(keys, "plugins."+name+"."+descriptor.Key)
-		}
+// notePluginSettingCatalog records a descriptor list the plugin actually
+// returned. A generic or failed load must not replace a catalog that an
+// earlier launch recorded.
+func notePluginSettingCatalog(
+	name, mode string, descriptors []webui.PluginSettingDescriptor,
+) {
+	if mode != "descriptor" {
+		return
 	}
-	return keys
+	notes := make([]config.PluginSettingNote, 0, len(descriptors))
+	for _, descriptor := range descriptors {
+		if descriptor.Key == "" {
+			continue
+		}
+		notes = append(notes, config.PluginSettingNote{Key: descriptor.Key, Secret: descriptor.Secret})
+	}
+	// An unchanged descriptor list still retries a write that failed earlier.
+	config.NotePluginCatalog(name, notes)
+	if testing.Testing() && os.Getenv("FINFOCUS_HOME") == "" && os.Getenv("PULUMI_HOME") == "" {
+		return
+	}
+	_ = config.PersistPluginSecretKeys()
 }
 
 func loadPluginSettingState(

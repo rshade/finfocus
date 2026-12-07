@@ -170,6 +170,7 @@ func TestConfigValidatePluginEnvErrorsKeepRoutingProblems(t *testing.T) {
 // Not parallel: sets env and the global config singleton.
 func TestPluginEnvWarningNoneForHyphenatedPlugin(t *testing.T) {
 	pluginEnvHome(t, `{"plugins":{"aws-ce":{"region":"us-east-1"}}}`)
+	noteKnownPluginSettings(t, map[string][]string{"aws-ce": {"region"}})
 	project := writeProject(t, "config.hujson", `{"plugins":{"aws-ce":{"region":"us-west-2"}}}`)
 	t.Setenv("FINFOCUS_PLUGIN_AWS_CE_REGION", "eu-west-1")
 	t.Setenv("FINFOCUS_PLUGIN_AWS_PUBLIC_REGION", "eu-west-1")

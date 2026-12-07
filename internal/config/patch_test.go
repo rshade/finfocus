@@ -276,7 +276,13 @@ func mustVersion(t *testing.T, path string) string {
 }
 
 func TestPatchPreviewRedactsNestedCredentialsInBefore(t *testing.T) {
-	t.Parallel()
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	ResetPluginSecretsForTest()
+	t.Cleanup(ResetPluginSecretsForTest)
+	NotePluginCatalog("aws", []PluginSettingNote{
+		{Key: "auth", Secret: false},
+		{Key: "endpoints", Secret: false},
+	})
 	const secret = "stored-secret"
 	const endpoint = "https://example.test"
 	const stored = `{"plugins":{"aws":{` +
@@ -291,9 +297,8 @@ func TestPatchPreviewRedactsNestedCredentialsInBefore(t *testing.T) {
 		{"remove object", "plugins.aws.auth", Change{Key: "plugins.aws.auth", Clear: true}, "default"},
 		{"remove array", "plugins.aws.endpoints", Change{Key: "plugins.aws.endpoints", Clear: true}, endpoint},
 	}
-	for _, tt := range tests {
+	for _, tt := range tests { //nolint:paralleltest // parent holds the process-wide plugin catalog
 		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
 			path := filepath.Join(t.TempDir(), "config.hujson")
 			require.NoError(t, os.WriteFile(path, []byte(stored), 0o600))
 			version, err := FileVersion(path)
@@ -452,6 +457,95 @@ func TestPatchSecretScalarFailuresDoNotEchoTheValue(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPatchLargeIntegerChangeStaysExact(t *testing.T) {
+	t.Parallel()
+	const stored = "9007199254740993"
+	const next = "9007199254740992"
+	path := filepath.Join(t.TempDir(), "config.hujson")
+	require.NoError(t, os.WriteFile(path, []byte(`{"plugins":{"aws":{"api_key":`+stored+`}}}`), 0o600))
+	version, err := FileVersion(path)
+	require.NoError(t, err)
+
+	unchanged, err := PatchFile(path, TierGlobal, version, []Change{{
+		Key: "plugins.aws.api_key", Value: strPtr(stored),
+	}}, false)
+	require.NoError(t, err)
+	assert.Empty(t, unchanged.Diff)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), stored)
+
+	changed, err := PatchFile(path, TierGlobal, version, []Change{{
+		Key: "plugins.aws.api_key", Value: strPtr(next),
+	}}, false)
+	require.NoError(t, err)
+	require.NotEmpty(t, changed.Diff)
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), next)
+	assert.NotContains(t, string(data), stored)
+}
+
+func TestPatchEquivalentNumberSpellingsStayUnchanged(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "config.hujson")
+	require.NoError(t, os.WriteFile(path, []byte(`{"plugins":{"aws":{"max_retries":1e3}}}`), 0o600))
+	version, err := FileVersion(path)
+	require.NoError(t, err)
+
+	unchanged, err := PatchFile(path, TierGlobal, version, []Change{{
+		Key: "plugins.aws.max_retries", Value: strPtr("1000"),
+	}}, false)
+	require.NoError(t, err)
+	assert.Empty(t, unchanged.Diff)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "1e3")
+	assert.NotContains(t, string(data), "1000")
+
+	changed, err := PatchFile(path, TierGlobal, version, []Change{{
+		Key: "plugins.aws.max_retries", Value: strPtr("1001"),
+	}}, false)
+	require.NoError(t, err)
+	require.NotEmpty(t, changed.Diff)
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "1001")
+}
+
+func TestPatchRecordedLargeIntegerChangeStaysExact(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	ResetPluginSecretsForTest()
+	t.Cleanup(ResetPluginSecretsForTest)
+	NotePluginCatalog("counts", []PluginSettingNote{{Key: "limit", Secret: false}})
+
+	const stored = "9007199254740993"
+	const next = "9007199254740992"
+	path := filepath.Join(t.TempDir(), "config.hujson")
+	require.NoError(t, os.WriteFile(path, []byte(`{"plugins":{"counts":{"limit":`+stored+`}}}`), 0o600))
+	version, err := FileVersion(path)
+	require.NoError(t, err)
+
+	same, err := PatchFile(path, TierGlobal, version, []Change{{
+		Key: "plugins.counts.limit", Value: strPtr("9.007199254740993e15"),
+	}}, false)
+	require.NoError(t, err)
+	assert.Empty(t, same.Diff)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), stored)
+
+	changed, err := PatchFile(path, TierGlobal, version, []Change{{
+		Key: "plugins.counts.limit", Value: strPtr(next),
+	}}, false)
+	require.NoError(t, err)
+	require.NotEmpty(t, changed.Diff)
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), next)
+	assert.NotContains(t, string(data), stored)
 }
 
 func TestPatchKeepsLargePluginIntegersExact(t *testing.T) {

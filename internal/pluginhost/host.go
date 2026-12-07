@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"sync"
+	"testing"
 	"time"
 
 	"google.golang.org/grpc"
@@ -126,8 +128,36 @@ func (in launchInputs) stateFor(
 ) launchState {
 	if info != nil {
 		known = info.GetSettings()
+		rememberAdvertisedSettings(in.installName, known)
 	}
 	return in.state(ctx, known, in.credentials.usable() && advertisesCredentials(info))
+}
+
+// rememberAdvertisedSettings records the settings a successful GetPluginInfo
+// returned. config get does not launch a plugin; it can only honor a secret
+// flag that a launch already recorded. A test that has not isolated
+// FINFOCUS_HOME does not write the user's config directory.
+func rememberAdvertisedSettings(installName string, settings []*pbc.PluginSetting) {
+	if installName == "" {
+		return
+	}
+	notes := make([]config.PluginSettingNote, 0, len(settings))
+	for _, setting := range settings {
+		if setting == nil || setting.GetKey() == "" {
+			continue
+		}
+		notes = append(notes, config.PluginSettingNote{
+			Key:    setting.GetKey(),
+			Secret: setting.GetSecret(),
+		})
+	}
+	// An unchanged advertisement still retries a write that failed earlier.
+	// The catalog stays dirty until a write succeeds.
+	config.NotePluginCatalog(installName, notes)
+	if testing.Testing() && os.Getenv("FINFOCUS_HOME") == "" && os.Getenv("PULUMI_HOME") == "" {
+		return
+	}
+	_ = config.PersistPluginSecretKeys()
 }
 
 // launchOutcome is what a successful launch ended with: what the final process
@@ -220,6 +250,11 @@ func applyAdvertisedSettings(
 	state launchState,
 ) (pluginConnection, launchState, error) {
 	if state.unproven || started.info == nil && !state.channel {
+		// The process that is running already answered. Record that answer
+		// even when its settings must not change the environment it received.
+		if state.unproven && started.info != nil {
+			rememberAdvertisedSettings(in.installName, started.info.GetSettings())
+		}
 		return started, state, nil
 	}
 	next := in.stateFor(ctx, started.info, state.settings)
@@ -231,9 +266,13 @@ func applyAdvertisedSettings(
 		return pluginConnection{}, launchState{}, err
 	}
 	if !next.channel {
-		// A process that replaced an unproven one received next, as below.
-		if started.info != nil && !next.unproven {
-			next = in.state(ctx, started.info.GetSettings(), false)
+		// Record the process that is running. An unproven replacement keeps
+		// the environment it already received, so its settings are not resolved again.
+		if started.info != nil {
+			rememberAdvertisedSettings(in.installName, started.info.GetSettings())
+			if !next.unproven {
+				next = in.state(ctx, started.info.GetSettings(), false)
+			}
 		}
 		return started, next, nil
 	}
@@ -245,7 +284,16 @@ func applyAdvertisedSettings(
 	if sameDelivery(next.delivered, settled.delivered) {
 		return started, settled, nil
 	}
-	return restartPlugin(ctx, launcher, binPath, in, started, settled)
+	replaced, state, err := restartPlugin(ctx, launcher, binPath, in, started, settled)
+	if err != nil {
+		return pluginConnection{}, launchState{}, err
+	}
+	// The process that is running answered after the one stateFor recorded.
+	// Record that answer without resolving its environment again.
+	if replaced.info != nil {
+		rememberAdvertisedSettings(in.installName, replaced.info.GetSettings())
+	}
+	return replaced, state, nil
 }
 
 // restartPlugin replaces a running process by one that receives next.

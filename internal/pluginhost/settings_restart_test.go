@@ -11,6 +11,7 @@ import (
 
 	"github.com/rshade/finfocus-spec/sdk/go/pluginsdk"
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/esc"
 	"github.com/rshade/finfocus/internal/esc/esctest"
 	"github.com/rshade/finfocus/internal/pluginhost"
@@ -49,6 +50,83 @@ func TestNewClient_RestartsOnceForAdvertisedDefault(t *testing.T) {
 	assert.Equal(t, []string{"FINFOCUS_RECORDER_MOCK_RESPONSE=from-default"}, launcher.envs[1])
 	assert.NotEmpty(t, client.DeliveredDigest)
 	assert.Empty(t, pluginhost.PluginEnvDigest())
+}
+
+func TestNewClient_RestartRecordsReplacementSecret(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_PROJECT_DIR", t.TempDir())
+	pluginhost.ResetPluginEnvDigestsForTest()
+	t.Cleanup(pluginhost.ResetPluginEnvDigestsForTest)
+	config.ResetPluginSecretsForTest()
+	t.Cleanup(config.ResetPluginSecretsForTest)
+
+	public := &pbc.GetPluginInfoResponse{
+		Name: "recorder", Version: "1.0.0", SpecVersion: pluginsdk.SpecVersion,
+		Settings: []*pbc.PluginSetting{
+			{Key: "mock_response", Env: "FINFOCUS_RECORDER_MOCK_RESPONSE", DefaultValue: "from-default"},
+			{Key: "dsn", Secret: false},
+		},
+	}
+	secret := &pbc.GetPluginInfoResponse{
+		Name: "recorder", Version: "1.0.0", SpecVersion: pluginsdk.SpecVersion,
+		Settings: []*pbc.PluginSetting{
+			{Key: "mock_response", Env: "FINFOCUS_RECORDER_MOCK_RESPONSE", DefaultValue: "from-default"},
+			{Key: "dsn", Secret: true},
+		},
+	}
+	srv := &mockCostSourceServer{name: "recorder", pluginInfoSeq: []*pbc.GetPluginInfoResponse{public, secret}}
+	inner, cleanup := setupMockServer(t, srv)
+	t.Cleanup(cleanup)
+	launcher := &recordingLauncher{inner: inner}
+
+	client, err := pluginhost.NewClient(
+		pluginhost.WithInstallName(context.Background(), "recorder"), launcher, "recorder")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = client.Close() })
+	require.GreaterOrEqual(t, len(launcher.envs), 2)
+
+	cfg := &config.Config{Plugins: map[string]config.PluginConfig{
+		"recorder": {Config: map[string]any{"dsn": "dsn-value"}},
+	}}
+	assert.Equal(t, config.RedactedValue, cfg.MaskedForDisplay().Plugins["recorder"].Config["dsn"])
+}
+
+// A process that advertises per-request credentials and then fails to announce
+// its port is replaced by one that keeps the credentials in its environment.
+// The catalog has to follow that replacement: the first answer can mark a key
+// public, and the process that actually runs can mark it secret.
+//
+//nolint:paralleltest // isolatePoolConfig sets FINFOCUS_HOME and FINFOCUS_PROJECT_DIR
+func TestPoolCredentials_UnprovenReplacementRecordsSecret(t *testing.T) {
+	isolatePoolConfig(t)
+	pluginhost.ResetPluginEnvDigestsForTest()
+	t.Cleanup(pluginhost.ResetPluginEnvDigestsForTest)
+	config.ResetPluginSecretsForTest()
+	t.Cleanup(config.ResetPluginSecretsForTest)
+
+	dsn := func(secret bool) *pbc.PluginSetting {
+		return &pbc.PluginSetting{
+			Key: "dsn", Env: "RECORDER_DSN", Secret: secret,
+			Type: pbc.PluginSettingType_PLUGIN_SETTING_TYPE_STRING,
+		}
+	}
+	launcher := &credentialLauncher{
+		t:           t,
+		unannounced: true,
+		specs: []launchSpec{
+			{settings: []*pbc.PluginSetting{dsn(false)}},
+			{settings: []*pbc.PluginSetting{dsn(true)}},
+		},
+	}
+	pool := newTestPool(t)
+	client := acquire(declaredContext(t, credentialAPI(t), "a"), t, pool, launcher)
+	t.Cleanup(func() { _ = client.Close() })
+	require.GreaterOrEqual(t, launcher.refused, 1)
+
+	cfg := &config.Config{Plugins: map[string]config.PluginConfig{
+		poolPlugin: {Config: map[string]any{"dsn": "dsn-value"}},
+	}}
+	assert.Equal(t, config.RedactedValue, cfg.MaskedForDisplay().Plugins[poolPlugin].Config["dsn"])
 }
 
 func TestNewClient_ESCRestartsOnce(t *testing.T) {

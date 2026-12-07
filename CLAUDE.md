@@ -611,6 +611,27 @@ Settings, ESC, and secrets:
 
 - Secrets never appear in logs, errors, or another plugin's environment.
   Credential names stay on `config.IsCredentialName`.
+  `config get`, `config list`, and the Config page mask a `plugins.<name>.*`
+  value when the name is credential-like, when the plugin advertised it
+  secret, or when no descriptor for that key has been recorded (#2338).
+  Recording happens when plugin settings load from the plugin or the plugin
+  answers `GetPluginInfo`, including the process that replaces one during
+  startup, not when `config get` runs. An empty value stays empty.
+  `config get` does not start a plugin. The page's copy of an unrecorded
+  key is secret so the editor says the value is set; `LookupSetting` and
+  `config set` stay on the credential-name rule. A stored empty value of an
+  unrecorded non-credential stays present, so the page can remove it, and
+  the value stays concealed. A preview diff hides the stored text of an
+  unrecorded key. That concealment does not reject an empty write or treat
+  the redaction placeholder as unchanged. A validation error for a concealed
+  key names the key and omits the submitted text. The catalog follows the
+  process that is running, including the last process in a replacement chain
+  and one that replaced a process which did not announce its port. An
+  identical advertisement retries a catalog write that failed. A plugin
+  number is left unchanged when the submitted text is the same exact value,
+  such as `1e3` and `1000`. That comparison uses rationals, so a large
+  integer is not rounded. Catalog writes merge one plugin at a time under
+  the config file lock (#2338).
 - `NewClient` injects settings before `Launcher.Start`: `descriptor.env`, or
   `pluginhost.GenericPluginEnv` (`FINFOCUS_PLUGIN_<NAME>_<KEY>`) with no
   descriptor. A parent value already set, including empty, is left alone. The

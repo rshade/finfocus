@@ -164,7 +164,8 @@ plugins:
 		output, err := h.Execute("config", "get", "plugins")
 		require.NoError(t, err)
 		assert.Contains(t, output, "aws")
-		assert.Contains(t, output, "region")
+		assert.NotContains(t, output, "us-west-2")
+		assert.Contains(t, output, "[REDACTED]")
 	})
 }
 

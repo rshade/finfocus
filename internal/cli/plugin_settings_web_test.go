@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -19,6 +21,27 @@ import (
 )
 
 func settingText(value string) *string { return &value }
+
+func TestNotePluginSettingCatalogRetriesDirtyRecord(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("FINFOCUS_HOME", home)
+	config.ResetPluginSecretsForTest()
+	t.Cleanup(config.ResetPluginSecretsForTest)
+
+	path := filepath.Join(home, "plugin-secret-keys.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"known":"bad"}`), 0o600))
+	notes := []webui.PluginSettingDescriptor{{Key: "region", Secret: false}}
+	notePluginSettingCatalog("recorder", "descriptor", notes)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "plugins.recorder.region")
+
+	require.NoError(t, os.WriteFile(path, []byte(`{"known":[],"secret":[]}`), 0o600))
+	notePluginSettingCatalog("recorder", "descriptor", notes)
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "plugins.recorder.region")
+}
 
 func TestPluginSettingValuesESCOrigin(t *testing.T) {
 	t.Parallel()

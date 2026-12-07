@@ -27,6 +27,19 @@ func setupTestConfig(t *testing.T) func() {
 	return func() {}
 }
 
+func noteKnownPluginSettings(t *testing.T, catalog map[string][]string) {
+	t.Helper()
+	config.ResetPluginSecretsForTest()
+	t.Cleanup(config.ResetPluginSecretsForTest)
+	for plugin, keys := range catalog {
+		notes := make([]config.PluginSettingNote, 0, len(keys))
+		for _, key := range keys {
+			notes = append(notes, config.PluginSettingNote{Key: key, Secret: false})
+		}
+		config.NotePluginCatalog(plugin, notes)
+	}
+}
+
 //nolint:paralleltest // Mutates the process-wide global config singleton.
 func TestSetupTestConfigDoesNotLeakGlobalConfig(t *testing.T) {
 	t.Cleanup(config.ResetGlobalConfigForTest)
@@ -207,6 +220,7 @@ func TestConfigGetCmd(t *testing.T) {
 	require.NoError(t, cfg.Set("output.default_format", "json"))
 	require.NoError(t, cfg.Set("plugins.aws.region", "us-west-2"))
 	require.NoError(t, cfg.Save())
+	noteKnownPluginSettings(t, map[string][]string{"aws": {"region"}})
 
 	// Test getting simple value
 	result := axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
@@ -219,6 +233,47 @@ func TestConfigGetCmd(t *testing.T) {
 		[]string{"config", "get", "plugins.aws.region"})
 	require.Equal(t, 0, result.ExitCode)
 	assert.Equal(t, "us-west-2\n", string(result.Stdout))
+}
+
+func TestConfigGetConcealsUnknownPluginValue(t *testing.T) {
+	t.Setenv("FINFOCUS_LOG_LEVEL", "error")
+	setupTestConfig(t)
+	config.ResetPluginSecretsForTest()
+	t.Cleanup(config.ResetPluginSecretsForTest)
+
+	const secret = "dsn-value"
+	cfg := config.New()
+	require.NoError(t, cfg.Set("plugins.shown.dsn", secret))
+	require.NoError(t, cfg.Set("plugins.shown.region", "eu-central-1"))
+	require.NoError(t, cfg.Save())
+
+	hidden := axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
+		[]string{"config", "get", "plugins.shown.dsn"})
+	require.Equal(t, 0, hidden.ExitCode, string(hidden.Stderr))
+	assert.Equal(t, config.RedactedValue+"\n", string(hidden.Stdout))
+	assert.NotContains(t, string(hidden.Stdout), secret)
+	assert.NotContains(t, string(hidden.Stderr), secret)
+
+	config.NotePluginCatalog("shown", []config.PluginSettingNote{
+		{Key: "region", Secret: false},
+		{Key: "dsn", Secret: true},
+	})
+	shown := axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
+		[]string{"config", "get", "plugins.shown.region"})
+	require.Equal(t, 0, shown.ExitCode, string(shown.Stderr))
+	assert.Equal(t, "eu-central-1\n", string(shown.Stdout))
+
+	noted := axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
+		[]string{"config", "get", "plugins.shown.dsn"})
+	require.Equal(t, 0, noted.ExitCode, string(noted.Stderr))
+	assert.Equal(t, config.RedactedValue+"\n", string(noted.Stdout))
+	assert.NotContains(t, string(noted.Stdout), secret)
+
+	listed := axtest.Run(context.Background(), t, cli.NewRootCmd("test"), []string{"config", "list"})
+	require.Equal(t, 0, listed.ExitCode, string(listed.Stderr))
+	assert.Contains(t, string(listed.Stdout), "eu-central-1")
+	assert.NotContains(t, string(listed.Stdout), secret)
+	assert.NotContains(t, string(listed.Stderr), secret)
 }
 
 func TestConfigGetCmdErrors(t *testing.T) {
@@ -264,6 +319,7 @@ func TestConfigListCmd(t *testing.T) {
 	result = axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
 		[]string{"config", "set", "plugins.aws.region", "us-west-2"})
 	require.Equal(t, 0, result.ExitCode)
+	noteKnownPluginSettings(t, map[string][]string{"aws": {"region"}})
 
 	// Test the default output style on a terminal.
 	result = axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
@@ -374,6 +430,7 @@ func TestConfigCommandsIntegration(t *testing.T) {
 	result = axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
 		[]string{"config", "set", "plugins.aws.region", "eu-west-1"})
 	require.Equal(t, 0, result.ExitCode)
+	noteKnownPluginSettings(t, map[string][]string{"aws": {"region"}})
 
 	// 3. Get values to verify
 	result = axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
