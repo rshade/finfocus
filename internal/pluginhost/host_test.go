@@ -338,6 +338,16 @@ func TestConvertCapabilities(t *testing.T) {
 			},
 			expected: []string{}, // Returns empty slice, not nil
 		},
+		{
+			name: "SkipsServicesCoreDoesNotCall",
+			input: []pbc.PluginCapability{
+				pbc.PluginCapability_PLUGIN_CAPABILITY_LIFECYCLE_SOURCE,
+				pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS,
+				pbc.PluginCapability_PLUGIN_CAPABILITY_VULNERABILITY_SOURCE,
+				pbc.PluginCapability_PLUGIN_CAPABILITY_PROJECTED_COSTS,
+			},
+			expected: []string{"projected_costs"},
+		},
 	}
 
 	for _, tt := range tests {
