@@ -1,0 +1,103 @@
+{
+  "steps": [
+    {
+      "op": "same",
+      "urn": "urn:pulumi:dev::x25-yaml::pulumi:pulumi:Stack::x25-yaml-dev",
+      "oldState": {
+        "urn": "urn:pulumi:dev::x25-yaml::pulumi:pulumi:Stack::x25-yaml-dev",
+        "custom": false,
+        "type": "pulumi:pulumi:Stack",
+        "created": "2026-12-07T12:24:50.35459039Z",
+        "modified": "2026-12-07T12:24:50.35459039Z"
+      },
+      "newState": {
+        "urn": "urn:pulumi:dev::x25-yaml::pulumi:pulumi:Stack::x25-yaml-dev",
+        "custom": false,
+        "type": "pulumi:pulumi:Stack",
+        "created": "2026-12-07T12:24:50.35459039Z",
+        "modified": "2026-12-07T12:24:50.35459039Z"
+      },
+      "detailedDiff": null
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::x25-yaml::aws:dynamodb/table:Table::tbl",
+      "provider": "urn:pulumi:dev::x25-yaml::pulumi:providers:aws::default::06b43101-7402-4edc-8c6e-f8ab295d5d37",
+      "newState": {
+        "urn": "urn:pulumi:dev::x25-yaml::aws:dynamodb/table:Table::tbl",
+        "custom": true,
+        "type": "aws:dynamodb/table:Table",
+        "inputs": {
+          "__defaults": [
+            "tableClass"
+          ],
+          "attributes": [
+            {
+              "__defaults": [],
+              "name": "id",
+              "type": "S"
+            }
+          ],
+          "billingMode": "PAY_PER_REQUEST",
+          "hashKey": "id",
+          "name": "x25-yaml",
+          "region": "us-west-2",
+          "tableClass": "STANDARD",
+          "tags": {
+            "Name": "x25-yaml"
+          },
+          "tagsAll": {
+            "Name": "x25-yaml"
+          }
+        },
+        "parent": "urn:pulumi:dev::x25-yaml::pulumi:pulumi:Stack::x25-yaml-dev",
+        "provider": "urn:pulumi:dev::x25-yaml::pulumi:providers:aws::default::06b43101-7402-4edc-8c6e-f8ab295d5d37",
+        "propertyDependencies": {
+          "attributes": [],
+          "billingMode": [],
+          "hashKey": [],
+          "name": [],
+          "tags": []
+        }
+      },
+      "detailedDiff": null
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::x25-yaml::aws:ebs/volume:Volume::vol",
+      "provider": "urn:pulumi:dev::x25-yaml::pulumi:providers:aws::default::06b43101-7402-4edc-8c6e-f8ab295d5d37",
+      "newState": {
+        "urn": "urn:pulumi:dev::x25-yaml::aws:ebs/volume:Volume::vol",
+        "custom": true,
+        "type": "aws:ebs/volume:Volume",
+        "inputs": {
+          "__defaults": [],
+          "availabilityZone": "us-west-2a",
+          "region": "us-west-2",
+          "size": 8,
+          "tags": {
+            "Name": "x25-yaml"
+          },
+          "tagsAll": {
+            "Name": "x25-yaml"
+          },
+          "type": "gp3"
+        },
+        "parent": "urn:pulumi:dev::x25-yaml::pulumi:pulumi:Stack::x25-yaml-dev",
+        "provider": "urn:pulumi:dev::x25-yaml::pulumi:providers:aws::default::06b43101-7402-4edc-8c6e-f8ab295d5d37",
+        "propertyDependencies": {
+          "availabilityZone": [],
+          "size": [],
+          "tags": [],
+          "type": []
+        }
+      },
+      "detailedDiff": null
+    }
+  ],
+  "duration": 2106608249,
+  "changeSummary": {
+    "create": 2,
+    "same": 1
+  }
+}

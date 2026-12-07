@@ -1,0 +1,90 @@
+{
+  "steps": [
+    {
+      "op": "same",
+      "urn": "urn:pulumi:dev::x25-hcl::pulumi:pulumi:Stack::x25-hcl-dev",
+      "oldState": {
+        "urn": "urn:pulumi:dev::x25-hcl::pulumi:pulumi:Stack::x25-hcl-dev",
+        "custom": false,
+        "type": "pulumi:pulumi:Stack",
+        "created": "2026-12-07T12:24:37.477834597Z",
+        "modified": "2026-12-07T12:24:37.477834597Z"
+      },
+      "newState": {
+        "urn": "urn:pulumi:dev::x25-hcl::pulumi:pulumi:Stack::x25-hcl-dev",
+        "custom": false,
+        "type": "pulumi:pulumi:Stack",
+        "created": "2026-12-07T12:24:37.477834597Z",
+        "modified": "2026-12-07T12:24:37.477834597Z"
+      },
+      "detailedDiff": null
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::x25-hcl::aws:index/dynamodbTable:DynamodbTable::tbl",
+      "provider": "urn:pulumi:dev::x25-hcl::pulumi:providers:aws::default_6_75_0::32b75e35-726d-4d8e-9eb8-33ddd2d8314e",
+      "newState": {
+        "urn": "urn:pulumi:dev::x25-hcl::aws:index/dynamodbTable:DynamodbTable::tbl",
+        "custom": true,
+        "type": "aws:index/dynamodbTable:DynamodbTable",
+        "inputs": {
+          "attributes": [
+            {
+              "name": "id",
+              "type": "S"
+            }
+          ],
+          "billingMode": "PAY_PER_REQUEST",
+          "hashKey": "id",
+          "name": "x25-hcl",
+          "tags": {
+            "Name": "x25-hcl"
+          }
+        },
+        "parent": "urn:pulumi:dev::x25-hcl::pulumi:pulumi:Stack::x25-hcl-dev",
+        "provider": "urn:pulumi:dev::x25-hcl::pulumi:providers:aws::default_6_75_0::32b75e35-726d-4d8e-9eb8-33ddd2d8314e",
+        "propertyDependencies": {
+          "attributes": [],
+          "billingMode": [],
+          "hashKey": [],
+          "name": [],
+          "tags": [],
+          "type": []
+        }
+      },
+      "detailedDiff": null
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::x25-hcl::aws:index/ebsVolume:EbsVolume::vol",
+      "provider": "urn:pulumi:dev::x25-hcl::pulumi:providers:aws::default_6_75_0::32b75e35-726d-4d8e-9eb8-33ddd2d8314e",
+      "newState": {
+        "urn": "urn:pulumi:dev::x25-hcl::aws:index/ebsVolume:EbsVolume::vol",
+        "custom": true,
+        "type": "aws:index/ebsVolume:EbsVolume",
+        "inputs": {
+          "availabilityZone": "us-west-2a",
+          "size": 8,
+          "tags": {
+            "Name": "x25-hcl"
+          },
+          "type": "gp3"
+        },
+        "parent": "urn:pulumi:dev::x25-hcl::pulumi:pulumi:Stack::x25-hcl-dev",
+        "provider": "urn:pulumi:dev::x25-hcl::pulumi:providers:aws::default_6_75_0::32b75e35-726d-4d8e-9eb8-33ddd2d8314e",
+        "propertyDependencies": {
+          "availabilityZone": [],
+          "size": [],
+          "tags": [],
+          "type": []
+        }
+      },
+      "detailedDiff": null
+    }
+  ],
+  "duration": 2090845947,
+  "changeSummary": {
+    "create": 2,
+    "same": 1
+  }
+}
