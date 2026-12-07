@@ -38,6 +38,13 @@
       "enabled": false
     },
     {
+      "description": "@types/vscode must not be newer than engines.vscode in packages/vscode-finfocus/package.json: vsce package fails with '@types/vscode greater than engines.vscode' (#2431 broke the VSIX build on main). Raise both together by hand when the extension drops an older VS Code.",
+      "matchPackageNames": [
+        "@types/vscode"
+      ],
+      "enabled": false
+    },
+    {
       "description": "gh-aw generates .github/workflows/*.lock.yml via 'gh aw compile'. Their pinned action SHAs and container tags are managed by gh-aw (recompiling bumps them), so Renovate must not touch them: edits would be reverted on the next compile and can break the gh-aw integrity manifest.",
       "matchFileNames": [
         ".github/workflows/*.lock.yml"

@@ -95,6 +95,9 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   (`packages/vscode-finfocus/pnpm-workspace.yaml`). glob 10 and 13 treat pattern
   parts as regular expressions, and minimatch 11 does not produce those, so the
   editor runner would match nothing (#2342).
+  `@types/vscode` must not be newer than `engines.vscode` (`vsce package`
+  fails with "greater than engines.vscode", #2431 broke the VSIX build on
+  main), so Renovate is off for it: raise both together by hand.
 - VS Code extension process ownership (`packages/vscode-finfocus/src/shutdown.js`,
   `processTree.js`): `node --test "test/integration/*.test.js"` runs real process trees
   (needs `bash` for job control, Linux or macOS); `real_cli_shutdown.test.js`
