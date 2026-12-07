@@ -54,6 +54,6 @@ The default format value is `text`. `FINFOCUS_LOG_FORMAT=json` switches to JSON.
 - Connectivity: confirm the binary, the executable bit, and `plugin.manifest.json`, then retry. Core sets `--port` and `FINFOCUS_PLUGIN_PORT`. It does not set `PORT`.
 - Config: edit `config.hujson`. A project file replaces a whole top-level key of the global file.
 - Cache: `FINFOCUS_CACHE_ENABLED=false` skips the cache. Deleting `cache.db` drops stored prices. Corruption is recreated on open.
-- Zero cost: read the note and the structured code before treating `$0` as a failure. A returned monthly cost of 0 does not fall back to the next plugin.
+- Zero cost: read the note and the structured code before treating `$0` as a failure. On `cost projected`, a returned monthly cost of 0 does not fall back to the next plugin. On `cost actual`, only a billed result stops the search; an unspecified or estimated $0 goes on to later plugins and the best-ranked answer is kept.
 
 Do not invent a timeout flag. The constants and the path that uses them are in the decision tree.

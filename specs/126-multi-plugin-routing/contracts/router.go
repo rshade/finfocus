@@ -28,7 +28,8 @@ type Router interface {
 	//
 	// Ordering:
 	// - Results are ordered by priority (highest first)
-	// - If all plugins have equal priority (0), all are returned for parallel query
+	// - Equal priority, including 0, returns every match in install order.
+	//   Actual cost then keeps one result: billed, then unspecified, then estimated.
 	//
 	// Parameters:
 	//   - ctx: Context for cancellation and tracing

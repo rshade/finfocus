@@ -527,3 +527,24 @@ func TestActualCostAndErrorsBatchKeepsCreationDayOffHourWindow(t *testing.T) {
 	assert.Zero(t, sum(daily[:16]), "no spend before the creation day, counted from the window start")
 	assert.Positive(t, daily[16])
 }
+
+func TestActualCostWithOptionsKeepsABatchValidationPlaceholder(t *testing.T) {
+	t.Parallel()
+	from, to, _ := actualWindow()
+
+	rec := &actualCallRecorder{}
+	eng := New([]*pluginhost.Client{makeBatchCapableClient("cloud-billing", rec.api(t))}, nil)
+
+	results, err := eng.GetActualCostWithOptions(context.Background(), ActualCostRequest{
+		Resources: []ResourceDescriptor{instanceWithProps("i-001", nil), instanceWithProps("", nil)},
+		From:      from, To: to, SkipStateEstimate: true,
+	})
+	require.NoError(t, err)
+	require.Len(t, results, 2)
+
+	invalid := results[1]
+	require.NotNil(t, invalid.Error)
+	assert.Equal(t, ErrCodeValidationError, invalid.Error.Code)
+	assert.Contains(t, invalid.Notes, "VALIDATION")
+	assert.Empty(t, rec.unary, "a validation failure is not asked again one by one")
+}

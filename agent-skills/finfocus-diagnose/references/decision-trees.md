@@ -34,11 +34,11 @@ Example keys produced by the builders (empty segments are `_`):
 
 - `projected/aws/aws:ec2/instance:Instance/us-east-1/t3.micro`
 - `projected/_/_/_/_`
-- `actual/aws/ec2+s3/2026-10-01/2026-10-03/_/actual-v5`
-- `actual/aws/ec2/2026-10-01T13:00:00Z/2026-10-01T14:00:00Z/_/actual-v5`
+- `actual/aws/ec2+s3/2026-10-01/2026-10-03/_/actual-v6`
+- `actual/aws/ec2/2026-10-01T13:00:00Z/2026-10-01T14:00:00Z/_/actual-v6`
 - `recommendations/multi/a+b/abc`
 
-Projected keys are `projected/{provider}/{type}/{region}/{sku}`. Actual keys are `actual/{provider}/{types}/{from}/{to}/{filter-hash}/actual-v5` with types sorted and joined by `+`, and `_` when the filter map is empty. Each bound is UTC: a date (`2006-01-02`) at UTC midnight, otherwise RFC3339 with the time of day. Entries written before `actual-v5` are never read and expire by TTL, including v2 entries whose monthly projections used truncated days, v3 entries whose state estimates were priced from the hourly rate, and v4 entries that stored grouped rows. Recommendation keys are `recommendations/multi/{sorted-types}/{inputs-hash}`.
+Projected keys are `projected/{provider}/{type}/{region}/{sku}`. Actual keys are `actual/{provider}/{types}/{from}/{to}/{filter-hash}/actual-v6` with types sorted and joined by `+`, and `_` when the filter map is empty. Each bound is UTC: a date (`2006-01-02`) at UTC midnight, otherwise RFC3339 with the time of day. Entries written before `actual-v6` are never read and expire by TTL, including v2 entries whose monthly projections used truncated days, v3 entries whose state estimates were priced from the hourly rate, v4 entries that stored grouped rows, and v5 entries chosen by plugin order before provenance ranked them. Recommendation keys are `recommendations/multi/{sorted-types}/{inputs-hash}`.
 
 | Symptom | What it means | What to do |
 | --- | --- | --- |
@@ -69,7 +69,8 @@ Resource shows $0
 │       an empty result stays plain "No pricing information available" and the
 │       errors list shows "plugin call failed: no cost data available".
 ├── Monthly cost 0 and no error note
-│   └── The plugin priced the resource at 0. That is a result. The engine does not ask the next plugin.
+│   ├── cost projected: the plugin priced the resource at 0. That is a result, and the engine does not ask the next plugin.
+│   └── cost actual: only a billed $0 stops the search. An unspecified or estimated $0 goes on to later plugins, and the best-ranked answer is kept (billed, then unspecified, then estimated; the earlier plugin wins a tie).
 └── The resource is missing from the output
     ├── Type starts with "pulumi:" (including pulumi:pulumi:Stack). Skipped, not priced.
     └── cost actual without --fallback-estimate omitted a resource with no actual cost.
@@ -87,7 +88,8 @@ Checks that explain a real zero or a missing row:
 
 Fallback, in the order the engine uses:
 
-- A returned `CostResult`, including monthly cost 0, stops the chain.
+- `cost projected`: a returned `CostResult`, including monthly cost 0, stops the chain.
+- `cost actual`: only a billed result stops the chain. An unspecified or estimated result, including $0, is kept while later plugins are asked, and the best rank wins.
 - An error (including an empty result reported as `no cost data available`) tries the next plugin when fallback is enabled. Default is enabled.
 - `InvalidArgument` is not a special stop. See the error-code reference.
 - Higher priority number is tried first.

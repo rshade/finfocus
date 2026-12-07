@@ -29,7 +29,7 @@ func TestActualCacheMissesWholeDayProjectionEntries(t *testing.T) {
 		FallbackEstimate: true,
 	}
 	key := generateActualCostCacheKey(request)
-	oldKey := strings.Replace(key, "/actual-v5", "/actual-v2", 1)
+	oldKey := strings.Replace(key, "/actual-v6", "/actual-v2", 1)
 	mc := newMockCache(true)
 	mc.preloadResults(oldKey, []CostResult{{
 		ResourceType: "aws:ec2:Instance",
@@ -626,7 +626,7 @@ func TestActualCostCacheIntegration(t *testing.T) {
 		// The pre-fix key had no version segment and wrote every bound as a
 		// date, so a 2026-11-01T00:00Z..2026-11-11T12:00Z window was stored
 		// under exactly this key.
-		preFixKey := strings.TrimSuffix(generateActualCostCacheKey(request), "/actual-v5")
+		preFixKey := strings.TrimSuffix(generateActualCostCacheKey(request), "/actual-v6")
 		require.NotEqual(t, generateActualCostCacheKey(request), preFixKey)
 		mc.preloadResults(preFixKey, []CostResult{{
 			ResourceType: "aws:ec2:Instance", ResourceID: "i-1", Adapter: "aws-public", Currency: "USD", TotalCost: 999,
@@ -667,12 +667,13 @@ func TestActualCostCacheIntegration(t *testing.T) {
 }
 
 // Actual-v2 and actual-v3 entries may hold a state estimate priced from
-// unit_price. Actual-v4 entries may already be grouped. None of them may be
-// served as a per-resource actual-v5 result.
-func TestBuildActualKey_IgnoresPreV5Entries(t *testing.T) {
+// unit_price. Actual-v4 entries may already be grouped. Actual-v5 entries may
+// hold the first plugin's estimate where a bill now wins. None of them may be
+// served as a ranked actual-v6 result.
+func TestBuildActualKey_IgnoresPreV6Entries(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []string{"actual-v2", "actual-v3", "actual-v4"} {
+	for _, version := range []string{"actual-v2", "actual-v3", "actual-v4", "actual-v5"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			mc := newMockCache(true)
@@ -684,8 +685,8 @@ func TestBuildActualKey_IgnoresPreV5Entries(t *testing.T) {
 				FallbackEstimate: true,
 			}
 			key := generateActualCostCacheKey(request)
-			require.True(t, strings.HasSuffix(key, "/actual-v5"))
-			oldKey := strings.TrimSuffix(key, "/actual-v5") + "/" + version
+			require.True(t, strings.HasSuffix(key, "/actual-v6"))
+			oldKey := strings.TrimSuffix(key, "/actual-v6") + "/" + version
 			mc.preloadResults(oldKey, []CostResult{
 				{
 					ResourceType: "aws:ec2:Instance",

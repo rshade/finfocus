@@ -509,6 +509,23 @@ type StructuredError struct {
 	ResourceType string `json:"resourceType"`
 }
 
+// CostProvenance says who produced an actual-cost number. It follows
+// ActualCostResult.provenance: a bill outranks an unset value, and an unset
+// value outranks an estimate. The field is not part of the cached or
+// user-facing JSON. Ranking happens before the winner is stored.
+type CostProvenance int
+
+const (
+	// CostProvenanceUnspecified is an actual-cost result whose plugin did not
+	// set provenance. It ranks between a bill and an estimate.
+	CostProvenanceUnspecified CostProvenance = iota
+	// CostProvenanceBilled is a number read from the provider's billing data.
+	CostProvenanceBilled
+	// CostProvenanceEstimated is a number the plugin computed, such as a
+	// list price times runtime.
+	CostProvenanceEstimated
+)
+
 // CostResult contains the calculated cost information for a single resource.
 type CostResult struct {
 	// HistoryImport reports incomplete opted-in identity imports.
@@ -586,6 +603,11 @@ type CostResult struct {
 	// the on-demand figure is missing or 0; SpotDisplay then says savings are
 	// unavailable rather than 0%.
 	SpotSavingsPercent *float64 `json:"spotSavingsPercent,omitempty"`
+
+	// Provenance ranks one plugin's actual cost against another's. It is not
+	// stored in the cache and not shown to users: the winner is chosen before
+	// the row is cached, and a cache hit is not ranked again.
+	Provenance CostProvenance `json:"-"`
 }
 
 // ErrorDetail captures information about a failed resource cost calculation.

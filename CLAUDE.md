@@ -912,7 +912,7 @@ Pricing and plugin calls:
 Cache:
 
 - Anything stored in cached `[]CostResult` JSON or that changes what a key
-  holds needs a key suffix bump (`/pricing-v1`, `/recs-v3`, `/actual-v5`).
+  holds needs a key suffix bump (`/pricing-v1`, `/recs-v3`, `/actual-v6`).
 - Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
   price depends on its own environment must send `expires_at` = now.
 - Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and
@@ -938,12 +938,26 @@ Actual cost:
 - `GetActualCost*` returns per-resource rows. `--group-by` is display-only
   (`DisplayActualResults` for resource, type, provider, and date;
   `CreateCrossProviderAggregation` for daily and monthly). `group_by` is not
-  part of the actual cache key. The suffix is `/actual-v5`, so a grouped v4
-  entry is not read (#2347). The web listing groups the unsorted rows, then
+  part of the actual cache key. The suffix is `/actual-v6`; v5 (#2347) stopped reading
+  grouped v4 entries. The web listing groups the unsorted rows, then
   sorts the groups, so a group's currency and period stay those of the first
   fetched row. The web Cost detail request sends the listing's text filter.
   `handleActualResource` applies `FilterCostResults` before
   `DisplayActualResults`, so a filtered group id matches the listed row.
+- Actual cost asks every matching plugin in priority order and keeps one
+  result (#2341, spec 126 FR-014). Rank is billed, then unspecified, then
+  estimated. The earlier plugin wins a tie. A billed result ends the search.
+  An estimated result does not, including a `$0` estimate. A billed `$0` is
+  the bill and skips the state estimate. A plugin that returns no rows is
+  not an error once any plugin has a result, including when the empty plugin
+  was asked first. A real plugin failure stays. `source` is not parsed. Provenance
+  is `json:"-"` and is not part of the cached row. The ranking changes which
+  plugin's row a key holds, so it bumped the key to `actual-v6`: a v5 entry
+  can hold an estimate where a bill now wins. A cache hit is not ranked again. Projected cost still stops
+  at the first non-nil result. `GetActualCostWithOptions` ranks the same
+  way. A billed batch result ends that resource. Any other batch result is
+  only that plugin's answer. A later actual-cost plugin is asked with
+  `GetActualCost`; the batch step still covers only the first match.
 - The state estimate prices `projected.Monthly / HoursPerMonth`, never
   `CostResult.Hourly` (that's `unit_price`, in the plugin's unit). A resource
   not created before the window end gets $0 over the requested window, checked

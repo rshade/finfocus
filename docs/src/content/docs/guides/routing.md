@@ -247,13 +247,19 @@ plugin through automatic provider matching.
 
 Controls plugin selection order when multiple plugins match the same resource.
 
-**Default**: `0` (all plugins queried in parallel)
+**Default**: `0`. Matching plugins are asked, in the order they're listed.
 
 **Behavior**:
 
-- **Higher priority = preferred**: `priority: 30` beats `priority: 10`
-- **Equal priority**: Query all matching plugins in parallel
-- **Priority 0**: Special case - always query all matching
+- **Higher priority = preferred**: `priority: 30` is asked before `priority: 10`.
+  For actual cost, a billed result from a lower priority still replaces an
+  estimate from a higher one.
+- **Equal priority**: matching plugins are asked one after another, in the
+  order the router offers them (by plugin name). Projected cost stops at the
+  first result. Actual cost stops at the first billed result. Until then it
+  keeps the highest-ranked answer so far: billed, then unspecified, then
+  estimate. On a tie it keeps the plugin asked first.
+- **Priority 0**: the same rule as any other equal priority.
 
 ```yaml
 - name: eks-costs
@@ -727,7 +733,8 @@ routing:
 
 ### Equal Priority Behavior
 
-When multiple plugins have the same priority, ALL are queried in parallel:
+When several plugins share a priority, they're asked one after another, in
+the order the router offers them (by plugin name). The search can stop early:
 
 ```yaml
 routing:
@@ -738,7 +745,12 @@ routing:
       priority: 10 # Same priority
 ```
 
-**Result**: Both `aws-public` and `aws-ce` queried concurrently, results merged.
+**Result**: for projected cost, the first plugin that returns a result ends
+the search. For actual cost, only a billed result ends it. An estimate or an
+unspecified result is kept while later plugins are asked, so a billed amount
+from `aws-ce` replaces `aws-public`'s list-price estimate once the bill
+exists. When two results have the same rank, the plugin the router offers
+first is kept.
 
 ### Source Attribution
 
