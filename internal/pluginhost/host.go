@@ -513,8 +513,11 @@ func ConvertCapabilities(caps []pbc.PluginCapability) []string {
 		case pbc.PluginCapability_PLUGIN_CAPABILITY_UNSPECIFIED,
 			pbc.PluginCapability_PLUGIN_CAPABILITY_CONTRACT_COMMITMENTS,
 			pbc.PluginCapability_PLUGIN_CAPABILITY_INVOICE_DATA,
-			pbc.PluginCapability_PLUGIN_CAPABILITY_COST_PARSE:
-			// Not a capability core acts on
+			pbc.PluginCapability_PLUGIN_CAPABILITY_COST_PARSE,
+			pbc.PluginCapability_PLUGIN_CAPABILITY_LIFECYCLE_SOURCE,
+			pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS,
+			pbc.PluginCapability_PLUGIN_CAPABILITY_VULNERABILITY_SOURCE:
+			// Not a capability core acts on. The last three arrived in finfocus-spec v0.8.0.
 			continue
 		default:
 			// Unknown capability - skip

@@ -188,6 +188,32 @@ var hops = []Hop{
 		},
 		Guide: "to-v0.7.12.md",
 	},
+	{
+		To:      "v0.7.13",
+		Summary: "Additive release; actual-cost provenance and supported_resources",
+		Manual: []string{
+			"Plugins that return actual cost: set ActualCostResult.provenance to COST_PROVENANCE_BILLED " +
+				"when the number comes from billing data, or COST_PROVENANCE_ESTIMATED when the plugin computed it. " +
+				"Unset stays COST_PROVENANCE_UNSPECIFIED",
+			"Plugins that want hosts to skip types they never price: set GetPluginInfo.supported_resources " +
+				"with pluginsdk.WithSupportedResources. An empty map is no hint, and Supports stays the authority",
+			"Conformance: pass pluginsdk.WithExpectedName(PluginName) when the check should reject another served name",
+		},
+		Guide: "to-v0.7.13.md",
+	},
+	{
+		To:      "v0.8.0",
+		Summary: "Connect clients take plain messages; handlers register on a connect.Server",
+		Manual: []string{
+			"Plugins that import connectrpc.com/connect: import connectrpc.com/connect/v2, " +
+				"and change ClientConfig.ConnectOptions to []connecthttp.Option",
+			"Plugins that call pluginsdk.Client.Inner(): methods take and return the protobuf message, " +
+				"not connect.Request or connect.Response",
+			"Plugins that mount a Connect handler: call pbcconnect.Register*Handler on a *connect.Server. " +
+				"New*Handler is gone. gRPC Register*Server is unchanged",
+		},
+		Guide: "to-v0.8.0.md",
+	},
 }
 
 // Hops returns a copy of the hop table, oldest first, with guide URLs set.

@@ -1124,6 +1124,15 @@ Specs 613-623 hold the details. Invariants:
 - Bumping finfocus-spec needs a hop: `hops.go` must reach
   `pluginsdk.SpecVersion` and have a `references/to-vX.Y.Z.md` guide. Add the
   guide's row to `SKILL.md` and rebuild the `.skill` zip.
+- finfocus-spec v0.8.0 moves Connect to `connectrpc.com/connect/v2`.
+  `pbcconnect` clients take and return the protobuf message, and handlers
+  register with `Register*Handler` on a `connect.Server`.
+  `ClientConfig.ConnectOptions` is `[]connecthttp.Option`. Core dials plugins
+  with the gRPC clients, so those call sites stay as they are.
+  `ConvertCapabilities` names the v0.8.0 lifecycle, license, and vulnerability
+  capabilities and skips them, because core has no caller for those services.
+  v0.7.13 adds `ActualCostResult.provenance` (`BILLED`, then `UNSPECIFIED`,
+  then `ESTIMATED`).
 - `SpecVersion` must be `v`-prefixed, or `GetPluginInfo` returns `Internal`.
 - `plugin.manifest.json` is the flat `registry.Manifest`; `plugin validate`
   needs name and version to match the install dir.
