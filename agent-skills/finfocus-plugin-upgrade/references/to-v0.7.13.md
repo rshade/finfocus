@@ -30,8 +30,8 @@ the new fields unset.
 
 ## Plugins that return actual cost
 
-Set provenance on each `ActualCostResult`. A billing plugin uses `BILLED`. A
-list-price plugin uses `ESTIMATED`:
+Setting provenance on each `ActualCostResult` is optional. A billing plugin
+that sets it uses `BILLED`. A list-price plugin uses `ESTIMATED`:
 
 ```go
 pluginsdk.ApplyActualCostResultOptions(result,
