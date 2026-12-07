@@ -54,6 +54,23 @@ reviews:
         - Performance optimizations available in Go 1.25
         - Proper documentation for exported functions and types
         - Security vulnerabilities and best practices
+    - path: "internal/{engine,pluginhost,router,registry}/**/*.go"
+      instructions: |
+        How plugins run, as context for judging concurrency and failure paths:
+        - A plugin is a separate local process that core starts for the run
+          and talks to over gRPC on a local port. It lives and dies with that
+          run. It is not a remote service that can drift between calls.
+        - Within one run a plugin gives the same answer to the same call.
+          Supports answers are cached per client, provider, type, region, SKU,
+          feature and attributes digest. Unavailable, DeadlineExceeded and
+          Canceled fail open and are not cached. Do not build a finding on one
+          plugin answering the same call two different ways in one run unless
+          the diff itself makes that possible.
+        - Plugins can be slow (billing and cost-explorer APIs). Some
+          per-resource calls deliberately have no per-attempt timeout, and the
+          query context deadline ends a hang. Do not ask for
+          perResourceTimeout on such a call unless the diff removes a bound
+          that was there.
     - path: "**/*_test.go"
       instructions: |
         Please ensure adequate test coverage for new functionality.
