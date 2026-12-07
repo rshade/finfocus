@@ -15,7 +15,7 @@ Public AWS pricing needs no billing access and no changes to your Pulumi program
 
 We don't replace your FinOps tools. We make them better. Plugins read cost, budgets and actuals from the FinOps tools
 you already use, and FinFocus shows them in your terminal and in your browser. On every pull request, the FinFocus
-Action comments the projected cost against a budget you set.
+Action comments the projected cost against a budget you set, or one your plugins return.
 
 ## Cost on every pull request
 
