@@ -944,6 +944,19 @@ Actual cost:
   fetched row. The web Cost detail request sends the listing's text filter.
   `handleActualResource` applies `FilterCostResults` before
   `DisplayActualResults`, so a filtered group id matches the listed row.
+- Actual cost asks every matching plugin in priority order and keeps one
+  result (#2341, spec 126 FR-014). Rank is billed, then unspecified, then
+  estimated. The earlier plugin wins a tie. A billed result ends the search.
+  An estimated result does not, including a `$0` estimate. A billed `$0` is
+  the bill and skips the state estimate. A plugin that returns no rows is
+  not an error once any plugin has a result, including when the empty plugin
+  was asked first. A real plugin failure stays. `source` is not parsed. Provenance
+  is `json:"-"` and is not part of the cached row, so the actual key stays
+  `actual-v5`. A cache hit is not ranked again. Projected cost still stops
+  at the first non-nil result. `GetActualCostWithOptions` ranks the same
+  way. A billed batch result ends that resource. Any other batch result is
+  only that plugin's answer. A later actual-cost plugin is asked with
+  `GetActualCost`; the batch step still covers only the first match.
 - The state estimate prices `projected.Monthly / HoursPerMonth`, never
   `CostResult.Hourly` (that's `unit_price`, in the plugin's unit). A resource
   not created before the window end gets $0 over the requested window, checked

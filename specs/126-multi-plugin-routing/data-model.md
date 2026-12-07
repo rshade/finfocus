@@ -193,7 +193,8 @@ Main routing interface and implementation.
 type Router interface {
     // SelectPlugins returns matching plugins for a resource and feature.
     // Returns plugins ordered by priority (highest first).
-    // If all have equal priority, all are returned for parallel query.
+    // Equal priority returns every match, in install order. Actual cost then
+    // keeps one result: billed, then unspecified, then estimated.
     SelectPlugins(ctx context.Context, resource engine.ResourceDescriptor, feature string) []PluginMatch
 
     // ShouldFallback checks if fallback is enabled for a plugin.

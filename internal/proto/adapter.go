@@ -597,6 +597,9 @@ type ActualCostResult struct {
 	Sustainability map[string]SustainabilityMetric
 	ExpiresAt      *time.Time
 	Observations   []ActualCostPoint
+	// Provenance is the most authoritative ActualCostResult.provenance in the
+	// plugin response. A mixed response that includes a bill ranks as billed.
+	Provenance pbc.CostProvenance
 }
 
 // GetActualCostResponse contains the results of actual cost queries.
@@ -1285,6 +1288,7 @@ func MapBatchActualResults(resp *pbc.BatchCostResponse) []BatchMappedResult {
 			Sustainability: make(map[string]SustainabilityMetric),
 			ExpiresAt:      earliestExpiresAt(pbcResults),
 			Observations:   actualCostObservations(pbcResults),
+			Provenance:     bestActualProvenance(pbcResults),
 		}
 
 		aggregateImpactMetrics(result, pbcResults)
@@ -1719,6 +1723,7 @@ func (c *clientAdapter) GetActualCost(
 			CostBreakdown:  breakdown,
 			Sustainability: make(map[string]SustainabilityMetric),
 			Observations:   actualCostObservations(resp.GetResults()),
+			Provenance:     bestActualProvenance(resp.GetResults()),
 		}
 
 		result.ExpiresAt = earliestExpiresAt(resp.GetResults())

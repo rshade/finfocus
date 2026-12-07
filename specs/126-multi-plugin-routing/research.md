@@ -187,6 +187,8 @@ func (r *Router) SelectPlugins(resource ResourceDescriptor, feature string) []*p
 
 **Rationale**: Satisfies FR-012, FR-013, FR-014 requirements.
 
+**Later decision (2026-12-07, #2341)**: FR-014 no longer means a parallel query that lists every equal-priority result. `SelectPlugins` still returns every match, in priority order. For actual cost the engine asks those matches and keeps one result: billed, then unspecified, then estimated. An estimate fills the gap until a bill exists. Projected cost still keeps the first result. The paragraphs above are the original research, not the current requirement.
+
 ---
 
 ## 5. Fallback Chain Implementation

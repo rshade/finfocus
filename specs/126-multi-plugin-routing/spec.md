@@ -10,7 +10,7 @@
 
 ### Session 2026-01-24
 
-- Q: When multiple plugins return results for the same resource (equal priority), how are results aggregated? → A: List all results separately, each with plugin name in `source` field (preserves maximum information for comparison).
+- Q: When multiple plugins return results for the same resource (equal priority), how are results aggregated? → A: Actual cost keeps one result: billed, then unspecified, then estimated. The earlier plugin wins a tie, and the plugin name is the adapter. Projected cost keeps the first result. (Revised 2026-12-07, #2341. The previous answer listed every result separately.)
 
 ## Overview
 
@@ -35,7 +35,7 @@ As a DevOps engineer with multiple cloud-specific plugins installed, I want AWS 
 **Acceptance Scenarios**:
 
 1. **Given** aws-public plugin reports `SupportedProviders: ["aws"]` and gcp-public reports `SupportedProviders: ["gcp"]`, **When** I calculate costs for an `aws:ec2/instance:Instance` resource, **Then** only aws-public is queried (not gcp-public).
-2. **Given** multiple plugins support the same provider (aws-public and aws-ce both report "aws"), **When** I calculate costs for an AWS resource, **Then** both plugins are queried and results are aggregated with plugin attribution.
+2. **Given** multiple plugins support the same provider (aws-public and aws-ce both report "aws"), **When** I calculate costs for an AWS resource, **Then** both plugins are asked. Actual cost keeps one result, preferring a billed amount over an estimate, and names the plugin that produced it. Projected cost keeps the first result.
 3. **Given** a resource with provider "azure" and no plugins report Azure support, **When** I calculate costs, **Then** the system falls back to local spec files gracefully.
 4. **Given** a plugin reports `SupportedProviders: ["*"]` (wildcard), **When** any resource is processed, **Then** that plugin is considered for all providers.
 5. **Given** no routing configuration exists, **When** cost commands run, **Then** automatic provider-based routing is the default behavior (not query-all-plugins).
@@ -188,7 +188,7 @@ As a platform engineer setting up routing, I want to see what capabilities and p
 - **FR-011**: System MUST allow users to assign priority values to plugins, where higher values indicate higher priority.
 - **FR-012**: System MUST route requests to the highest-priority matching plugin first.
 - **FR-013**: System MUST support fallback to lower-priority plugins when a higher-priority plugin fails or returns no data, configurable per-plugin.
-- **FR-014**: System MUST query ALL matching plugins when all have equal priority (priority 0), returning each plugin's result as a separate entry with the plugin name in the `source` field (no merging or averaging).
+- **FR-014**: For actual cost, the system MUST ask every matching plugin in priority order (highest first; equal priority, including priority 0, keeps install order) and keep one result. It MUST prefer `COST_PROVENANCE_BILLED`, then `COST_PROVENANCE_UNSPECIFIED`, then `COST_PROVENANCE_ESTIMATED`. The earlier plugin wins a tie inside one rank. A billed result MAY end the search. An estimated result MUST NOT. A `$0` result counts. `source` is free text and MUST NOT be read as provenance. Until a bill exists, an estimate fills the gap. A billed `$0` stays the result. Projected cost keeps the first plugin result and does not use this rank. (Revised 2026-12-07, #2341. The previous wording asked for every equal-priority result listed separately.)
 
 #### Global Plugins and Defaults
 
@@ -215,7 +215,7 @@ As a platform engineer setting up routing, I want to see what capabilities and p
 - **ResourcePattern**: A pattern for matching resource types, consisting of the pattern string and pattern type (glob or regex).
 - **PluginRouting**: Configuration for a single plugin, including name, features list, resource patterns, priority, and fallback behavior.
 - **RoutingConfig**: Collection of PluginRouting entries that defines the complete routing strategy.
-- **CostResult.Source**: Field in cost result output identifying which plugin provided the result. When multiple plugins respond (equal priority), each result is listed separately with its source for user comparison.
+- **CostResult.Source**: Field in cost result output identifying which plugin provided the result. Actual cost keeps one result per resource. The plugin name is the adapter, and `source` text from the plugin is not a rank.
 
 ## Success Criteria *(mandatory)*
 

@@ -247,13 +247,17 @@ plugin through automatic provider matching.
 
 Controls plugin selection order when multiple plugins match the same resource.
 
-**Default**: `0` (all plugins queried in parallel)
+**Default**: `0`. Every matching plugin is asked, in the order they are listed.
 
 **Behavior**:
 
-- **Higher priority = preferred**: `priority: 30` beats `priority: 10`
-- **Equal priority**: Query all matching plugins in parallel
-- **Priority 0**: Special case - always query all matching
+- **Higher priority = preferred**: `priority: 30` is asked before `priority: 10`.
+  For actual cost, a billed result from a lower priority still replaces an
+  estimate from a higher one.
+- **Equal priority**: Every matching plugin is asked. Actual cost keeps a
+  billed result ahead of an unspecified one, and that result ahead of an
+  estimate. The earlier plugin wins when the rank is the same.
+- **Priority 0**: The same rule as any other equal priority.
 
 ```yaml
 - name: eks-costs
@@ -727,7 +731,7 @@ routing:
 
 ### Equal Priority Behavior
 
-When multiple plugins have the same priority, ALL are queried in parallel:
+When several plugins share a priority, each one is asked:
 
 ```yaml
 routing:
@@ -738,7 +742,10 @@ routing:
       priority: 10 # Same priority
 ```
 
-**Result**: Both `aws-public` and `aws-ce` queried concurrently, results merged.
+**Result**: Both plugins are asked. For actual cost, a billed amount from
+`aws-ce` is the result once the bill exists. Until then, `aws-public`'s
+list-price estimate fills the gap. The plugin listed first wins when both
+results have the same rank. Projected cost keeps the first result.
 
 ### Source Attribution
 

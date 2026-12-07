@@ -1261,6 +1261,8 @@ func (e *Engine) GetActualCost(
 }
 
 // GetActualCostWithOptions retrieves actual costs with advanced filtering, grouping, and time range options.
+// Matches are ranked the same way as GetActualCostWithOptionsAndErrors: billed, then unspecified, then estimated.
+// A billed batch result is final. Any other batch result is that plugin's answer, and the search continues.
 //
 //nolint:funlen,gocognit,gocyclo,cyclop,nestif // Comprehensive cost calculation with batch and per-resource paths.
 func (e *Engine) GetActualCostWithOptions(
@@ -1312,14 +1314,17 @@ func (e *Engine) GetActualCostWithOptions(
 		partialError error
 	}
 
-	batchHandled := make(map[int]*CostResult) // index → result for batch-handled resources
+	batchHandled := make(map[int]*CostResult) // index → billed batch result, which ends the search
 	// rateLimitedPlugins records a plugin that rate-limited a batch for a
 	// resource. The unary worker must not call that plugin again. Any other
 	// batch failure leaves the resource to the per-resource worker pool.
+	// A batch result that is not billed stays in verdicts. The worker ranks
+	// it with the later plugins instead of treating it as the only answer.
 	rateLimitedPlugins := make(map[int]*pluginhost.Client)
-	for idx, verdict := range e.batchActualCosts(ctx, request) {
+	verdicts := e.batchActualCosts(ctx, request)
+	for idx, verdict := range verdicts {
 		switch {
-		case verdict.result != nil:
+		case verdict.result != nil && actualProvenanceRank(verdict.result.Provenance) == actualProvenanceBilledRank:
 			batchHandled[idx] = verdict.result
 		case errors.Is(verdict.err, errBatchRateLimited):
 			rateLimitedPlugins[idx] = verdict.plugin
@@ -1360,6 +1365,10 @@ func (e *Engine) GetActualCostWithOptions(
 
 			var resourceResult *CostResult
 			var partialErr error
+			// noData is a plugin that returned no rows. It blocks the cache
+			// only when no plugin answers.
+			var noData error
+			var bestRank int
 
 			// Select plugin matches using router (if configured) or all clients
 			selectedMatches, declines := e.selectPluginMatchesForResource(ctx, resource, actualCostsFeature)
@@ -1418,14 +1427,21 @@ func (e *Engine) GetActualCostWithOptions(
 
 				// Each attempt gets its own timeout. A rate-limit wait uses the
 				// parent context so the retry is not already out of time.
-				result, err := e.actualFromPlugin(
-					ctx,
-					client,
-					resource,
-					request.From,
-					request.To,
-					perResourceTimeout,
-				)
+				// A batch verdict replaces that plugin's unary call.
+				var result *CostResult
+				var err error
+				if verdicts[j.index].answers(client) && verdicts[j.index].result != nil {
+					result, err = verdicts[j.index].outcome()
+				} else {
+					result, err = e.actualFromPlugin(
+						ctx,
+						client,
+						resource,
+						request.From,
+						request.To,
+						perResourceTimeout,
+					)
+				}
 				if err != nil {
 					if ctx.Err() != nil {
 						break
@@ -1453,6 +1469,20 @@ func (e *Engine) GetActualCostWithOptions(
 							Msg(fallbackMessage(err))
 					}
 
+					// No rows is not a failure once any plugin has answered,
+					// including when this plugin was asked first.
+					if isNoActualCostData(err) {
+						if resourceResult == nil {
+							newErr := fmt.Errorf("plugin %s: %w", client.Name, err)
+							if noData == nil {
+								noData = newErr
+							} else {
+								noData = errors.Join(noData, newErr)
+							}
+						}
+						continue
+					}
+
 					newErr := fmt.Errorf("plugin %s: %w", client.Name, err)
 					if partialErr == nil {
 						partialErr = newErr
@@ -1469,8 +1499,26 @@ func (e *Engine) GetActualCostWithOptions(
 						Str("plugin", client.Name).
 						Float64("total_cost", result.TotalCost).
 						Msg("plugin returned actual cost data")
-					resourceResult = result
-					break
+					candidate := copyActualResult(result)
+					rank := actualProvenanceRank(candidate.Provenance)
+					if resourceResult != nil && rank >= bestRank {
+						continue
+					}
+					resourceResult = candidate
+					bestRank = rank
+					if rank == actualProvenanceBilledRank {
+						break
+					}
+				}
+			}
+
+			// Keep a no-rows failure only when nothing answered. A later price
+			// drops it so the request can be cached.
+			if resourceResult == nil && noData != nil {
+				if partialErr == nil {
+					partialErr = noData
+				} else {
+					partialErr = errors.Join(partialErr, noData)
 				}
 			}
 
@@ -1703,7 +1751,11 @@ func dropDailyObservations(results []CostResult, retain bool) {
 }
 
 // getActualCostForResource processes a single resource for actual cost with error tracking.
-// When batch answers a plugin, its verdict replaces that plugin's unary call.
+// When batch answers a plugin, its verdict replaces that plugin's unary call and
+// is ranked with the other matches. Matches are already in priority order.
+// A billed result ends the search. An estimated result does not: the estimate
+// fills the gap until a bill exists. Equal rank keeps the earlier match.
+// Projected cost does not use this rank.
 //
 //nolint:gocognit,funlen // Cost calculation with fallback chain requires multiple nested conditions.
 func (e *Engine) getActualCostForResource(
@@ -1714,7 +1766,11 @@ func (e *Engine) getActualCostForResource(
 ) (*CostResult, []ErrorDetail) {
 	adapterAllows := e.adapterFilter(request.Adapter)
 	var errors []ErrorDetail
+	// noData is a plugin that returned no rows. It is a failure only when no
+	// plugin answers. A later price drops it, so the resource is not marked failed.
+	var noData []ErrorDetail
 	var resourceResult *CostResult
+	var bestRank int
 	log := logging.FromContext(ctx)
 
 	// Select plugin matches using router (if configured) or all clients
@@ -1755,6 +1811,13 @@ func (e *Engine) getActualCostForResource(
 				fallbackChainBroken = true
 			}
 
+			// No rows is not a failure once any plugin has answered, including
+			// when this plugin was asked first. A real failure stays.
+			if isNoActualCostData(err) {
+				noData = keepNoActualCostData(noData, resource, client.Name, err, resourceResult != nil)
+				continue
+			}
+
 			errors = append(errors, ErrorDetail{
 				ResourceType: resource.Type,
 				ResourceID:   resource.ID,
@@ -1764,24 +1827,23 @@ func (e *Engine) getActualCostForResource(
 			})
 			continue
 		}
-		if costResult != nil {
-			engineResult := *costResult
-			// Only allocate sustainability map if source has values
-			if len(costResult.Sustainability) > 0 {
-				engineResult.Sustainability = make(
-					map[string]SustainabilityMetric,
-					len(costResult.Sustainability),
-				)
-				for k, v := range costResult.Sustainability {
-					engineResult.Sustainability[k] = SustainabilityMetric{
-						Value: v.Value,
-						Unit:  v.Unit,
-					}
-				}
-			}
-			resourceResult = &engineResult
+		if costResult == nil {
+			continue
+		}
+		candidate := copyActualResult(costResult)
+		rank := actualProvenanceRank(candidate.Provenance)
+		if resourceResult != nil && rank >= bestRank {
+			continue
+		}
+		resourceResult = candidate
+		bestRank = rank
+		if rank == actualProvenanceBilledRank {
 			break
 		}
+	}
+
+	if resourceResult == nil {
+		errors = append(errors, noData...)
 	}
 
 	if resourceResult != nil {
@@ -1790,7 +1852,11 @@ func (e *Engine) getActualCostForResource(
 		// Cost Explorer returns $0 for some resource types) but we can still estimate
 		// cost from the projected hourly rate × uptime. A window price keeps the
 		// plugin total, including zero.
-		if !request.SkipStateEstimate && resourceResult.TotalCost == 0 && len(resourceResult.Breakdown) == 0 {
+		// A billed $0 is the bill. An estimate or an unset $0 with no breakdown
+		// can still be replaced by the state estimate, which is the gap filler
+		// when no plugin has a better result.
+		if !request.SkipStateEstimate && resourceResult.TotalCost == 0 && len(resourceResult.Breakdown) == 0 &&
+			resourceResult.Provenance != CostProvenanceBilled {
 			stateResult := e.tryStateBasedEstimation(ctx, resource, request)
 			if stateResult != nil && stateResult.TotalCost > 0 {
 				log.Debug().Ctx(ctx).
@@ -2186,6 +2252,7 @@ func (e *Engine) getActualCostFromPlugin(
 		EndDate:           to,
 		CostPeriod:        FormatPeriod(from, to),
 		ExpiresAt:         result.ExpiresAt,
+		Provenance:        costProvenanceFromProto(result.Provenance),
 	}, nil
 }
 
