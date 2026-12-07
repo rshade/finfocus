@@ -110,6 +110,7 @@ type Session struct {
 	graph              engine.DependencyGraph
 	dateRange          engine.DateRange
 	stack              string
+	noProjectDir       bool
 	phases             []PhaseEvent
 	failures           map[int]ErrorEvent
 	progress           ProgressEvent
@@ -371,6 +372,21 @@ func (s *Session) Resources() []engine.ResourceDescriptor {
 		)
 	}
 	return resources
+}
+
+// SetLocationsUnresolved records that this load had no project directory.
+// The zero value means declaration locations were resolved.
+func (s *Session) SetLocationsUnresolved(unresolved bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.noProjectDir = unresolved
+}
+
+// LocationsUnresolved reports the flag set by SetLocationsUnresolved.
+func (s *Session) LocationsUnresolved() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.noProjectDir
 }
 
 // SetData installs engine and pre-enrichment rows when loading finishes.

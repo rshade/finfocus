@@ -20,6 +20,7 @@ import (
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/sourcepos"
+	"github.com/rshade/finfocus/internal/viewmodel"
 )
 
 func overviewFixtureRows() []engine.OverviewRow {
@@ -662,9 +663,10 @@ func TestOverviewResourceDeclaredAt(t *testing.T) {
 		require.NotNil(t, body.Row.Location)
 		assert.Equal(t, sourcepos.Location{File: "src/app.ts", Line: 12, Column: 3}, *body.Row.Location)
 		assert.Equal(t, "src/app.ts:12", body.Display.DeclaredAt)
+		assert.NotContains(t, raw, "declaredAtNote")
 	})
 
-	t.Run("an unlocated resource omits both", func(t *testing.T) {
+	t.Run("an unlocated resource explains that nothing was recorded", func(t *testing.T) {
 		t.Parallel()
 		_, raw := decodeResourceDetail(t, overviewRequest(t, s, "GET", "/api/overview/resource?urn=urn::unlocated", ""))
 		var body struct {
@@ -674,7 +676,32 @@ func TestOverviewResourceDeclaredAt(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(raw), &body))
 		assert.NotContains(t, body.Row, "location")
 		assert.NotContains(t, body.Display, "declaredAt")
+		assert.JSONEq(t, `"`+viewmodel.DeclaredAtUnrecorded+`"`, string(body.Display["declaredAtNote"]))
 	})
+}
+
+func TestOverviewResourceDeclaredAtWithoutProjectDirectory(t *testing.T) {
+	t.Parallel()
+	unlocated := engine.OverviewRow{
+		URN:    "urn::unlocated",
+		Type:   "aws:ec2/instance:Instance",
+		Status: engine.StatusActive,
+	}
+	session := NewSession(context.Background(), SessionOptions{DayOfMonth: 7})
+	session.SetLocationsUnresolved(true)
+	session.SetData(nil, []engine.OverviewRow{unlocated}, engine.DateRange{}, "dev")
+	s := newRunningServer(t, Options{Session: session})
+
+	_, raw := decodeResourceDetail(t, overviewRequest(t, s, "GET", "/api/overview/resource?urn=urn::unlocated", ""))
+	var body struct {
+		Display struct {
+			DeclaredAt     string `json:"declaredAt"`
+			DeclaredAtNote string `json:"declaredAtNote"`
+		} `json:"display"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(raw), &body))
+	assert.Empty(t, body.Display.DeclaredAt)
+	assert.Equal(t, viewmodel.DeclaredAtUnavailable, body.Display.DeclaredAtNote)
 }
 
 func TestOverviewBudgetScopedEntries(t *testing.T) {

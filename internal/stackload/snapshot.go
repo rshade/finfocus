@@ -46,6 +46,13 @@ func (s *Snapshot) Graph() engine.DependencyGraph {
 	return s.graph
 }
 
+// LocationsResolved reports whether declaration locations were resolved against
+// a project directory. An explicit state file, and any other load with no
+// project directory, leaves it false.
+func (s *Snapshot) LocationsResolved() bool {
+	return s != nil && s.resolver != nil
+}
+
 // WithPlan returns a new snapshot with a preview attached, preserving the receiver.
 func (s *Snapshot) WithPlan(plan *ingest.PulumiPlan) *Snapshot {
 	next := *s

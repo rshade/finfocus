@@ -375,6 +375,8 @@ func bindWebPipeline(
 	log := logging.FromContext(ctx)
 	pipe.OnPhase = session.Phase
 	pipe.OnDataReady = func(rows []engine.OverviewRow, _ int, stack string) {
+		snap := pipe.Result().Snapshot
+		session.SetLocationsUnresolved(snap != nil && !snap.LocationsResolved())
 		session.SetData(pipe.Engine(), rows, dateRange, stack)
 	}
 	pipe.OnStateOnly = func(detectErrMsg string) { session.SetStateOnly(detectErrMsg != "") }

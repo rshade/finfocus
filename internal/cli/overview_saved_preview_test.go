@@ -4,8 +4,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +22,7 @@ import (
 	"github.com/rshade/finfocus/internal/engine"
 	pulumidetect "github.com/rshade/finfocus/internal/pulumi"
 	"github.com/rshade/finfocus/internal/stackload"
+	"github.com/rshade/finfocus/internal/viewmodel"
 	"github.com/rshade/finfocus/internal/webui"
 )
 
@@ -85,6 +89,48 @@ func TestOverviewPreviewOnlyWarningPersistsInWebSession(t *testing.T) {
 	assert.Equal(t, true, snapshot["ready"], "incomplete inventory must remain usable")
 	assert.Equal(t, warning, snapshot["sourceWarning"])
 	assert.Equal(t, false, snapshot["stateOnly"])
+}
+
+func TestWebDeclaredAtNoteWhenLocationsAreUnresolved(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	rows := fakePipelineRows()
+	pipe := newOverviewPipeline(overviewPipelineConfig{
+		cmd: &cobra.Command{}, params: overviewParams{cfg: &config.Config{}},
+		loader: func(context.Context, *OverviewPipeline) (*OverviewPipelineData, error) {
+			return &OverviewPipelineData{
+				Rows: rows, StackName: "dev", Snapshot: &stackload.Snapshot{},
+			}, nil
+		},
+		openPlugins: fakeOpenPlugins, newEngine: fakeNewEngine, enrichRows: passThroughEnrichment,
+	})
+	session := webui.NewSession(t.Context(), webui.SessionOptions{})
+	t.Cleanup(session.Close)
+	bindWebPipeline(t.Context(), pipe, session, engine.DateRange{})
+	require.NoError(t, pipe.Run(t.Context()))
+	t.Cleanup(pipe.Cleanup())
+	server, err := webui.New(webui.Options{Session: session})
+	require.NoError(t, err)
+	require.NoError(t, server.Listen())
+	served := make(chan error, 1)
+	go func() { served <- server.Serve() }()
+	t.Cleanup(func() {
+		require.NoError(t, server.Shutdown(context.Background()))
+		require.ErrorIs(t, <-served, http.ErrServerClosed)
+	})
+	origin, cookie := webHTTP(t, server.URL())
+	response := webAPI(t, origin, cookie, "/api/overview/resource?urn="+url.QueryEscape(rows[0].URN), "")
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	body, err := io.ReadAll(response.Body)
+	require.NoError(t, err)
+	var payload struct {
+		Display struct {
+			DeclaredAt     string `json:"declaredAt"`
+			DeclaredAtNote string `json:"declaredAtNote"`
+		} `json:"display"`
+	}
+	require.NoError(t, json.Unmarshal(body, &payload))
+	assert.Empty(t, payload.Display.DeclaredAt)
+	assert.Equal(t, viewmodel.DeclaredAtUnavailable, payload.Display.DeclaredAtNote)
 }
 
 type savedPreviewUnavailableRunner struct {

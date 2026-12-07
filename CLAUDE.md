@@ -773,6 +773,12 @@ Web session:
   evaluates `app.js` links it through `linkApp` (`frontendtest/view_linker.mjs`).
 - The browser formats nothing and classifies nothing. Amounts, periods, and
   policy come from Go (`internal/viewmodel`) as display strings.
+- Overview detail **Declared at** sits after Type. `display.declaredAt` is
+  `file:line`. `display.declaredAtNote` is the server sentence when it is
+  absent: no recorded location, or no project directory
+  (`Snapshot.LocationsResolved` is false, including `--pulumi-state`).
+  `bindWebPipeline` sets that on the session at `OnDataReady`. The page
+  inserts a break after each `/` and does not write the sentence.
 - `finfocus --web` shuts down on SIGINT and SIGTERM through
   `webui.Server.ServeUntilInterrupt`, which stops catching both signals once
   shutdown starts, so a second signal ends the process (#2297). `Shutdown`

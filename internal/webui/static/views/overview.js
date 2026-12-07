@@ -836,6 +836,33 @@ export function mount(container, ctx) {
     ];
   }
 
+  const declaredAtHelp = 'Where this resource is declared in the program.';
+
+  // declaredAtValue returns the server path as text nodes with a break after
+  // each slash, or the server's explanation when the path is absent.
+  function declaredAtValue(display) {
+    const path = display?.declaredAt;
+    if (typeof path === 'string' && path !== '') {
+      const nodes = [];
+      path.split('/').forEach((part, index) => {
+        if (index > 0) {
+          nodes.push(el('wbr'));
+          nodes.push('/');
+        }
+        nodes.push(part);
+      });
+      return nodes;
+    }
+    const note = display?.declaredAtNote;
+    return typeof note === 'string' ? note : '';
+  }
+
+  function declaredAtTerm() {
+    return el('dt', { title: declaredAtHelp },
+      el('span', { class: 'declared-at-label', text: 'Declared at' }),
+      el('span', { class: 'visually-hidden', text: ` ${declaredAtHelp}` }));
+  }
+
   function renderDetail(resp, urn) {
     const row =
       resp && typeof resp === 'object' && resp.urn !== undefined
@@ -851,19 +878,22 @@ export function mount(container, ctx) {
         ...[
           [urn.startsWith('urn:') ? 'URN' : 'Address', urn],
           ['Type', pick(row, 'type')],
+          ['Declared at', declaredAtValue(resp.display)],
           ['Status', pick(row, 'statusDisplay')],
           ['Actual MTD', pick(row, 'actualDisplay')],
           ['Projected', priceUnavailable(row) ? 'Price unavailable' : pick(row, 'projectedDisplay')],
           ['Pricing', pick(row, 'spotDisplay')],
           ['Delta', pick(row, 'deltaDisplay')],
           ['Drift', pick(row, 'driftDisplay')],
-          ['Declared at', resp.display?.declaredAt],
         ]
-          .filter(([, value]) => value !== undefined && value !== '')
-          .flatMap(([label, value]) => [
-            el('dt', { text: label }),
-            label === 'Pricing' ? el('dd', {}, spotBadge(String(value))) : el('dd', { text: String(value) }),
-          ])),
+          .filter(([, value]) => value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0))
+          .flatMap(([label, value]) => {
+            const term = label === 'Declared at' ? declaredAtTerm() : el('dt', { text: label });
+            if (label === 'Pricing') return [term, el('dd', {}, spotBadge(String(value)))];
+            if (Array.isArray(value)) return [term, el('dd', { class: 'declared-at' }, ...value)];
+            const note = label === 'Declared at' ? 'declared-at-note' : undefined;
+            return [term, el('dd', { class: note, text: String(value) })];
+          })),
     ];
 
     const diffs = pick(row, 'propertyDiffs');
