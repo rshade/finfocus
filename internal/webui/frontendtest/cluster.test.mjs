@@ -206,6 +206,50 @@ test('a 503 waits for stack data and retries when the session is ready', async (
   assert.equal(t.calls.length, 2, 'a later ready event does not run the allocation again');
 });
 
+test('a ready snapshot retries a waiting allocation and does not cancel that retry', async () => {
+  const handlers = new Map();
+  const stream = {
+    on(name, fn) {
+      handlers.set(name, fn);
+      return () => {};
+    },
+  };
+  const t = await setup({ stream });
+  await t.submit();
+  await t.fail(t.calls[0], apiError(503, 'not_ready', 'cluster data is loading'));
+  handlers.get('snapshot')({ ready: true });
+  await flush(); await flush();
+  assert.equal(t.calls.length, 2);
+  assert.equal(t.calls[1].path, '/api/cluster/query');
+  handlers.get('snapshot')({ ready: true });
+  await flush();
+  assert.equal(t.calls.length, 2, 'a snapshot during the retry leaves that request running');
+  assert.equal(t.calls[1].options.signal.aborted, false);
+});
+
+test('a policy 503 waits and retries when the session is ready', async () => {
+  const handlers = new Map();
+  const stream = {
+    on(name, fn) {
+      handlers.set(name, fn);
+      return () => {};
+    },
+  };
+  const t = await setup({ stream });
+  const panel = t.container.querySelector('.cluster-policy');
+  panel.open = true;
+  panel.dispatch('toggle');
+  await flush(); await flush();
+  await t.fail(t.calls[0], apiError(503, 'not_ready', 'cluster data is loading'));
+  const status = panel.querySelector('.cluster-policy-status');
+  assert.equal(status.dataset.state, 'loading');
+  assert.match(status.textContent, /Waiting for stack data/);
+  handlers.get('ready')();
+  await flush(); await flush();
+  assert.equal(t.calls.length, 2);
+  assert.equal(t.calls[1].path, '/api/cluster/policy');
+});
+
 test('a 503 retries immediately when the session was already ready', async () => {
   const stream = { snapshot: { ready: true }, on() { return () => {}; } };
   const t = await setup({ stream });
