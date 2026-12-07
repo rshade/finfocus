@@ -27,7 +27,7 @@ function apiError(status, code, message) {
 
 async function setup({ stream } = {}) {
   const document = new Node('document'); document.doc = document; document.createElement = tag => new Node(tag, document);
-  const context = vm.createContext({ document, AbortController, console });
+  const context = vm.createContext({ document, AbortController, console, queueMicrotask });
   const app = new vm.SyntheticModule(['el'], function () {
     this.setExport('el', (tag, attrs = {}, ...children) => {
       const node = document.createElement(tag);
@@ -204,6 +204,17 @@ test('a 503 waits for stack data and retries when the session is ready', async (
   handlers.get('ready')();
   await flush();
   assert.equal(t.calls.length, 2, 'a later ready event does not run the allocation again');
+});
+
+test('a 503 retries immediately when the session was already ready', async () => {
+  const stream = { snapshot: { ready: true }, on() { return () => {}; } };
+  const t = await setup({ stream });
+  await t.submit();
+  await t.fail(t.calls[0], apiError(503, 'not_ready', 'cluster data is loading'));
+  await flush();
+  assert.equal(t.calls.length, 2);
+  await t.answer(t.calls[1], { status: 'unavailable', code: 'cluster_plugin_missing', capability: 'usage_stats', error: 'no installed plugin provides usage_stats' });
+  assert.equal(t.field('cluster-status').dataset.state, 'unavailable');
 });
 
 test('a server failure uses the error banner and clears earlier results', async () => {

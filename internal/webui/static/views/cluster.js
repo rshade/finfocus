@@ -213,7 +213,8 @@ export function mount(container, { api, navigate, stream }) {
     return true;
   }
 
-  async function run() {
+  async function run({ retry } = {}) {
+    waitingQuery = false;
     queryAbort?.abort(); queryAbort = new AbortController();
     const current = ++version;
     const signal = queryAbort.signal;
@@ -235,9 +236,16 @@ export function mount(container, { api, navigate, stream }) {
         return;
       }
       if (err.status === 503) {
-        waitingQuery = true;
         error.hidden = true;
         setStatus('loading', 'Waiting for stack data…');
+        // A ready event that arrived before this response is already cached.
+        // Retry once now. A later event retries only if this one is still waiting.
+        if (!retry && stream?.snapshot?.ready) {
+          waitingQuery = false;
+          queueMicrotask(() => { if (alive) run({ retry: true }); });
+          return;
+        }
+        waitingQuery = true;
         return;
       }
       waitingQuery = false;
@@ -253,7 +261,8 @@ export function mount(container, { api, navigate, stream }) {
     policyStatus.textContent = text;
   }
 
-  async function loadPolicy() {
+  async function loadPolicy({ retry } = {}) {
+    waitingPolicy = false;
     policyAbort?.abort(); policyAbort = new AbortController();
     const current = ++policyVersion;
     const signal = policyAbort.signal;
@@ -287,8 +296,13 @@ export function mount(container, { api, navigate, stream }) {
         waitingPolicy = false;
         policyMessage('invalid', err.message);
       } else if (err.status === 503) {
-        waitingPolicy = true;
         policyMessage('loading', 'Waiting for stack data…');
+        if (!retry && stream?.snapshot?.ready) {
+          waitingPolicy = false;
+          queueMicrotask(() => { if (alive && policyPanel.open) loadPolicy({ retry: true }); });
+        } else {
+          waitingPolicy = true;
+        }
       } else {
         waitingPolicy = false;
         policyMessage('failed', `Unable to load the policy. ${err.message}`);
@@ -299,8 +313,8 @@ export function mount(container, { api, navigate, stream }) {
   form.addEventListener('submit', event => { event.preventDefault(); return run(); });
   policyPanel.addEventListener('toggle', () => (policyPanel.open ? loadPolicy() : undefined));
   const retryWaiting = () => {
-    if (waitingQuery) run();
-    if (waitingPolicy && policyPanel.open) loadPolicy();
+    if (waitingQuery) run({ retry: true });
+    if (waitingPolicy && policyPanel.open) loadPolicy({ retry: true });
   };
   const stopReady = stream?.on?.('ready', retryWaiting);
   const stopSnapshot = stream?.on?.('snapshot', (data) => { if (data?.ready) retryWaiting(); });
