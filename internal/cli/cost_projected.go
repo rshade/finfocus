@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,7 +12,9 @@ import (
 
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/engine/cache"
 	"github.com/rshade/finfocus/internal/logging"
+	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/spec"
 	"github.com/rshade/finfocus/internal/stackload"
 )
@@ -253,6 +256,47 @@ func applyProjectedFilters(
 	return filtered, nil
 }
 
+// evaluateProjectedBudget checks the projected after-cost against the budget.
+func evaluateProjectedBudget(
+	cmd *cobra.Command, output string, diff *engine.DiffResult, resources []engine.ResourceDescriptor,
+) error {
+	spend := budgetSpend{
+		Results: diff.AfterCosts(),
+		Total:   diff.Summary.TotalAfter,
+		Basis:   engine.SpendBasisFullPeriod,
+		Tags:    engine.BudgetTagIndex(resources),
+	}
+	return evaluateBudgetStatusForOutput(cmd, spend, output, storedBudgetFlagOverrides(cmd))
+}
+
+// carryInventoryRefs resolves cross-resource references over the whole
+// inventory, with plugin type resolution applied the way pricing will see it,
+// and hands each filtered resource the tags it earned. A filter keeps the
+// resources it matches, but their references still point at everything it
+// dropped. The filter itself matched on the types as loaded, so filtered keeps
+// them. The result is nothing when the inventory has no references.
+func carryInventoryRefs(
+	ctx context.Context,
+	clients []*pluginhost.Client,
+	store cache.Cache,
+	inventory, filtered []engine.ResourceDescriptor,
+) {
+	if !slices.ContainsFunc(inventory, func(r engine.ResourceDescriptor) bool { return len(r.Refs) > 0 }) {
+		return
+	}
+	resolved := resolveResourceTypes(ctx, clients, store, inventory)
+	engine.ResolveInventoryRefs(ctx, resolved)
+	byID := make(map[string]*engine.ResolvedRefs, len(resolved))
+	for _, resource := range resolved {
+		if resource.ID != "" && resource.Resolved != nil {
+			byID[resource.ID] = resource.Resolved
+		}
+	}
+	for i := range filtered {
+		filtered[i].Resolved = byID[filtered[i].ID]
+	}
+}
+
 const noChangesMessage = "No changes. Projected monthly cost is zero."
 
 // projectedUnchanged reports a Terraform or OpenTofu plan with no changes
@@ -340,6 +384,7 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 	}
 
 	emptyPlan := warnForProjectedPlan(cmd, resources, snapshot)
+	inventory := resources
 	resources, err = applyProjectedFilters(ctx, params, audit, resources)
 	if err != nil {
 		return err
@@ -369,6 +414,7 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 	eng = eng.WithJobs(params.jobs).WithPricingSpecFallback(
 		pricingSpecFallbackForCmd(cmd, params.pricingSpecFallback, cfg),
 	).WithExplainPricing(params.explain)
+	carryInventoryRefs(ctx, clients, cacheStore, inventory, resources)
 	// No-op for Pulumi-sourced resources; see resolveResourceTypes.
 	resources = resolveResourceTypes(ctx, clients, cacheStore, resources)
 	start := time.Now()
@@ -392,21 +438,12 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 	log.Info().Ctx(ctx).Str("operation", "cost_projected").Int("result_count", len(diff.Entries)).
 		Dur("duration_ms", time.Since(audit.start)).Msg("projected cost calculation complete")
 
-	totalCost := diff.Summary.TotalAfter
-	spend := budgetSpend{
-		Results: diff.AfterCosts(),
-		Total:   totalCost,
-		Basis:   engine.SpendBasisFullPeriod,
-		Tags:    engine.BudgetTagIndex(resources),
-	}
-	if budgetErr := evaluateBudgetStatusForOutput(
-		cmd, spend, params.output, storedBudgetFlagOverrides(cmd),
-	); budgetErr != nil {
+	if budgetErr := evaluateProjectedBudget(cmd, params.output, diff, resources); budgetErr != nil {
 		audit.logFailure(ctx, budgetErr)
 		return toAxExitError(ctx, budgetErr)
 	}
 	recordTerraformProjection(ctx, cmd, diff.AfterCosts())
-	audit.logSuccess(ctx, len(diff.Entries), totalCost)
+	audit.logSuccess(ctx, len(diff.Entries), diff.Summary.TotalAfter)
 	return nil
 }
 

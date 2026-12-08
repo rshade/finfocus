@@ -58,6 +58,10 @@ type ResourceDescriptor struct {
 	// Properties merges outputs under the new inputs. Nil when the plan step has
 	// no old state.
 	OldProperties map[string]any `json:"oldProperties,omitempty"`
+	// Resolved carries the ref.* tags ResolveInventoryRefs worked out over the
+	// whole inventory. A descriptor that has them keeps them through filtering,
+	// and pricing uses them instead of resolving against the slice it is handed.
+	Resolved *ResolvedRefs `json:"-"`
 }
 
 // Validate checks that the ResourceDescriptor has valid fields and returns an error if validation fails.

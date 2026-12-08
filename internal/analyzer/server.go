@@ -216,6 +216,14 @@ func (s *Server) cacheCost(resourceID string, cost engine.CostResult) {
 	s.costCache[resourceID] = cost
 }
 
+// cachedCost returns the cost Analyze cached for resourceID.
+func (s *Server) cachedCost(resourceID string) (engine.CostResult, bool) {
+	s.costCacheMu.RLock()
+	defer s.costCacheMu.RUnlock()
+	cost, ok := s.costCache[resourceID]
+	return cost, ok
+}
+
 // getCachedCosts returns all cached costs as a slice.
 func (s *Server) getCachedCosts() []engine.CostResult {
 	s.costCacheMu.RLock()
@@ -364,15 +372,22 @@ func (s *Server) Analyze(
 // preview or update. It receives the complete list of resources.
 //
 // Since Analyze() is called for each resource individually and already returns
-// per-resource cost diagnostics, AnalyzeStack() only returns the stack-level
-// summary to avoid duplicate diagnostics in the output.
+// per-resource cost diagnostics, AnalyzeStack() returns the stack-level summary
+// and, for a resource whose cross-resource references changed its price, one
+// corrected diagnostic. That resource shows two cost lines, and the summary
+// uses the second.
 //
 // All diagnostics use ADVISORY enforcement per FR-005.
 func (s *Server) AnalyzeStack(
 	ctx context.Context,
-	_ *pulumirpc.AnalyzeStackRequest,
+	req *pulumirpc.AnalyzeStackRequest,
 ) (*pulumirpc.AnalyzeResponse, error) {
 	log := logging.FromContext(ctx)
+
+	// Analyze prices one resource at a time and cannot see what it references.
+	// A resource whose references resolve over the whole stack is priced again
+	// with its ref.* tags; the stack summary uses that second cost.
+	correctedDiagnostics := s.repriceReferenced(ctx, resolveStackRefs(ctx, req.GetResources()))
 
 	// Use costs cached from individual Analyze() calls for accurate summary
 	// This avoids re-querying plugins which may return different results
@@ -386,6 +401,7 @@ func (s *Server) AnalyzeStack(
 	diagnostics := []*pulumirpc.AnalyzeDiagnostic{
 		StackSummaryDiagnostic(cachedCosts, s.version),
 	}
+	diagnostics = append(diagnostics, correctedDiagnostics...)
 
 	// Threshold enforcement (FR-005, FR-006, FR-007)
 	// Derive threshold inputs from the canonical CostSummary to avoid duplication

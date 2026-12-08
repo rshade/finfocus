@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"sort"
 	"strings"
 
@@ -25,14 +26,108 @@ type refTarget struct {
 // a region nor a SKU is left unresolved and logged at debug. An empty URN list
 // is not a reference and is not logged. Parent is not consulted. The target's
 // SKU is not copied onto the child's own SKU properties.
+// A resource that already carries Resolved tags takes those instead and is not
+// resolved against the slice again.
 func ApplyCrossResourceRefs(ctx context.Context, resources []ResourceDescriptor) {
 	if len(resources) == 0 {
 		return
 	}
 	targets := refTargets(ctx, resources)
 	for i := range resources {
+		if resolved := resources[i].Resolved; resolved != nil {
+			if len(resolved.Plan) > 0 {
+				if resources[i].Properties == nil {
+					resources[i].Properties = make(map[string]any, len(resolved.Plan))
+				}
+				maps.Copy(resources[i].Properties, resolved.Plan)
+			}
+			continue
+		}
 		writeCrossResourceRefs(ctx, &resources[i], targets)
 	}
+}
+
+// ResolvedRefs holds the ref.<property>.* tags one resource earns when its
+// references are resolved over a whole inventory. Plan is the scope a preview
+// prices with: state-origin targets appended to a preview never change a plan
+// resource's request. Stack resolves against the full inventory and equals
+// Plan when the inventory holds no deployed state.
+type ResolvedRefs struct {
+	Plan  map[string]any
+	Stack map[string]any
+}
+
+// ResolveInventoryRefs resolves cross-resource references once over the whole
+// inventory and records the result on each descriptor. Call it where an
+// inventory is loaded, before any filtering, so every later pricing call sends
+// the tags an unfiltered run would. It replaces any earlier resolution. An
+// inventory with no references is left as it is.
+func ResolveInventoryRefs(ctx context.Context, resources []ResourceDescriptor) {
+	hasRefs := false
+	for i := range resources {
+		resources[i].Resolved = nil
+		hasRefs = hasRefs || len(resources[i].Refs) > 0
+	}
+	if !hasRefs {
+		return
+	}
+	plan, stack := resolveCanonicalRefTags(ctx, resources)
+	for i := range resources {
+		resolved := &ResolvedRefs{Plan: plan[i], Stack: plan[i]}
+		if stack != nil {
+			resolved.Stack = stack[i]
+		}
+		resources[i].Resolved = resolved
+	}
+}
+
+// RefTagsByID resolves the inventory and returns the plan-scope tags of every
+// resource that earned any, keyed by descriptor ID.
+func RefTagsByID(ctx context.Context, resources []ResourceDescriptor) map[string]map[string]any {
+	plan, _ := resolveCanonicalRefTags(ctx, resources)
+	out := make(map[string]map[string]any)
+	for i, tags := range plan {
+		if len(tags) > 0 && resources[i].ID != "" {
+			out[resources[i].ID] = tags
+		}
+	}
+	return out
+}
+
+// resolveCanonicalRefTags resolves over the inventory the diff prices: the
+// steps of a replacement collapsed into one and a deployed duplicate of a plan
+// resource dropped. Resolving the raw steps would let a delete-replaced step
+// shadow the replacement's new region and SKU. The tags are returned by index
+// of resources, every step sharing an ID taking the canonical resource's.
+func resolveCanonicalRefTags(ctx context.Context, resources []ResourceDescriptor) ([]map[string]any, []map[string]any) {
+	canonical := uniqueStateInventory(CollapseReplacements(resources))
+	plan, stack := resolveOriginDiffRefTags(ctx, canonical)
+	if len(canonical) == len(resources) {
+		return plan, stack
+	}
+	planByID := make(map[string]map[string]any, len(canonical))
+	stackByID := make(map[string]map[string]any, len(canonical))
+	for i, resource := range canonical {
+		if resource.ID == "" {
+			continue
+		}
+		planByID[resource.ID] = plan[i]
+		if stack != nil {
+			stackByID[resource.ID] = stack[i]
+		}
+	}
+	outPlan := make([]map[string]any, len(resources))
+	var outStack []map[string]any
+	if stack != nil {
+		outStack = make([]map[string]any, len(resources))
+	}
+	for i, resource := range resources {
+		outPlan[i] = planByID[resource.ID]
+		if stack != nil {
+			outStack[i] = stackByID[resource.ID]
+		}
+	}
+	return outPlan, outStack
 }
 
 func refTargets(ctx context.Context, resources []ResourceDescriptor) map[string]refTarget {

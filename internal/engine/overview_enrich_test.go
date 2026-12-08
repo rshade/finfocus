@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -1204,4 +1205,73 @@ func TestSetPropertyIfEmpty(t *testing.T) {
 			assert.Equal(t, tt.want, tt.props["k"])
 		})
 	}
+}
+
+type recordingEnricher struct {
+	mockEnricher
+
+	mu       sync.Mutex
+	projects []map[string]any
+}
+
+func (r *recordingEnricher) GetProjectedCostWithErrors(
+	_ context.Context,
+	resources []ResourceDescriptor,
+) (*CostResultWithErrors, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, resource := range resources {
+		r.projects = append(r.projects, resource.Properties)
+	}
+	return &CostResultWithErrors{}, nil
+}
+
+func TestEnrichOverviewRow_SendsRefTags(t *testing.T) {
+	t.Parallel()
+	row := OverviewRow{
+		URN:        "urn:asg",
+		Type:       "aws:autoscaling/group:Group",
+		Status:     StatusActive,
+		Properties: map[string]any{"desiredCapacity": 2},
+		RefTags:    map[string]any{"ref.launchTemplate.sku": "p5.48xlarge"},
+	}
+	eng := &recordingEnricher{}
+	enrichOverviewRow(context.Background(), &row, eng, DateRange{})
+	require.NotEmpty(t, eng.projects)
+	for _, props := range eng.projects {
+		assert.Equal(t, "p5.48xlarge", props["ref.launchTemplate.sku"])
+	}
+	assert.NotContains(t, row.Properties, "ref.launchTemplate.sku")
+}
+
+func TestEnrichOverviewRow_BaselineUsesDeployedRefTags(t *testing.T) {
+	t.Parallel()
+	row := OverviewRow{
+		URN:                 "urn:asg",
+		Type:                "aws:autoscaling/group:Group",
+		Status:              StatusUpdating,
+		Properties:          map[string]any{"desiredCapacity": 2},
+		ProjectedProperties: map[string]any{"desiredCapacity": 3},
+		RefTags:             map[string]any{"ref.launchTemplate.sku": "p5.48xlarge"},
+		BaselineRefTags:     map[string]any{"ref.launchTemplate.sku": "t3.micro"},
+	}
+	eng := &recordingEnricher{}
+	enrichOverviewRow(context.Background(), &row, eng, DateRange{})
+
+	bySize := map[any]any{}
+	for _, props := range eng.projects {
+		bySize[props["desiredCapacity"]] = props["ref.launchTemplate.sku"]
+	}
+	assert.Equal(t, "p5.48xlarge", bySize[3], "projected pricing uses the preview's reference")
+	assert.Equal(t, "t3.micro", bySize[2], "the baseline uses the deployed reference")
+}
+
+func TestEnrichOverviewRow_CreateUsesPreviewRefTags(t *testing.T) {
+	t.Parallel()
+	row := OverviewRow{
+		URN: "urn:asg", Type: "aws:autoscaling/group:Group", Status: StatusCreating,
+		Properties: map[string]any{"desiredCapacity": 2},
+		RefTags:    map[string]any{"ref.launchTemplate.sku": "p5.48xlarge"},
+	}
+	assert.Equal(t, "p5.48xlarge", currentRefTags(row)["ref.launchTemplate.sku"])
 }
