@@ -396,8 +396,9 @@ func TestSecurityHeaders(t *testing.T) {
 		t.Helper()
 		assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
 		assert.Equal(t, "no-referrer", resp.Header.Get("Referrer-Policy"))
-		assert.Equal(t, "default-src 'self'", resp.Header.Get("Content-Security-Policy"))
+		assert.Equal(t, contentSecurityPolicy, resp.Header.Get("Content-Security-Policy"))
 		assert.Equal(t, "same-origin", resp.Header.Get("Cross-Origin-Opener-Policy"))
+		assert.Equal(t, "nosniff", resp.Header.Get("X-Content-Type-Options"))
 	}
 
 	// On the token bootstrap response.
@@ -422,6 +423,50 @@ func TestSecurityHeaders(t *testing.T) {
 	require.NoError(t, resp.Body.Close())
 	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 	check(t, resp)
+}
+
+func TestContentSecurityPolicyRestrictsFramingAndBase(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t,
+		"default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
+		contentSecurityPolicy)
+}
+
+func TestStaticDirectoriesAreNotListed(t *testing.T) {
+	t.Parallel()
+	s := newStackServer(t)
+	cookie := bootstrapSession(t, s)
+
+	for _, prefix := range []string{"", "/s/dev"} {
+		for _, dir := range []string{"/static/", "/static/views/", "/static/zerolog-viewer/"} {
+			resp, body := authGet(t, s, cookie, prefix+dir)
+			assert.Equal(t, http.StatusNotFound, resp.StatusCode, prefix+dir)
+			assert.Equal(t, "404 page not found\n", body, prefix+dir)
+			assert.Equal(t, "nosniff", resp.Header.Get("X-Content-Type-Options"), prefix+dir)
+		}
+	}
+}
+
+func TestStaticFilesServeWithTypesNosniffAccepts(t *testing.T) {
+	t.Parallel()
+	s := newRunningServer(t, Options{})
+	cookie := bootstrapSession(t, s)
+
+	tests := []struct {
+		path string
+		mime string
+	}{
+		{"/static/app.js", "javascript"},
+		{"/static/views/carbon.js", "javascript"},
+		{"/static/styles.css", "text/css"},
+		{"/static/favicon.svg", "image/svg+xml"},
+	}
+	for _, tc := range tests {
+		resp, _ := authGet(t, s, cookie, tc.path)
+		assert.Equal(t, http.StatusOK, resp.StatusCode, tc.path)
+		assert.Contains(t, resp.Header.Get("Content-Type"), tc.mime, tc.path)
+		assert.Equal(t, "nosniff", resp.Header.Get("X-Content-Type-Options"), tc.path)
+	}
 }
 
 func TestRequestLogOmitsTokenAndBodies(t *testing.T) {

@@ -437,10 +437,13 @@ dark palettes follow the browser's `prefers-color-scheme` setting.
 
 The server binds `127.0.0.1` only. Every response sets
 `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
-`Content-Security-Policy: default-src 'self'`, and
-`Cross-Origin-Opener-Policy: same-origin`. Errors are JSON:
+`X-Content-Type-Options: nosniff`, `Cross-Origin-Opener-Policy: same-origin`,
+and a `Content-Security-Policy` of
+`default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'`.
+No other site can frame the dashboard. Errors are JSON:
 `{"error": "<message>", "code": "<code>"}`, except that a missing file under
-`/static/` gets Go's standard plain-text 404. An unknown path, or an API path
+`/static/`, or a directory such as `/static/views/`, gets Go's standard
+plain-text 404. An unknown path, or an API path
 called with the wrong method, gets `404` / `not_found` (`unknown path`).
 
 | Request | Status | Code | Message |
