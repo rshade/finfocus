@@ -66,13 +66,17 @@ func projectConfigRegion(
 	warnings io.Writer,
 	stack, resourceType string,
 ) (estimateRegion, error) {
-	source, err := DetectProjectSource(".")
-	if err != nil || source.Kind != ProjectKindPulumi {
+	source, detectErr := DetectProjectSource(".")
+	if detectErr != nil {
+		logging.FromContext(ctx).Debug().Ctx(ctx).Err(detectErr).Msg("no project to read aws:region from")
 		return estimateRegion{}, nil
 	}
-	region, secret, configErr := stackload.ConfigRegion(ctx, source.Dir, stack, resourceType)
+	if source.Kind != ProjectKindPulumi {
+		return estimateRegion{}, nil
+	}
+	setting, configErr := stackload.ConfigRegion(ctx, source.Dir, stack, resourceType)
 	if configErr == nil {
-		return estimateRegion{Value: region, Secret: secret}, nil
+		return estimateRegion{Value: setting.Region, Secret: setting.Secret}, nil
 	}
 	log := logging.FromContext(ctx)
 	log.Debug().Ctx(ctx).Err(configErr).Msg("pulumi config failed")
