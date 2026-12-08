@@ -1,5 +1,5 @@
 {
-  ".": "0.5.13",
+  ".": "0.5.14",
   "plugins/kubernetes": "0.1.15",
   "plugins/prometheus": "0.1.10",
   "plugins/scorer": "0.1.7",
