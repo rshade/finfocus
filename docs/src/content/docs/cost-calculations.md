@@ -1,5 +1,6 @@
 ---
 title: Cost Calculations Guide
+description: 'How FinFocus calculates projected costs from resource specifications and pricing data, and actual costs from cloud billing APIs, with their limits.'
 ---
 Deep dive into how FinFocus Core calculates projected and actual infrastructure costs.
 

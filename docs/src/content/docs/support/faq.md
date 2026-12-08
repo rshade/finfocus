@@ -1,6 +1,6 @@
 ---
 title: Frequently Asked Questions
-description: Common questions and answers about FinFocus
+description: 'Answers about installing and using FinFocus, its plugins, the Pulumi analyzer, troubleshooting, data privacy and performance.'
 ---
 
 This FAQ addresses common questions about FinFocus installation, usage, plugins,

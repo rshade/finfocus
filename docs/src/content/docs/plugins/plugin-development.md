@@ -1,6 +1,6 @@
 ---
 title: Plugin Development Guide
-description: How to develop plugins for FinFocus Core
+description: 'Write a FinFocus pricing plugin against the gRPC protocol in the FinFocus spec, then check it with the FinFocus conformance suite.'
 ---
 
 This guide explains how to develop plugins for FinFocus Core.
