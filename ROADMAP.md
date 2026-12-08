@@ -6,19 +6,19 @@ guardrails in `CONTEXT.md`.
 
 ## Table of Contents
 
-- [Immediate Focus (v0.5.13 Bug-Fix Run)](#immediate-focus-v0513-bug-fix-run)
+- [Immediate Focus (v0.5.15 Bug-Fix Run)](#immediate-focus-v0515-bug-fix-run)
 - [Near-Term Vision (Forecasting & Profiles)](#near-term-vision-forecasting--profiles)
 - [Future Vision (Later)](#future-vision-later---notifications-integrations--backlog)
 - [Completed Milestones](#completed-milestones)
 - [Cross-Repository Feature Matrix](#cross-repository-feature-matrix)
 - [Boundary Safeguards](#boundary-safeguards)
 
-## Immediate Focus (v0.5.13 Bug-Fix Run)
+## Immediate Focus (v0.5.15 Bug-Fix Run)
 
-*v0.5.12 is the latest release. Everything below is in the v0.5.13 milestone
-(odd patch versions are bug-fix runs).*
-
-*No active items. #2341, the last v0.5.13 item, is closed.*
+*v0.5.14 is the latest release (2026-12-08); the v0.5.13 and v0.5.14
+milestones are closed. Nothing is in flight. Items the v0.5.14 run did not
+ship moved to v0.5.15 (bug fixes, tests) or v0.5.16 (features), and sit under
+Near-Term Vision.*
 
 ## Near-Term Vision (Forecasting & Profiles)
 
@@ -26,8 +26,7 @@ guardrails in `CONTEXT.md`.
       0.5.7)*
   - [ ] Run the web Logs e2e test that was compiled but never run
         ([#2021](https://github.com/rshade/finfocus/issues/2021)) [S]
-- [ ] **Bug Backlog — v0.5.15 Bug-Fix Run** *(v0.5.15 milestone, except
-      the #2296 hardening item)*
+- [ ] **Bug Backlog — v0.5.15 Bug-Fix Run** *(v0.5.15 milestone)*
   - [ ] Resolve cross-resource references against the whole plan on every
         surface: `--filter`, overview, analyzer
         ([#2192](https://github.com/rshade/finfocus/issues/2192)) [M]
@@ -52,6 +51,9 @@ guardrails in `CONTEXT.md`.
         ([#2174](https://github.com/rshade/finfocus/issues/2174)) [L]
         *Builds on the multi-stack dashboard and shared plugins (#2086).
         v0.5.18 milestone*
+  - [ ] overview: say why a resource is unpriced
+        ([#2453](https://github.com/rshade/finfocus/issues/2453)) [M]
+        *v0.5.16 milestone. `cost projected` already carries the reason*
   - [ ] Implement-recommendations MCP prompt and skill that apply cost
         recommendations to Pulumi code
         ([#2373](https://github.com/rshade/finfocus/issues/2373)) [L]
@@ -61,29 +63,27 @@ guardrails in `CONTEXT.md`.
         Windows/.NET locations
         ([#2267](https://github.com/rshade/finfocus/issues/2267)) [L]
         *Needs people and other editors, not CI*
-  - [ ] Polish the Declared at row in the overview resource detail
-        ([#2199](https://github.com/rshade/finfocus/issues/2199)) [S]
   - [ ] Bring the TUI and web UI colours in line with the FinFocus brand
         ([#2414](https://github.com/rshade/finfocus/issues/2414)) [M]
-        *v0.5.14 milestone*
-- [ ] **ITAM & Lifecycle Cost — v0.5.14 Start** *(from the 2026-12-03 ITAM and
+        *v0.5.16 milestone*
+- [ ] **ITAM & Lifecycle Cost — v0.5.16 Start** *(from the 2026-12-03 ITAM and
       lifecycle brainstorm. finfocus-spec v0.8.0 shipped the lifecycle and
       license fields on 2026-12-06, so Phase 3 is open; the rest is split across
-      v0.5.14, v0.5.16 and v0.5.18)*
+      v0.5.16 and v0.5.18)*
   - [ ] Epic: ITAM and lifecycle cost
         ([#2384](https://github.com/rshade/finfocus/issues/2384)) [L]
         *The checklist of every piece across spec, core, plugins, and
         finfocus-action, ordered quick wins, then spec, then spec-dependent*
   - [ ] Show support-lifecycle price jumps in projected, overview, and
         forecast ([#2387](https://github.com/rshade/finfocus/issues/2387)) [L]
-        *v0.5.14 milestone. aws-public v0.3.2 is the only plugin that fills
+        *v0.5.16 milestone. aws-public v0.3.2 is the only plugin that fills
         the lifecycle fields so far*
   - [ ] Add current EC2 generations to the carbon plugin
         ([#2386](https://github.com/rshade/finfocus/issues/2386)) [M]
-        *v0.5.14 milestone*
+        *v0.5.16 milestone*
   - [ ] Export the stack's resources as an asset register with costs
         ([#2385](https://github.com/rshade/finfocus/issues/2385)) [L]
-        *v0.5.16 milestone, so the register carries lifecycle columns*
+        *v0.5.18 milestone, after #2387 so the register carries lifecycle columns*
   - *Cross-Repo Phase 1:* extended support from an explicit tag in
     [aws-public issue 510](https://github.com/rshade/finfocus-plugin-aws-public/issues/510), declared license
     model in [aws-public issue 511](https://github.com/rshade/finfocus-plugin-aws-public/issues/511), SQL Azure
@@ -238,10 +238,10 @@ guardrails in `CONTEXT.md`.
       follow #2387)*
   - [ ] Show the saving from a version upgrade in What-If
         ([#2388](https://github.com/rshade/finfocus/issues/2388)) [M]
-        *v0.5.16 milestone*
+        *v0.5.18 milestone*
   - [ ] Lifetime cost to end of support
         ([#2389](https://github.com/rshade/finfocus/issues/2389)) [M]
-        *v0.5.16 milestone*
+        *v0.5.18 milestone*
   - [ ] Warn when a commitment outlasts the resource's support
         ([#2390](https://github.com/rshade/finfocus/issues/2390)) [M]
         *v0.5.18 milestone. aws-ce v0.1.4 added configurable commitment terms*
@@ -448,10 +448,16 @@ guardrails in `CONTEXT.md`.
 
 ### 2026-Q4
 
-- [x] #2341 `engine`: prefer billed actual cost over a list-price estimate.
+- [x] #2452 `ingest`: price Pulumi HCL stacks that emit Terraform-bridged type tokens.
+      Closed 2026-12-08. [S]
+- [x] #2454 `analyzer`: price bridged HCL tokens during `pulumi preview`.
+      Closed 2026-12-08. [M]
+- [x] #2341 `engine`: stop a list-price estimate hiding a billing plugin's real cost.
       Closed 2026-12-07. [L]
 - [x] #2416 `deps`: bump finfocus-spec to v0.8.0 (connect-go v2).
       Closed 2026-12-07. [S]
+- [x] #2199 `webui`: polish the Declared at row in the overview resource detail.
+      Closed 2026-12-08. [S]
 - [x] #2338 `config`: mask plugin settings until a descriptor is recorded.
       Closed 2026-12-07. [M]
 - [x] #2190 `stackload`: fall back to the stack's `aws:region` for AWS resources.
