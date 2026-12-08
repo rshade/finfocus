@@ -220,14 +220,21 @@ func (s *Server) startConfirmed(
 			return
 		}
 	}
+	ctx, done, err := s.session.beginOperation()
+	if err != nil {
+		s.releasePlugin(name)
+		s.writeError(w, http.StatusServiceUnavailable, "unavailable", "dashboard is shutting down")
+		return
+	}
 	op, err := s.newPluginOperation(name)
 	if err != nil {
+		done()
 		s.releasePlugin(name)
 		s.writeError(w, http.StatusInternalServerError, "internal", "plugin operation unavailable")
 		return
 	}
-	ctx := s.session.Context()
 	go func() {
+		defer done()
 		defer s.releasePlugin(name)
 		runErr := run(ctx, name, request, op.add)
 		op.finish(runErr)
