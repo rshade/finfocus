@@ -338,9 +338,13 @@ type OverviewRow struct {
 	// RefTags are the ref.<property>.* tags the row's cross-resource references
 	// resolve to over the whole stack. Projected and baseline pricing send them
 	// with the properties; they are never shown or serialized.
-	RefTags       map[string]any     `json:"-"`
-	ActualCost    *ActualCostData    `json:"actualCost,omitempty"`
-	ProjectedCost *ProjectedCostData `json:"projectedCost,omitempty"`
+	RefTags map[string]any `json:"-"`
+	// BaselineRefTags are the same tags resolved over the deployed state alone.
+	// The baseline price and recommendations read the current properties, so
+	// they take these; a preview that changes a reference changes RefTags only.
+	BaselineRefTags map[string]any     `json:"-"`
+	ActualCost      *ActualCostData    `json:"actualCost,omitempty"`
+	ProjectedCost   *ProjectedCostData `json:"projectedCost,omitempty"`
 	// BaselineProjectedCost captures projected monthly cost using current-state
 	// properties (before pending changes). It is internal to delta math and is
 	// intentionally omitted from serialized output.

@@ -55,7 +55,7 @@ func enrichOverviewRow(ctx context.Context, row *OverviewRow, eng overviewEnrich
 		Type:       row.Type,
 		ID:         row.URN,
 		Provider:   overviewRowProvider(*row),
-		Properties: propertiesWithRefTags(row.Properties, row.RefTags),
+		Properties: propertiesWithRefTags(row.Properties, currentRefTags(*row)),
 	}
 	actualResource := actualResourceForRow(*row)
 	projectedResource := ResourceDescriptor{
@@ -167,6 +167,15 @@ func setPropertyIfEmpty(props map[string]any, key, value string) {
 	if existing, ok := props[key].(string); !ok || existing == "" {
 		props[key] = value
 	}
+}
+
+// currentRefTags are the tags for the row's current properties: the deployed
+// resolution, or the preview's for a create, which has no deployed state.
+func currentRefTags(row OverviewRow) map[string]any {
+	if row.Status == StatusCreating {
+		return row.RefTags
+	}
+	return row.BaselineRefTags
 }
 
 // propertiesWithRefTags returns props with the row's resolved ref.* tags added.

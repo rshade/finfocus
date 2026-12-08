@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/ingest"
 )
 
@@ -61,4 +62,38 @@ func TestApplyRefTagsUsesPreviewTargets(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 2)
 	assert.Equal(t, "p5.48xlarge", rows[0].RefTags["ref.launchTemplate.sku"], "a preview-only create is a target")
+}
+
+func TestApplyRefTagsBaselineKeepsDeployedReference(t *testing.T) {
+	t.Parallel()
+	const newTemplateURN = "urn:pulumi:dev::p::aws:ec2/launchTemplate:LaunchTemplate::lt2"
+	state := refState()
+	plan := &ingest.PulumiPlan{Steps: []ingest.PulumiStep{
+		{
+			URN: newTemplateURN, Type: "aws:ec2/launchTemplate:LaunchTemplate", Op: "create",
+			NewState: &ingest.PulumiState{Inputs: map[string]any{"instanceType": "m5.large", "region": "us-east-1"}},
+		},
+		{
+			URN: refGroupURN, Type: "aws:autoscaling/group:Group", Op: "update",
+			OldState: &ingest.PulumiState{Inputs: map[string]any{"desiredCapacity": float64(2)}},
+			NewState: &ingest.PulumiState{
+				Inputs:               map[string]any{"desiredCapacity": float64(2), "region": "us-east-1"},
+				PropertyDependencies: map[string][]string{"launchTemplate": {newTemplateURN}},
+			},
+		},
+	}}
+	base := &Snapshot{RawState: state, State: convertStateResources(state, nil), StateStatus: Status{Loaded: true}}
+	rows, err := base.WithPlan(plan).Rows(context.Background())
+	require.NoError(t, err)
+
+	var group engine.OverviewRow
+	for _, row := range rows {
+		if row.URN == refGroupURN {
+			group = row
+		}
+	}
+	require.NotEmpty(t, group.URN)
+	assert.Equal(t, "m5.large", group.RefTags["ref.launchTemplate.sku"], "the preview points at the new template")
+	assert.Equal(t, "p5.48xlarge", group.BaselineRefTags["ref.launchTemplate.sku"],
+		"the baseline keeps the deployed one")
 }

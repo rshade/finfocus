@@ -98,13 +98,20 @@ func (s *Snapshot) Rows(ctx context.Context) ([]engine.OverviewRow, error) {
 // inventory, the tags an unfiltered cost projected run sends. A row prices
 // alone, so without them its references to other resources would vanish.
 func (s *Snapshot) ApplyRefTags(ctx context.Context, rows []engine.OverviewRow) {
-	applyRefTags(ctx, rows, s.Descriptors())
+	deployed := engine.RefTagsByID(ctx, s.DeployedDescriptors())
+	if !s.PlanStatus.Loaded {
+		setRefTags(rows, deployed, deployed)
+		return
+	}
+	setRefTags(rows, engine.RefTagsByID(ctx, s.Descriptors()), deployed)
 }
 
-func applyRefTags(ctx context.Context, rows []engine.OverviewRow, inventory []engine.ResourceDescriptor) {
-	tags := engine.RefTagsByID(ctx, inventory)
+// setRefTags gives each row the tags its references resolve to after the
+// preview (projected) and in deployed state (baseline).
+func setRefTags(rows []engine.OverviewRow, projected, baseline map[string]map[string]any) {
 	for i := range rows {
-		rows[i].RefTags = maps.Clone(tags[rows[i].URN])
+		rows[i].RefTags = maps.Clone(projected[rows[i].URN])
+		rows[i].BaselineRefTags = maps.Clone(baseline[rows[i].URN])
 	}
 }
 
@@ -112,7 +119,8 @@ func applyRefTags(ctx context.Context, rows []engine.OverviewRow, inventory []en
 // any loaded preview: the rows a state-only overview starts from.
 func (s *Snapshot) DeployedRows(ctx context.Context) []engine.OverviewRow {
 	rows := engine.NewRowsFromState(ctx, s.copyState())
-	applyRefTags(ctx, rows, s.DeployedDescriptors())
+	deployed := engine.RefTagsByID(ctx, s.DeployedDescriptors())
+	setRefTags(rows, deployed, deployed)
 	return rows
 }
 
