@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.14](https://github.com/rshade/finfocus/compare/v0.5.13...v0.5.14) (2026-12-08)
+
+
+### Added
+
+* **webui:** explain a missing Declared at row ([#2451](https://github.com/rshade/finfocus/issues/2451)) ([1e3b092](https://github.com/rshade/finfocus/commit/1e3b0921ca1a4da93ec2c4fd59b49547efa74eb7))
+
+
+### Fixed
+
+* **cli:** price Pulumi HCL stacks that emit Terraform-bridged type tokens ([#2455](https://github.com/rshade/finfocus/issues/2455)) ([945bb3b](https://github.com/rshade/finfocus/commit/945bb3b4ffc16b55a27cb7b40a9cb02e76fbc23c))
+
 ## [0.5.13](https://github.com/rshade/finfocus/compare/v0.5.12...v0.5.13) (2026-12-07)
 
 
