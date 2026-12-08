@@ -298,3 +298,24 @@ func TestRenderLoadingIndicator(t *testing.T) {
 		assert.Contains(t, result, "Calculating")
 	})
 }
+
+func TestRenderEstimateResultView_ExplainsUnpricedAndFallback(t *testing.T) {
+	t.Parallel()
+
+	result := &engine.EstimateResult{
+		Resource: &engine.ResourceDescriptor{Provider: "aws", Type: "aws:ec2/instance:Instance", ID: "i-1"},
+		Baseline: &engine.CostResult{Currency: "USD"},
+		Modified: &engine.CostResult{
+			Currency: "USD",
+			Error:    &engine.StructuredError{Code: "NO_COST_DATA", Message: "declined: region required"},
+		},
+		UsedFallback:   true,
+		FallbackReason: "plugin EstimateCost failed: aws-public: region is required for EstimateCost",
+	}
+
+	view := tui.RenderEstimateResultView(result, 0)
+	assert.Contains(t, view, "declined: region required")
+	assert.Contains(t, view,
+		"fallback strategy (plugin EstimateCost failed: aws-public: region is required for EstimateCost)")
+	assert.NotContains(t, view, "not available")
+}

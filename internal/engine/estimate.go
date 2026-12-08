@@ -42,8 +42,10 @@ var (
 // EstimateCost performs what-if cost analysis with property overrides.
 //
 // It first attempts to use the EstimateCost RPC if the plugin implements it.
-// If the RPC is unimplemented, it falls back to calling GetProjectedCost twice:
-// once with original properties (baseline) and once with overrides applied (modified).
+// If no plugin answers it (the RPC is unimplemented, or the plugin rejected the
+// request), it falls back to calling GetProjectedCost twice: once with original
+// properties (baseline) and once with overrides applied (modified).
+// EstimateResult.FallbackReason records why the fallback ran.
 //
 // Parameters:
 //   - ctx: Context for cancellation and tracing
@@ -117,6 +119,7 @@ func (e *Engine) estimateCost(
 	}
 
 	// Try EstimateCost RPC on available plugins
+	fallbackReason := noPluginFallbackReason
 	for _, client := range e.clients {
 		log.Debug().
 			Ctx(ctx).
@@ -134,6 +137,7 @@ func (e *Engine) estimateCost(
 					Str("component", "engine").
 					Str("plugin", client.Name).
 					Msg("EstimateCost RPC not implemented, using fallback")
+				fallbackReason = keepRejection(fallbackReason, unimplementedFallbackReason)
 				continue
 			}
 
@@ -154,6 +158,7 @@ func (e *Engine) estimateCost(
 					Str("plugin", client.Name).
 					Dur("timeout", perResourceTimeout).
 					Msg("EstimateCost RPC timed out, trying next plugin")
+				fallbackReason = keepRejection(fallbackReason, estimateRejection(client.Name, err))
 				continue
 			}
 
@@ -164,6 +169,7 @@ func (e *Engine) estimateCost(
 				Str("plugin", client.Name).
 				Err(err).
 				Msg("EstimateCost RPC failed, trying next plugin")
+			fallbackReason = keepRejection(fallbackReason, estimateRejection(client.Name, err))
 			continue
 		}
 
@@ -195,6 +201,7 @@ func (e *Engine) estimateCost(
 			Msg("fallback cost estimation failed")
 		return nil, err
 	}
+	result.FallbackReason = fallbackReason
 
 	log.Info().
 		Ctx(ctx).

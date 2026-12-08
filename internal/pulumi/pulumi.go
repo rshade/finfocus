@@ -22,6 +22,7 @@ import (
 const (
 	DefaultPreviewTimeout = 5 * time.Minute
 	DefaultExportTimeout  = 60 * time.Second
+	DefaultConfigTimeout  = 30 * time.Second
 
 	pulumiProjectYAML = "Pulumi.yaml"
 	pulumiProjectYML  = "Pulumi.yml"
@@ -41,6 +42,13 @@ type ExportOptions struct {
 	Stack      string        // Specific stack name (empty = current).
 	Timeout    time.Duration // Max execution time (default: 60 seconds).
 	Passphrase *string       // PULUMI_CONFIG_PASSPHRASE injected into subprocess env only (nil = inherit parent env; non-nil = inject, even if empty).
+}
+
+// ConfigOptions configures a Pulumi config command execution.
+type ConfigOptions struct {
+	ProjectDir string        // Directory containing Pulumi.yaml.
+	Stack      string        // Specific stack name (empty = current).
+	Timeout    time.Duration // Max execution time (default: 30 seconds).
 }
 
 // StackInfo represents a single stack from pulumi stack ls --json.
@@ -422,5 +430,21 @@ func StackExport(ctx context.Context, opts ExportOptions) ([]byte, error) {
 		operation:      "stack export",
 		logMessage:     "running pulumi stack export...",
 		wrapErr:        ExportError,
+	})
+}
+
+// Config runs `pulumi config --json` for the project at opts.ProjectDir and returns the raw
+// JSON: a map from each configuration key to its value and whether it is a secret. Secret
+// values stay encrypted. Errors are wrapped by ConfigError.
+func Config(ctx context.Context, opts ConfigOptions) ([]byte, error) {
+	return runPulumiCommand(ctx, pulumiCmdConfig{
+		projectDir:     opts.ProjectDir,
+		stack:          opts.Stack,
+		timeout:        opts.Timeout,
+		defaultTimeout: DefaultConfigTimeout,
+		args:           []string{"config", "--json"},
+		operation:      "config",
+		logMessage:     "running pulumi config --json...",
+		wrapErr:        ConfigError,
 	})
 }

@@ -91,10 +91,12 @@ FinFocus does not run init. Initialize the directory and configure Terraform acc
 before planning. Saved plan input errors exit 2; plan execution failures exit 1.
 
 Examples:
-  # Single resource estimation
+  # Single resource estimation. An AWS resource needs a region: --region, the
+  # Pulumi project's aws:region, or AWS_REGION.
   finfocus cost estimate --provider aws \
     --resource-type aws:ec2/instance:Instance \
-    --property instanceType=m5.large
+    --property instanceType=m5.large \
+    --region us-east-1
 
   # Plan-based estimation. The selector is a logical name, a full URN, or a type.
   finfocus cost estimate --pulumi-json plan.json \
@@ -117,7 +119,8 @@ Examples:
 		StringVar(&params.ResourceType, "resource-type", "", "Resource type (e.g., aws:ec2/instance:Instance)")
 	cmd.Flags().
 		StringArrayVar(&params.Properties, "property", nil, "Property override key=value (repeatable)")
-	cmd.Flags().StringVar(&params.Region, "region", "", "Region for cost calculation")
+	cmd.Flags().
+		StringVar(&params.Region, "region", "", "Region for cost calculation (default: project aws:region, then AWS_REGION)")
 
 	// Plan-based mode flags
 	cmd.Flags().
@@ -431,9 +434,9 @@ func executeSingleResourceEstimate(
 		Properties: map[string]any{},
 	}
 
-	// Add region if specified
-	if params.Region != "" {
-		resource.Properties["region"] = params.Region
+	region := resolveEstimateRegion(ctx, stackFlagName(cmd), params)
+	if region != "" {
+		resource.Properties["region"] = region
 	}
 
 	// Open plugins
@@ -463,6 +466,16 @@ func executeSingleResourceEstimate(
 	if err != nil {
 		log.Error().Ctx(ctx).Err(err).Msg("cost estimation failed")
 		return fmt.Errorf("estimating cost: %w", err)
+	}
+
+	if unpricedErr := unpricedEstimateError(
+		ctx,
+		machineOutputRequested(cmd),
+		result,
+		params,
+		region,
+	); unpricedErr != nil {
+		return unpricedErr
 	}
 
 	// Render result
@@ -796,12 +809,11 @@ func renderEstimateResultTable(w io.Writer, result *engine.EstimateResult) error
 		fmt.Fprintln(w)
 	}
 
-	// Fallback note
-	if result.UsedFallback {
-		fmt.Fprintln(
-			w,
-			"Note: Cost estimated using fallback strategy (plugin EstimateCost not available)",
-		)
+	for _, reason := range result.UnpricedReasons() {
+		fmt.Fprintf(w, "Unpriced: %s\n", reason)
+	}
+	if note := result.FallbackNote(); note != "" {
+		fmt.Fprintf(w, "Note: Cost estimated using fallback strategy (%s)\n", note)
 	}
 
 	return nil
@@ -863,34 +875,43 @@ func renderMultipleEstimateResultsTable(w io.Writer, results []*engine.EstimateR
 	fmt.Fprintln(w, "Resource Details:")
 	fmt.Fprintln(w, "-----------------")
 	for _, result := range results {
-		resourceName := ""
-		if result.Resource != nil {
-			resourceName = result.Resource.ID
-			if resourceName == "" {
-				resourceName = result.Resource.Type
-			}
-		}
-
-		sign := ""
-		if result.TotalChange > 0 {
-			sign = "+"
-		}
-		fmt.Fprintf(
-			w, "  %s: %s$%.2f/mo%s\n",
-			resourceName, sign, result.TotalChange, spotSuffix(result.Modified.SpotDisplay()),
-		)
-
-		for _, delta := range result.Deltas {
-			deltaSign := ""
-			if delta.CostChange > 0 {
-				deltaSign = "+"
-			}
-			fmt.Fprintf(w, "    %s: %s -> %s (%s$%.2f)\n",
-				delta.Property, delta.OriginalValue, delta.NewValue, deltaSign, delta.CostChange)
-		}
+		writeEstimateResourceDetail(w, result)
 	}
 
 	return nil
+}
+
+// writeEstimateResourceDetail writes one resource's change, the reason it has
+// no price, and its property deltas.
+func writeEstimateResourceDetail(w io.Writer, result *engine.EstimateResult) {
+	resourceName := ""
+	if result.Resource != nil {
+		resourceName = result.Resource.ID
+		if resourceName == "" {
+			resourceName = result.Resource.Type
+		}
+	}
+
+	sign := ""
+	if result.TotalChange > 0 {
+		sign = "+"
+	}
+	fmt.Fprintf(
+		w, "  %s: %s$%.2f/mo%s\n",
+		resourceName, sign, result.TotalChange, spotSuffix(result.Modified.SpotDisplay()),
+	)
+	for _, reason := range result.UnpricedReasons() {
+		fmt.Fprintf(w, "    %s\n", reason)
+	}
+
+	for _, delta := range result.Deltas {
+		deltaSign := ""
+		if delta.CostChange > 0 {
+			deltaSign = "+"
+		}
+		fmt.Fprintf(w, "    %s: %s -> %s (%s$%.2f)\n",
+			delta.Property, delta.OriginalValue, delta.NewValue, deltaSign, delta.CostChange)
+	}
 }
 
 // renderMultipleEstimateResultsJSON renders multiple estimate results as JSON.

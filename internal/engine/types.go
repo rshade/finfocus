@@ -970,6 +970,11 @@ type EstimateResult struct {
 	// UsedFallback indicates if EstimateCost RPC was unavailable
 	// and the result was computed from two GetProjectedCost calls
 	UsedFallback bool `json:"usedFallback,omitempty"`
+
+	// FallbackReason says why the fallback ran: the plugin did not implement
+	// EstimateCost, or it rejected the request (the plugin's own message).
+	// Empty when UsedFallback is false.
+	FallbackReason string `json:"fallbackReason,omitempty"`
 }
 
 // CostDelta represents the cost impact of changing a single property.

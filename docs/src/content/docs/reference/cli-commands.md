@@ -476,6 +476,19 @@ The command supports two mutually exclusive modes:
 
 - Specify `--provider` and `--resource-type` to estimate cost for a single resource
 - Use `--property` to specify property overrides (repeatable)
+- Give an AWS resource a region. FinFocus reads it from `--region`, then the
+  `aws:region` of the Pulumi project you run it in, then `AWS_REGION`, then
+  `AWS_DEFAULT_REGION`. With none of them and a plugin that can't price
+  without one, the command exits 2 and names these sources
+- If the plugin can't price the resource for another reason, the command exits
+  1. The error shows the plugin's message, as the `plugin_response` field of
+  the JSON error with `--format json`
+
+```bash
+finfocus cost estimate --provider aws \
+  --resource-type aws:ec2/instance:Instance \
+  --property instanceType=m5.large --region us-east-1
+```
 
 **Plan-Based Mode:**
 
@@ -492,6 +505,12 @@ The four infrastructure input flags are mutually exclusive. Saved plan input
 must use format version 1 and be at most 32 MiB. Invalid or missing files exit 2.
 Planning failures exit 1. Initialize the directory and configure Terraform access
 before planning. FinFocus doesn't perform those steps.
+
+In plan-based mode, a resource that can't be priced doesn't fail the run. Its
+reason prints on its own line under the row, and the JSON result lists it in
+`baseline.error` and `modified.error`. When the plugin's `EstimateCost` call
+fails, the estimate is priced with two `GetProjectedCost` calls instead, and
+the JSON result's `fallbackReason` holds the plugin's message.
 
 ```bash
 finfocus cost estimate --terraform-plan tfplan.json \

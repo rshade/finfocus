@@ -325,10 +325,13 @@ func RenderEstimateResultView(result *engine.EstimateResult, width int) string {
 		sb.WriteString("\n")
 	}
 
-	// Fallback note
-	if result.UsedFallback {
-		noteStyle := lipgloss.NewStyle().Foreground(ColorMuted).Italic(true)
-		sb.WriteString(noteStyle.Render("Note: Estimated using fallback strategy (EstimateCost RPC not available)"))
+	noteStyle := lipgloss.NewStyle().Foreground(ColorMuted).Italic(true)
+	for _, reason := range result.UnpricedReasons() {
+		sb.WriteString(noteStyle.Render(reason))
+		sb.WriteString("\n")
+	}
+	if note := result.FallbackNote(); note != "" {
+		sb.WriteString(noteStyle.Render("Note: Estimated using fallback strategy (" + note + ")"))
 		sb.WriteString("\n")
 	}
 
