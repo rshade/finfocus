@@ -1,0 +1,66 @@
+{
+  "steps": [
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::x25-hcl::pulumi:pulumi:Stack::x25-hcl-dev",
+      "newState": {
+        "urn": "urn:pulumi:dev::x25-hcl::pulumi:pulumi:Stack::x25-hcl-dev",
+        "custom": false,
+        "type": "pulumi:pulumi:Stack"
+      },
+      "detailedDiff": null
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::x25-hcl::aws:index/instance:Instance::web",
+      "provider": "urn:pulumi:dev::x25-hcl::pulumi:providers:aws::default_6_75_0::04da6b54-80e4-46f7-96ec-b56ff0331ba9",
+      "newState": {
+        "urn": "urn:pulumi:dev::x25-hcl::aws:index/instance:Instance::web",
+        "custom": true,
+        "type": "aws:index/instance:Instance",
+        "inputs": {
+          "ami": "ami-06c835a3034dd8168",
+          "instanceType": "t3.micro",
+          "tags": {
+            "Name": "x25-hcl"
+          }
+        },
+        "parent": "urn:pulumi:dev::x25-hcl::pulumi:pulumi:Stack::x25-hcl-dev",
+        "provider": "urn:pulumi:dev::x25-hcl::pulumi:providers:aws::default_6_75_0::04da6b54-80e4-46f7-96ec-b56ff0331ba9",
+        "propertyDependencies": {
+          "ami": [],
+          "instanceType": [],
+          "tags": []
+        }
+      },
+      "detailedDiff": null
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::x25-hcl::aws:index/s3Bucket:S3Bucket::data",
+      "provider": "urn:pulumi:dev::x25-hcl::pulumi:providers:aws::default_6_75_0::04da6b54-80e4-46f7-96ec-b56ff0331ba9",
+      "newState": {
+        "urn": "urn:pulumi:dev::x25-hcl::aws:index/s3Bucket:S3Bucket::data",
+        "custom": true,
+        "type": "aws:index/s3Bucket:S3Bucket",
+        "inputs": {
+          "bucketPrefix": "x25-hcl-",
+          "tags": {
+            "Name": "x25-hcl"
+          }
+        },
+        "parent": "urn:pulumi:dev::x25-hcl::pulumi:pulumi:Stack::x25-hcl-dev",
+        "provider": "urn:pulumi:dev::x25-hcl::pulumi:providers:aws::default_6_75_0::04da6b54-80e4-46f7-96ec-b56ff0331ba9",
+        "propertyDependencies": {
+          "bucketPrefix": [],
+          "tags": []
+        }
+      },
+      "detailedDiff": null
+    }
+  ],
+  "duration": 14433013342,
+  "changeSummary": {
+    "create": 3
+  }
+}

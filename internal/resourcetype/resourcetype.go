@@ -3,7 +3,10 @@
 // dependencies so both engine and router can consume it without import cycles.
 package resourcetype
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // ProviderUnknown is the sentinel value for resources with indeterminate providers.
 const ProviderUnknown = "unknown"
@@ -103,4 +106,50 @@ func ExtractPackage(resourceType string) string {
 		return resourceType[:idx]
 	}
 	return resourceType
+}
+
+// BridgedTerraformType returns the Terraform resource type behind a token that
+// Pulumi's Terraform bridge generated, such as "aws:index/ebsVolume:EbsVolume"
+// → "aws_ebs_volume". The bridge puts every resource in the "index" module and
+// camel-cases the Terraform name, so the rule needs no knowledge of the cloud.
+// ok is false for native tokens ("aws:ebs/volume:Volume"), for the provider
+// ("aws:index:Provider"), and for anything whose module is not the lower-camel
+// form of its type name, so a derived name is never a guess.
+func BridgedTerraformType(token string) (string, bool) {
+	parts := strings.Split(token, ":")
+	if len(parts) != pulumiTokenParts {
+		return "", false
+	}
+	pkg, module, name := parts[0], parts[1], parts[2]
+	camel, found := strings.CutPrefix(module, "index/")
+	if pkg == "" || !found || name == "" || camel != lowerFirst(name) {
+		return "", false
+	}
+	return pkg + "_" + camelToSnake(name), true
+}
+
+// pulumiTokenParts is the number of colon-separated parts in package:module:Type.
+const pulumiTokenParts = 3
+
+func lowerFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToLower(s[:1]) + s[1:]
+}
+
+func camelToSnake(s string) string {
+	runes := []rune(s)
+	var b strings.Builder
+	for i, r := range runes {
+		if i > 0 && unicode.IsUpper(r) {
+			prev := runes[i-1]
+			nextLower := i+1 < len(runes) && unicode.IsLower(runes[i+1])
+			if unicode.IsLower(prev) || unicode.IsDigit(prev) || (unicode.IsUpper(prev) && nextLower) {
+				b.WriteByte('_')
+			}
+		}
+		b.WriteRune(unicode.ToLower(r))
+	}
+	return b.String()
 }

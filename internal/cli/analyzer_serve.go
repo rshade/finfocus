@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -153,11 +154,21 @@ func setupAnalyzerInfra(cmd *cobra.Command, logger zerolog.Logger) (analyzerInfr
 	return analyzerInfra{
 		server: analyzer.NewServer(eng, version).
 			WithConfig(cfg).
+			WithTypeResolver(analyzerTypeResolver(clients)).
 			WithSummaryDir(summaryDir).
 			WithHistoryWriter(historyWriter),
 		cleanup:      cleanup,
 		closeHistory: historyCleanup,
 	}, nil
+}
+
+// analyzerTypeResolver lets the analyzer price a resource whose type Pulumi's
+// Terraform bridge generated, through the same plugin translation the CLI
+// commands use. Native types are returned as they are with no plugin call.
+func analyzerTypeResolver(clients []*pluginhost.Client) analyzer.TypeResolver {
+	return func(ctx context.Context, resources []engine.ResourceDescriptor) []engine.ResourceDescriptor {
+		return resolveResourceTypes(ctx, clients, nil, resources)
+	}
 }
 
 // RunAnalyzerServe starts the Pulumi Analyzer gRPC server, writes the selected

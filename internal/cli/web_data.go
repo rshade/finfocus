@@ -261,6 +261,7 @@ func (d *webData) appendPreviewRows(ctx context.Context, rows []engine.OverviewR
 	if err != nil {
 		return nil, err
 	}
+	added = resolveOverviewRows(ctx, d.clients, added, false)
 	if len(added) > 0 && d.eng != nil {
 		engine.EnrichOverviewRows(ctx, added, d.eng, d.dates, nil)
 	}

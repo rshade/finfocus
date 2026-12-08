@@ -129,3 +129,41 @@ func TestNormalizeProvider(t *testing.T) {
 		})
 	}
 }
+
+func TestBridgedTerraformType(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		token string
+		want  string
+		ok    bool
+	}{
+		{token: "aws:index/instance:Instance", want: "aws_instance", ok: true},
+		{token: "aws:index/s3Bucket:S3Bucket", want: "aws_s3_bucket", ok: true},
+		{token: "aws:index/ebsVolume:EbsVolume", want: "aws_ebs_volume", ok: true},
+		{token: "aws:index/dynamodbTable:DynamodbTable", want: "aws_dynamodb_table", ok: true},
+		{token: "aws:index/vpcEndpoint:VpcEndpoint", want: "aws_vpc_endpoint", ok: true},
+		{token: "aws:index/rDSInstance:RDSInstance", want: "aws_rds_instance", ok: true},
+		{token: "google:index/computeDisk:ComputeDisk", want: "google_compute_disk", ok: true},
+		{token: ":index/instance:Instance"},
+		{token: "aws:ec2/instance:Instance"},
+		{token: "aws:s3/bucket:Bucket"},
+		{token: "aws:index:Provider"},
+		{token: "pulumi:providers:aws"},
+		{token: "aws:index/Instance:Instance"},
+		{token: "aws:index/other:Instance"},
+		{token: "aws:index/:Instance"},
+		{token: "aws:index/instance:"},
+		{token: "aws_instance"},
+		{token: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.token, func(t *testing.T) {
+			t.Parallel()
+
+			got, ok := BridgedTerraformType(tt.token)
+			assert.Equal(t, tt.ok, ok)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}

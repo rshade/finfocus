@@ -1,0 +1,104 @@
+{
+  "steps": [
+    {
+      "op": "same",
+      "urn": "urn:pulumi:dev::x25-hcl-native::pulumi:pulumi:Stack::x25-hcl-native-dev",
+      "oldState": {
+        "urn": "urn:pulumi:dev::x25-hcl-native::pulumi:pulumi:Stack::x25-hcl-native-dev",
+        "custom": false,
+        "type": "pulumi:pulumi:Stack",
+        "created": "2026-12-07T12:24:43.971073875Z",
+        "modified": "2026-12-07T12:24:43.971073875Z"
+      },
+      "newState": {
+        "urn": "urn:pulumi:dev::x25-hcl-native::pulumi:pulumi:Stack::x25-hcl-native-dev",
+        "custom": false,
+        "type": "pulumi:pulumi:Stack",
+        "created": "2026-12-07T12:24:43.971073875Z",
+        "modified": "2026-12-07T12:24:43.971073875Z"
+      },
+      "detailedDiff": null
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::x25-hcl-native::aws:ebs/volume:Volume::vol",
+      "provider": "urn:pulumi:dev::x25-hcl-native::pulumi:providers:aws::default::439ab37e-a4c3-4bb5-8dde-12c7915e5861",
+      "newState": {
+        "urn": "urn:pulumi:dev::x25-hcl-native::aws:ebs/volume:Volume::vol",
+        "custom": true,
+        "type": "aws:ebs/volume:Volume",
+        "inputs": {
+          "__defaults": [],
+          "availabilityZone": "us-west-2a",
+          "region": "us-west-2",
+          "size": 8,
+          "tags": {
+            "Name": "x25-hcl-native"
+          },
+          "tagsAll": {
+            "Name": "x25-hcl-native"
+          },
+          "type": "gp3"
+        },
+        "parent": "urn:pulumi:dev::x25-hcl-native::pulumi:pulumi:Stack::x25-hcl-native-dev",
+        "provider": "urn:pulumi:dev::x25-hcl-native::pulumi:providers:aws::default::439ab37e-a4c3-4bb5-8dde-12c7915e5861",
+        "propertyDependencies": {
+          "availabilityZone": [],
+          "size": [],
+          "tags": [],
+          "type": []
+        }
+      },
+      "detailedDiff": null
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::x25-hcl-native::aws:dynamodb/table:Table::tbl",
+      "provider": "urn:pulumi:dev::x25-hcl-native::pulumi:providers:aws::default::439ab37e-a4c3-4bb5-8dde-12c7915e5861",
+      "newState": {
+        "urn": "urn:pulumi:dev::x25-hcl-native::aws:dynamodb/table:Table::tbl",
+        "custom": true,
+        "type": "aws:dynamodb/table:Table",
+        "inputs": {
+          "__defaults": [
+            "tableClass"
+          ],
+          "attributes": [
+            {
+              "__defaults": [],
+              "name": "id",
+              "type": "S"
+            }
+          ],
+          "billingMode": "PAY_PER_REQUEST",
+          "hashKey": "id",
+          "name": "x25-hcl-native",
+          "region": "us-west-2",
+          "tableClass": "STANDARD",
+          "tags": {
+            "Name": "x25-hcl-native"
+          },
+          "tagsAll": {
+            "Name": "x25-hcl-native"
+          }
+        },
+        "parent": "urn:pulumi:dev::x25-hcl-native::pulumi:pulumi:Stack::x25-hcl-native-dev",
+        "provider": "urn:pulumi:dev::x25-hcl-native::pulumi:providers:aws::default::439ab37e-a4c3-4bb5-8dde-12c7915e5861",
+        "propertyDependencies": {
+          "attributes": [],
+          "billingMode": [],
+          "hashKey": [],
+          "name": [],
+          "tags": [],
+          "type": []
+        }
+      },
+      "detailedDiff": null
+    }
+  ],
+  "duration": 2433482718,
+  "changeSummary": {
+    "create": 2,
+    "same": 1
+  }
+}
