@@ -55,3 +55,8 @@ release:
   draft: false
   prerelease: auto
   mode: append
+  footer: |
+    ## Documentation
+
+    - [Install FinFocus](https://finfocus.dev/docs/installation/)
+    - [FinFocus docs](https://finfocus.dev/docs/)
