@@ -73,7 +73,10 @@ type Server struct {
 	pulumirpc.UnimplementedAnalyzerServer
 
 	calculator CostCalculator
-	version    string
+	// typeResolver rewrites resource types the pricing plugins would not match
+	// (Terraform-bridged tokens) before pricing. Nil leaves types as they are.
+	typeResolver TypeResolver
+	version      string
 
 	// Stack context from ConfigureStack RPC
 	stackName    string
@@ -125,6 +128,18 @@ func NewServer(calculator CostCalculator, version string) *Server {
 		version:    version,
 		costCache:  make(map[string]engine.CostResult),
 	}
+}
+
+// TypeResolver rewrites the types of the given descriptors, for example from a
+// Terraform-bridged token to the native token a pricing plugin matches. It
+// returns descriptors in the same order and must not mutate its input.
+type TypeResolver func(context.Context, []engine.ResourceDescriptor) []engine.ResourceDescriptor
+
+// WithTypeResolver sets the resolver applied to each resource before pricing.
+// This is a builder method that returns the Server for chaining.
+func (s *Server) WithTypeResolver(resolver TypeResolver) *Server {
+	s.typeResolver = resolver
+	return s
 }
 
 // WithConfig sets the configuration for threshold enforcement and summary file writing.
@@ -253,6 +268,12 @@ func (s *Server) Analyze(
 		ID:         resourceID,
 		Provider:   extractProviderFromRequest(req),
 		Properties: structToMap(req.GetProperties()),
+	}
+
+	if s.typeResolver != nil {
+		if resolved := s.typeResolver(ctx, []engine.ResourceDescriptor{resource}); len(resolved) == 1 {
+			resource = resolved[0]
+		}
 	}
 
 	// Calculate costs using the engine
