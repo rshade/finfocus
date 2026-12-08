@@ -41,7 +41,7 @@ func stateProviderScope(resources []ingest.StackExportResource) providerScope {
 			continue
 		}
 		scope.refs[r.URN] = r.Provider
-		scope.setRegion(r.URN, awsProviderRegion(r.Type, r.Inputs, r.Outputs))
+		scope.setRegion(r.URN, AWSProviderRegion(r.Type, r.Inputs, r.Outputs))
 	}
 	return scope
 }
@@ -67,7 +67,7 @@ func inventoryProviderScope(state []ingest.StackExportResource, plan *ingest.Pul
 			scope.refs[step.URN] = stepOldReference(step)
 		}
 		if next := step.NewState; next != nil {
-			scope.setRegion(step.URN, awsProviderRegion(step.ResourceType(), next.Inputs, next.Outputs))
+			scope.setRegion(step.URN, AWSProviderRegion(step.ResourceType(), next.Inputs, next.Outputs))
 		}
 	}
 	return scope
@@ -95,7 +95,7 @@ func priorProviderScope(state []ingest.StackExportResource, plan *ingest.PulumiP
 		known[step.URN] = true
 		scope.refs[step.URN] = stepOldReference(step)
 		old := step.OldState
-		scope.setRegion(step.URN, awsProviderRegion(step.ResourceType(), old.Inputs, old.Outputs))
+		scope.setRegion(step.URN, AWSProviderRegion(step.ResourceType(), old.Inputs, old.Outputs))
 	}
 	return scope
 }
@@ -133,12 +133,12 @@ func isDeleteOperation(op string) bool {
 	return op == engine.DiffOperationDelete || op == opDeleteReplaced
 }
 
-// awsProviderRegion returns the region an AWS provider resource configures.
+// AWSProviderRegion returns the region an AWS provider resource configures.
 // A region input decides when the key is present, so a secret, unknown,
 // non-string, or blank input gives no region rather than a stale output. The
 // output is read only when the inputs have no region key. Other resources give
 // no region.
-func awsProviderRegion(resourceType string, inputs, outputs map[string]any) string {
+func AWSProviderRegion(resourceType string, inputs, outputs map[string]any) string {
 	pkg, isProvider := strings.CutPrefix(resourceType, pulumiProviderTypePrefix)
 	if !isProvider || resourcetype.NormalizeProvider(pkg) != awsProvider {
 		return ""
@@ -190,14 +190,19 @@ func (p providerScope) annotateSteps(steps []engine.PlanStep) {
 // returned, so props is never modified, and the adapter uses the value only
 // after the resource's own region sources.
 func (p providerScope) withProviderRegion(props map[string]any, urn, resourceType string) map[string]any {
-	if resourcetype.ExtractProvider(resourceType) != awsProvider {
-		return props
-	}
 	region := p.regions[providerURN(p.refs[urn])]
 	if region == "" {
 		region = p.configRegions[resourcetype.ExtractPackage(resourceType)]
 	}
-	if region == "" {
+	return WithProviderRegion(props, resourceType, region)
+}
+
+// WithProviderRegion returns props with region under
+// proto.ProviderRegionProperty when the resource is an AWS resource and region
+// is not empty, and props itself otherwise. A copy is returned, so props is
+// never modified.
+func WithProviderRegion(props map[string]any, resourceType, region string) map[string]any {
+	if region == "" || resourcetype.ExtractProvider(resourceType) != awsProvider {
 		return props
 	}
 	out := make(map[string]any, len(props)+1)

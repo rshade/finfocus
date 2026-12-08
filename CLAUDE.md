@@ -519,6 +519,10 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   config keys; never add a generic `<pkg>:region` rule. Pulumi never emits a
   default provider step. `DeployedDescriptors` and the state paths do not
   read it.
+  The analyzer applies the same rule in `Analyze` and `MapResource`
+  (`withProviderRegion`), reading the provider resource the engine sends
+  with each resource (`provider.properties`), so it needs no URN scope.
+  A default provider's properties already hold `aws:region` (#2465).
 - **Declaration locations** (`internal/sourcepos`, `specs/2017-vscode-cost-extension/`
   R1): a standard-library leaf. `NewResolver(root, runtime).Resolve(position,
   frames)` takes the innermost `stackTrace` frame that names a regular file

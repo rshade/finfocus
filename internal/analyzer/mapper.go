@@ -10,6 +10,7 @@ import (
 
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/resourcetype"
+	"github.com/rshade/finfocus/internal/stackload"
 )
 
 // URN parsing constants.
@@ -64,14 +65,30 @@ type MappingResult struct {
 //   - Type: Direct copy from r.Type
 //   - ID: Extracted from URN (last :: segment)
 //   - Provider: Extracted from provider resource type or resource type prefix
-//   - Properties: Converted from protobuf Struct to Go map
+//   - Properties: Converted from protobuf Struct to Go map, plus the region of
+//     the resource's AWS provider (see withProviderRegion)
 func MapResource(r *pulumirpc.AnalyzerResource) engine.ResourceDescriptor {
 	return engine.ResourceDescriptor{
 		Type:       r.GetType(),
 		ID:         extractResourceID(r.GetUrn()),
 		Provider:   extractProvider(r),
-		Properties: structToMap(r.GetProperties()),
+		Properties: withProviderRegion(structToMap(r.GetProperties()), r.GetType(), r.GetProvider()),
 	}
+}
+
+// withProviderRegion adds the region the resource's AWS provider configures,
+// read from the provider resource the engine sends with every analyzed
+// resource. A default provider's properties already hold the stack config
+// region. The rule is the plan and state paths' one, so a secret or unknown
+// region gives nothing, and the adapter reads the value only after the
+// resource's own region sources.
+func withProviderRegion(
+	props map[string]any,
+	resourceType string,
+	provider *pulumirpc.AnalyzerProviderResource,
+) map[string]any {
+	region := stackload.AWSProviderRegion(provider.GetType(), structToMap(provider.GetProperties()), nil)
+	return stackload.WithProviderRegion(props, resourceType, region)
 }
 
 // MapResources converts a slice of AnalyzerResource to ResourceDescriptors.
