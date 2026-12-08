@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -21,6 +22,10 @@ import (
 // capabilityResolveResourceTypes is the plugin capability string (as produced
 // by pluginhost.ConvertCapabilities) gating ResolveResourceTypes support.
 const capabilityResolveResourceTypes = "resolve_resource_types"
+
+// resolveResourceTypesTimeout bounds one ResolveResourceTypes RPC so a hung
+// plugin cannot stall a pricing path; the analyzer calls it per resource.
+const resolveResourceTypesTimeout = 5 * time.Second
 
 // sourceFormatTerraform is the cache-key segment for Terraform source formats.
 const sourceFormatTerraform = "terraform"
@@ -132,10 +137,7 @@ func resolveTypesViaPlugins(
 				Msg("no plugin with resolve_resource_types capability; using raw terraform types")
 			continue
 		}
-		resp, err := client.API.ResolveResourceTypes(ctx, &pbc.ResolveResourceTypesRequest{
-			SourceTypes:  types,
-			SourceFormat: pbc.SourceFormat_SOURCE_FORMAT_TERRAFORM,
-		})
+		resp, err := callResolveResourceTypes(ctx, client, types)
 		if err != nil {
 			log.Warn().Ctx(ctx).Err(err).Str("plugin", client.Name).Str("provider", provider).
 				Msg("ResolveResourceTypes failed; falling back to raw terraform types")
@@ -143,6 +145,19 @@ func resolveTypesViaPlugins(
 		}
 		cacheResolvedTypes(ctx, store, types, resp, mappings)
 	}
+}
+
+// callResolveResourceTypes makes one RPC under its own deadline and releases
+// the child context as soon as the call returns.
+func callResolveResourceTypes(
+	ctx context.Context, client *pluginhost.Client, types []string,
+) (*pbc.ResolveResourceTypesResponse, error) {
+	callCtx, cancel := context.WithTimeout(ctx, resolveResourceTypesTimeout)
+	defer cancel()
+	return client.API.ResolveResourceTypes(callCtx, &pbc.ResolveResourceTypesRequest{
+		SourceTypes:  types,
+		SourceFormat: pbc.SourceFormat_SOURCE_FORMAT_TERRAFORM,
+	})
 }
 
 // cacheResolvedTypes merges the RPC response mappings for types into mappings

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -143,4 +144,35 @@ func TestAnalyzerTypeResolver_ResolvesBridgedDescriptors(t *testing.T) {
 	assert.Equal(t, "aws:ec2/instance:Instance", got[0].Type)
 	assert.Equal(t, "aws:index/instance:Instance", in[0].Type, "the input is not mutated")
 	assert.Equal(t, []string{"aws_instance"}, api.requests[0].GetSourceTypes())
+}
+
+type deadlineRecordingClient struct {
+	proto.CostSourceClient
+
+	deadline time.Time
+	bounded  bool
+}
+
+func (c *deadlineRecordingClient) ResolveResourceTypes(
+	ctx context.Context, _ *pbc.ResolveResourceTypesRequest, _ ...grpc.CallOption,
+) (*pbc.ResolveResourceTypesResponse, error) {
+	c.deadline, c.bounded = ctx.Deadline()
+	return nil, context.DeadlineExceeded
+}
+
+func TestResolveResourceTypes_BoundsTheRPCAndKeepsRawTypeOnFailure(t *testing.T) {
+	t.Parallel()
+
+	api := &deadlineRecordingClient{}
+	client := newResolverTestClient(true, api)
+	in := bridgedDescriptors()
+
+	start := time.Now()
+	got := resolveResourceTypes(context.Background(), []*pluginhost.Client{client}, nil, in)
+
+	require.True(t, api.bounded, "the RPC must run under a deadline")
+	assert.WithinDuration(t, start.Add(resolveResourceTypesTimeout), api.deadline, time.Second)
+	require.Len(t, got, 2)
+	assert.Equal(t, "aws:index/ebsVolume:EbsVolume", got[0].Type)
+	assert.Equal(t, "aws:index/dynamodbTable:DynamodbTable", got[1].Type)
 }
