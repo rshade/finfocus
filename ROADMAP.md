@@ -16,32 +16,24 @@ guardrails in `CONTEXT.md`.
 ## Immediate Focus (v0.5.15 Bug-Fix Run)
 
 *v0.5.14 is the latest release (2026-12-08); the v0.5.13 and v0.5.14
-milestones are closed. Nothing is in flight. Items the v0.5.14 run did not
-ship moved to v0.5.15 (bug fixes, tests) or v0.5.16 (features), and sit under
-Near-Term Vision.*
+milestones are closed. Nothing is in flight. The v0.5.15 bug-fix run has three
+items left (#2192, #2274, #2465), listed under Near-Term Vision. Items the
+v0.5.14 run did not ship moved to v0.5.16 (features).*
 
 ## Near-Term Vision (Forecasting & Profiles)
 
-- [ ] **v0.5.7 Follow-ups** *(found while shipping and verifying 0.5.4 to
-      0.5.7)*
-  - [ ] Run the web Logs e2e test that was compiled but never run
-        ([#2021](https://github.com/rshade/finfocus/issues/2021)) [S]
 - [ ] **Bug Backlog — v0.5.15 Bug-Fix Run** *(v0.5.15 milestone)*
   - [ ] Resolve cross-resource references against the whole plan on every
         surface: `--filter`, overview, analyzer
         ([#2192](https://github.com/rshade/finfocus/issues/2192)) [M]
+        *PR #2461 is open*
   - [ ] `cost estimate` shows $0.00 with no reason when the region is
         missing ([#2274](https://github.com/rshade/finfocus/issues/2274)) [M]
-  - [ ] An interrupted plugin install can leave a partial version that reads
-        as installed ([#2294](https://github.com/rshade/finfocus/issues/2294)) [M]
-        *PR #2316 (install plugin versions atomically, merged 2026-11-30)
-        looks like the fix; confirm and close*
-  - [ ] Add framing and nosniff headers and stop listing static directories
-        ([#2296](https://github.com/rshade/finfocus/issues/2296)) [S]
-- [ ] **Overview Scoped Budgets** *(PR #2377 merged 2026-12-05 and fixed
-      #2359; #2362 is still open, so confirm it and close it)*
-  - [ ] Show scoped config budgets in overview and honor `--budget-scope`
-        ([#2362](https://github.com/rshade/finfocus/issues/2362)) [L]
+  - [ ] The Pulumi policy pack declines default-provider HCL resources with
+        "region required"
+        ([#2465](https://github.com/rshade/finfocus/issues/2465)) [M]
+- [ ] **Overview Scoped Budgets** *(PR #2377 merged 2026-12-05 and shipped
+      #2359 and #2362)*
   - [ ] Group and polish the Overview budget health panel for scoped budgets
         ([#2378](https://github.com/rshade/finfocus/issues/2378)) [M]
         *UX-only `web-ui` follow-up for #2362*
@@ -448,6 +440,14 @@ Near-Term Vision.*
 
 ### 2026-Q4
 
+- [x] #2021 `webui`: confirm the web Logs e2e test runs; it passes unchanged and CI runs it.
+      Closed 2026-12-08. [S]
+- [x] #2296 `webui`: add framing and nosniff headers and stop listing static directories.
+      Closed 2026-12-08. [S]
+- [x] #2294 `webui`: join a running plugin install on shutdown.
+      Closed 2026-12-08. [M]
+- [x] #2362 `overview`: show scoped config budgets and honor `--budget-scope`.
+      Closed 2026-12-08. [L]
 - [x] #2452 `ingest`: price Pulumi HCL stacks that emit Terraform-bridged type tokens.
       Closed 2026-12-08. [S]
 - [x] #2454 `analyzer`: price bridged HCL tokens during `pulumi preview`.
