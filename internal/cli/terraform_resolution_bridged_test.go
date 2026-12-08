@@ -127,3 +127,20 @@ func TestResolveResourceTypes_BridgedTokenWithoutCapabilityIsKept(t *testing.T) 
 	assert.Equal(t, "aws:index/ebsVolume:EbsVolume", got[0].Type)
 	assert.Empty(t, api.requests)
 }
+
+func TestAnalyzerTypeResolver_ResolvesBridgedDescriptors(t *testing.T) {
+	t.Parallel()
+
+	api := &capturingResolverClient{mappings: nativeAWSMappings()}
+	resolve := analyzerTypeResolver([]*pluginhost.Client{newResolverTestClient(true, api)})
+	in := []engine.ResourceDescriptor{
+		{Type: "aws:index/instance:Instance", ID: "web", Provider: "aws"},
+	}
+
+	got := resolve(context.Background(), in)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, "aws:ec2/instance:Instance", got[0].Type)
+	assert.Equal(t, "aws:index/instance:Instance", in[0].Type, "the input is not mutated")
+	assert.Equal(t, []string{"aws_instance"}, api.requests[0].GetSourceTypes())
+}
