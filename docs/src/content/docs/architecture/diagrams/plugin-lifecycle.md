@@ -46,8 +46,8 @@ stateDiagram-v2
     end note
 
     note right of Discovered
-        Registry found plugin
-        and validated manifest
+        Registry found an
+        executable binary
     end note
 
     note right of Launching
@@ -81,14 +81,15 @@ Registry. This is the initial state for all plugins.
 
 ### 2. Discovered
 
-The Registry has scanned the plugin directory, validated the plugin binary,
-and optionally loaded the `plugin.manifest.json` metadata file.
+The Registry has scanned the plugin directory and found an executable
+binary. It skips a version directory whose binary is missing or isn't
+executable. Discovery never reads `plugin.manifest.json`.
 
 **Registry Operations:**
 
 - Scan directory structure
 - Check file permissions (Unix) or .exe extension (Windows)
-- Load and validate manifest JSON
+- Read `plugin.metadata.json` when present, which can point to a region binary
 - Add to available plugins list
 
 ### 3. Launching
@@ -185,16 +186,19 @@ When a plugin fails, the Plugin Host behavior depends on the error category:
 **Permanent Errors:**
 
 - No retry, immediately fail
-- Examples: Binary not found, invalid manifest, permission denied
+- Examples: binary not found, permission denied
 
 **Configuration Errors:**
 
 - No retry, report to user
 - Examples: Missing API key, invalid credentials
 
-## Manifest Validation
+## Plugin Validation
 
-The Registry validates the plugin manifest during discovery:
+A plugin may include an optional manifest, `plugin.manifest.json`, next to
+its binary. `finfocus plugin validate` checks it for every installed version.
+The **Validate** button on the dashboard's Plugins page checks it for the
+newest version before it starts the plugin:
 
 ```json
 {
@@ -208,10 +212,11 @@ The Registry validates the plugin manifest during discovery:
 
 **Validation Rules:**
 
-- Name must match directory name
-- Version must match directory version
-- Executable must exist and be executable
-- Protocol version must be compatible
+- Discovery has already skipped a missing or non-executable binary. These
+  checks cover the manifest
+- A manifest name must match the plugin directory name
+- A manifest version must match the version directory. One leading `v` on
+  either side is ignored, so `0.1.2` matches `v0.1.2`
 
 ## Platform-Specific Behavior
 
