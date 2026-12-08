@@ -1,6 +1,6 @@
 ---
 title: Core Concepts
-description: Key concepts and terminology used in FinFocus
+description: 'The ideas behind FinFocus pricing. Resource descriptors and the two cost types come first, then plugin selection, aggregation, budgets and output formats.'
 ---
 
 This page explains the fundamental concepts and terminology used throughout FinFocus.

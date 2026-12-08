@@ -1,6 +1,6 @@
 ---
 title: 'Plugin Routing Configuration Guide'
-description: 'Comprehensive guide to multi-plugin routing configuration for FinFocus cost calculation'
+description: 'Send each resource to the plugin that should price it. FinFocus routes by cloud provider, and your config can override that with patterns and priorities.'
 ---
 
 **Feature**: Multi-Plugin Routing | **Status**: Stable | **Since**: v0.3.0

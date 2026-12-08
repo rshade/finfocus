@@ -1,6 +1,6 @@
 ---
 title: Error Codes
-description: Reference for FinFocus error codes
+description: 'FinFocus error codes and messages, from configuration and plugin errors in the CLI to pricing lookup failures in the engine, each with its cause and fix.'
 ---
 
 This page lists common error codes and messages returned by FinFocus.
