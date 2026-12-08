@@ -25,9 +25,9 @@ function apiError(status, code, message) {
   return Object.assign(new Error(message), { status, code });
 }
 
-async function setup() {
+async function setup({ stream } = {}) {
   const document = new Node('document'); document.doc = document; document.createElement = tag => new Node(tag, document);
-  const context = vm.createContext({ document, AbortController, console });
+  const context = vm.createContext({ document, AbortController, console, queueMicrotask });
   const app = new vm.SyntheticModule(['el'], function () {
     this.setExport('el', (tag, attrs = {}, ...children) => {
       const node = document.createElement(tag);
@@ -45,7 +45,7 @@ async function setup() {
   const navigated = [];
   const api = { post(path, body, options) { return new Promise((resolve, reject) => calls.push({ path, body, options, resolve, reject })); } };
   const container = document.createElement('div'); document.append(container);
-  const mounted = mod.namespace.mount(container, { api, navigate: name => navigated.push(name) });
+  const mounted = mod.namespace.mount(container, { api, navigate: name => navigated.push(name), stream });
   const field = id => container.querySelector(`#${id}`);
   field('cluster-group-by').value = 'namespace'; // a browser select starts on its first option
   const submit = async (values = {}) => {
@@ -182,6 +182,85 @@ test('a 400 shows the message as written and reveals only the named plugin choic
   assert.equal(t.field('cluster-usage-source').parent.hidden, false, 'a revealed field stays');
 });
 
+test('a 503 waits for stack data and retries when the session is ready', async () => {
+  const handlers = new Map();
+  const stream = {
+    on(name, fn) {
+      handlers.set(name, fn);
+      return () => handlers.delete(name);
+    },
+  };
+  const t = await setup({ stream });
+  await t.submit();
+  await t.fail(t.calls[0], apiError(503, 'not_ready', 'cluster data is loading'));
+  assert.equal(t.field('cluster-error').hidden, true);
+  assert.equal(t.field('cluster-status').dataset.state, 'loading');
+  assert.equal(t.text('#cluster-status'), 'Waiting for stack data…');
+  handlers.get('ready')();
+  await flush(); await flush();
+  assert.equal(t.calls.length, 2);
+  await t.answer(t.calls[1], { status: 'unavailable', code: 'cluster_plugin_missing', capability: 'usage_stats', error: 'no installed plugin provides usage_stats' });
+  assert.equal(t.field('cluster-status').dataset.state, 'unavailable');
+  handlers.get('ready')();
+  await flush();
+  assert.equal(t.calls.length, 2, 'a later ready event does not run the allocation again');
+});
+
+test('a ready snapshot retries a waiting allocation and does not cancel that retry', async () => {
+  const handlers = new Map();
+  const stream = {
+    on(name, fn) {
+      handlers.set(name, fn);
+      return () => {};
+    },
+  };
+  const t = await setup({ stream });
+  await t.submit();
+  await t.fail(t.calls[0], apiError(503, 'not_ready', 'cluster data is loading'));
+  handlers.get('snapshot')({ ready: true });
+  await flush(); await flush();
+  assert.equal(t.calls.length, 2);
+  assert.equal(t.calls[1].path, '/api/cluster/query');
+  handlers.get('snapshot')({ ready: true });
+  await flush();
+  assert.equal(t.calls.length, 2, 'a snapshot during the retry leaves that request running');
+  assert.equal(t.calls[1].options.signal.aborted, false);
+});
+
+test('a policy 503 waits and retries when the session is ready', async () => {
+  const handlers = new Map();
+  const stream = {
+    on(name, fn) {
+      handlers.set(name, fn);
+      return () => {};
+    },
+  };
+  const t = await setup({ stream });
+  const panel = t.container.querySelector('.cluster-policy');
+  panel.open = true;
+  panel.dispatch('toggle');
+  await flush(); await flush();
+  await t.fail(t.calls[0], apiError(503, 'not_ready', 'cluster data is loading'));
+  const status = panel.querySelector('.cluster-policy-status');
+  assert.equal(status.dataset.state, 'loading');
+  assert.match(status.textContent, /Waiting for stack data/);
+  handlers.get('ready')();
+  await flush(); await flush();
+  assert.equal(t.calls.length, 2);
+  assert.equal(t.calls[1].path, '/api/cluster/policy');
+});
+
+test('a 503 retries immediately when the session was already ready', async () => {
+  const stream = { snapshot: { ready: true }, on() { return () => {}; } };
+  const t = await setup({ stream });
+  await t.submit();
+  await t.fail(t.calls[0], apiError(503, 'not_ready', 'cluster data is loading'));
+  await flush();
+  assert.equal(t.calls.length, 2);
+  await t.answer(t.calls[1], { status: 'unavailable', code: 'cluster_plugin_missing', capability: 'usage_stats', error: 'no installed plugin provides usage_stats' });
+  assert.equal(t.field('cluster-status').dataset.state, 'unavailable');
+});
+
 test('a server failure uses the error banner and clears earlier results', async () => {
   const t = await setup();
   await t.submit();
@@ -240,4 +319,39 @@ test('the policy panel explains unavailable and shows a 400 as written', async (
   await t.fail(t.calls[1], apiError(400, 'invalid_cluster_query', 'policy: unknown field "idel"'));
   assert.equal(panel.querySelector('.cluster-policy-status').textContent, 'policy: unknown field "idel"');
   assert.equal(t.field('cluster-error').hidden, true, 'a policy failure stays in the panel');
+});
+
+test('an automatic retry sends the submitted query, not fields edited while it waited', async () => {
+  const handlers = new Map();
+  const stream = { on(name, fn) { handlers.set(name, fn); return () => {}; } };
+  const t = await setup({ stream });
+  await t.submit({ 'cluster-namespace': 'prod' });
+  assert.equal(t.calls[0].body.namespace, 'prod');
+  await t.fail(t.calls[0], apiError(503, 'not_ready', 'cluster data is loading'));
+  t.field('cluster-namespace').value = 'dev';
+  handlers.get('ready')();
+  await flush(); await flush();
+  assert.equal(t.calls.length, 2);
+  assert.equal(t.calls[1].body.namespace, 'prod');
+  await t.answer(t.calls[1], report());
+  await t.submit();
+  assert.equal(t.calls[2].body.namespace, 'dev', 'a new submit reads the form again');
+});
+
+test('a policy retry sends the allocator chosen when the panel opened', async () => {
+  const handlers = new Map();
+  const stream = { on(name, fn) { handlers.set(name, fn); return () => {}; } };
+  const t = await setup({ stream });
+  t.field('cluster-allocator').value = 'alpha';
+  const panel = t.container.querySelector('.cluster-policy');
+  panel.open = true;
+  panel.dispatch('toggle');
+  await flush(); await flush();
+  assert.equal(t.calls[0].body.allocator, 'alpha');
+  await t.fail(t.calls[0], apiError(503, 'not_ready', 'cluster data is loading'));
+  t.field('cluster-allocator').value = 'beta';
+  handlers.get('ready')();
+  await flush(); await flush();
+  assert.equal(t.calls[1].path, '/api/cluster/policy');
+  assert.equal(t.calls[1].body.allocator, 'alpha');
 });

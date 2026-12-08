@@ -280,3 +280,15 @@ func TestSnapshotRows_UnchangedResourceTakesCurrentLocationAndIsNotOmitted(t *te
 	assert.Zero(t, merged.OmittedUnchanged, "every unchanged resource is listed, so none is omitted")
 	assert.Empty(t, merged.Mismatches)
 }
+
+func TestSnapshotLocationsResolved(t *testing.T) {
+	t.Parallel()
+	assert.False(t, (*Snapshot)(nil).LocationsResolved())
+	assert.False(t, emptySnapshot(Source{}).LocationsResolved())
+	assert.True(t, emptySnapshot(Source{ProjectDir: t.TempDir()}).LocationsResolved())
+	bare := &Snapshot{}
+	bare.UseProjectDir("")
+	assert.False(t, bare.LocationsResolved())
+	bare.UseProjectDir(t.TempDir())
+	assert.True(t, bare.LocationsResolved())
+}

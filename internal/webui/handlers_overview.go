@@ -192,11 +192,15 @@ func (s *Server) handleOverviewResource(w http.ResponseWriter, r *http.Request) 
 				w,
 				http.StatusOK,
 				ResourceDetail{
-					BlastRadius:           &blast,
-					Row:                   row,
-					Budgets:               budget.Budgets,
-					BudgetDisplay:         budget.Display,
-					Display:               viewmodel.BuildOverviewDetailDisplay(row, s.session.opts.DayOfMonth),
+					BlastRadius:   &blast,
+					Row:           row,
+					Budgets:       budget.Budgets,
+					BudgetDisplay: budget.Display,
+					Display: viewmodel.BuildOverviewDetailDisplay(
+						row,
+						s.session.opts.DayOfMonth,
+						!s.session.LocationsUnresolved(),
+					),
 					ActiveRecommendations: active,
 				},
 			)

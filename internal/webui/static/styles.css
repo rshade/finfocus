@@ -850,6 +850,12 @@ button:disabled {
   word-break: break-all;
 }
 
+.detail-list dd.declared-at,
+.detail-list dd.declared-at-note {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
 .detail-panel h4 {
   margin: 1rem 0 0.35rem;
 }

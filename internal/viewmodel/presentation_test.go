@@ -179,7 +179,7 @@ func TestOverviewDisplayStatusAndDrift(t *testing.T) {
 		}
 		result := engine.ComputeOverviewRowResult(row)
 		result.Delta = &delta
-		display := BuildOverviewDetailDisplay(result, 10)
+		display := BuildOverviewDetailDisplay(result, 10, true)
 		if status == engine.StatusActive {
 			assert.Empty(t, display.Impact)
 			continue
@@ -202,7 +202,7 @@ func TestOverviewDisplayStatusAndDrift(t *testing.T) {
 			PercentDrift:        31.814,
 		},
 	}
-	display := BuildOverviewDetailDisplay(row, 10)
+	display := BuildOverviewDetailDisplay(row, 10, true)
 	assert.Equal(t, "$30.00", display.Impact[0].Value)
 	assert.Equal(
 		t,

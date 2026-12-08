@@ -773,6 +773,14 @@ Web session:
   evaluates `app.js` links it through `linkApp` (`frontendtest/view_linker.mjs`).
 - The browser formats nothing and classifies nothing. Amounts, periods, and
   policy come from Go (`internal/viewmodel`) as display strings.
+- Overview detail **Declared at** sits after Type. `display.declaredAt` is
+  `file:line`. `display.declaredAtNote` is the server sentence when it is
+  absent: no recorded location, or no project directory
+  (`Snapshot.LocationsResolved` is false, including `--pulumi-state`).
+  A Terraform root still has a directory (`Snapshot.UseProjectDir`), so its
+  rows say no recorded location.
+  `bindWebPipeline` sets that on the session at `OnDataReady`. The page
+  inserts a break after each `/` and does not write the sentence.
 - `finfocus --web` shuts down on SIGINT and SIGTERM through
   `webui.Server.ServeUntilInterrupt`, which stops catching both signals once
   shutdown starts, so a second signal ends the process (#2297). `Shutdown`
@@ -827,7 +835,9 @@ Web session:
   root flags also change `internal/cli/testdata/schema-root.golden.json`.
 - Cluster web hook (`specs/2021-cluster-web-hook/`): uses
   `Session.beginQueryWithin(ctx, 0)`, not the 2-minute `queryTimeout`. A
-  discovered policy file is named by tier, never by path.
+  discovered policy file is named by tier, never by path. A 503
+  `not_ready` stays loading and the view retries when the overview stream
+  is ready. A 502 stays a failure.
 - The Config page and `config set` write through `config.PatchFile`, never
   `Config.Save` (it folds in environment variables and drops comments). A
   caller mistake is `config.InvalidChangeError` (400); other write errors are

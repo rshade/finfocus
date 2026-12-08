@@ -38,6 +38,16 @@ func OverviewDetailRecommendations(recs []engine.Recommendation) []OverviewDetai
 	return result
 }
 
+const (
+	// DeclaredAtUnrecorded is the detail sentence when a project was loaded and
+	// this resource has no recorded declaration location.
+	DeclaredAtUnrecorded = "No recorded location."
+	// DeclaredAtUnavailable is the detail sentence when the load had no project
+	// directory, so declaration locations were not resolved.
+	DeclaredAtUnavailable = "Not available for this run. There is no project directory, " +
+		"so declaration locations are not resolved."
+)
+
 // OverviewDetailDisplay projects the existing overview detail sections without changing source JSON.
 type OverviewDetailDisplay struct {
 	ActualBreakdown    []CostBreakdown `json:"actualBreakdown"`
@@ -46,13 +56,25 @@ type OverviewDetailDisplay struct {
 	Drift              []DisplayField  `json:"drift"`
 	// DeclaredAt is "file:line" of the declaration, omitted when none is recorded.
 	DeclaredAt string `json:"declaredAt,omitempty"`
+	// DeclaredAtNote explains a missing DeclaredAt. It is omitted when DeclaredAt is set.
+	DeclaredAtNote string `json:"declaredAtNote,omitempty"`
 }
 
 // BuildOverviewDetailDisplay shares overview detail currency, impact and drift conventions.
-func BuildOverviewDetailDisplay(row engine.OverviewRowResult, dayOfMonth int) OverviewDetailDisplay {
+// locationsResolved is false when the load had no project directory.
+func BuildOverviewDetailDisplay(
+	row engine.OverviewRowResult,
+	dayOfMonth int,
+	locationsResolved bool,
+) OverviewDetailDisplay {
 	display := OverviewDetailDisplay{Impact: OverviewImpactDisplay(row, dayOfMonth), Drift: OverviewDriftDisplay(row)}
-	if row.Location != nil {
+	switch {
+	case row.Location != nil:
 		display.DeclaredAt = fmt.Sprintf("%s:%d", row.Location.File, row.Location.Line)
+	case !locationsResolved:
+		display.DeclaredAtNote = DeclaredAtUnavailable
+	default:
+		display.DeclaredAtNote = DeclaredAtUnrecorded
 	}
 	if row.ActualCost != nil {
 		display.ActualBreakdown = BreakdownDisplay(row.ActualCost.Breakdown, false)

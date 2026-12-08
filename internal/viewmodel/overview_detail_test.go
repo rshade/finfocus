@@ -28,25 +28,38 @@ func TestBuildOverviewDetailDisplayDeclaredAt(t *testing.T) {
 	tests := []struct {
 		name     string
 		location *sourcepos.Location
+		resolved bool
 		want     string
+		wantNote string
 	}{
-		{name: "no location", location: nil, want: ""},
+		{name: "no location", location: nil, resolved: true, wantNote: DeclaredAtUnrecorded},
+		{name: "no project directory", location: nil, resolved: false, wantNote: DeclaredAtUnavailable},
 		{
 			name:     "file and line",
 			location: &sourcepos.Location{File: "src/app.ts", Line: 12, Column: 3},
+			resolved: true,
 			want:     "src/app.ts:12",
 		},
 		{
 			name:     "nested path",
 			location: &sourcepos.Location{File: "infra/net/vpc.py", Line: 4},
+			resolved: true,
 			want:     "infra/net/vpc.py:4",
+		},
+		{
+			name:     "a recorded location wins over an unresolved load",
+			location: &sourcepos.Location{File: "main.go", Line: 3},
+			resolved: false,
+			want:     "main.go:3",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			row := engine.OverviewRowResult{Location: tt.location}
-			assert.Equal(t, tt.want, BuildOverviewDetailDisplay(row, 7).DeclaredAt)
+			got := BuildOverviewDetailDisplay(row, 7, tt.resolved)
+			assert.Equal(t, tt.want, got.DeclaredAt)
+			assert.Equal(t, tt.wantNote, got.DeclaredAtNote)
 		})
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/rshade/finfocus/internal/ingest"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/proto"
+	"github.com/rshade/finfocus/internal/viewmodel"
 	"github.com/rshade/finfocus/internal/webui"
 	mockplugin "github.com/rshade/finfocus/test/mocks/plugin"
 )
@@ -98,6 +100,21 @@ esac
 	case <-time.After(15 * time.Second):
 		require.FailNow(t, "Terraform web pipeline did not reach ready")
 	}
+	detailResp := webAPI(
+		t, origin, cookie, "/api/overview/resource?urn="+url.QueryEscape("aws_s3_bucket.site"), "",
+	)
+	require.Equal(t, http.StatusOK, detailResp.StatusCode)
+	detailBody, err := io.ReadAll(detailResp.Body)
+	require.NoError(t, err)
+	var detail struct {
+		Display struct {
+			DeclaredAt     string `json:"declaredAt"`
+			DeclaredAtNote string `json:"declaredAtNote"`
+		} `json:"display"`
+	}
+	require.NoError(t, json.Unmarshal(detailBody, &detail))
+	assert.Empty(t, detail.Display.DeclaredAt)
+	assert.Equal(t, viewmodel.DeclaredAtUnrecorded, detail.Display.DeclaredAtNote)
 	response := webAPI(t, origin, cookie, "/api/overview/query", `{}`)
 	require.Equal(t, http.StatusOK, response.StatusCode)
 	var page webui.OverviewPage

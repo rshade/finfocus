@@ -569,17 +569,39 @@ test('resource detail displays actual and projected breakdowns from the server',
   t.mounted.unmount();
 });
 
-test('resource detail shows the server-formatted Declared at row only when present', async () => {
+test('resource detail places Declared at after Type and shows the server text', async () => {
+  const termLabel = (dt) => dt.querySelector('.declared-at-label')?.textContent ?? dt.textContent;
   const located = await setup(); located.calls[0].resolve(page([row('alpha')])); await flush();
   located.container.querySelector('.resource-link').dispatch('click');
-  located.calls.at(-1).resolve({ row: row('alpha', { location: { file: 'src/<b>app</b>.ts', line: 12 } }), display: { declaredAt: 'src/<b>app</b>.ts:12' }, budgets: [] }); await flush();
+  located.calls.at(-1).resolve({ row: row('alpha', { location: { file: 'lib/net/<b>vpc.ts', line: 4 } }), display: { declaredAt: 'lib/net/<b>vpc.ts:4' }, budgets: [] }); await flush();
   const list = located.container.querySelector('.detail-panel').querySelector('.detail-list');
-  assert.match(list.textContent, /Declared atsrc\/<b>app<\/b>\.ts:12/);
+  const labels = [...list.querySelectorAll('dt')].map(termLabel);
+  assert.deepEqual(labels.slice(0, 3), ['Address', 'Type', 'Declared at']);
+  const path = list.querySelector('.declared-at');
+  assert.equal(path.textContent, 'lib/net/<b>vpc.ts:4');
+  assert.deepEqual(path.children.map((child) => (typeof child === 'string' ? child : child.tagName)),
+    ['lib', '/', 'wbr', 'net', '/', 'wbr', '<b>vpc.ts:4']);
+  assert.equal(path.querySelector('b'), null);
+  const declaredTerm = [...list.querySelectorAll('dt')].find((dt) => dt.querySelector('.declared-at-label'));
+  assert.equal(declaredTerm.attrs.title, 'Where this resource is declared in the program.');
+  assert.match(declaredTerm.querySelector('.visually-hidden').textContent, /Where this resource is declared in the program/);
+  assert.equal(path.querySelector('a'), null);
+  assert.equal(path.querySelector('button'), null);
+  assert.equal(path.querySelector('input'), null);
+  assert.equal(path.attrs.tabindex, undefined);
   located.mounted.unmount();
 
-  const bare = await setup(); bare.calls[0].resolve(page([row('beta')])); await flush();
+  const missing = await setup(); missing.calls[0].resolve(page([row('beta')])); await flush();
+  missing.container.querySelector('.resource-link').dispatch('click');
+  missing.calls.at(-1).resolve({ row: row('beta'), display: { declaredAtNote: 'No recorded location.' }, budgets: [] }); await flush();
+  const note = missing.container.querySelector('.declared-at-note');
+  assert.equal(note.textContent, 'No recorded location.');
+  assert.equal(note.querySelector('b'), null);
+  missing.mounted.unmount();
+
+  const bare = await setup(); bare.calls[0].resolve(page([row('gamma')])); await flush();
   bare.container.querySelector('.resource-link').dispatch('click');
-  bare.calls.at(-1).resolve({ row: row('beta'), display: {}, budgets: [] }); await flush();
+  bare.calls.at(-1).resolve({ row: row('gamma'), display: {}, budgets: [] }); await flush();
   assert.doesNotMatch(bare.container.querySelector('.detail-panel').textContent, /Declared at/);
   bare.mounted.unmount();
 });
