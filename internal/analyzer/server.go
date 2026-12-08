@@ -216,6 +216,14 @@ func (s *Server) cacheCost(resourceID string, cost engine.CostResult) {
 	s.costCache[resourceID] = cost
 }
 
+// cachedCost returns the cost Analyze cached for resourceID.
+func (s *Server) cachedCost(resourceID string) (engine.CostResult, bool) {
+	s.costCacheMu.RLock()
+	defer s.costCacheMu.RUnlock()
+	cost, ok := s.costCache[resourceID]
+	return cost, ok
+}
+
 // getCachedCosts returns all cached costs as a slice.
 func (s *Server) getCachedCosts() []engine.CostResult {
 	s.costCacheMu.RLock()

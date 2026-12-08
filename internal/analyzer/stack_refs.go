@@ -72,7 +72,8 @@ func refsFromAnalyzerDependencies(in map[string]*pulumirpc.AnalyzerPropertyDepen
 
 // repriceReferenced prices each resource again with its ref.* tags, replaces
 // its cached cost, and returns the diagnostics that correct the ones Analyze
-// printed. A resource whose second pricing fails keeps its first cost.
+// printed. A resource whose second pricing fails keeps its first cost, and a repriced
+// one keeps the recommendations Analyze merged into the first.
 func (s *Server) repriceReferenced(ctx context.Context, resources []referencedResource) []*pulumirpc.AnalyzeDiagnostic {
 	log := logging.FromContext(ctx)
 	var diagnostics []*pulumirpc.AnalyzeDiagnostic
@@ -94,6 +95,17 @@ func (s *Server) repriceReferenced(ctx context.Context, resources []referencedRe
 			continue
 		}
 		for _, cost := range costs {
+			if cost.Error != nil || isErrorNote(cost.Notes) {
+				log.Warn().
+					Ctx(ctx).
+					Str("component", "analyzer").
+					Str("urn", ref.urn).
+					Msg("repricing with cross-resource references failed; keeping the first cost")
+				continue
+			}
+			if prior, ok := s.cachedCost(cost.ResourceID); ok {
+				cost.Recommendations = prior.Recommendations
+			}
 			s.cacheCost(cost.ResourceID, cost)
 			diagnostics = append(diagnostics, CostToDiagnostic(cost, ref.urn, s.version))
 		}

@@ -117,3 +117,42 @@ func TestAnalyzeStackLeavesUnreferencedResourcesAlone(t *testing.T) {
 	assert.Len(t, resp.GetDiagnostics(), 1)
 	assert.Len(t, calc.calls, before, "nothing is priced again")
 }
+
+type failingSecondPassCalculator struct {
+	refPricingCalculator
+}
+
+func (c *failingSecondPassCalculator) GetProjectedCost(
+	ctx context.Context, resources []engine.ResourceDescriptor,
+) ([]engine.CostResult, error) {
+	if _, tagged := resources[0].Properties["ref.launchTemplate.urn"]; tagged {
+		return []engine.CostResult{{
+			ResourceType: resources[0].Type, ResourceID: resources[0].ID,
+			Currency: "USD", Notes: "ERROR: plugin unavailable",
+		}}, nil
+	}
+	return c.refPricingCalculator.GetProjectedCost(ctx, resources)
+}
+
+func TestAnalyzeStackKeepsFirstCostWhenRepricingFails(t *testing.T) {
+	t.Parallel()
+	group := stackResource(t, stackGroupURN, "aws:autoscaling/group:Group",
+		map[string]any{"desiredCapacity": 2, "region": "us-east-1"},
+		map[string][]string{"launchTemplate": {stackTemplateURN}})
+	template := stackResource(t, stackTemplateURN, "aws:ec2/launchTemplate:LaunchTemplate",
+		map[string]any{"instanceType": "p5.48xlarge", "region": "us-east-1"}, nil)
+	server := NewServer(&failingSecondPassCalculator{}, "0.1.0")
+	for _, resource := range []*pulumirpc.AnalyzerResource{template, group} {
+		_, err := server.Analyze(context.Background(), &pulumirpc.AnalyzeRequest{
+			Type: resource.GetType(), Urn: resource.GetUrn(), Properties: resource.GetProperties(),
+		})
+		require.NoError(t, err)
+	}
+
+	resp, err := server.AnalyzeStack(context.Background(), &pulumirpc.AnalyzeStackRequest{
+		Resources: []*pulumirpc.AnalyzerResource{template, group},
+	})
+	require.NoError(t, err)
+	require.Len(t, resp.GetDiagnostics(), 1, "no corrected diagnostic for a failed second pricing")
+	assert.Contains(t, resp.GetDiagnostics()[0].GetMessage(), "$20.00 USD (2 resources analyzed)")
+}

@@ -240,3 +240,22 @@ func TestApplyCrossResourceRefsKeepsResolvedTags(t *testing.T) {
 	ApplyCrossResourceRefs(context.Background(), subset)
 	assert.Equal(t, "westeurope", subset[0].Properties["ref.kubernetesClusterId.region"])
 }
+
+func TestResolveInventoryRefsUsesReplacementTarget(t *testing.T) {
+	t.Parallel()
+	oldCluster := referencedCluster(opDeleteReplaced)
+	oldCluster.Properties = map[string]any{"location": "northeurope"}
+	newCluster := referencedCluster(opCreateReplacement)
+	pool := referencedNodePool(DiffOperationCreate, "Standard_D4s_v3", "")
+	inventory := []ResourceDescriptor{oldCluster, newCluster, pool}
+
+	ResolveInventoryRefs(context.Background(), inventory)
+	for _, resource := range inventory {
+		if resource.ID == nodePoolURN {
+			require.NotNil(t, resource.Resolved)
+			assert.Equal(t, "westeurope", resource.Resolved.Plan["ref.kubernetesClusterId.region"])
+		}
+	}
+	tags := RefTagsByID(context.Background(), inventory)
+	assert.Equal(t, "westeurope", tags[nodePoolURN]["ref.kubernetesClusterId.region"])
+}
