@@ -334,9 +334,13 @@ type OverviewRow struct {
 	// ProjectedProperties stores preview-merged properties used for projected
 	// cost calls (deep-merge of old state and new inputs). Actual cost calls
 	// continue to use Properties from current state.
-	ProjectedProperties map[string]any     `json:"projectedProperties,omitempty"`
-	ActualCost          *ActualCostData    `json:"actualCost,omitempty"`
-	ProjectedCost       *ProjectedCostData `json:"projectedCost,omitempty"`
+	ProjectedProperties map[string]any `json:"projectedProperties,omitempty"`
+	// RefTags are the ref.<property>.* tags the row's cross-resource references
+	// resolve to over the whole stack. Projected and baseline pricing send them
+	// with the properties; they are never shown or serialized.
+	RefTags       map[string]any     `json:"-"`
+	ActualCost    *ActualCostData    `json:"actualCost,omitempty"`
+	ProjectedCost *ProjectedCostData `json:"projectedCost,omitempty"`
 	// BaselineProjectedCost captures projected monthly cost using current-state
 	// properties (before pending changes). It is internal to delta math and is
 	// intentionally omitted from serialized output.

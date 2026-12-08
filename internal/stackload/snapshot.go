@@ -2,6 +2,7 @@ package stackload
 
 import (
 	"context"
+	"maps"
 
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/ingest"
@@ -85,13 +86,34 @@ func (s *Snapshot) Rows(ctx context.Context) ([]engine.OverviewRow, error) {
 	if !s.PlanStatus.Loaded {
 		return s.DeployedRows(ctx), nil
 	}
-	return engine.MergeResourcesForOverview(ctx, s.copyState(), s.Steps)
+	rows, err := engine.MergeResourcesForOverview(ctx, s.copyState(), s.Steps)
+	if err != nil {
+		return nil, err
+	}
+	s.ApplyRefTags(ctx, rows)
+	return rows, nil
+}
+
+// ApplyRefTags sets each row's RefTags from references resolved over the whole
+// inventory, the tags an unfiltered cost projected run sends. A row prices
+// alone, so without them its references to other resources would vanish.
+func (s *Snapshot) ApplyRefTags(ctx context.Context, rows []engine.OverviewRow) {
+	applyRefTags(ctx, rows, s.Descriptors())
+}
+
+func applyRefTags(ctx context.Context, rows []engine.OverviewRow, inventory []engine.ResourceDescriptor) {
+	tags := engine.RefTagsByID(ctx, inventory)
+	for i := range rows {
+		rows[i].RefTags = maps.Clone(tags[rows[i].URN])
+	}
 }
 
 // DeployedRows returns overview rows for the deployed state alone, ignoring
 // any loaded preview: the rows a state-only overview starts from.
 func (s *Snapshot) DeployedRows(ctx context.Context) []engine.OverviewRow {
-	return engine.NewRowsFromState(ctx, s.copyState())
+	rows := engine.NewRowsFromState(ctx, s.copyState())
+	applyRefTags(ctx, rows, s.DeployedDescriptors())
+	return rows
 }
 
 func (s *Snapshot) copyState() []engine.StateResource {

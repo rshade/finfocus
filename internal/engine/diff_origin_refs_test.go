@@ -182,3 +182,61 @@ func TestProjectedStackKeepsThePlanPriceWhenRepricingFails(t *testing.T) {
 	assert.NotContains(t, poolCost.Notes, "ERROR:")
 	assert.InDelta(t, 4+1, result.Summary.StackTotal, 1e-9, "the stack total keeps the plan price too")
 }
+
+func projectedRefTags(t *testing.T, resources []ResourceDescriptor) []map[string]string {
+	t.Helper()
+	client := &recordingCostClient{}
+	_, err := New(
+		[]*pluginhost.Client{{Name: "azure", API: client}},
+		nil,
+	).GetProjectedCostDiff(context.Background(), resources)
+	require.NoError(t, err)
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	var tags []map[string]string
+	for _, request := range client.projected {
+		for _, resource := range request.Resources {
+			if resource.ID == nodePoolURN {
+				tags = append(tags, resource.Properties)
+			}
+		}
+	}
+	require.NotEmpty(t, tags)
+	return tags
+}
+
+func TestResolveInventoryRefsSurvivesFiltering(t *testing.T) {
+	t.Parallel()
+	pool := referencedNodePool(DiffOperationCreate, "Standard_D4s_v3", "")
+	cluster := referencedCluster(DiffOperationCreate)
+	inventory := []ResourceDescriptor{pool, cluster}
+
+	unfiltered := projectedRefTags(t, inventory)
+
+	filteredOnly := projectedRefTags(t, []ResourceDescriptor{pool})
+	assert.Empty(t, filteredOnly[0]["ref.kubernetesClusterId.region"], "a filtered slice alone loses the reference")
+
+	ResolveInventoryRefs(context.Background(), inventory)
+	filtered := projectedRefTags(t, []ResourceDescriptor{inventory[0]})
+	assert.Equal(t, unfiltered, filtered, "filtering must not change what a priced row sends")
+	assert.Equal(t, "westeurope", filtered[0]["ref.kubernetesClusterId.region"])
+}
+
+func TestResolveInventoryRefsLeavesReferenceFreeInventoryAlone(t *testing.T) {
+	t.Parallel()
+	resources := []ResourceDescriptor{{Type: "aws:ec2/instance:Instance", ID: "a"}}
+	ResolveInventoryRefs(context.Background(), resources)
+	assert.Nil(t, resources[0].Resolved)
+}
+
+func TestApplyCrossResourceRefsKeepsResolvedTags(t *testing.T) {
+	t.Parallel()
+	pool := referencedNodePool(DiffOperationCreate, "Standard_D4s_v3", "")
+	inventory := []ResourceDescriptor{pool, referencedCluster(DiffOperationCreate)}
+	ResolveInventoryRefs(context.Background(), inventory)
+
+	subset := []ResourceDescriptor{inventory[0]}
+	subset[0].Properties = cloneProperties(inventory[0].Properties)
+	ApplyCrossResourceRefs(context.Background(), subset)
+	assert.Equal(t, "westeurope", subset[0].Properties["ref.kubernetesClusterId.region"])
+}

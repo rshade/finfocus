@@ -36,6 +36,26 @@ URN, to a URN that isn't in the plan, or to a resource that has neither a
 region nor a SKU. Nothing is guessed. The sentinel is never sent as a tag,
 region, or SKU.
 
+## Where references resolve
+
+References resolve against the whole plan, and against the deployed stack
+where one is loaded, before a surface filters or prices anything. Every
+surface sends the same tags an unfiltered `cost projected` run sends:
+
+- `cost projected --filter` prices and shows only the matching rows. A
+  filtered-out launch template or App Service plan is not priced or listed,
+  but the resource that references it keeps its `ref.*` tags.
+- The overview, in the terminal and in `--web`, prices each row on its own and
+  sends that row's tags with its projected and baseline requests. A
+  referenced resource is still priced on its own row, so nothing is counted
+  twice.
+- The analyzer prices one resource per `Analyze` call, before it can see the
+  rest of the stack. When the stack analysis arrives, a resource whose
+  references resolve is priced again with its tags. It then shows two cost
+  lines in the `pulumi preview` output: the first from `Analyze`, and a
+  corrected one. The stack summary and the `maxMonthlyCost` threshold use the
+  corrected price.
+
 ## Region and SKU on the child
 
 The child's own `Sku` is never replaced with the referenced resource's SKU. A

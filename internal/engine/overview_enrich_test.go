@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -1204,4 +1205,41 @@ func TestSetPropertyIfEmpty(t *testing.T) {
 			assert.Equal(t, tt.want, tt.props["k"])
 		})
 	}
+}
+
+type recordingEnricher struct {
+	mockEnricher
+
+	mu       sync.Mutex
+	projects []map[string]any
+}
+
+func (r *recordingEnricher) GetProjectedCostWithErrors(
+	_ context.Context,
+	resources []ResourceDescriptor,
+) (*CostResultWithErrors, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, resource := range resources {
+		r.projects = append(r.projects, resource.Properties)
+	}
+	return &CostResultWithErrors{}, nil
+}
+
+func TestEnrichOverviewRow_SendsRefTags(t *testing.T) {
+	t.Parallel()
+	row := OverviewRow{
+		URN:        "urn:asg",
+		Type:       "aws:autoscaling/group:Group",
+		Status:     StatusActive,
+		Properties: map[string]any{"desiredCapacity": 2},
+		RefTags:    map[string]any{"ref.launchTemplate.sku": "p5.48xlarge"},
+	}
+	eng := &recordingEnricher{}
+	enrichOverviewRow(context.Background(), &row, eng, DateRange{})
+	require.NotEmpty(t, eng.projects)
+	for _, props := range eng.projects {
+		assert.Equal(t, "p5.48xlarge", props["ref.launchTemplate.sku"])
+	}
+	assert.NotContains(t, row.Properties, "ref.launchTemplate.sku")
 }

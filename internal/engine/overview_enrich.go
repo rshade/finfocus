@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -54,14 +55,14 @@ func enrichOverviewRow(ctx context.Context, row *OverviewRow, eng overviewEnrich
 		Type:       row.Type,
 		ID:         row.URN,
 		Provider:   overviewRowProvider(*row),
-		Properties: row.Properties,
+		Properties: propertiesWithRefTags(row.Properties, row.RefTags),
 	}
 	actualResource := actualResourceForRow(*row)
 	projectedResource := ResourceDescriptor{
 		Type:       row.Type,
 		ID:         row.URN,
 		Provider:   resource.Provider,
-		Properties: projectedPropertiesForRow(*row),
+		Properties: propertiesWithRefTags(projectedPropertiesForRow(*row), row.RefTags),
 	}
 
 	// Run enrichment calls concurrently. Each writes to a distinct field on the
@@ -166,6 +167,21 @@ func setPropertyIfEmpty(props map[string]any, key, value string) {
 	if existing, ok := props[key].(string); !ok || existing == "" {
 		props[key] = value
 	}
+}
+
+// propertiesWithRefTags returns props with the row's resolved ref.* tags added.
+// Without tags it returns props itself; with them it returns a copy, so the
+// row's own properties never carry the tags.
+func propertiesWithRefTags(props, tags map[string]any) map[string]any {
+	if len(tags) == 0 {
+		return props
+	}
+	merged := cloneProperties(props)
+	if merged == nil {
+		merged = make(map[string]any, len(tags))
+	}
+	maps.Copy(merged, tags)
+	return merged
 }
 
 func projectedPropertiesForRow(row OverviewRow) map[string]any {

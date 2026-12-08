@@ -169,6 +169,7 @@ type diffPricingPlan struct {
 func planDiffPricing(ctx context.Context, resources []ResourceDescriptor) diffPricingPlan {
 	plan := diffPricingPlan{ops: make([]string, len(resources))}
 	refTags, stackTags := resolveOriginDiffRefTags(ctx, resources)
+	refTags, stackTags = withResolvedRefs(resources, refTags, stackTags)
 	for i, resource := range resources {
 		op := normalizeDiffOperation(resource.Operation)
 		plan.ops[i] = op
@@ -189,6 +190,28 @@ func planDiffPricing(ctx context.Context, resources []ResourceDescriptor) diffPr
 		}
 	}
 	return plan
+}
+
+// withResolvedRefs lets a descriptor's own Resolved tags override what the
+// slice it is priced in resolved to. A filtered slice lacks the targets of its
+// references, so only the tags carried from the whole inventory are right.
+func withResolvedRefs(
+	resources []ResourceDescriptor, refTags, stackTags []map[string]any,
+) ([]map[string]any, []map[string]any) {
+	for i, resource := range resources {
+		resolved := resource.Resolved
+		if resolved == nil {
+			continue
+		}
+		refTags[i] = resolved.Plan
+		if stackTags == nil && !reflect.DeepEqual(resolved.Plan, resolved.Stack) {
+			stackTags = slices.Clone(refTags)
+		}
+		if stackTags != nil {
+			stackTags[i] = resolved.Stack
+		}
+	}
+	return refTags, stackTags
 }
 
 // descriptorForDiff copies resource and swaps in props plus the origin-scoped ref

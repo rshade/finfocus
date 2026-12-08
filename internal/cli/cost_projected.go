@@ -244,6 +244,7 @@ func applyProjectedFilters(
 	audit *auditContext,
 	resources []engine.ResourceDescriptor,
 ) ([]engine.ResourceDescriptor, error) {
+	engine.ResolveInventoryRefs(ctx, resources)
 	filtered, err := ApplyFilters(ctx, resources, params.filter)
 	if err != nil {
 		logging.FromContext(ctx).Error().Ctx(ctx).Err(err).Msg("invalid filter expression")
