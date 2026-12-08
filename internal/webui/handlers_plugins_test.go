@@ -405,3 +405,40 @@ func readOneSSE(t *testing.T, reader *bufio.Reader) sseEvent {
 		return sseEvent{}
 	}
 }
+
+func TestPluginInstallJoinsSessionShutdown(t *testing.T) {
+	t.Parallel()
+	started := make(chan struct{})
+	finished := make(chan struct{})
+	session := NewSession(context.Background(), SessionOptions{
+		PluginPlan: func(_ context.Context, _ string, request PluginPlanRequest) (PluginPlan, error) {
+			return PluginPlan{
+				Action: request.Action, Name: "recorder", Version: "v1.0.0",
+				Repository: "rshade/finfocus", SecurityLevel: "official",
+				ChecksumFile: "present", InCatalog: true,
+			}, nil
+		},
+		PluginInstall: func(ctx context.Context, _ string, _ PluginOperationRequest, _ func(PluginProgress)) error {
+			close(started)
+			<-ctx.Done()
+			time.Sleep(50 * time.Millisecond)
+			close(finished)
+			return ctx.Err()
+		},
+	})
+	server := newRunningServer(t, Options{Session: session})
+	resp := pluginRequest(t, server, http.MethodPost, "/api/plugins/recorder/install",
+		`{"version":"v1.0.0","repository":"rshade/finfocus","securityLevel":"official"}`)
+	require.Equal(t, http.StatusAccepted, resp.StatusCode)
+	<-started
+
+	require.NoError(t, server.Shutdown(context.Background()))
+	select {
+	case <-finished:
+	default:
+		require.FailNow(t, "Shutdown returned while the install was still running")
+	}
+
+	_, _, err := session.beginOperation()
+	require.Error(t, err)
+}

@@ -601,6 +601,19 @@ func (s *Session) Close() {
 	s.workers.Wait()
 }
 
+// beginOperation registers a long-running operation that outlives its
+// request, such as a plugin install, as a session worker so Close joins it.
+// The returned context ends when the session closes. Call done exactly once.
+func (s *Session) beginOperation() (context.Context, func(), error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.ctx.Err() != nil {
+		return nil, nil, errors.New("session closed")
+	}
+	s.workers.Add(1)
+	return s.ctx, s.workers.Done, nil
+}
+
 // beginClose is Close without the join: it refuses new work, cancels running
 // work, and disconnects streams. Calling it again does nothing.
 func (s *Session) beginClose() {
