@@ -38,10 +38,8 @@ Near-Term Vision.*
         looks like the fix; confirm and close*
   - [ ] Add framing and nosniff headers and stop listing static directories
         ([#2296](https://github.com/rshade/finfocus/issues/2296)) [S]
-- [ ] **Overview Scoped Budgets** *(PR #2377 merged 2026-12-05 and fixed
-      #2359; #2362 is still open, so confirm it and close it)*
-  - [ ] Show scoped config budgets in overview and honor `--budget-scope`
-        ([#2362](https://github.com/rshade/finfocus/issues/2362)) [L]
+- [ ] **Overview Scoped Budgets** *(PR #2377 merged 2026-12-05 and shipped
+      #2359 and #2362)*
   - [ ] Group and polish the Overview budget health panel for scoped budgets
         ([#2378](https://github.com/rshade/finfocus/issues/2378)) [M]
         *UX-only `web-ui` follow-up for #2362*
@@ -448,6 +446,8 @@ Near-Term Vision.*
 
 ### 2026-Q4
 
+- [x] #2362 `overview`: show scoped config budgets and honor `--budget-scope`.
+      Closed 2026-12-08. [L]
 - [x] #2452 `ingest`: price Pulumi HCL stacks that emit Terraform-bridged type tokens.
       Closed 2026-12-08. [S]
 - [x] #2454 `analyzer`: price bridged HCL tokens during `pulumi preview`.
