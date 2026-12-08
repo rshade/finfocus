@@ -29,6 +29,9 @@ var (
 	// ErrPreviewFailed indicates pulumi preview returned a non-zero exit code.
 	ErrPreviewFailed = errors.New("pulumi preview failed")
 
+	// ErrConfigFailed indicates pulumi config returned a non-zero exit code.
+	ErrConfigFailed = errors.New("pulumi config failed")
+
 	// ErrExportFailed indicates pulumi stack export returned a non-zero exit code.
 	ErrExportFailed = errors.New("pulumi stack export failed")
 )
@@ -72,4 +75,13 @@ func ExportError(stderr string) error {
 		return fmt.Errorf("%w", ErrExportFailed)
 	}
 	return fmt.Errorf("%w: %s", ErrExportFailed, trimmed)
+}
+
+// ConfigError returns an error wrapping ErrConfigFailed that includes the Pulumi CLI's stderr output.
+func ConfigError(stderr string) error {
+	trimmed := strings.TrimSpace(stderr)
+	if trimmed == "" {
+		return fmt.Errorf("%w", ErrConfigFailed)
+	}
+	return fmt.Errorf("%w: %s", ErrConfigFailed, trimmed)
 }

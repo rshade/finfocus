@@ -32,10 +32,12 @@ FinFocus does not run init. Initialize the directory and configure Terraform acc
 before planning. Saved plan input errors exit 2; plan execution failures exit 1.
 
 Examples:
-  # Single resource estimation
+  # Single resource estimation. An AWS resource needs a region: --region, the
+  # Pulumi project's aws:region, or AWS_REGION.
   finfocus cost estimate --provider aws \
     --resource-type aws:ec2/instance:Instance \
-    --property instanceType=m5.large
+    --property instanceType=m5.large \
+    --region us-east-1
 
   # Plan-based estimation. The selector is a logical name, a full URN, or a type.
   finfocus cost estimate --pulumi-json plan.json \
@@ -66,7 +68,7 @@ finfocus cost estimate [flags]
       --provider string                  Cloud provider (aws, gcp, azure)
       --pulumi-json string               Path to Pulumi preview JSON file
       --pulumi-state string              Path to Pulumi stack export JSON
-      --region string                    Region for cost calculation
+      --region string                    Region for cost calculation (default: project aws:region, then AWS_REGION)
       --resource-type string             Resource type (e.g., aws:ec2/instance:Instance)
       --terraform-plan string            Path to tofu show -json plan output
       --terraform-state string           Path to Terraform state JSON

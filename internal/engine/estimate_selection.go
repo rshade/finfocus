@@ -83,12 +83,13 @@ func (e *Engine) estimateSelectedFallback(
 	}
 	change := modified.Monthly - baseline.Monthly
 	return &EstimateResult{
-		Resource:     request.Resource,
-		Baseline:     baseline,
-		Modified:     modified,
-		TotalChange:  change,
-		Deltas:       buildCostDeltas(request.PropertyOverrides, request.Resource.Properties, change),
-		UsedFallback: true,
+		Resource:       request.Resource,
+		Baseline:       baseline,
+		Modified:       modified,
+		TotalChange:    change,
+		Deltas:         buildCostDeltas(request.PropertyOverrides, request.Resource.Properties, change),
+		UsedFallback:   true,
+		FallbackReason: unimplementedFallbackReason,
 	}, nil
 }
 

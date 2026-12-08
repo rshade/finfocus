@@ -58,6 +58,9 @@ func Redacted(err error) error {
 	if errors.Is(err, pulumi.ErrPreviewFailed) {
 		return pulumi.ErrPreviewFailed
 	}
+	if errors.Is(err, pulumi.ErrConfigFailed) {
+		return pulumi.ErrConfigFailed
+	}
 	return err
 }
 
