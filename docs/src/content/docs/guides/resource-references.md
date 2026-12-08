@@ -38,12 +38,12 @@ region, or SKU.
 
 ## Where references resolve
 
-References resolve against the whole plan, and against the deployed stack
-where one is loaded, before a surface filters or prices anything. Every
-surface sends the same tags an unfiltered `cost projected` run sends:
+References resolve against the whole plan, plus the deployed stack when one is
+loaded. That happens before any command filters or prices anything. Each of
+these sends the same tags an unfiltered `cost projected` run sends:
 
 - `cost projected --filter` prices and shows only the matching rows. A
-  filtered-out launch template or App Service plan is not priced or listed,
+  filtered-out launch template or App Service plan isn't priced or listed,
   but the resource that references it keeps its `ref.*` tags.
 - The overview, in the terminal and in `--web`, prices each row on its own and
   sends that row's tags with its projected and baseline requests. A
