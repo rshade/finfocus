@@ -35,6 +35,9 @@ function bulletList(items) {
 export function mount(container, { api, navigate, stream }) {
   let alive = true, version = 0, policyVersion = 0, queryAbort, policyAbort;
   let waitingQuery = false, waitingPolicy = false;
+  // The payload each request sent. An automatic retry reuses it, so edits made
+  // while the request waited never change what the user submitted.
+  let queryPayload, policyPayload;
   const heading = el('h2', { tabindex: '-1', text: 'Cluster' });
   const intro = el('p', { class: 'cluster-intro', text: 'Kubernetes cost allocation, the same as finfocus cost cluster. A policy file you choose is read in this browser and sent as text.' });
   const error = el('p', { id: 'cluster-error', class: 'error-banner', role: 'alert' }); error.hidden = true;
@@ -221,7 +224,8 @@ export function mount(container, { api, navigate, stream }) {
     error.hidden = true; clearResults();
     setStatus('loading', 'Running allocation…'); groupTable.setAttribute('aria-busy', 'true');
     try {
-      const query = await buildQuery();
+      const query = retry && queryPayload ? queryPayload : await buildQuery();
+      queryPayload = query;
       if (!alive || current !== version) return;
       const doc = await api.post('/api/cluster/query', query, { signal });
       if (!alive || current !== version) return;
@@ -270,11 +274,15 @@ export function mount(container, { api, navigate, stream }) {
     policyFacts.replaceChildren(); policyText.textContent = '';
     policyMessage('loading', 'Loading policy…');
     try {
-      const query = {};
-      const chosen = allocator.value.trim();
-      if (chosen) query.allocator = chosen;
-      const policy = await readPolicy();
-      if (policy !== undefined) query.policy = policy;
+      let query = retry ? policyPayload : undefined;
+      if (!query) {
+        query = {};
+        const chosen = allocator.value.trim();
+        if (chosen) query.allocator = chosen;
+        const policy = await readPolicy();
+        if (policy !== undefined) query.policy = policy;
+      }
+      policyPayload = query;
       if (!alive || current !== policyVersion) return;
       const doc = await api.post('/api/cluster/policy', query, { signal });
       if (!alive || current !== policyVersion) return;

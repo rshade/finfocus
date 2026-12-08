@@ -320,3 +320,38 @@ test('the policy panel explains unavailable and shows a 400 as written', async (
   assert.equal(panel.querySelector('.cluster-policy-status').textContent, 'policy: unknown field "idel"');
   assert.equal(t.field('cluster-error').hidden, true, 'a policy failure stays in the panel');
 });
+
+test('an automatic retry sends the submitted query, not fields edited while it waited', async () => {
+  const handlers = new Map();
+  const stream = { on(name, fn) { handlers.set(name, fn); return () => {}; } };
+  const t = await setup({ stream });
+  await t.submit({ 'cluster-namespace': 'prod' });
+  assert.equal(t.calls[0].body.namespace, 'prod');
+  await t.fail(t.calls[0], apiError(503, 'not_ready', 'cluster data is loading'));
+  t.field('cluster-namespace').value = 'dev';
+  handlers.get('ready')();
+  await flush(); await flush();
+  assert.equal(t.calls.length, 2);
+  assert.equal(t.calls[1].body.namespace, 'prod');
+  await t.answer(t.calls[1], report());
+  await t.submit();
+  assert.equal(t.calls[2].body.namespace, 'dev', 'a new submit reads the form again');
+});
+
+test('a policy retry sends the allocator chosen when the panel opened', async () => {
+  const handlers = new Map();
+  const stream = { on(name, fn) { handlers.set(name, fn); return () => {}; } };
+  const t = await setup({ stream });
+  t.field('cluster-allocator').value = 'alpha';
+  const panel = t.container.querySelector('.cluster-policy');
+  panel.open = true;
+  panel.dispatch('toggle');
+  await flush(); await flush();
+  assert.equal(t.calls[0].body.allocator, 'alpha');
+  await t.fail(t.calls[0], apiError(503, 'not_ready', 'cluster data is loading'));
+  t.field('cluster-allocator').value = 'beta';
+  handlers.get('ready')();
+  await flush(); await flush();
+  assert.equal(t.calls[1].path, '/api/cluster/policy');
+  assert.equal(t.calls[1].body.allocator, 'alpha');
+});
