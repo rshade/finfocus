@@ -49,27 +49,61 @@ func TestResolveEstimateRegion_Order(t *testing.T) {
 
 	params := awsParams()
 	params.Region = "flag-region"
-	assert.Equal(t, "flag-region", resolveEstimateRegion(context.Background(), "", params))
+	assert.Equal(t, "flag-region", mustResolve(t, params))
 	assert.False(t, runner.ran, "--region wins without asking Pulumi")
 
 	params.Region = ""
-	assert.Equal(t, "project-region", resolveEstimateRegion(context.Background(), "", params))
+	assert.Equal(t, "project-region", mustResolve(t, params))
 
 	runner.out = `{}`
-	assert.Equal(t, "env-region", resolveEstimateRegion(context.Background(), "", params))
+	assert.Equal(t, "env-region", mustResolve(t, params))
 
 	t.Setenv("AWS_REGION", "")
-	assert.Equal(t, "env-default", resolveEstimateRegion(context.Background(), "", params))
+	assert.Equal(t, "env-default", mustResolve(t, params))
 
 	t.Setenv("AWS_DEFAULT_REGION", "")
-	assert.Empty(t, resolveEstimateRegion(context.Background(), "", params))
+	assert.Empty(t, mustResolve(t, params))
 }
 
-func TestResolveEstimateRegion_ConfigFailureFallsToEnvironment(t *testing.T) {
+func TestResolveEstimateRegion_ConfigFailureWarnsAndFallsToEnvironment(t *testing.T) {
 	t.Setenv("AWS_REGION", "env-region")
 	inPulumiProject(t, &configRunner{err: errors.New("exit status 255")})
 
-	assert.Equal(t, "env-region", resolveEstimateRegion(context.Background(), "", awsParams()))
+	var warnings bytes.Buffer
+	region, err := resolveEstimateRegion(context.Background(), &warnings, "", awsParams())
+	require.NoError(t, err)
+	assert.Equal(t, "env-region", region.Value)
+	assert.Contains(t, warnings.String(), "warning: could not read aws:region")
+}
+
+func TestResolveEstimateRegion_ExplicitStackFailureIsAValidationError(t *testing.T) {
+	t.Setenv("AWS_REGION", "env-region")
+	inPulumiProject(t, &configRunner{err: errors.New("exit status 255")})
+
+	var warnings bytes.Buffer
+	_, err := resolveEstimateRegion(context.Background(), &warnings, "nope", awsParams())
+	require.Error(t, err)
+	assert.Equal(t, ax.ExitValidation, ax.ErrorExitCode(err))
+	assert.Contains(t, err.Error(), `stack "nope"`)
+	assert.Empty(t, warnings.String())
+}
+
+func TestResolveEstimateRegion_SecretProjectRegionIsReported(t *testing.T) {
+	t.Setenv("AWS_REGION", "")
+	t.Setenv("AWS_DEFAULT_REGION", "")
+	inPulumiProject(t, &configRunner{out: `{"aws:region":{"value":"eu-west-1","secret":true}}`})
+
+	region, err := resolveEstimateRegion(context.Background(), &bytes.Buffer{}, "", awsParams())
+	require.NoError(t, err)
+	assert.Empty(t, region.Value)
+	assert.True(t, region.Secret)
+}
+
+func mustResolve(t *testing.T, params CostEstimateParams) string {
+	t.Helper()
+	region, err := resolveEstimateRegion(context.Background(), &bytes.Buffer{}, "", params)
+	require.NoError(t, err)
+	return region.Value
 }
 
 func TestResolveEstimateRegion_OutsideProject(
@@ -80,7 +114,7 @@ func TestResolveEstimateRegion_OutsideProject(
 	t.Cleanup(pulumidetect.SetRunnerForTest(runner))
 	t.Chdir(t.TempDir())
 
-	assert.Equal(t, "env-region", resolveEstimateRegion(context.Background(), "", awsParams()))
+	assert.Equal(t, "env-region", mustResolve(t, awsParams()))
 	assert.False(t, runner.ran)
 }
 
@@ -92,11 +126,11 @@ func TestResolveEstimateRegion_NonAWSIgnoresAWSSources(
 	inPulumiProject(t, runner)
 
 	params := CostEstimateParams{Provider: "azure", ResourceType: "azure:compute/virtualMachine:VirtualMachine"}
-	assert.Empty(t, resolveEstimateRegion(context.Background(), "", params))
+	assert.Empty(t, mustResolve(t, params))
 	assert.False(t, runner.ran)
 
 	params.Region = "eastus"
-	assert.Equal(t, "eastus", resolveEstimateRegion(context.Background(), "", params))
+	assert.Equal(t, "eastus", mustResolve(t, params))
 }
 
 func unpricedResult(message string) *engine.EstimateResult {
@@ -123,12 +157,12 @@ func TestUnpricedEstimateError(t *testing.T) {
 	t.Run("priced result is not an error", func(t *testing.T) {
 		t.Parallel()
 		result := &engine.EstimateResult{Modified: &engine.CostResult{Monthly: 60}}
-		require.NoError(t, unpricedEstimateError(context.Background(), true, result, awsParams(), ""))
+		require.NoError(t, unpricedEstimateError(context.Background(), result, awsParams(), estimateRegion{}))
 	})
 
 	t.Run("missing AWS region exits 2 and names the sources", func(t *testing.T) {
 		t.Parallel()
-		err := unpricedEstimateError(context.Background(), true, unpricedResult(declined), awsParams(), "")
+		err := unpricedEstimateError(context.Background(), unpricedResult(declined), awsParams(), estimateRegion{})
 		require.Error(t, err)
 		assert.Equal(t, ax.ExitValidation, ax.ErrorExitCode(err))
 		out := envelope(t, err)
@@ -136,21 +170,27 @@ func TestUnpricedEstimateError(t *testing.T) {
 		for _, source := range []string{"--region", "aws:region", "AWS_REGION", "AWS_DEFAULT_REGION"} {
 			assert.Contains(t, out["message"], source)
 		}
-		assert.NotContains(t, out["message"], "plugin response", "machine output carries it as a field")
+		assert.NotContains(t, out["message"], "plugin response", "the plugin text is a field, not message text")
 		assert.Equal(t, map[string]any{"plugin_response": declined}, out["context"])
 	})
 
-	t.Run("human message carries the plugin response", func(t *testing.T) {
+	t.Run("a secret project region says so instead of asking for it", func(t *testing.T) {
 		t.Parallel()
-		err := unpricedEstimateError(context.Background(), false, unpricedResult(declined), awsParams(), "")
+		err := unpricedEstimateError(
+			context.Background(), unpricedResult(declined), awsParams(), estimateRegion{Secret: true},
+		)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "plugin response: "+declined)
+		assert.Equal(t, ax.ExitValidation, ax.ErrorExitCode(err))
+		message, _ := envelope(t, err)["message"].(string)
+		assert.Contains(t, message, "Pulumi secret")
+		assert.Contains(t, message, "--region")
+		assert.NotContains(t, message, "set aws:region in the Pulumi project config")
 	})
 
 	t.Run("a plugin that cannot price with a region exits 1", func(t *testing.T) {
 		t.Parallel()
 		err := unpricedEstimateError(
-			context.Background(), true, unpricedResult("unsupported type"), awsParams(), "us-east-1",
+			context.Background(), unpricedResult("unsupported type"), awsParams(), estimateRegion{Value: "us-east-1"},
 		)
 		require.Error(t, err)
 		assert.Equal(t, ax.ExitInternal, ax.ErrorExitCode(err))
@@ -162,7 +202,12 @@ func TestUnpricedEstimateError(t *testing.T) {
 	t.Run("a non-AWS estimate without a region is the plugin's failure", func(t *testing.T) {
 		t.Parallel()
 		params := CostEstimateParams{Provider: "azure", ResourceType: "azure:compute/vm:VM"}
-		err := unpricedEstimateError(context.Background(), true, unpricedResult("location required"), params, "")
+		err := unpricedEstimateError(
+			context.Background(),
+			unpricedResult("location required"),
+			params,
+			estimateRegion{},
+		)
 		require.Error(t, err)
 		assert.Equal(t, ax.ExitInternal, ax.ErrorExitCode(err))
 	})

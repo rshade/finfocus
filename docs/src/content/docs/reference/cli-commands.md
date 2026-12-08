@@ -481,8 +481,10 @@ The command supports two mutually exclusive modes:
   `AWS_DEFAULT_REGION`. With none of them and a plugin that can't price
   without one, the command exits 2 and names these sources
 - If the plugin can't price the resource for another reason, the command exits
-  1. The error shows the plugin's message, as the `plugin_response` field of
-  the JSON error with `--format json`
+  1. Either error shows the plugin's message in the `plugin_response` field of
+  the JSON error on stderr
+- With `--stack`, a Pulumi project whose config can't be read for that stack
+  exits 2. Without it, a warning prints on stderr and the environment is used
 
 ```bash
 finfocus cost estimate --provider aws \

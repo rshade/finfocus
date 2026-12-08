@@ -72,6 +72,7 @@ func TestRedactedDropsPulumiOutput(t *testing.T) {
 		{"wrapped plan error", fmt.Errorf("web preview: %w", planErr), "loading Pulumi plan: read_failed"},
 		{"bare preview error", fmt.Errorf("x: %w", pulumi.PreviewError(sentinel)), "pulumi preview failed"},
 		{"canceled plan", canceledPlan, "loading Pulumi plan: read_failed"},
+		{"bare config error", fmt.Errorf("x: %w", pulumi.ConfigError(sentinel)), "pulumi config failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

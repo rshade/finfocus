@@ -434,9 +434,12 @@ func executeSingleResourceEstimate(
 		Properties: map[string]any{},
 	}
 
-	region := resolveEstimateRegion(ctx, stackFlagName(cmd), params)
-	if region != "" {
-		resource.Properties["region"] = region
+	region, regionErr := resolveEstimateRegion(ctx, cmd.ErrOrStderr(), stackFlagName(cmd), params)
+	if regionErr != nil {
+		return regionErr
+	}
+	if region.Value != "" {
+		resource.Properties["region"] = region.Value
 	}
 
 	// Open plugins
@@ -470,7 +473,6 @@ func executeSingleResourceEstimate(
 
 	if unpricedErr := unpricedEstimateError(
 		ctx,
-		machineOutputRequested(cmd),
 		result,
 		params,
 		region,

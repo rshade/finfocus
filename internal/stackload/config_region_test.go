@@ -34,7 +34,7 @@ func TestConfigRegionFromJSON(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := configRegionFromJSON([]byte(tt.json), tt.pkg)
+			got, _, err := configRegionFromJSON([]byte(tt.json), tt.pkg)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
@@ -44,7 +44,7 @@ func TestConfigRegionFromJSON(t *testing.T) {
 func TestConfigRegionFromJSON_Malformed(t *testing.T) {
 	t.Parallel()
 
-	_, err := configRegionFromJSON([]byte(`not json`), "aws")
+	_, _, err := configRegionFromJSON([]byte(`not json`), "aws")
 	require.Error(t, err)
 }
 
@@ -62,13 +62,35 @@ func TestConfigRegion(t *testing.T) { //nolint:paralleltest // swaps the package
 	runner := &configRunner{out: `{"aws:region":{"value":"us-west-2","secret":false}}`}
 	t.Cleanup(pulumi.SetRunnerForTest(runner))
 
-	region, err := ConfigRegion(context.Background(), "/proj", "", "aws:ec2/instance:Instance")
+	region, _, err := ConfigRegion(context.Background(), "/proj", "", "aws:ec2/instance:Instance")
 	require.NoError(t, err)
 	assert.Equal(t, "us-west-2", region)
 	assert.Equal(t, 1, runner.calls)
 
-	region, err = ConfigRegion(context.Background(), "/proj", "", "azure:compute/vm:VM")
+	region, _, err = ConfigRegion(context.Background(), "/proj", "", "azure:compute/vm:VM")
 	require.NoError(t, err)
 	assert.Empty(t, region)
 	assert.Equal(t, 1, runner.calls, "a non-AWS type never runs pulumi")
+}
+
+func TestConfigRegionFromJSON_ReportsSecret(t *testing.T) {
+	t.Parallel()
+
+	region, secret, err := configRegionFromJSON([]byte(`{"aws:region":{"value":"eu-west-1","secret":true}}`), "aws")
+	require.NoError(t, err)
+	assert.Empty(t, region)
+	assert.True(t, secret)
+
+	_, secret, err = configRegionFromJSON([]byte(`{"aws:region":{"value":"eu-west-1","secret":false}}`), "aws")
+	require.NoError(t, err)
+	assert.False(t, secret)
+
+	_, secret, err = configRegionFromJSON(
+		[]byte(
+			`{"aws:region":{"value":"a","secret":true},"aws-native:region":{"value":"b","secret":false}}`,
+		),
+		"aws-native",
+	)
+	require.NoError(t, err)
+	assert.False(t, secret, "aws-native reads its own key")
 }
