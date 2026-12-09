@@ -78,6 +78,7 @@ Projection commands accept --terraform-plan for saved show -json output and
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			suppressAuxOutput := suppressAuxiliaryOutput(cmd, args)
 			cmd.SetContext(contextWithSuppressAuxOutput(cmd.Context(), suppressAuxOutput))
+			cmd.SetContext(contextWithNoPluginsHint(cmd, suppressAuxOutput))
 
 			// Validate cache-ttl is non-negative (negative values cause undefined cache expiry behavior)
 			cacheTTL, _ := cmd.Flags().GetInt("cache-ttl")
