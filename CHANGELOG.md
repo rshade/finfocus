@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.15](https://github.com/rshade/finfocus/compare/v0.5.14...v0.5.15) (2026-12-09)
+
+
+### Fixed
+
+* **analyzer:** price AWS resources in the region their provider configures ([#2468](https://github.com/rshade/finfocus/issues/2468)) ([bc7b464](https://github.com/rshade/finfocus/commit/bc7b464ae670cea2b98d512f649e25ff9f1d9e7c))
+* **cli:** a plugin without resolve_resource_types no longer hides one that has it ([#2478](https://github.com/rshade/finfocus/issues/2478)) ([988e50f](https://github.com/rshade/finfocus/commit/988e50f2f0478f125439b89167142c9b0fa49162)), closes [#2469](https://github.com/rshade/finfocus/issues/2469)
+* **cli:** explain an unpriced cost estimate and resolve its region ([#2467](https://github.com/rshade/finfocus/issues/2467)) ([6817f4e](https://github.com/rshade/finfocus/commit/6817f4e19b09a5fae10c9406be8caba66aeaadb7))
+* **cli:** hint at finfocus setup when no plugins are installed ([#2472](https://github.com/rshade/finfocus/issues/2472)) ([9566443](https://github.com/rshade/finfocus/commit/95664433fe8fd80539817803f3b19a3cdfb051bb))
+* **engine:** resolve cross-resource references against the whole plan on every surface ([#2461](https://github.com/rshade/finfocus/issues/2461)) ([cb985cf](https://github.com/rshade/finfocus/commit/cb985cf68b0c4ed195e34a7a6b9e55d1187043d4))
+* **webui:** add framing and nosniff headers and stop listing static directories ([#2460](https://github.com/rshade/finfocus/issues/2460)) ([42a426c](https://github.com/rshade/finfocus/commit/42a426c5ab81afb1f8584b3d01f35f7dc75543dd))
+* **webui:** join running plugin operations on shutdown ([e08747d](https://github.com/rshade/finfocus/commit/e08747d5a0f89a14f5c203467534bce4aa67bc02)), closes [#2294](https://github.com/rshade/finfocus/issues/2294)
+
+
+### Documentation
+
+* describe the pages that search results already show ([#2457](https://github.com/rshade/finfocus/issues/2457)) ([11d78d8](https://github.com/rshade/finfocus/commit/11d78d8ee74dc21ff8a46893afc580062d8f5639))
+* **plugins:** say which commands read the plugin manifest ([#2470](https://github.com/rshade/finfocus/issues/2470)) ([a05d464](https://github.com/rshade/finfocus/commit/a05d464663e9c4f0964114583173c590ac7c2b6e))
+* **release:** link the finfocus.dev docs from every release ([#2464](https://github.com/rshade/finfocus/issues/2464)) ([e17ffea](https://github.com/rshade/finfocus/commit/e17ffeabe9a68b3deca150bb36458982901a219c))
+* **roadmap:** realign milestones after v0.5.14 ([#2458](https://github.com/rshade/finfocus/issues/2458)) ([b349fc4](https://github.com/rshade/finfocus/commit/b349fc408542c0e8f5cd67872f28dd5ae10dba26))
+* **roadmap:** sync after the v0.5.15 stack ([#2466](https://github.com/rshade/finfocus/issues/2466)) ([7d351a3](https://github.com/rshade/finfocus/commit/7d351a376f080ec469da53ddc9c4bcb91e7b3bec))
+
 ## [0.5.14](https://github.com/rshade/finfocus/compare/v0.5.13...v0.5.14) (2026-12-08)
 
 
