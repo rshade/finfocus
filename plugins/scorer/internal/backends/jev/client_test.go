@@ -29,6 +29,7 @@ func newClient(t *testing.T, srv *httptest.Server, mutate func(*jev.Config)) *je
 	cfg := jev.Config{
 		BaseURL:    srv.URL,
 		APIKey:     testKey,
+		HTTPClient: srv.Client(),
 		Timeout:    2 * time.Second,
 		MaxRetries: 3,
 		Sleep:      func(context.Context, time.Duration) error { return nil },
@@ -359,11 +360,15 @@ func TestClient_RetriesConnectionFailures(t *testing.T) {
 func TestClient_ConnectionFailureExhausted(t *testing.T) {
 	t.Parallel()
 
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	c := newClient(t, srv, func(cfg *jev.Config) { cfg.MaxRetries = 1 })
-	srv.Close()
+	// A privileged port nothing listens on: a closed ephemeral listener's port
+	// can be reused by a parallel test's server.
+	c, err := jev.New(jev.Config{
+		BaseURL: "http://127.0.0.1:2", APIKey: testKey, MaxRetries: 1,
+		Sleep: func(context.Context, time.Duration) error { return nil },
+	})
+	require.NoError(t, err)
 
-	_, err := c.SystemOne(t.Context(), sampleRequest())
+	_, err = c.SystemOne(t.Context(), sampleRequest())
 	var apiErr *jev.APIError
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, jev.KindUnavailable, apiErr.Kind)
