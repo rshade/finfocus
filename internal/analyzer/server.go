@@ -275,7 +275,7 @@ func (s *Server) Analyze(
 		Type:       resourceType,
 		ID:         resourceID,
 		Provider:   extractProviderFromRequest(req),
-		Properties: structToMap(req.GetProperties()),
+		Properties: withProviderRegion(structToMap(req.GetProperties()), resourceType, req.GetProvider()),
 	}
 
 	if s.typeResolver != nil {

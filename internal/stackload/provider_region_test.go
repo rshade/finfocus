@@ -499,7 +499,7 @@ func TestProviderRegionRejectedInputDoesNotFallBackToOutput(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := awsProviderRegion("pulumi:providers:aws", tc.inputs, map[string]any{"region": "us-east-1"})
+			got := AWSProviderRegion("pulumi:providers:aws", tc.inputs, map[string]any{"region": "us-east-1"})
 			assert.Equal(t, tc.want, got)
 		})
 	}
