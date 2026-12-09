@@ -177,7 +177,7 @@ jobs:
       - name: Install gh-aw
         uses: github/gh-aw-actions/setup-cli@77d9990c6365a3aec005be071518ac236abafce5 # v1.4.8
         with:
-          version: v1.2.2
+          version: v1.4.8
 
       - name: Run operation
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -312,7 +312,7 @@ jobs:
       - name: Install gh-aw
         uses: github/gh-aw-actions/setup-cli@77d9990c6365a3aec005be071518ac236abafce5 # v1.4.8
         with:
-          version: v1.2.2
+          version: v1.4.8
 
       - name: Create missing labels
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -358,7 +358,7 @@ jobs:
       - name: Install gh-aw
         uses: github/gh-aw-actions/setup-cli@77d9990c6365a3aec005be071518ac236abafce5 # v1.4.8
         with:
-          version: v1.2.2
+          version: v1.4.8
 
       - name: Restore activity report logs cache
         id: activity_report_logs_cache
@@ -463,7 +463,7 @@ jobs:
       - name: Install gh-aw
         uses: github/gh-aw-actions/setup-cli@77d9990c6365a3aec005be071518ac236abafce5 # v1.4.8
         with:
-          version: v1.2.2
+          version: v1.4.8
 
       - name: Restore forecast report logs cache
         id: forecast_report_logs_cache
@@ -592,7 +592,7 @@ jobs:
       - name: Install gh-aw
         uses: github/gh-aw-actions/setup-cli@77d9990c6365a3aec005be071518ac236abafce5 # v1.4.8
         with:
-          version: v1.2.2
+          version: v1.4.8
 
       - name: Validate workflows and file issue on findings
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
