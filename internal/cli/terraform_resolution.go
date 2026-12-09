@@ -131,8 +131,8 @@ func resolveTypesViaPlugins(
 	}
 
 	for provider, types := range byProvider {
-		client := findClientForProvider(clients, provider)
-		if client == nil || !client.HasCapability(capabilityResolveResourceTypes) {
+		client := findResolverForProvider(clients, provider)
+		if client == nil {
 			log.Debug().Ctx(ctx).Str("provider", provider).Int("type_count", len(types)).
 				Msg("no plugin with resolve_resource_types capability; using raw terraform types")
 			continue
@@ -274,11 +274,13 @@ func uniqueTerraformTypes(resources []engine.ResourceDescriptor) []string {
 	return out
 }
 
-// findClientForProvider returns the first plugin client whose declared
-// supported providers match the given provider, or nil.
-func findClientForProvider(clients []*pluginhost.Client, provider string) *pluginhost.Client {
+// findResolverForProvider returns the first plugin client that advertises
+// resolve_resource_types and declares the given provider, or nil. The
+// capability is checked first: a plugin that supports the provider but cannot
+// resolve types (aws-ce sorts before aws-public) must not hide one that can.
+func findResolverForProvider(clients []*pluginhost.Client, provider string) *pluginhost.Client {
 	for _, c := range clients {
-		if c == nil || c.Metadata == nil {
+		if c == nil || c.Metadata == nil || !c.HasCapability(capabilityResolveResourceTypes) {
 			continue
 		}
 		for _, sp := range c.Metadata.SupportedProviders {

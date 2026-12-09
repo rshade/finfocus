@@ -136,6 +136,34 @@ func TestResolveResourceTypes_FallbackNoCapability(t *testing.T) {
 	assert.Equal(t, "aws_s3_bucket", out[1].Type)
 }
 
+// Clients are sorted by install name, so aws-ce, which does not resolve types,
+// comes before aws-public, which does. The first match must not hide the second.
+func TestResolveResourceTypes_SkipsProviderMatchWithoutCapability(t *testing.T) {
+	t.Parallel()
+
+	billing := &stubResolverClient{resp: &pbc.ResolveResourceTypesResponse{}}
+	resolver := &stubResolverClient{resp: &pbc.ResolveResourceTypesResponse{
+		Mappings: map[string]*pbc.ResourceTypeMapping{
+			"aws_instance": {PulumiToken: "aws:ec2/instance:Instance", Supported: true},
+		},
+	}}
+	clients := []*pluginhost.Client{
+		newResolverTestClient(false, billing),
+		newResolverTestClient(true, resolver),
+	}
+	resources := []engine.ResourceDescriptor{
+		{Type: "aws_instance", ID: "aws_instance.web", Provider: "aws"},
+		{Type: "aws:index/instance:Instance", ID: "web", Provider: "aws"},
+	}
+
+	out := resolveResourceTypes(context.Background(), clients, nil, resources)
+
+	assert.Equal(t, 0, billing.calls)
+	assert.Equal(t, 1, resolver.calls)
+	assert.Equal(t, "aws:ec2/instance:Instance", out[0].Type)
+	assert.Equal(t, "aws:ec2/instance:Instance", out[1].Type)
+}
+
 func TestResolveResourceTypes_PulumiTokensUntouched(t *testing.T) {
 	t.Parallel()
 
