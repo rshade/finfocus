@@ -81,9 +81,11 @@ Registry. This is the initial state for all plugins.
 
 ### 2. Discovered
 
-The Registry has scanned the plugin directory and found an executable
-binary. It skips a version directory whose binary is missing or isn't
-executable. Discovery never reads `plugin.manifest.json`.
+The Registry has scanned the plugin directory and picked a binary for each
+version directory. It tries the region binary that `plugin.metadata.json`
+names, then `finfocus-plugin-<name>`, then `<name>`, then any other
+executable file. It skips a version directory with no executable file.
+Discovery never reads `plugin.manifest.json`.
 
 **Registry Operations:**
 
@@ -196,9 +198,9 @@ When a plugin fails, the Plugin Host behavior depends on the error category:
 ## Plugin Validation
 
 A plugin may include an optional manifest, `plugin.manifest.json`, next to
-its binary. `finfocus plugin validate` checks it for every installed version.
-The **Validate** button on the dashboard's Plugins page checks it for the
-newest version before it starts the plugin:
+its binary. `finfocus plugin validate` checks it for every version that
+discovery lists. The **Validate** button on the dashboard's Plugins page checks
+it for the newest listed version before it starts the plugin:
 
 ```json
 {
@@ -212,8 +214,8 @@ newest version before it starts the plugin:
 
 **Validation Rules:**
 
-- Discovery has already skipped a missing or non-executable binary. These
-  checks cover the manifest
+- Discovery skips a version directory with no executable file, so neither
+  check reads that version's manifest
 - A manifest name must match the plugin directory name
 - A manifest version must match the version directory. One leading `v` on
   either side is ignored, so `0.1.2` matches `v0.1.2`
