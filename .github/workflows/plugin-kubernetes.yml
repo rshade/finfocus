@@ -1,0 +1,30 @@
+name: Plugin kubernetes
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths: &paths
+      - plugins/kubernetes/**
+      - Makefile
+      - .golangci.yml
+      - .github/workflows/plugin-ci.yml
+      - .github/workflows/plugin-kubernetes.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plugin:
+    name: kubernetes
+    uses: ./.github/workflows/plugin-ci.yml
+    with:
+      plugin: kubernetes

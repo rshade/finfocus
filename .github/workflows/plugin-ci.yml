@@ -1,0 +1,61 @@
+name: Plugin CI
+
+# Reusable checks for one nested plugin module under plugins/. Each plugin has
+# a small plugin-<name>.yml caller that runs this only when its files change.
+
+on:
+  workflow_call:
+    inputs:
+      plugin:
+        description: Directory name under plugins/, such as scorer
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  GOPRIVATE: github.com/rshade/*
+  PLUGIN: ${{ inputs.plugin }}
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: plugins/${{ inputs.plugin }}/go.mod
+          cache: true
+          cache-dependency-path: plugins/${{ inputs.plugin }}/go.sum
+
+      - name: Run tests
+        run: make "test-${PLUGIN}"
+
+      - name: Check go.mod tidy
+        run: go -C "plugins/${PLUGIN}" mod tidy -diff
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: plugins/${{ inputs.plugin }}/go.mod
+          cache: true
+          cache-dependency-path: plugins/${{ inputs.plugin }}/go.sum
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          args: --timeout=5m
+          working-directory: plugins/${{ inputs.plugin }}

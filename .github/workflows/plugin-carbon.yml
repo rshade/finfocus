@@ -1,0 +1,30 @@
+name: Plugin carbon
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths: &paths
+      - plugins/carbon/**
+      - Makefile
+      - .golangci.yml
+      - .github/workflows/plugin-ci.yml
+      - .github/workflows/plugin-carbon.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plugin:
+    name: carbon
+    uses: ./.github/workflows/plugin-ci.yml
+    with:
+      plugin: carbon
