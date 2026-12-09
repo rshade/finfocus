@@ -164,6 +164,71 @@ func TestResolveResourceTypes_SkipsProviderMatchWithoutCapability(t *testing.T) 
 	assert.Equal(t, "aws:ec2/instance:Instance", out[1].Type)
 }
 
+// aws-ce resolves from the aws-public table its go.mod pins, and sorts first.
+// A type its older table lacks, or a failed call, must still reach aws-public.
+func TestResolveResourceTypes_AsksNextResolverForWhatIsLeft(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		first *stubResolverClient
+	}{
+		{
+			name: "first resolver omits a type",
+			first: &stubResolverClient{resp: &pbc.ResolveResourceTypesResponse{
+				Mappings: map[string]*pbc.ResourceTypeMapping{
+					"aws_instance": {PulumiToken: "aws:ec2/instance:Instance", Supported: true},
+				},
+			}},
+		},
+		{
+			name:  "first resolver fails",
+			first: &stubResolverClient{err: errors.New("plugin unavailable")},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			next := &stubResolverClient{resp: &pbc.ResolveResourceTypesResponse{
+				Mappings: map[string]*pbc.ResourceTypeMapping{
+					"aws_instance":  {PulumiToken: "aws:ec2/instance:Instance", Supported: true},
+					"aws_s3_bucket": {PulumiToken: "aws:s3/bucket:Bucket", Supported: true},
+				},
+			}}
+			clients := []*pluginhost.Client{
+				newResolverTestClient(true, tt.first),
+				newResolverTestClient(true, next),
+			}
+
+			out := resolveResourceTypes(context.Background(), clients, nil, tfDescriptors())
+
+			assert.Equal(t, 1, tt.first.calls)
+			assert.Equal(t, 1, next.calls)
+			assert.Equal(t, "aws:ec2/instance:Instance", out[0].Type)
+			assert.Equal(t, "aws:s3/bucket:Bucket", out[1].Type)
+		})
+	}
+}
+
+func TestResolveResourceTypes_StopsWhenEverythingResolved(t *testing.T) {
+	t.Parallel()
+
+	first := &stubResolverClient{resp: &pbc.ResolveResourceTypesResponse{
+		Mappings: map[string]*pbc.ResourceTypeMapping{
+			"aws_instance":  {PulumiToken: "aws:ec2/instance:Instance", Supported: true},
+			"aws_s3_bucket": {PulumiToken: "aws:s3/bucket:Bucket", Supported: true},
+		},
+	}}
+	next := &stubResolverClient{resp: &pbc.ResolveResourceTypesResponse{}}
+	clients := []*pluginhost.Client{newResolverTestClient(true, first), newResolverTestClient(true, next)}
+
+	resolveResourceTypes(context.Background(), clients, nil, tfDescriptors())
+
+	assert.Equal(t, 1, first.calls)
+	assert.Equal(t, 0, next.calls)
+}
+
 func TestResolveResourceTypes_PulumiTokensUntouched(t *testing.T) {
 	t.Parallel()
 

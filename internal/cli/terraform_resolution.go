@@ -110,8 +110,10 @@ func loadCachedTypeMappings(store cache.Cache, tfTypes []string) map[string]cach
 }
 
 // resolveTypesViaPlugins fans out ResolveResourceTypes RPCs to plugins
-// advertising the capability, one call per provider, skipping types already
-// present in mappings. Successful results are stored in mappings and cached.
+// advertising the capability, skipping types already present in mappings.
+// Each provider's types go to its capable plugins in load order; a type one
+// plugin leaves out, or every type after a failed call, goes to the next.
+// Successful results are stored in mappings and cached.
 func resolveTypesViaPlugins(
 	ctx context.Context,
 	clients []*pluginhost.Client,
@@ -131,20 +133,38 @@ func resolveTypesViaPlugins(
 	}
 
 	for provider, types := range byProvider {
-		client := findResolverForProvider(clients, provider)
-		if client == nil {
+		resolvers := resolversForProvider(clients, provider)
+		if len(resolvers) == 0 {
 			log.Debug().Ctx(ctx).Str("provider", provider).Int("type_count", len(types)).
 				Msg("no plugin with resolve_resource_types capability; using raw terraform types")
 			continue
 		}
-		resp, err := callResolveResourceTypes(ctx, client, types)
-		if err != nil {
-			log.Warn().Ctx(ctx).Err(err).Str("plugin", client.Name).Str("provider", provider).
-				Msg("ResolveResourceTypes failed; falling back to raw terraform types")
-			continue
+		remaining := types
+		for _, client := range resolvers {
+			resp, err := callResolveResourceTypes(ctx, client, remaining)
+			if err != nil {
+				log.Warn().Ctx(ctx).Err(err).Str("plugin", client.Name).Str("provider", provider).
+					Msg("ResolveResourceTypes failed; its types go to the next capable plugin, else stay raw")
+				continue
+			}
+			cacheResolvedTypes(ctx, store, remaining, resp, mappings)
+			remaining = unresolvedTypes(remaining, mappings)
+			if len(remaining) == 0 {
+				break
+			}
 		}
-		cacheResolvedTypes(ctx, store, types, resp, mappings)
 	}
+}
+
+// unresolvedTypes returns the types that have no mapping yet, in order.
+func unresolvedTypes(types []string, mappings map[string]cachedTypeMapping) []string {
+	var out []string
+	for _, t := range types {
+		if _, ok := mappings[t]; !ok {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // callResolveResourceTypes makes one RPC under its own deadline and releases
@@ -274,20 +294,22 @@ func uniqueTerraformTypes(resources []engine.ResourceDescriptor) []string {
 	return out
 }
 
-// findResolverForProvider returns the first plugin client that advertises
-// resolve_resource_types and declares the given provider, or nil. The
-// capability is checked first: a plugin that supports the provider but cannot
-// resolve types (aws-ce sorts before aws-public) must not hide one that can.
-func findResolverForProvider(clients []*pluginhost.Client, provider string) *pluginhost.Client {
+// resolversForProvider returns, in load order, the plugin clients that
+// advertise resolve_resource_types and declare the given provider. A plugin
+// that supports the provider but cannot resolve types (aws-ce before its
+// type table, sorted ahead of aws-public) must not hide one that can.
+func resolversForProvider(clients []*pluginhost.Client, provider string) []*pluginhost.Client {
+	var out []*pluginhost.Client
 	for _, c := range clients {
 		if c == nil || c.Metadata == nil || !c.HasCapability(capabilityResolveResourceTypes) {
 			continue
 		}
 		for _, sp := range c.Metadata.SupportedProviders {
 			if router.ProviderMatches(provider, sp) {
-				return c
+				out = append(out, c)
+				break
 			}
 		}
 	}
-	return nil
+	return out
 }
