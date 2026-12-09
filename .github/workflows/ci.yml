@@ -63,15 +63,6 @@ jobs:
         run: |
           go test -v -race ./test/integration/...
 
-      - name: Run kubernetes plugin tests
-        run: make test-kubernetes
-
-      - name: Run scorer plugin tests
-        run: make test-scorer
-
-      - name: Run carbon plugin tests
-        run: make test-carbon
-
       - name: Check overall coverage threshold
         run: |
           chmod +x scripts/check-coverage.sh
@@ -122,27 +113,6 @@ jobs:
         with:
           version: v2.15.0
           args: --timeout=5m
-
-      - name: Run golangci-lint (kubernetes plugin)
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.15.0
-          args: --timeout=5m
-          working-directory: plugins/kubernetes
-
-      - name: Run golangci-lint (scorer plugin)
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.15.0
-          args: --timeout=5m
-          working-directory: plugins/scorer
-
-      - name: Run golangci-lint (carbon plugin)
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.15.0
-          args: --timeout=5m
-          working-directory: plugins/carbon
 
       - name: Check plugin boundaries
         run: make check-plugin-boundaries
@@ -304,15 +274,6 @@ jobs:
             echo "ERROR: Shared dependency versions are out of sync"
             exit 1
           fi
-
-      - name: Check plugins/kubernetes go.mod tidy
-        run: go -C plugins/kubernetes mod tidy -diff
-
-      - name: Check plugins/scorer go.mod tidy
-        run: go -C plugins/scorer mod tidy -diff
-
-      - name: Check plugins/carbon go.mod tidy
-        run: go -C plugins/carbon mod tidy -diff
 
   fuzz:
     name: Fuzz Testing (Smoke)

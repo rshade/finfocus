@@ -401,10 +401,15 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   not add it to `.release-please-manifest.json`: a hand-written `0.1.0` makes
   the first release `0.1.1`. The release PR adds the entry.
 - `release-monorepo-plugin.yml` builds any `<name>-vX.Y.Z` tag from
-  `plugins/<name>/cmd`; a new plugin needs no workflow change. Plugin tag
-  prefixes must not start with `v`.
-- Nested modules must pin the same `finfocus-spec` as the root `go.mod`; CI
-  compares them.
+  `plugins/<name>/cmd`; a new plugin needs no release workflow change. Plugin
+  tag prefixes must not start with `v`.
+- Plugin tests, lint, and `go mod tidy` run in the reusable `plugin-ci.yml`,
+  called by a `plugin-<name>.yml` per plugin that runs only when the plugin's
+  files change. A new plugin needs its own caller (copy `plugin-scorer.yml`)
+  and `test-<name>`/`lint-<name>` Make targets, or CI never tests it.
+- Nested modules must pin the same `finfocus-spec` as the root `go.mod`; the
+  sync step in `ci.yml` compares them. Add a new plugin's `go.mod` to its
+  module list.
 - `k8s.io/kube-openapi` in a nested module must be the version
   `k8s.io/apimachinery` requires; never bump it alone (#2290). `go mod tidy`
   accepts a mismatch, and only a build fails. Renovate is turned off for it.
