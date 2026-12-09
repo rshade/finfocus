@@ -21,7 +21,7 @@ import (
 var historyPluginOpener = defaultHistoryPlugins //nolint:gochecknoglobals // test seam, set only from export_test.go
 
 func defaultHistoryPlugins(ctx context.Context) ([]*pluginhost.Client, func(), error) {
-	return openPlugins(ctx, "", nil)
+	return openPluginsHinting(ctx, "", nil, false)
 }
 
 // newRecommendationsHistoryCmd creates the "history" subcommand for viewing

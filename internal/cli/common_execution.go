@@ -189,9 +189,21 @@ func loadAndMapTerraformResources(
 //   - func(): cleanup function to release plugin resources (never nil).
 //   - error: non-nil if opening plugins failed.
 func openPlugins(ctx context.Context, adapter string, audit *auditContext) ([]*pluginhost.Client, func(), error) {
+	return openPluginsHinting(ctx, adapter, audit, true)
+}
+
+// openPluginsHinting is openPlugins with a switch for the no-plugins setup hint.
+// Commands that work without any plugin turn the hint off.
+func openPluginsHinting(
+	ctx context.Context,
+	adapter string,
+	audit *auditContext,
+	hintWhenEmpty bool,
+) ([]*pluginhost.Client, func(), error) {
 	log := logging.FromContext(ctx)
 
-	clients, cleanup, err := registry.NewDefault().Open(ctx, adapter)
+	reg := registry.NewDefault()
+	clients, cleanup, err := reg.Open(ctx, adapter)
 	if err != nil {
 		log.Error().Ctx(ctx).Err(err).Str("adapter", adapter).Msg("failed to open plugins")
 		if audit != nil {
@@ -205,6 +217,9 @@ func openPlugins(ctx context.Context, adapter string, audit *auditContext) ([]*p
 	log.Debug().Ctx(ctx).Int("plugin_count", len(clients)).Msg("plugins opened")
 	pluginhost.ReplacePluginEnvDigests(clients)
 	warnUnmatchedAdapter(ctx, adapter, clients)
+	if hintWhenEmpty && len(clients) == 0 && adapter == "" {
+		warnIfNoPluginsInstalled(ctx, reg)
+	}
 
 	return clients, cleanup, nil
 }

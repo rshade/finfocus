@@ -488,11 +488,13 @@ aws:ec2/instance:Instance    none    $0.00    USD    No pricing information avai
 
 **Solutions**:
 
-1. **Install pricing plugins**:
+1. **Install pricing plugins**. With no plugin installed, cost commands print
+   `No plugins are installed, so nothing can be priced` on stderr and exit 0.
+   Structured output (`--output json` or `ndjson`) skips the message. Run setup
+   to install the default public plugins:
 
    ```bash
-   # Install appropriate cost plugins
-   # See Plugin System documentation
+   finfocus setup
    ```
 
 2. **Create local pricing specs**:
