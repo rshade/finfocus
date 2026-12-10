@@ -126,8 +126,18 @@ body {
 }
 
 .app-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   font-size: 1.25rem;
   font-weight: 700;
+}
+
+/* The brand guide sets 24px as the smallest height for the full mark. */
+.app-logo {
+  display: block;
+  width: 1.75rem;
+  height: 1.75rem;
 }
 
 /* The view links, Settings, and the status wrap as one group, so when stack

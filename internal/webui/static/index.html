@@ -12,7 +12,13 @@
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
   <header class="app-header">
-    <span class="app-title">FinFocus</span>
+    <span class="app-title">
+      <picture>
+        <source srcset="static/brand-mark-dark.svg" media="(prefers-color-scheme: dark)">
+        <img class="app-logo" src="static/brand-mark-light.svg" alt="" width="28" height="28">
+      </picture>
+      FinFocus
+    </span>
     <span id="stack-label" class="stack-label" hidden></span>
     <div id="stack-tabs" class="stack-tabs" hidden></div>
     <div class="header-end">
