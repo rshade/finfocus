@@ -11,6 +11,13 @@ instances using a pinned [Cloud Carbon Footprint](https://www.cloudcarbonfootpri
 AWS credentials. Core adds carbon to the monetary result while retaining its
 amount, currency, source, and resource count.
 
+The plugin estimates carbon from the resource, not from its price, so it works
+with any cost plugin. It's meant to be the carbon source for every cloud and every
+cost plugin. AWS EC2 is its first coverage. Today it helps most when the plugin
+that prices a resource doesn't report carbon of its own, such as aws-ce or local
+pricing specifications. The aws-public plugin reports its own carbon, and that
+estimate is the one shown for its rows.
+
 ## Install and Run
 
 ```bash

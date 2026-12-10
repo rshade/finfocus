@@ -193,3 +193,80 @@ and documented during implementation planning, before model code is written.
   carbon measurement consumed by the existing equivalency formatter.
 - **SC-005**: All supported inputs work without credentials or network access at
   runtime, and every unsupported-data fixture declines explicitly.
+
+## Addendum: Purpose and Gaps (2026-12-10)
+
+This addendum records the plugin's purpose, which the sections above never
+stated, and what the shipped code still lacks against it. The requirements
+above describe the first delivery and stay as they were.
+
+### Purpose
+
+The carbon plugin is the FinFocus carbon source for every cloud and every cost
+plugin. It estimates a resource's operational emissions from the resource itself
+(provider, type, SKU, and region), never from its price, so it works next to any
+plugin that prices the resource: public price lists (aws-public, azure-public,
+gcp-public), billing data (aws-ce, CloudZero, Vantage), Kubernetes allocation
+(OpenCost, kubernetes), local pricing specifications, or no pricing plugin at all.
+Core adds the estimate to the priced row through the carbon capability and never
+changes the price. The same resource should get the same carbon estimate
+whichever cost plugin a user runs.
+
+AWS EC2 t3, m5, c5, and r5 on projected costs (FR-001) is the first step toward
+that purpose, not its scope.
+
+### How It Got Here
+
+- 2025-12-18: #302 found that "the aws-public plugin already implements carbon
+  footprint calculation" using CCF. Spec 022 uses aws-public as its example of
+  a plugin that returns carbon.
+- 2025-12-20 and 2026-01-04: aws-public adds EC2 carbon, then storage, database,
+  serverless, and embodied carbon (rshade/finfocus-plugin-aws-public#132, #220).
+- 2026-02-17: #688 lists #302 as a reference but calls "a plugin that returns
+  carbon data" the missing piece. Its phases plan more AWS services, then Azure
+  and GCP, then actual carbon from billing data.
+- 2026-10-18: this spec. Its one reason for a separate module is that adding
+  emissions to a pricing plugin "couples the new source to one pricing source".
+  Where it says generic, it means the core enrichment pass. It never names
+  aws-public. PR #1842 merged on 2026-10-19.
+- 2026-10-22: aws-ce adds historical emissions through `GetCarbonEmissions`
+  (rshade/finfocus-plugin-aws-ce#87), which spec 1920 reads separately from this
+  plugin.
+
+### Current Reach
+
+| Pricing source | Effect of this plugin |
+| --- | --- |
+| aws-public | None. aws-public returns its own carbon, and core keeps it. |
+| aws-ce projected costs | Adds carbon for supported EC2 sizes. |
+| Local pricing specifications, or none | Adds carbon; a missing price stays `NO_COST_DATA`. |
+| Any actual-cost view (`cost actual`, CloudZero, Vantage) | None. Core enriches projected rows only. |
+| azure-public, OpenCost, kubernetes | None. Only AWS EC2 is supported. |
+
+As of this date only aws-public and aws-ce report any carbon, and aws-ce only
+through historical emissions, so for every other cost plugin this module is the
+only possible carbon source.
+
+### Gaps
+
+Epic #2509 tracks these.
+
+1. **Other clouds** (#2512). Only AWS is advertised (`Info` lists provider `aws`). The
+   CCF coefficient data also publishes Azure and GCP instance and grid-emission
+   files, so these need data, not a new method.
+2. **Other resource types and sizes** (#2511 for EC2 sizes). Only 34 EC2
+   sizes; no storage, memory, or networking. aws-public reads the full CCF
+   instance file for EC2.
+3. **Actual costs** (#2513). Core calls the carbon pass only from the projected paths
+   (`enrichProjectedCarbon`, `enrichBatchProjectedCarbon`); this spec kept
+   actual-cost semantics out of scope. `ActualCostResult.impact_metrics`
+   already exists in the protocol, so a carbon estimate for an actual-cost
+   window needs core and plugin work, not a protocol change.
+4. **Which estimate wins** (#2510). `enrichProjectedCarbon` returns early when the
+   priced row already carries carbon, so a pricing plugin's own carbon always
+   wins and routing priority between carbon sources is never consulted. The
+   two plugins also model the same instance differently: this module uses CCF
+   processor-group baselines, and aws-public uses CCF per-instance wattages.
+   An aws-public user and an aws-ce user can therefore see different carbon for
+   the same resource, against the purpose above. Whether this module should win,
+   or the user should choose, is an open decision.
