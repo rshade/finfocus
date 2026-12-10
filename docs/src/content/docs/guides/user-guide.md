@@ -898,7 +898,9 @@ finfocus cost projected --pulumi-json plan.json --output json
 ```
 
 **Output**, trimmed. Each resource also carries `adapter`, `hourly`, `notes`, and
-the other cost result fields:
+the other cost result fields. When a plugin reported sustainability metrics
+for a resource's before side, the resource also includes
+`beforeSustainability`, in the plugin's units:
 
 ```text
 {
