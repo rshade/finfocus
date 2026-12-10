@@ -28,8 +28,8 @@ reads it at boot and makes no request to decide.
 *Amended by #2088.* The root page of a single-stack dashboard instead carries
 `<meta name="finfocus-stack" content="dev">` (`webui.Options.StackName`), the
 Pulumi stack `checkWebProjectSource` resolved. Plan files, state files, and
-Terraform carry neither tag. The name is display text for a lone tab and the
-header label, may be org-qualified (`acme/web/dev`), and is never a request
+Terraform carry neither tag. The name is display text for a lone tab (#2508
+removed the header label), may be org-qualified (`acme/web/dev`), and is never a request
 prefix. The lone tab reads its state from the overview snapshot, which gains
 `failed` (`Session.Failed`: the pipeline ended with a recorded failure).
 

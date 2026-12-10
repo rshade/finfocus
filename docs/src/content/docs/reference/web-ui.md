@@ -392,8 +392,8 @@ same engine code path as the CLI flags.
 
 ### Stack tabs
 
-With two or more stacks the header shows the active stack's name and a tab bar
-between the title and the view links. Each tab is one stack, in the order you
+With two or more stacks the header shows a tab bar between the title and the
+view links, and the selected tab is the active stack. Each tab is one stack, in the order you
 gave. Every view (Overview, Cost, Recommendations, and the rest) shows only the
 selected stack's data, with nothing combined across stacks. The address is
 `#/s/<stack>/<view>`. An address with no stack, or an unknown one, opens the
@@ -411,9 +411,8 @@ accessible name. The `failed` and `locked` states also carry a warning sign:
 | `failed` | The stack couldn't load. Its view shows the same safe message a single-stack run shows. Other tabs are unaffected. A failed stack stays failed until you restart the dashboard. |
 | `locked` | The stack is waiting for its passphrase. The prompt appears in that tab and unlocks only that stack. |
 
-With one stack from a Pulumi project, the header names it and the tab bar
-shows it as a single selected tab with the same `loading`, `failed`, and
-`locked` markers.
+With one stack from a Pulumi project, the tab bar shows it as one selected tab
+with the same `loading`, `failed`, and `locked` markers.
 Nothing else changes: the address stays `#/<view>`, and there is nothing to
 switch to. A plan file, a state file, or Terraform shows no tab bar. Whether
 or not there is a tab bar, a stack that's waiting for its passphrase or

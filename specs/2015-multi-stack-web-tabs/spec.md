@@ -131,9 +131,10 @@ accessibility snapshot.
 
 *Amended by #2088 (2026-11-10).* `finfocus --web`, `--web --stack dev`, and the
 TUI hand-off keep the same addresses (`#/<view>`) and loading as before, and now
-name their Pulumi stack in a lone selected tab and the header label, so the page
-always says which stack it prices. The original story kept one stack with no tab
-bar and no new header element.
+name their Pulumi stack in a lone selected tab, so the page always says which
+stack it prices. The original story kept one stack with no tab bar and no new
+header element. #2508 removed the header label that #2088 also added: the tab
+already names the stack.
 
 **Acceptance Scenarios**:
 
@@ -141,7 +142,7 @@ bar and no new header element.
    `#/<view>` and no stack list is requested or offered.
 2. **Given** one stack from a Pulumi project (`--stack dev`, `--stack dev,dev`,
    or the workspace's selected stack), **When** the page loads, **Then** one
-   selected tab and the header name that stack, with the same `loading`,
+   selected tab names that stack, with the same `loading`,
    `failed`, and `locked` markers as a stack tab (#2098). A plan file, a state file, or Terraform shows
    no tab bar.
 3. **Given** `--stack=a,b` with `--pulumi-json`, `--pulumi-state`, or a
@@ -202,7 +203,8 @@ bar and no new header element.
   every failure, including one at start, arrives as a pipeline error on that
   stack's own session and never aborts the server or another stack.
 - **FR-010**: The header MUST show the active stack's name in multi-stack
-  mode.
+  mode. *(Clarified by #2508.)* The selected tab carries the name; the header
+  has no separate stack label, so it names the active stack once.
 - **FR-011**: The tab bar MUST follow the ARIA tablist pattern with Left,
   Right, Home, and End key handling.
 - **FR-012**: Passphrase prompts and answers MUST stay inside the stack that
@@ -212,8 +214,8 @@ bar and no new header element.
   addresses and root-relative behavior, with no stack list request, activation,
   or `/s/<name>/` route. One Pulumi stack (`--stack`, a list that collapses to
   one name, or the workspace's selected stack) MUST be named in the shell
-  (`<meta name="finfocus-stack">`) and shown as one selected tab plus the header
-  label. Its markers MUST follow its own session from the overview stream in the
+  (`<meta name="finfocus-stack">`) and shown as one selected tab (#2508 removed
+  the header label). Its markers MUST follow its own session from the overview stream in the
   `stackState` order (locked, ready, failed), in text and accessible name, and
   use the same markers as a stack tab (#2098): `loading` with no warning glyph,
   `locked` and `failed` with one, and none for `idle` or `ready`. Plan
@@ -233,15 +235,15 @@ bar and no new header element.
 ## Web UI Fit *(mandatory)*
 
 - **Disposition**: Extends the app shell. This feature is the web dashboard
-  work itself: it adds a tab bar and header label and reuses every existing
-  view unchanged under each stack.
+  work itself: it adds a tab bar and reuses every existing view unchanged
+  under each stack.
 - **Web data**: Per-stack results already served by the existing views. The
   only new data is the stack list with load states.
 - **Layout fit**: The tab bar sits in the header between the title and the view
   navigation, built from the existing header slots. Each stack's views fill the
   same heading, controls row, status line, summary strip, and captioned table
   as today.
-- **Additions**: Header stack label; per-tab load state markers, each as text
+- **Additions**: Per-tab load state markers, each as text
   plus an accessible label, not color alone. `failed` and `locked` carry a
   warning glyph; `loading` (#2098) is a quieter progress marker with no glyph,
   and a stack loading behind another tab is polled until it clears.
@@ -267,7 +269,7 @@ bar and no new header element.
   and rendering (automated test with one failing and one healthy stack).
 - **SC-005** *(amended by #2088)*: Single-stack runs keep the previous
   release's addresses and make no stack list or activation request; the page
-  differs only by the lone stack tab and header label. The existing web suites
+  differs only by the lone stack tab. The existing web suites
   pass with only pins for the flag type changed.
 
 ## Assumptions

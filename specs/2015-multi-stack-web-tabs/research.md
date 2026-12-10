@@ -102,3 +102,6 @@
 
 - **Decision**: the stack label appears in multi-stack mode only.
 - **Rationale**: FR-013 requires single-stack pages to stay unchanged.
+- **Superseded by #2508**: there is no stack label. The selected tab names the
+  active stack in single-stack and multi-stack pages alike, and the label only
+  repeated it.

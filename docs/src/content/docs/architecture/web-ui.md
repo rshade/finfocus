@@ -193,9 +193,9 @@ stack `checkWebProjectSource` resolved, which is `--stack` or the workspace's
 selected stack, so the name is known before the server listens. It also pins
 the pipeline's stack to that name, so a `pulumi stack select` during a
 passphrase wait can't load another stack under the same label. Plan files, state
-files, and Terraform pass none. The tag shows a lone selected tab and the header
-label and changes nothing else: it's display text, may be org-qualified, and
-never becomes a request prefix. That tab follows its own session from the
+files, and Terraform pass none. The tag shows one selected tab, the only place
+the header shows the stack's name, and changes nothing else: it's display text,
+may be org-qualified, and never becomes a request prefix. That tab follows its own session from the
 overview stream, with no stack list request, in the same order as `stackState`:
 a pending prompt (`passphraseRequired`), then `ready`, then `failed`. The
 snapshot's `failed` is `Session.Failed`, true only once the pipeline ended with

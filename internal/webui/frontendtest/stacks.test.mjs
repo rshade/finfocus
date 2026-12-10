@@ -116,8 +116,6 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
   const main = node('main');
   const tablist = node('div');
   tablist.hidden = true;
-  const label = node('span');
-  label.hidden = true;
   const announcer = node('div');
   const status = node('span');
   const notice = node('p');
@@ -147,7 +145,6 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
     view,
     main,
     'stack-tabs': tablist,
-    'stack-label': label,
     'view-announcer': announcer,
     'connection-status': status,
     'stack-notice': notice,
@@ -279,7 +276,7 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
     timers,
     log,
     mounts,
-    nodes: { view, tablist, label, announcer, status, navLinks, settingsLinks, settingsButton, settingsLabel, settingsPage, settingsPanel, notice },
+    nodes: { view, tablist, announcer, status, navLinks, settingsLinks, settingsButton, settingsLabel, settingsPage, settingsPanel, notice },
     loc: location,
     doc,
     state,
@@ -308,11 +305,10 @@ const markOf = (tab) => [markerOf(tab).textContent, markerOf(tab).dataset.kind, 
 
 // ---- one stack behaves exactly as today (US6, FR-013) ----------------------
 
-test('with no stack entries no tab bar, label, or stack address appears', async () => {
+test('with no stack entries no tab bar or stack address appears', async () => {
   const t = await setup({ stacks: [] });
   assert.equal(t.nodes.tablist.hidden, true);
   assert.equal(t.nodes.tablist.tabs.length, 0);
-  assert.equal(t.nodes.label.hidden, true);
   assert.equal(t.ns.base(), '');
   assert.equal(t.loc.hash, '#/overview');
   assert.equal(t.EventSource.all.length, 1);
@@ -325,7 +321,6 @@ test('with no stack entries no tab bar, label, or stack address appears', async 
 test('one stack entry is the single-stack page', async () => {
   const t = await setup({ stacks: entries('dev'), hash: '#/cost' });
   assert.equal(t.nodes.tablist.hidden, true);
-  assert.equal(t.nodes.label.hidden, true);
   assert.equal(t.ns.base(), '');
   assert.equal(t.loc.hash, '#/cost');
   assert.equal(t.EventSource.all[0].url, '/api/overview/stream');
@@ -371,8 +366,6 @@ test('one named stack shows a lone selected tab and keeps #/<view> addresses', a
   assert.equal(tab.getAttribute('tabindex'), '0');
   assert.equal(tab.getAttribute('aria-controls'), 'view');
   assert.equal(tab.getAttribute('href'), '#/cost');
-  assert.equal(t.nodes.label.hidden, false);
-  assert.equal(t.nodes.label.textContent, 'dev');
   assert.equal(t.nodes.view.getAttribute('role'), 'tabpanel');
   assert.equal(t.nodes.view.getAttribute('aria-labelledby'), tab.id);
 
@@ -481,14 +474,12 @@ test('a malformed stack name in the page shows no tab', async () => {
   for (const stackName of ['', 'bad name', '<b>', 'a,b', '../x/', 'dev\n']) {
     const t = await setup({ stackName });
     assert.equal(t.nodes.tablist.hidden, true, JSON.stringify(stackName));
-    assert.equal(t.nodes.label.hidden, true, JSON.stringify(stackName));
   }
 });
 
 test('an org-qualified stack name is shown as written', async () => {
   const t = await setup({ stackName: 'acme/web/dev' });
   assert.equal(loneTab(t).children[0].textContent, 'acme/web/dev');
-  assert.equal(t.nodes.label.textContent, 'acme/web/dev');
   assert.equal(t.ns.base(), '', 'a display name never becomes a request prefix');
 });
 
@@ -519,15 +510,12 @@ test('three entries render a tablist in order with the first selected', async ()
   assert.equal(t.nodes.tablist.hidden, false);
   assert.deepEqual(t.names(), ['a', 'b', 'c']);
   assert.equal(t.loc.hash, '#/s/a/overview');
-  assert.equal(t.nodes.label.hidden, false);
-  assert.equal(t.nodes.label.textContent, 'a');
   assert.equal(t.ns.base(), '/s/a');
 });
 
 test('an address with a stack selects that stack and its view', async () => {
   const t = await setup({ stacks: entries('a', 'b', 'c'), hash: '#/s/b/cost' });
   assert.equal(t.ns.base(), '/s/b');
-  assert.equal(t.nodes.label.textContent, 'b');
   assert.equal(t.mounts.at(-1).view, 'cost');
   assert.equal(t.lastSource().url, '/s/b/api/overview/stream');
   assert.equal(t.nodes.tablist.tabs[1].getAttribute('aria-selected'), 'true');
@@ -555,11 +543,14 @@ test('requests go under the active stack and the stack list calls bypass it', as
   );
 });
 
-test('the header label follows the active stack', async () => {
+test('the selected tab names the active stack and labels the view', async () => {
   const t = await setup({ stacks: entries('a', 'b') });
-  assert.equal(t.nodes.label.textContent, 'a');
+  const selected = () => t.nodes.tablist.tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true');
+  assert.deepEqual(selected().map((tab) => tab.children[0].textContent), ['a']);
+  assert.equal(t.nodes.view.getAttribute('aria-labelledby'), selected()[0].id);
   await t.hashchange('#/s/b/overview');
-  assert.equal(t.nodes.label.textContent, 'b');
+  assert.deepEqual(selected().map((tab) => tab.children[0].textContent), ['b']);
+  assert.equal(t.nodes.view.getAttribute('aria-labelledby'), selected()[0].id);
 });
 
 test('every tab link is a fragment, with no absolute URL', async () => {
@@ -985,7 +976,6 @@ test('a page opened from another site starts no stack, even one named in the add
   assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-selected')), ['false', 'false']);
   assert.deepEqual(tabs.map((tab) => tab.getAttribute('tabindex')), ['0', '-1']);
   assert.deepEqual(tabs.map((tab) => tab.getAttribute('href')), ['#/s/dev/overview', '#/s/prod/overview']);
-  assert.equal(t.nodes.label.textContent, '');
   assert.equal(t.nodes.view.getAttribute('aria-labelledby'), null);
   assert.match(viewText(t), /Pick a stack/);
 });
@@ -1010,7 +1000,7 @@ test('picking the tab the address already names starts that stack', async () => 
   assert.equal(t.lastSource().url, '/s/prod/api/overview/stream');
   assert.equal(t.mounts.at(-1).view, 'overview');
   assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
-  assert.equal(t.nodes.label.textContent, 'prod');
+  assert.equal(t.nodes.view.getAttribute('aria-labelledby'), tabs[1].id);
 });
 
 test('picking another tab starts that stack through the address', async () => {

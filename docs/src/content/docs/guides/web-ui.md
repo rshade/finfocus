@@ -47,10 +47,10 @@ always starts from the working directory.
 
 ## Open several stacks
 
-With one stack, the page names it in the header and in a single tab, so you
-can always see which stack's costs are on screen. That's the stack `--stack`
-names, or the workspace's selected stack (`pulumi stack select`) when you leave
-`--stack` out. A plan or state file and Terraform show no tab.
+With one stack, the header shows it as one tab, so you can always see
+which stack's costs are on screen. That's the stack `--stack` names, or the
+workspace's selected stack (`pulumi stack select`) when you leave `--stack`
+out. A plan or state file and Terraform don't show a tab.
 
 To compare stacks in one page, give `--stack` a list:
 
@@ -59,8 +59,8 @@ finfocus --web --stack dev,prod
 ```
 
 You can also repeat the flag: `--stack dev --stack prod`. The page shows a tab
-for each stack, in the order you gave, and the header names the one you are
-looking at. Select a tab with the mouse, or focus the tab bar and use `Left`,
+for each stack, in the order you gave, and the selected tab is the one you
+are looking at. Select a tab with the mouse, or focus the tab bar and use `Left`,
 `Right`, `Home`, and `End`. Each tab has its own Overview, Cost,
 Recommendations, and every other view, and nothing is added up across stacks.
 
