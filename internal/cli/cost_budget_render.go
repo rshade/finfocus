@@ -265,7 +265,7 @@ func renderStyledScopedBudget(
 	// Critical scopes warning
 	if len(result.CriticalScopes) > 0 {
 		content.WriteString("\n")
-		content.WriteString(renderCriticalScopesWarning(result.CriticalScopes))
+		content.WriteString(renderCriticalScopesWarning(result.CriticalScopes, highContrast))
 	}
 
 	// Warnings
@@ -641,10 +641,10 @@ func renderPlainTypeSection(
 }
 
 // renderCriticalScopesWarning renders the critical scopes warning section.
-func renderCriticalScopesWarning(scopes []string) string {
+func renderCriticalScopesWarning(scopes []string, highContrast bool) string {
 	warningStyle := lipgloss.NewStyle().
 		Bold(true).
-		Foreground(progressExceededColor())
+		Foreground(progressExceededColor(highContrast))
 
 	var content strings.Builder
 	content.WriteString(warningStyle.Render("⚠ CRITICAL SCOPES:"))
@@ -731,7 +731,7 @@ func healthStatusColor(health pbc.BudgetHealthStatus, highContrast bool) color.C
 	case pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_CRITICAL:
 		return progressCriticalColor()
 	case pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_EXCEEDED:
-		return progressExceededColor()
+		return progressExceededColor(false)
 	case pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_UNSPECIFIED:
 		fallthrough
 	default:

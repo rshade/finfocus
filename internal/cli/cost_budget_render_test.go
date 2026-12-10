@@ -2,9 +2,12 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"io"
+	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -12,6 +15,7 @@ import (
 
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/tui"
 )
 
 func TestRenderBudgetStatus_Nil(t *testing.T) {
@@ -144,15 +148,36 @@ func TestRenderProgressBar(t *testing.T) {
 	assert.Contains(t, bar, "50%")
 }
 
+// The over-budget label and the critical-scopes notice must use the same red as
+// an exceeded bar in each mode; high contrast keeps ANSI 196 as before.
+func TestExceededTextMatchesBarColor(t *testing.T) {
+	t.Parallel()
+
+	for _, highContrast := range []bool{false, true} {
+		t.Run(fmt.Sprintf("highContrast=%t", highContrast), func(t *testing.T) {
+			t.Parallel()
+
+			barColor := progressColor(110.0, highContrast)
+			label := lipgloss.NewStyle().Foreground(barColor).Bold(true).Render(" 110%")
+			bar := renderProgressBar(&engine.BudgetStatus{Percentage: 110.0}, 10, highContrast)
+			assert.True(t, strings.HasSuffix(bar, label), "label color differs from the bar: %q", bar)
+
+			notice := lipgloss.NewStyle().Bold(true).Foreground(barColor).Render("⚠ CRITICAL SCOPES:")
+			assert.True(t, strings.HasPrefix(renderCriticalScopesWarning([]string{"global"}, highContrast), notice))
+		})
+	}
+	assert.Equal(t, tui.Palette(true).Critical, progressExceededColor(true))
+}
+
 func TestDetermineProgressBarColor(t *testing.T) {
 	t.Parallel()
 
 	assert.Equal(t, progressOKColor(), determineProgressBarColor(50.0))
 	assert.Equal(t, progressWarningColor(), determineProgressBarColor(85.0))
 	assert.Equal(t, progressCriticalColor(), determineProgressBarColor(95.0))
-	assert.Equal(t, progressExceededColor(), determineProgressBarColor(110.0))
+	assert.Equal(t, progressExceededColor(false), determineProgressBarColor(110.0))
 	assert.NotEqual(t, progressWarningColor(), progressCriticalColor())
-	assert.NotEqual(t, progressCriticalColor(), progressExceededColor())
+	assert.NotEqual(t, progressCriticalColor(), progressExceededColor(false))
 	assert.NotEqual(
 		t,
 		healthStatusColor(pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_CRITICAL, false),
