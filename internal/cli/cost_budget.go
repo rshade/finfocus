@@ -41,32 +41,39 @@ const (
 
 	// Percentage thresholds.
 	thresholdPercent100 = 100
+	thresholdPercent90  = 90
 	thresholdPercent80  = 80
 )
 
 // boxBorderColor returns the color used for budget box borders.
-func boxBorderColor() color.Color { return lipgloss.Color("240") }
+func boxBorderColor() color.Color { return tui.ColorBorder }
 
 // boxTitleColor returns the color used for budget box titles.
-func boxTitleColor() color.Color { return lipgloss.Color("39") }
+func boxTitleColor() color.Color { return tui.ColorHeader }
 
 // colorWarning returns the color used for warning-level (approaching) budget states.
-func colorWarning() color.Color { return lipgloss.Color("214") }
+func colorWarning() color.Color { return tui.ColorWarning }
 
 // colorApproaching returns the color used to style alerts and progress indicators when a budget is approaching its threshold.
-func colorApproaching() color.Color { return lipgloss.Color("220") }
+func colorApproaching() color.Color { return tui.ColorPriorityMedium }
 
 // progressOKColor returns the color used for progress bars that indicate an OK (below warning) budget level.
-func progressOKColor() color.Color { return lipgloss.Color("42") }
+func progressOKColor() color.Color { return tui.ColorOK }
 
 // progressWarningColor returns the color used to represent a warning state in the progress bar.
-// It is retained for completeness and may be unused in the current presentation logic.
-//
-//nolint:unused // Retained for future use and API completeness
-func progressWarningColor() color.Color { return lipgloss.Color("214") }
+func progressWarningColor() color.Color { return tui.ColorWarning }
 
-// progressExceededColor returns the color used for progress bars and alerts when a budget has been exceeded.
-func progressExceededColor() color.Color { return lipgloss.Color("196") }
+// progressCriticalColor returns the color used to represent a critical (90-99%) state in the progress bar.
+func progressCriticalColor() color.Color { return tui.ColorBudgetCritical }
+
+// progressExceededColor returns the color used for progress bars and alerts when a budget has been
+// exceeded: the brand color normally, and the high-contrast palette's critical color otherwise.
+func progressExceededColor(highContrast bool) color.Color {
+	if highContrast {
+		return tui.Palette(true).Critical
+	}
+	return tui.ColorCritical
+}
 
 // RenderBudgetStatus renders the budget status to the writer.
 // It automatically detects if the output is a TTY and renders appropriately:
@@ -179,7 +186,7 @@ func renderStyledBudget(w io.Writer, status *engine.BudgetStatus, highContrast b
 			currencySymbol(status.Currency),
 			status.ForecastedSpend,
 			status.ForecastPercentage)
-		forecastColor := lipgloss.Color("246")
+		forecastColor := tui.ColorLabel
 		if highContrast {
 			forecastColor = tui.Palette(true).Header
 		}
@@ -275,7 +282,7 @@ func renderProgressBar(status *engine.BudgetStatus, width int, highContrast bool
 
 	// Build the bar
 	filledStyle := lipgloss.NewStyle().Foreground(barColor)
-	emptyStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
+	emptyStyle := lipgloss.NewStyle().Foreground(tui.ColorMuted)
 
 	filled := filledStyle.Render(strings.Repeat(progressFilledChar, filledWidth))
 	empty := emptyStyle.Render(strings.Repeat(progressEmptyChar, emptyWidth))
@@ -284,7 +291,7 @@ func renderProgressBar(status *engine.BudgetStatus, width int, highContrast bool
 	percentLabel := fmt.Sprintf(" %.0f%%", status.Percentage)
 	if status.IsOverBudget() {
 		percentLabel = lipgloss.NewStyle().
-			Foreground(progressExceededColor()).
+			Foreground(progressExceededColor(highContrast)).
 			Bold(true).
 			Render(percentLabel)
 	}
@@ -293,7 +300,8 @@ func renderProgressBar(status *engine.BudgetStatus, width int, highContrast bool
 }
 
 // determineProgressBarColor chooses a progress bar color based on the percentage of budget used.
-// It returns the exceeded color for percentages >= 100%, a warning color for percentages >= 80% and < 100%, and the OK color for percentages < 80%.
+// It returns the exceeded color for percentages >= 100%, the critical color for 90-99%, the warning color for
+// 80-89%, and the OK color below 80%. High-contrast mode keeps three tiers (see progressColor).
 func determineProgressBarColor(percentage float64) color.Color {
 	return progressColor(percentage, false)
 }
@@ -312,9 +320,11 @@ func progressColor(percentage float64, highContrast bool) color.Color {
 	}
 	switch {
 	case percentage >= thresholdPercent100:
-		return progressExceededColor()
+		return progressExceededColor(false)
+	case percentage >= thresholdPercent90:
+		return progressCriticalColor()
 	case percentage >= thresholdPercent80:
-		return lipgloss.Color("214") // Warning color.
+		return progressWarningColor()
 	default:
 		return progressOKColor()
 	}

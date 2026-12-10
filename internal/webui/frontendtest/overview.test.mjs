@@ -307,8 +307,13 @@ test('light and dark palettes provide AA text and control contrast', async () =>
         assert.ok(contrast(colors[foreground], colors[background]) >= 4.5, `theme ${index}: ${foreground}/${background}`);
       }
     }
-    for (const background of ['bg', 'bg-subtle']) assert.ok(contrast(colors.border, colors[background]) >= 3, `theme ${index}: control border/${background}`);
+    for (const background of ['bg', 'bg-subtle', 'bg-inset']) assert.ok(contrast(colors.border, colors[background]) >= 3, `theme ${index}: control border/${background}`);
+    for (const background of ['bg', 'bg-subtle']) assert.ok(contrast(colors['focus-ring'], colors[background]) >= 3, `theme ${index}: focus-ring/${background}`);
     assert.ok(contrast(colors['accent-fg'], colors.accent) >= 4.5, `theme ${index}: accent text`);
+    assert.ok(contrast(colors['accent-fg'], colors['accent-hover']) >= 4.5, `theme ${index}: accent hover text`);
+    assert.ok(contrast(colors.spot, colors['spot-bg']) >= 4.5, `theme ${index}: spot badge`);
+    assert.ok(contrast(colors.error, colors['error-bg']) >= 4.5, `theme ${index}: error banner`);
+    assert.ok(contrast(colors.warn, colors['warn-bg']) >= 4.5, `theme ${index}: warn banner`);
   }
 });
 

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/lipgloss/v2"
+	"github.com/rshade/finfocus/internal/tui/palette"
 )
 
 // Environment variables that fill accessibility flags the command line left unset.
@@ -120,10 +120,10 @@ func envBool(key string) bool {
 func Palette(highContrast bool) PaletteColors {
 	if highContrast {
 		return PaletteColors{
-			OK:       lipgloss.Color("46"),
-			Warning:  lipgloss.Color("226"),
-			Critical: lipgloss.Color("196"),
-			Header:   lipgloss.Color("231"),
+			OK:       palette.HighContrastOK,
+			Warning:  palette.HighContrastWarning,
+			Critical: palette.HighContrastCritical,
+			Header:   palette.HighContrastHeader,
 		}
 	}
 	return PaletteColors{

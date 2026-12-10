@@ -45,11 +45,13 @@
 //
 // The package defines a consistent color palette:
 //
-//   - ColorOK: Green (#5fd700) for success states
-//   - ColorWarning: Orange (#ff8700) for warnings
-//   - ColorCritical: Red (#ff0000) for errors
-//   - ColorInfo: Blue (#0087ff) for information
-//   - Additional colors for headers, labels, values, borders, etc.
+//   - ColorOK: FinFocus brand green (#34D399) for success states
+//   - ColorWarning: Accessible amber (#F59E0B) for warnings
+//   - ColorCritical: Accessible coral-red (#F87171) for errors
+//   - ColorInfo: Sky blue (#38BDF8) for information
+//   - ColorHeader: FinFocus brand cyan (#05ACD0) for headings
+//   - ColorSpot: FinFocus brand cyan text (#62D3EC) for spot pricing accents
+//   - Additional colors for labels, values, borders, etc.
 //
 // # Components
 //

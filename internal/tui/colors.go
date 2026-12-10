@@ -1,39 +1,63 @@
 package tui
 
-import "charm.land/lipgloss/v2"
+import "github.com/rshade/finfocus/internal/tui/palette"
 
-// Status colors.
+// Status colors. Values and contrast ratios live in package palette.
 //
-//nolint:gochecknoglobals // Immutable color lookup values; var required because lipgloss.Color() returns color.Color interface.
+//nolint:gochecknoglobals // Re-exported immutable color lookup values from palette; var required because color.Color is an interface.
 var (
-	ColorOK       = lipgloss.Color("82")  // #5fd700 - Green
-	ColorWarning  = lipgloss.Color("208") // #ff8700 - Orange
-	ColorCritical = lipgloss.Color("196") // #ff0000 - Red
-	ColorInfo     = lipgloss.Color("33")  // #0087ff - Blue
-	ColorSpot     = lipgloss.Color("45")  // #00d7ff - Cyan (spot pricing accent)
+	// ColorOK marks healthy and savings states.
+	ColorOK = palette.OK
+	// ColorWarning marks approaching thresholds and warnings.
+	ColorWarning = palette.Warning
+	// ColorBudgetCritical marks the critical (90-99%) budget band.
+	ColorBudgetCritical = palette.BudgetCritical
+	// ColorCritical marks errors and exceeded thresholds.
+	ColorCritical = palette.Critical
+	// ColorInfo marks informational text and secondary series.
+	ColorInfo = palette.Info
+	// ColorSpot marks spot pricing accents.
+	ColorSpot = palette.Spot
 )
 
-// UI element colors.
+// UI element colors. Values and contrast ratios live in package palette.
 //
-//nolint:gochecknoglobals // Immutable color lookup values; var required because lipgloss.Color() returns color.Color interface.
+//nolint:gochecknoglobals // Re-exported immutable color lookup values from palette; var required because color.Color is an interface.
 var (
-	ColorHeader     = lipgloss.Color("99")  // #875fff - Purple
-	ColorLabel      = lipgloss.Color("245") // #8a8a8a - Gray
-	ColorValue      = lipgloss.Color("255") // #eeeeee - White
-	ColorBorder     = lipgloss.Color("238") // #444444 - Dark gray
-	ColorHighlight  = lipgloss.Color("229") // #ffffaf - Yellow
-	ColorMuted      = lipgloss.Color("240") // #585858 - Dim gray
-	ColorSelectedBg = lipgloss.Color("237") // #3a3a3a - Selected row background
-	ColorSpinner    = lipgloss.Color("205") // #ff5faf - Pink (loading indicator)
-	ColorSubtle     = lipgloss.Color("243") // #767676 - Subtle gray for secondary info
+	// ColorHeader styles section and table headings.
+	ColorHeader = palette.Header
+	// ColorLabel styles field labels and secondary metadata.
+	ColorLabel = palette.Label
+	// ColorValue styles primary content and values.
+	ColorValue = palette.Value
+	// ColorBorder styles container and table borders.
+	ColorBorder = palette.Border
+	// ColorHighlight styles changed values and selected row text.
+	ColorHighlight = palette.Highlight
+	// ColorMuted styles de-emphasized text.
+	ColorMuted = palette.Muted
+	// ColorSelectedBg fills the selected row background.
+	ColorSelectedBg = palette.SelectedBg
+	// ColorSpinner styles loading indicators.
+	ColorSpinner = palette.Spinner
+	// ColorSubtle styles supplementary notes and hints.
+	ColorSubtle = palette.Subtle
 )
 
-// Priority colors.
+// Recommendation priority and chart series colors. Values and contrast ratios live in package palette.
 //
-//nolint:gochecknoglobals // Immutable color lookup values; var required because lipgloss.Color() returns color.Color interface.
+//nolint:gochecknoglobals // Re-exported immutable color lookup values from palette; var required because color.Color is an interface.
 var (
-	ColorPriorityCritical = ColorCritical
-	ColorPriorityHigh     = ColorWarning
-	ColorPriorityMedium   = lipgloss.Color("226") // #ffff00 - Yellow
-	ColorPriorityLow      = ColorOK
+	// ColorPriorityCritical styles critical recommendation priority.
+	ColorPriorityCritical = palette.PriorityCritical
+	// ColorPriorityHigh styles high recommendation priority.
+	ColorPriorityHigh = palette.PriorityHigh
+	// ColorPriorityMedium styles medium recommendation priority.
+	ColorPriorityMedium = palette.PriorityMedium
+	// ColorPriorityLow styles low recommendation priority.
+	ColorPriorityLow = palette.PriorityLow
+	// ColorSeriesPurple is a categorical chart series hue.
+	ColorSeriesPurple = palette.SeriesPurple
+	// ColorSeriesPink is a categorical chart series hue.
+	ColorSeriesPink = palette.SeriesPink
 )

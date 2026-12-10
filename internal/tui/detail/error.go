@@ -7,6 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"github.com/rshade/finfocus/internal/tui/palette"
 )
 
 const (
@@ -56,7 +58,7 @@ func (m *Model) ViewError() string {
 
 func (m *Model) viewLoading() string {
 	body := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("245")).
+		Foreground(palette.Label).
 		Render("Loading cost history...")
 	return historyHeader + "\n" + body
 }
@@ -66,7 +68,7 @@ func (m *Model) viewError() string {
 	b.WriteString(historyHeader)
 	b.WriteString("\n")
 	b.WriteString(lipgloss.NewStyle().
-		Foreground(lipgloss.Color("196")).
+		Foreground(palette.Critical).
 		Bold(true).
 		Render("❌ Error: " + m.errorMessage))
 	b.WriteString("\n\n")
@@ -74,7 +76,7 @@ func (m *Model) viewError() string {
 		fmt.Fprintf(&b, "Retries: %d\n\n", m.retryCount)
 	}
 	b.WriteString(lipgloss.NewStyle().
-		Foreground(lipgloss.Color("245")).
+		Foreground(palette.Label).
 		Render("[Press 'r' to retry]"))
 	return b.String()
 }

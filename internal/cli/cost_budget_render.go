@@ -265,7 +265,7 @@ func renderStyledScopedBudget(
 	// Critical scopes warning
 	if len(result.CriticalScopes) > 0 {
 		content.WriteString("\n")
-		content.WriteString(renderCriticalScopesWarning(result.CriticalScopes))
+		content.WriteString(renderCriticalScopesWarning(result.CriticalScopes, highContrast))
 	}
 
 	// Warnings
@@ -641,10 +641,10 @@ func renderPlainTypeSection(
 }
 
 // renderCriticalScopesWarning renders the critical scopes warning section.
-func renderCriticalScopesWarning(scopes []string) string {
+func renderCriticalScopesWarning(scopes []string, highContrast bool) string {
 	warningStyle := lipgloss.NewStyle().
 		Bold(true).
-		Foreground(progressExceededColor())
+		Foreground(progressExceededColor(highContrast))
 
 	var content strings.Builder
 	content.WriteString(warningStyle.Render("⚠ CRITICAL SCOPES:"))
@@ -692,7 +692,7 @@ func renderScopedProgressBar(percentage float64, width int, highContrast bool) s
 	barColor := progressColor(percentage, highContrast)
 
 	filledStyle := lipgloss.NewStyle().Foreground(barColor)
-	emptyStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
+	emptyStyle := lipgloss.NewStyle().Foreground(tui.ColorMuted)
 
 	filled := filledStyle.Render(strings.Repeat(progressFilledChar, filledWidth))
 	empty := emptyStyle.Render(strings.Repeat(progressEmptyChar, emptyWidth))
@@ -729,13 +729,13 @@ func healthStatusColor(health pbc.BudgetHealthStatus, highContrast bool) color.C
 	case pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_WARNING:
 		return colorWarning()
 	case pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_CRITICAL:
-		return lipgloss.Color("208") // Orange
+		return progressCriticalColor()
 	case pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_EXCEEDED:
-		return progressExceededColor()
+		return progressExceededColor(false)
 	case pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_UNSPECIFIED:
-		return lipgloss.Color("246") // Gray
+		fallthrough
 	default:
-		return lipgloss.Color("246") // Gray
+		return tui.ColorLabel
 	}
 }
 
@@ -751,9 +751,9 @@ func highContrastHealthColor(health pbc.BudgetHealthStatus) color.Color {
 	case pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_CRITICAL, pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_EXCEEDED:
 		return palette.Critical
 	case pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_UNSPECIFIED:
-		return lipgloss.Color("246")
+		fallthrough
 	default:
-		return lipgloss.Color("246")
+		return tui.ColorLabel
 	}
 }
 
@@ -762,7 +762,7 @@ func sectionColor(highContrast bool) color.Color {
 	if highContrast {
 		return tui.Palette(true).Header
 	}
-	return lipgloss.Color("33")
+	return tui.ColorHeader
 }
 
 // containsIgnoreCase checks if a slice contains a string (case-insensitive).

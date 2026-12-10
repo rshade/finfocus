@@ -1,6 +1,6 @@
-[38;5;245mHH:MM:SS.mmm[m [3;38;5;243mTRACE[m [38;5;245m[core][m tracing
-[38;5;245mHH:MM:SS.mmm[m [3;38;5;243mDEBUG[m [38;5;245m[aws-public][m pricing lookup region=us-east-1
-[38;5;245mHH:MM:SS.mmm[m [1;38;5;33mINFO [m [38;5;245m[overview][m overview started resources=12
-[38;5;245mHH:MM:SS.mmm[m [1;38;5;208mWARN [m [38;5;245m[kubernetes][m slow node
-[38;5;245mHH:MM:SS.mmm[m [1;38;5;196mERROR[m [38;5;245m[core][m plugin call failed api_token=[redacted] nested={"host":"example.test","password":"[redacted]"}
-[38;5;245mHH:MM:SS.mmm[m [1;38;5;196mFATAL[m [38;5;245m[core][m giving up
+[38;2;148;163;184mHH:MM:SS.mmm[m [3;38;2;148;163;184mTRACE[m [38;2;148;163;184m[core][m tracing
+[38;2;148;163;184mHH:MM:SS.mmm[m [3;38;2;148;163;184mDEBUG[m [38;2;148;163;184m[aws-public][m pricing lookup region=us-east-1
+[38;2;148;163;184mHH:MM:SS.mmm[m [1;38;2;56;189;248mINFO [m [38;2;148;163;184m[overview][m overview started resources=12
+[38;2;148;163;184mHH:MM:SS.mmm[m [1;38;2;245;158;11mWARN [m [38;2;148;163;184m[kubernetes][m slow node
+[38;2;148;163;184mHH:MM:SS.mmm[m [1;38;2;248;113;113mERROR[m [38;2;148;163;184m[core][m plugin call failed api_token=[redacted] nested={"host":"example.test","password":"[redacted]"}
+[38;2;148;163;184mHH:MM:SS.mmm[m [1;38;2;248;113;113mFATAL[m [38;2;148;163;184m[core][m giving up

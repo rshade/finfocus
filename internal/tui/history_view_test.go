@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -99,4 +100,29 @@ func TestHistoryViewProviderAliasAndCurrency(t *testing.T) {
 	assert.Contains(t, rendered, "AWS budget 25 EUR")
 	assert.NotContains(t, rendered, "$")
 	assert.NotContains(t, rendered, "50 EUR")
+}
+
+func TestHistoryProviderColorDistinct(t *testing.T) {
+	t.Parallel()
+
+	providers := []struct {
+		name  string
+		index int
+	}{
+		{"aws", 0},
+		{"gcp", 1},
+		{"azure", 2},
+		{"kubernetes", 0},
+		{"oracle", 1},
+		{"alibaba", 2},
+		{"linode", 3},
+	}
+
+	seen := map[color.RGBA]string{}
+	for _, p := range providers {
+		r, g, b, a := historyProviderColor(p.name, p.index).RGBA()
+		rgba := color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: uint8(a >> 8)}
+		assert.NotContains(t, seen, rgba, "%s shares a series color with %s", p.name, seen[rgba])
+		seen[rgba] = p.name
+	}
 }
