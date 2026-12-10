@@ -20,9 +20,9 @@ class Node {
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-async function setup() {
+async function setup({ stream } = {}) {
   const document = new Node('document'); document.doc = document; document.createElement = tag => new Node(tag, document);
-  const context = vm.createContext({ document, AbortController, console });
+  const context = vm.createContext({ document, AbortController, console, queueMicrotask });
   const app = new vm.SyntheticModule(['el'], function () {
     this.setExport('el', (tag, attrs = {}, ...children) => {
       const node = document.createElement(tag);
@@ -39,7 +39,7 @@ async function setup() {
   const calls = [];
   const api = { post(path, body, options) { return new Promise((resolve, reject) => calls.push({ path, body, options, resolve, reject })); } };
   const container = document.createElement('div'); document.append(container);
-  const mounted = mod.namespace.mount(container, { api });
+  const mounted = mod.namespace.mount(container, { api, stream });
   const field = id => container.querySelector(`#${id}`);
   const submit = async (values = {}) => {
     const defaults = { 'forecast-months': '12', 'forecast-model': 'growth', 'forecast-growth-type': '', 'forecast-growth-rate': '', 'forecast-cap': '', 'forecast-steps': '', 'forecast-confidence': '', 'forecast-exclude': '' };
@@ -174,4 +174,50 @@ test('a newer query aborts the pending one and unmount aborts the last', async (
   assert.doesNotMatch(t.container.textContent, /\$110\.00 USD/, 'a stale response is not rendered');
   t.mounted.unmount();
   assert.equal(t.calls[1].options.signal.aborted, true);
+});
+
+const notReady = () => Object.assign(new Error('forecast data is loading'), { name: 'ApiError', status: 503, code: 'not_ready' });
+const recordingStream = (snapshot) => {
+  const handlers = new Map();
+  return { handlers, snapshot, on(name, fn) { handlers.set(name, fn); return () => handlers.delete(name); } };
+};
+
+test('a 503 waits for stack data and retries the same query when the session is ready', async () => {
+  const stream = recordingStream();
+  const t = await setup({ stream });
+  await t.submit({ 'forecast-months': '2' });
+  t.calls[0].reject(notReady());
+  await flush();
+  assert.equal(t.field('forecast-error').hidden, true, 'not_ready is not shown as a failure');
+  assert.doesNotMatch(t.container.textContent, /Unable to run the forecast/);
+  assert.match(t.container.textContent, /Waiting for stack data…/);
+  stream.handlers.get('ready')();
+  await flush(); await flush();
+  assert.equal(t.calls.length, 2);
+  assert.equal(JSON.stringify(t.calls[1].body), JSON.stringify(t.calls[0].body));
+  t.calls[1].resolve(growthResponse);
+  await flush();
+  assert.match(t.container.textContent, /\$110\.00 USD/);
+  stream.handlers.get('snapshot')({ ready: true });
+  await flush();
+  assert.equal(t.calls.length, 2, 'a later ready event does not run the forecast again');
+  t.mounted.unmount();
+  assert.equal(stream.handlers.size, 0, 'unmount removes the stream listeners');
+});
+
+test('a 503 after the session is already ready retries once at once', async () => {
+  const stream = recordingStream({ ready: true });
+  const t = await setup({ stream });
+  await t.submit();
+  t.calls[0].reject(notReady());
+  await flush(); await flush();
+  assert.equal(t.calls.length, 2);
+  t.calls[1].reject(notReady());
+  await flush(); await flush();
+  assert.equal(t.calls.length, 2, 'a retry that is still not ready waits for the next event');
+  assert.equal(t.field('forecast-error').hidden, true);
+  stream.handlers.get('ready')();
+  await flush(); await flush();
+  assert.equal(t.calls.length, 3);
+  t.mounted.unmount();
 });
