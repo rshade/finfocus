@@ -4002,10 +4002,12 @@ func (e *Engine) recommendationsCacheKey(
 // recommendationsCacheFormat versions the stored RecommendationsResult JSON. It
 // changes when a stored field is added, or when what a key holds changes, so an
 // entry written by an earlier release is never read. /recs-v2 retired entries
-// that held only each plugin's first page. /recs-v3 retires answers given
+// that held only each plugin's first page. /recs-v3 retired answers given
 // before targets carried attributes, which can lack recommendations a plugin
-// finds only through them.
-const recommendationsCacheFormat = "/recs-v3"
+// finds only through them. /recs-v4 retires answers given while targets could
+// carry Pulumi's unknown placeholder as a tag, which a plugin could read as an
+// id or ARN.
+const recommendationsCacheFormat = "/recs-v4"
 
 // recommendationTarget is a plugin together with the resources routed to it.
 type recommendationTarget struct {
