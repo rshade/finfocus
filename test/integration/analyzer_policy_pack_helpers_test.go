@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -127,13 +128,39 @@ func (r *policyPackRun) environ() []string {
 
 func (r *policyPackRun) run(dir, name string, args ...string) (string, error) {
 	r.t.Helper()
+	return r.runWithEnv(r.environ(), dir, name, args...)
+}
+
+func (r *policyPackRun) runWithEnv(env []string, dir, name string, args ...string) (string, error) {
+	r.t.Helper()
 	ctx, cancel := context.WithTimeout(r.t.Context(), policyPackTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	cmd.Env = r.environ()
+	cmd.Env = env
 	combined, runErr := cmd.CombinedOutput()
 	return string(combined), runErr
+}
+
+// ensureYAMLRuntime installs the YAML language runtime into the run's own
+// PULUMI_HOME when the CLI doesn't bundle it. Pulumi 3.280.0 downloads that
+// runtime on demand (pulumi/pulumi#26058), which a run that disables plugin
+// acquisition refuses, so the program could not start at all. Only the runtime
+// is installed this way: the finfocus analyzer must still load without a download.
+func (r *policyPackRun) ensureYAMLRuntime() {
+	r.t.Helper()
+	name := "pulumi-language-yaml"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(r.pulumiBin), name)); err == nil {
+		return
+	}
+	env := slices.DeleteFunc(r.environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, "PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=")
+	})
+	out, err := r.runWithEnv(env, r.work, r.pulumiBin, "plugin", "install", "language", "yaml")
+	require.NoError(r.t, err, "pulumi plugin install language yaml: %s", out)
 }
 
 func (r *policyPackRun) install() {
@@ -144,6 +171,9 @@ func (r *policyPackRun) install() {
 	require.NoError(r.t, err, "finfocus analyzer install: %s", installOut)
 	assert.Contains(r.t, installOut, "  Version: "+policyPackTestVersion+"\n", "one v before the stamped version")
 	assert.Contains(r.t, installOut, `pulumi preview --policy-pack "`+r.packDir+`"`)
+	if r.disableAcquisition {
+		r.ensureYAMLRuntime()
+	}
 	stackOut, err := r.run(r.project, r.pulumiBin, "stack", "init", "dev", "--non-interactive")
 	require.NoError(r.t, err, "pulumi stack init: %s", stackOut)
 }
