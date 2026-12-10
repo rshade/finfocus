@@ -460,8 +460,8 @@ func TestStaticFilesServeWithTypesNosniffAccepts(t *testing.T) {
 		{"/static/views/carbon.js", "javascript"},
 		{"/static/styles.css", "text/css"},
 		{"/static/favicon.svg", "image/svg+xml"},
-		{"/static/brand-mark-light.svg", "image/svg+xml"},
-		{"/static/brand-mark-dark.svg", "image/svg+xml"},
+		{"/static/brand-logo-light.svg", "image/svg+xml"},
+		{"/static/brand-logo-dark.svg", "image/svg+xml"},
 	}
 	for _, tc := range tests {
 		resp, _ := authGet(t, s, cookie, tc.path)
