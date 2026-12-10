@@ -16,7 +16,8 @@ spend, or list installed plugins. You don't need to install a separate server.
 **Prerequisites**:
 
 - [FinFocus CLI installed](../getting-started/installation.md) and on your `PATH`
-- An MCP client (Claude Code, Claude Desktop, or any MCP-compatible tool)
+- An MCP client, such as Claude Code, Claude Desktop, VS Code, Cursor, Codex,
+  Gemini CLI, Devin Desktop, or Zed
 - At least one cost plugin installed for non-zero results (`finfocus plugin list`)
 
 **Estimated Time**: 5 minutes
@@ -106,27 +107,188 @@ Add an `"env"` object to point the server at a different finfocus home, for
 example `"env": { "FINFOCUS_HOME": "/path/to/.finfocus" }`. Restart Claude
 Desktop after you edit the file.
 
+## Other MCP clients
+
+Most MCP clients start a local server from a `command` and `args` entry in a
+JSON or TOML file. The entries below were checked against each client's own
+documentation in December 2026. Client settings change, so follow the linked
+page if yours differs. If a client can't start `finfocus`, set `command` to the
+absolute path that `which finfocus` prints. To use a different FinFocus home in
+a JSON config, add an `env` entry such as
+`"env": { "FINFOCUS_HOME": "/path/to/.finfocus" }` with an absolute path. Clients don't expand `~` inside these files.
+
+### VS Code (GitHub Copilot)
+
+Add FinFocus to `~/.copilot/mcp-config.json` for every workspace, or to
+`.mcp.json` at the workspace root for one project
+([VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)):
+
+```json
+{
+  "mcpServers": {
+    "finfocus": {
+      "type": "stdio",
+      "command": "finfocus",
+      "args": ["--mcp"],
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+Run **MCP: List Servers** to see the server, then ask for something that
+uses a FinFocus tool and expand the tool call in the chat to confirm it ran.
+
+### Cursor
+
+Add FinFocus to `~/.cursor/mcp.json` for every project, or to
+`.cursor/mcp.json` in one project
+([Cursor MCP documentation](https://cursor.com/docs/context/mcp)):
+
+```json
+{
+  "mcpServers": {
+    "finfocus": {
+      "type": "stdio",
+      "command": "finfocus",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Open **Customize** in the sidebar and check that the FinFocus server is
+switched on. Its tools appear under **Available Tools**.
+
+### Codex
+
+Register FinFocus from the command line
+([Codex MCP documentation](https://developers.openai.com/codex/mcp)):
+
+```bash
+codex mcp add finfocus -- finfocus --mcp
+```
+
+Or add it to `~/.codex/config.toml` (`.codex/config.toml` for a trusted
+project):
+
+```toml
+[mcp_servers.finfocus]
+command = "finfocus"
+args = ["--mcp"]
+env_vars = ["FINFOCUS_HOME", "PULUMI_HOME", "AWS_PROFILE", "AWS_REGION"]
+```
+
+Codex passes only a short list of variables, such as `HOME` and `PATH`, to the
+server. Other variables from your shell, such as `FINFOCUS_HOME`,
+`PULUMI_HOME`, or the cloud credentials your plugins read, reach FinFocus only
+when `env_vars` lists them. Adjust the list in the example to the variables
+you use, or set values directly with
+`env = { FINFOCUS_HOME = "/path/to/.finfocus" }`. Run
+`codex mcp list`, or `/mcp` inside Codex, to confirm the server.
+
+### Gemini CLI
+
+Register FinFocus for your user
+([Gemini CLI MCP documentation](https://geminicli.com/docs/tools/mcp-server/)):
+
+```bash
+gemini mcp add -s user finfocus finfocus -- --mcp
+```
+
+Or add it to `~/.gemini/settings.json` (`.gemini/settings.json` for one
+project):
+
+```json
+{
+  "mcpServers": {
+    "finfocus": {
+      "command": "finfocus",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Run `gemini mcp list`, or `/mcp` in a session, to see the connection status.
+Gemini CLI connects local servers only in a trusted folder: run `gemini trust`
+in the project first.
+
+### Devin Desktop (formerly Windsurf)
+
+Add FinFocus to `~/.config/devin/mcp_config.json` for your user, or to
+`.devin/mcp_config.json` in one project
+([Devin Desktop customizations](https://docs.devin.ai/desktop/devin-local/customizations)):
+
+```json
+{
+  "mcpServers": {
+    "finfocus": {
+      "command": "finfocus",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Open **Customize**, then **MCPs**, then **This computer** to see the server and
+its status.
+
+### Zed
+
+Add FinFocus to `context_servers` in your Zed settings file
+(`~/.config/zed/settings.json` on macOS and Linux), or use **Settings**, **AI**,
+**MCP Servers**, **Add Server**
+([Zed MCP documentation](https://zed.dev/docs/ai/mcp)):
+
+```json
+{
+  "context_servers": {
+    "finfocus": {
+      "command": "finfocus",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+A green dot next to the server in **MCP Servers** means it's running.
+
 ## How tools map to commands
 
 Each tool is a finfocus command. The tool name is the command path joined with
 `-`, and the tool arguments are the command flags.
 
-| Tool                            | CLI equivalent                           |
-| ------------------------------- | ---------------------------------------- |
-| `finfocus-cost-projected`       | `finfocus cost projected`                |
-| `finfocus-cost-actual`          | `finfocus cost actual`                   |
-| `finfocus-cost-estimate`        | `finfocus cost estimate`                 |
-| `finfocus-cost-recommendations` | `finfocus cost recommendations`          |
-| `finfocus-overview`             | `finfocus overview`                      |
-| `finfocus-plugin-list`          | `finfocus plugin list`                   |
-| `finfocus-plugin-validate`      | `finfocus plugin validate`               |
-| `finfocus-config-list`          | `finfocus config list`                   |
-| `finfocus-config-validate`      | `finfocus config validate`               |
-| `finfocus-config-routes-list`   | `finfocus config routes list`            |
-| `finfocus-config-init`          | `finfocus config init`                   |
-| `finfocus-analyzer-check`       | `finfocus analyzer check`                |
-| `finfocus-analyzer-install`     | `finfocus analyzer install`              |
-| `finfocus-analyzer-uninstall`   | `finfocus analyzer uninstall`            |
+| Tool                            | CLI equivalent                  |
+| ------------------------------- | ------------------------------- |
+| `finfocus-cost-projected`       | `finfocus cost projected`       |
+| `finfocus-cost-estimate`        | `finfocus cost estimate`        |
+| `finfocus-cost-actual`          | `finfocus cost actual`          |
+| `finfocus-cost-recommendations` | `finfocus cost recommendations` |
+| `finfocus-cost-anomalies`       | `finfocus cost anomalies`       |
+| `finfocus-cost-forecast`        | `finfocus cost forecast`        |
+| `finfocus-cost-cluster`         | `finfocus cost cluster`         |
+| `finfocus-cost-history-list`    | `finfocus cost history list`    |
+| `finfocus-cost-history-view`    | `finfocus cost history view`    |
+| `finfocus-cost-history-diff`    | `finfocus cost history diff`    |
+| `finfocus-cost-history-export`  | `finfocus cost history export`  |
+| `finfocus-cost-history-prune`   | `finfocus cost history prune`   |
+| `finfocus-carbon-actual`        | `finfocus carbon actual`        |
+| `finfocus-overview`             | `finfocus overview`             |
+| `finfocus-plugin-list`          | `finfocus plugin list`          |
+| `finfocus-plugin-validate`      | `finfocus plugin validate`      |
+| `finfocus-plugin-registry-list` | `finfocus plugin registry list` |
+| `finfocus-config-list`          | `finfocus config list`          |
+| `finfocus-config-validate`      | `finfocus config validate`      |
+| `finfocus-config-routes-list`   | `finfocus config routes list`   |
+| `finfocus-config-init`          | `finfocus config init`          |
+| `finfocus-analyzer-check`       | `finfocus analyzer check`       |
+| `finfocus-analyzer-install`     | `finfocus analyzer install`     |
+| `finfocus-analyzer-uninstall`   | `finfocus analyzer uninstall`   |
+| `finfocus-logs`                 | `finfocus logs`                 |
+
+The server lists the same tools to the client. To see the list without a client, run
+`finfocus __schema --as=mcp`.
 
 For example, this tool call runs
 `finfocus cost projected --pulumi-json plan.json`:
@@ -158,9 +320,15 @@ Every tool also accepts the agent-safety arguments:
   anything. `finfocus-config-init` with `"dry-run": true` returns
   `{"action": "would_create", ...}` and writes no file.
 - `yes`: approve a confirmation-gated operation. The server never approves on
-  the client's behalf. Today the confirmation-gated commands, such as
-  `cost recommendations dismiss <id>`, take positional arguments, so they're
-  CLI-only.
+  the client's behalf. `finfocus-cost-history-prune` asks before it deletes
+  snapshots. A call that would delete any fails with `prune cancelled` unless
+  it passes `yes` or `force`. Run it with `"dry-run": true` first to see what
+  it would delete. `finfocus-overview` treats `yes` as permission to run
+  `pulumi preview` when you pass no plan file, which can take minutes and holds
+  up other calls until it finishes. The other confirmation-gated commands are
+  CLI-only: they take positional arguments, such as
+  `cost recommendations dismiss <id>`, or are excluded, such as
+  `cost history collect`.
 - `idempotency-key`: a retry-deduplication key. The server generates one when
   you omit it.
 
@@ -177,6 +345,9 @@ These commands are never exposed as tools:
 | ------------------ | ------------------------------------------------------------------- |
 | `finfocus` (root)  | Opens the interactive overview dashboard. Use `finfocus-overview`   |
 | `analyzer serve`   | Long-running Pulumi handshake that would block the server           |
+| `cost history collect` | Runs for minutes (one stack export and pricing pass per version) and would stall the server |
+| `cost history collect-daily` | Runs for minutes (one actual-cost pricing pass over the stack) and would stall the server |
+| `cost push`        | Writes tags and annotations to Pulumi Cloud. Run it yourself or from a workflow |
 | `setup`            | Interactive first-run wizard                                        |
 | `plugin init`      | Scaffolds a plugin project: a developer action, not a query         |
 | `plugin upgrade`   | Rewrites a plugin project's source: a developer action, not a query |

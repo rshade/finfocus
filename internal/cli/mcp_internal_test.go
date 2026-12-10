@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/rshade/ax-go/axtest"
@@ -63,6 +65,64 @@ func TestMCPExcludedCommandsExist(t *testing.T) {
 		require.NotNil(t, cmd, "excluded command %v must exist", exclusion.path)
 		assert.False(t, cmd.Hidden, "%v must stay visible in --help", exclusion.path)
 		assert.NotEmpty(t, exclusion.reason, "%v needs a documented reason", exclusion.path)
+	}
+}
+
+// mcpGuideSection returns the body of one "## " section of the MCP guide, so a
+// test can check a table without matching a name mentioned elsewhere on the page.
+func mcpGuideSection(t *testing.T, heading string) string {
+	t.Helper()
+	_, filename, _, ok := runtime.Caller(0)
+	require.True(t, ok, "runtime.Caller failed")
+	guide, err := os.ReadFile(filepath.Join(filepath.Dir(filename),
+		"..", "..", "docs", "src", "content", "docs", "guides", "mcp.md"))
+	require.NoError(t, err)
+
+	_, section, found := strings.Cut(string(guide), "\n## "+heading+"\n")
+	require.True(t, found, "guides/mcp.md has no %q section", heading)
+	section, _, _ = strings.Cut(section, "\n## ")
+	return section
+}
+
+// TestMCPGuideListsEveryTool checks that the guide's tool table lists exactly
+// the pinned tools, each with its CLI equivalent, so a new tool cannot ship
+// undocumented and a removed one cannot linger.
+func TestMCPGuideListsEveryTool(t *testing.T) {
+	t.Parallel()
+
+	_, filename, _, ok := runtime.Caller(0)
+	require.True(t, ok, "runtime.Caller failed")
+	golden, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "testdata", "mcp", "tools.golden"))
+	require.NoError(t, err)
+
+	want := map[string]string{}
+	for _, tool := range strings.Fields(string(golden)) {
+		want[tool] = "finfocus " + strings.ReplaceAll(strings.TrimPrefix(tool, "finfocus-"), "-", " ")
+	}
+
+	got := map[string]string{}
+	for _, line := range strings.Split(mcpGuideSection(t, "How tools map to commands"), "\n") {
+		cells := strings.Split(line, "|")
+		if len(cells) < 3 || !strings.HasPrefix(strings.TrimSpace(cells[1]), "`finfocus-") {
+			continue
+		}
+		got[strings.Trim(strings.TrimSpace(cells[1]), "`")] = strings.Trim(strings.TrimSpace(cells[2]), "`")
+	}
+	assert.Equal(t, want, got, "guides/mcp.md tool table must list exactly the tools in tools.golden")
+}
+
+// TestMCPGuideListsEveryExclusion keeps the guide's "Commands that aren't tools"
+// table in step with mcpExcludedCommands.
+func TestMCPGuideListsEveryExclusion(t *testing.T) {
+	t.Parallel()
+
+	table := mcpGuideSection(t, "Commands that aren't tools")
+	for _, exclusion := range mcpExcludedCommands {
+		row := "| `finfocus` (root)"
+		if exclusion.path != nil {
+			row = "| `" + strings.Join(exclusion.path, " ") + "`"
+		}
+		assert.Contains(t, table, row, "guides/mcp.md does not list excluded command row %q", row)
 	}
 }
 
