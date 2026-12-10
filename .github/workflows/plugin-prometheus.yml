@@ -1,0 +1,30 @@
+name: Plugin prometheus
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths: &paths
+      - plugins/prometheus/**
+      - Makefile
+      - .golangci.yml
+      - .github/workflows/plugin-ci.yml
+      - .github/workflows/plugin-prometheus.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plugin:
+    name: prometheus
+    uses: ./.github/workflows/plugin-ci.yml
+    with:
+      plugin: prometheus
