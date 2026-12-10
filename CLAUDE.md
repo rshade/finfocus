@@ -580,6 +580,11 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   recommendation uses an in-process fake client.
 - **Recommendation scorer** (`plugins/scorer/`): opt-in; `SCORER_BACKEND=jev|clef`
   defaults to Jev. Live tests require `SCORER_LIVE_TEST=1`; agents must not run them.
+- **Carbon** (`plugins/carbon/`): the carbon source for every cloud and every cost
+  plugin, estimated from the resource, never the price; AWS EC2 is only its first
+  coverage. Extend this module rather than adding carbon to one pricing plugin.
+  Gaps (other clouds, actual costs, which estimate wins over a pricing plugin's
+  own carbon) are in the `specs/631-carbon-plugin/` addendum.
 - **Agent skills**: all finfocus skills live in `agent-skills/` here,
   including `cost-check` and `cost-drift`. `internal/cli/cost_skills_test.go` pins both to the
   live flags and JSON fields. After editing a skill, rebuild its `.skill` zip

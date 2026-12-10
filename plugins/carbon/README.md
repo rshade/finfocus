@@ -9,6 +9,28 @@ instances. Core adds its carbon measurement to the existing monetary result,
 without replacing the price or creating another resource row. It requires no AWS
 credentials, provider requests, or prior local state.
 
+## Purpose
+
+The carbon plugin is the FinFocus carbon source for every cloud and every cost
+plugin. It estimates a resource's operational emissions from the resource itself
+(provider, type, SKU, and region), never from its price, so it works next to any
+plugin that prices the resource:
+
+- public price lists, such as aws-public, azure-public, and gcp-public
+- billing data, such as aws-ce, CloudZero, and Vantage
+- Kubernetes allocation, such as OpenCost and the Kubernetes plugin
+- local pricing specifications, or no pricing plugin at all
+
+Core adds the estimate to the priced row through its carbon capability and never
+changes the price. The same resource should get the same carbon estimate
+whichever cost plugin a user runs.
+
+AWS EC2 on projected costs is the first step toward that goal, not its scope. The
+[spec addendum](../../specs/631-carbon-plugin/spec.md#addendum-purpose-and-gaps-2026-12-10)
+lists what's still missing. Other clouds and resource types aren't covered, nor
+are actual costs, and a pricing plugin's own carbon still takes precedence over
+this estimate.
+
 ## Install
 
 ```bash
