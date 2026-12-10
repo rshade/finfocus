@@ -380,3 +380,44 @@ func TestClientAdapter_GetRecommendations_SendsTargetAttributes(t *testing.T) {
 	assert.Equal(t, "t3.micro", targets[0].GetTags()["instanceType"])
 	assert.Nil(t, targets[1].GetAttributes())
 }
+
+// TestClientAdapter_GetRecommendations_DropsUnknownTags checks that a target
+// never carries Pulumi's unknown sentinel as its id or ARN, such as a preview
+// replacement does, while its known tags reach the plugin. The AWS region
+// variables are cleared because an empty region falls back to them.
+func TestClientAdapter_GetRecommendations_DropsUnknownTags(t *testing.T) {
+	t.Setenv("AWS_REGION", "")
+	t.Setenv("AWS_DEFAULT_REGION", "")
+
+	var got *pbc.GetRecommendationsRequest
+	mockGRPC := &mockPbcCostSourceServiceClient{
+		getRecommendationsFunc: func(
+			_ context.Context, in *pbc.GetRecommendationsRequest, _ ...grpc.CallOption,
+		) (*pbc.GetRecommendationsResponse, error) {
+			got = in
+			return &pbc.GetRecommendationsResponse{}, nil
+		},
+	}
+	adapter := &clientAdapter{client: mockGRPC}
+
+	_, err := adapter.GetRecommendations(context.Background(), &GetRecommendationsRequest{
+		TargetResources: []*ResourceDescriptor{{
+			ID: "urn:web", Type: "aws:ec2/instance:Instance", Provider: "aws",
+			Properties: map[string]string{
+				"id":             UnknownPulumiValue,
+				"arn":            UnknownPulumiValue,
+				"region":         UnknownPulumiValue,
+				"instanceType":   UnknownPulumiValue,
+				"pulumi:cloudId": "i-0abc",
+				"type":           "t3.micro",
+			},
+		}},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	require.Len(t, got.GetTargetResources(), 1)
+	target := got.GetTargetResources()[0]
+	assert.Equal(t, map[string]string{"pulumi:cloudId": "i-0abc", "type": "t3.micro"}, target.GetTags())
+	assert.Equal(t, "t3.micro", target.GetSku())
+	assert.Empty(t, target.GetRegion())
+}

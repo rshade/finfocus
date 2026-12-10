@@ -2042,14 +2042,15 @@ func (c *clientAdapter) GetRecommendations(
 
 	// Convert target resources if provided
 	for _, resource := range in.TargetResources {
-		sku, region := resolveSKUAndRegion(ctx, resource.Provider, resource.Type, resource.Properties)
+		tags := knownTags(resource.Properties)
+		sku, region := resolveSKUAndRegion(ctx, resource.Provider, resource.Type, tags)
 		req.TargetResources = append(req.TargetResources, &pbc.ResourceDescriptor{
 			Id:           resource.ID,
 			Provider:     resource.Provider,
 			ResourceType: resource.Type,
 			Sku:          sku,
 			Region:       region,
-			Tags:         resource.Properties,
+			Tags:         tags,
 			Attributes:   resource.Attributes,
 		})
 	}

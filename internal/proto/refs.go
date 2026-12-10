@@ -26,14 +26,7 @@ func PrepareProjectedDescriptor(
 	properties map[string]string,
 	attributes *structpb.Struct,
 ) *pbc.ResourceDescriptor {
-	tags := make(map[string]string, len(properties))
-	for key, value := range properties {
-		if strings.Contains(value, UnknownPulumiValue) {
-			continue
-		}
-		tags[key] = value
-	}
-
+	tags := knownTags(properties)
 	sku, region := resolveSKUAndRegion(ctx, provider, resourceType, tags)
 	if sku == UnknownPulumiValue {
 		sku = ""
@@ -54,6 +47,20 @@ func PrepareProjectedDescriptor(
 		Tags:         tags,
 		Attributes:   attributes,
 	}
+}
+
+// knownTags copies properties without the values that hold Pulumi's unknown
+// sentinel, such as the id and ARN a preview writes for a resource it updates.
+// A plugin must never read the sentinel as a resource identity.
+func knownTags(properties map[string]string) map[string]string {
+	tags := make(map[string]string, len(properties))
+	for key, value := range properties {
+		if strings.Contains(value, UnknownPulumiValue) {
+			continue
+		}
+		tags[key] = value
+	}
+	return tags
 }
 
 // HasRefTags reports whether tags contain a resolved ref.* key.
