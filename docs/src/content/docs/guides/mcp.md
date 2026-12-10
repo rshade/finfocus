@@ -136,7 +136,7 @@ Add FinFocus to `~/.copilot/mcp-config.json` for every workspace, or to
 }
 ```
 
-Run **MCP: List Servers** to see the server, then ask for something that
+Run `MCP: List Servers` to see the server, then ask for something that
 uses a FinFocus tool and expand the tool call in the chat to confirm it ran.
 
 ### Cursor
