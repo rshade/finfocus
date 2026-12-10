@@ -16,6 +16,7 @@ Karpenter
 Kubecost
 Kubernetes
 logrotate
+MCPs
 OpenCost
 Prometheus
 Pulumi
