@@ -23,7 +23,8 @@ import (
 type countingBudgetAPI struct {
 	mockCostSourceClient
 
-	calls atomic.Int32
+	calls   atomic.Int32
+	lastReq atomic.Pointer[pbc.GetBudgetsRequest]
 }
 
 func (c *countingBudgetAPI) GetBudgets(
@@ -32,6 +33,7 @@ func (c *countingBudgetAPI) GetBudgets(
 	opts ...grpc.CallOption,
 ) (*pbc.GetBudgetsResponse, error) {
 	c.calls.Add(1)
+	c.lastReq.Store(req)
 	return c.mockCostSourceClient.GetBudgets(ctx, req, opts...)
 }
 
@@ -98,4 +100,19 @@ func TestGetBudgetsKeepsOtherPluginErrors(t *testing.T) {
 	require.Len(t, result.Errors, 1)
 	assert.Contains(t, result.Errors[0].Error(), "Unavailable")
 	assert.Equal(t, int32(1), api.calls.Load())
+}
+
+// TestGetBudgetsRequestsStatus checks that core asks plugins for each budget's
+// spend, forecast and health. Without include_status a plugin such as aws-ce
+// returns the budget limit alone, and every vendor budget reads $0 and UNKNOWN.
+func TestGetBudgetsRequestsStatus(t *testing.T) {
+	t.Parallel()
+
+	api := &countingBudgetAPI{}
+	eng := New([]*pluginhost.Client{budgetPlugin("aws-ce", api)}, nil)
+
+	_, err := eng.GetBudgets(context.Background(), nil)
+	require.NoError(t, err)
+	require.NotNil(t, api.lastReq.Load())
+	assert.True(t, api.lastReq.Load().GetIncludeStatus())
 }

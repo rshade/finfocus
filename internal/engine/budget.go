@@ -629,7 +629,7 @@ func (e *Engine) collectPluginBudgets(ctx context.Context, logger zerolog.Logger
 			}
 			continue
 		}
-		resp, err := client.API.GetBudgets(ctx, &pbc.GetBudgetsRequest{})
+		resp, err := client.API.GetBudgets(ctx, &pbc.GetBudgetsRequest{IncludeStatus: true})
 		if err != nil {
 			if status.Code(err) == codes.Unimplemented {
 				logger.Debug().
