@@ -184,16 +184,27 @@ v0.5.14 run did not ship moved to v0.5.16 (features).*
     [rshade/agent-skills](https://github.com/rshade/agent-skills)
     as multi-tool skills — see
     [Split-Tier Placement consensus](https://github.com/rshade/agent-skills/blob/main/PUNCHLIST.md)*
-- [ ] **Stateless Cost-Policy Linting**
-  - *Objective*: Prevent accidental cost overruns by flagging resources that
-    exceed organizational informational thresholds.
-  - *Technical Approach*: Compare the `Monthly` field of a `CostResult`
-    against a static threshold defined in a local `policy.yaml`.
-  - *Anti-Guess Boundary*: This is a comparison-only feature; the core MUST
-    NOT attempt to "optimize" or "suggest remediation" for the resource
-    configuration.
-  - *Success Criteria*: The CLI produces a "Policy Violated" diagnostic when
-    a plugin-returned cost exceeds the user-defined threshold.
+- [ ] **Policy Results Next to Cost**
+  - *Objective*: Show what user-written policy sources report about planned
+    resources, weighted by each resource's projected monthly cost.
+  - *Boundary*: FinFocus carries policy results; it is not a policy engine.
+    The core and the spec ship no rules, policy language, exemptions, or
+    remediation advice. Users write policy source plugins, and cost limits
+    stay with budgets.
+  - [ ] `PolicySourceService` for policy source plugins
+        ([finfocus-spec issue 707](https://github.com/rshade/finfocus-spec/issues/707)) [M]
+  - [ ] `finfocus policy check` with cost-weighted results
+        ([#2501](https://github.com/rshade/finfocus/issues/2501)) [M]
+        *v0.5.20 milestone. Waits on finfocus-spec issue 707*
+  - [ ] Policy results in `cost projected` and `overview`
+        ([#2502](https://github.com/rshade/finfocus/issues/2502)) [M]
+        *v0.5.20 milestone. Waits on #2501*
+  - [ ] Required-tags reference plugin, `plugins/tag-policy`
+        ([#2503](https://github.com/rshade/finfocus/issues/2503)) [M]
+        *v0.5.20 milestone*
+  - *Cross-Repo:* opt-in support lifecycle rules as policy sources in
+    [aws-public issue 538](https://github.com/rshade/finfocus-plugin-aws-public/issues/538) and
+    [azure-public issue 126](https://github.com/rshade/finfocus-plugin-azure-public/issues/126)
 - [ ] **Kubernetes Cost Allocation — Additional Usage Sources**
   - [ ] Datadog usage source plugin
         ([#1530](https://github.com/rshade/finfocus/issues/1530)) [L]
@@ -237,9 +248,10 @@ v0.5.14 run did not ship moved to v0.5.16 (features).*
   - [ ] Warn when a commitment outlasts the resource's support
         ([#2390](https://github.com/rshade/finfocus/issues/2390)) [M]
         *v0.5.18 milestone. aws-ce v0.1.4 added configurable commitment terms*
-  - [ ] Lifecycle rule in cost-policy linting
-        ([#2391](https://github.com/rshade/finfocus/issues/2391)) [M]
-        *v0.5.18 milestone*
+  - *Moved:* the lifecycle rule (was #2391) is now an opt-in policy source in
+    [aws-public issue 538](https://github.com/rshade/finfocus-plugin-aws-public/issues/538); the AKS
+    counterpart is
+    [azure-public issue 126](https://github.com/rshade/finfocus-plugin-azure-public/issues/126)
   - [ ] Send lifecycle and vulnerability context to scorer plugins
         ([#2392](https://github.com/rshade/finfocus/issues/2392)) [M]
         *v0.5.18 milestone*
