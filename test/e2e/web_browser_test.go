@@ -1471,7 +1471,7 @@ func TestWebUILogsEntryHiddenByDefault(t *testing.T) {
 // whether the view links share one row, and where the view strip sits
 // relative to the Settings button.
 const webHeaderLayout = `() => {
-	const parts = [...document.querySelectorAll('.app-title, #stack-label, #stack-tabs, .app-nav, #settings-menu, #connection-status')]
+	const parts = [...document.querySelectorAll('.app-title, #stack-tabs, .app-nav, #settings-menu, #connection-status')]
 		.filter(e => !e.hidden);
 	const boxes = parts.map(e => e.getBoundingClientRect());
 	const oneRow = Math.max(...boxes.map(b => b.top)) < Math.min(...boxes.map(b => b.bottom));

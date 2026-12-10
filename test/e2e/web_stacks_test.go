@@ -58,6 +58,21 @@ func webFocusedStack(t *testing.T, page playwright.Page) string {
 	return name
 }
 
+// webHeaderNames reports where the header shows a stack's name: "true" for
+// the selected tab, "false" for another tab, and "outside" for any other
+// visible header element. The selected tab is the one place the header names
+// the active stack (#2508).
+func webHeaderNames(t *testing.T, page playwright.Page, stack string) []any {
+	t.Helper()
+	raw, err := page.Evaluate(`name => [...document.querySelectorAll('.app-header *')]
+		.filter(e => e.children.length === 0 && e.getClientRects().length > 0 && e.textContent.trim() === name)
+		.map(e => e.closest('[role="tab"]')?.getAttribute('aria-selected') ?? 'outside')`, stack)
+	require.NoError(t, err)
+	places, ok := raw.([]any)
+	require.True(t, ok)
+	return places
+}
+
 // webTableHas waits for a resource to be in the overview table: an empty table
 // already has a row, so a row alone does not mean the stack has loaded.
 func webTableHas(text string) string {
@@ -80,9 +95,8 @@ func TestWebUIMultiStackTabs(t *testing.T) {
 	tabs, err := page.Evaluate(`() => [...document.querySelectorAll('[role="tab"]')].map(t => t.dataset.stack)`)
 	require.NoError(t, err)
 	assert.Equal(t, []any{"dev", "prod", "bad"}, tabs)
-	label, err := page.Locator("#stack-label").TextContent()
-	require.NoError(t, err)
-	assert.Equal(t, "dev", label)
+	assert.Equal(t, []any{"true"}, webHeaderNames(t, page, "dev"), "the selected tab alone names dev")
+	assert.Equal(t, []any{"false"}, webHeaderNames(t, page, "prod"))
 	devText, err := page.Locator(".overview-table").TextContent()
 	require.NoError(t, err)
 	assert.Contains(t, devText, "existing")
@@ -100,9 +114,8 @@ func TestWebUIMultiStackTabs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, prodText, "web-1")
 	assert.NotContains(t, prodText, "existing", "prod shows only its own resources")
-	label, err = page.Locator("#stack-label").TextContent()
-	require.NoError(t, err)
-	assert.Equal(t, "prod", label)
+	assert.Equal(t, []any{"true"}, webHeaderNames(t, page, "prod"), "the selected tab alone names prod")
+	assert.Equal(t, []any{"false"}, webHeaderNames(t, page, "dev"))
 
 	assert.Equal(t, "prod", webFocusedStack(t, page), "focus stays on the selected tab")
 	require.NoError(t, page.Keyboard().Press("End"))
@@ -225,9 +238,7 @@ func TestWebUISingleStackTab(t *testing.T) {
 	}))`)
 	require.NoError(t, err)
 	assert.Equal(t, []any{map[string]any{"name": "dev", "selected": "true", "href": "#/overview"}}, tabs)
-	label, err := page.Locator("#stack-label").TextContent()
-	require.NoError(t, err)
-	assert.Equal(t, "dev", label)
+	assert.Equal(t, []any{"true"}, webHeaderNames(t, page, "dev"), "the lone tab alone names the stack")
 	issues, err := page.Evaluate(webContrastScript)
 	require.NoError(t, err)
 	assert.Empty(t, issues, "lone tab contrast")
@@ -246,7 +257,7 @@ func TestWebUISingleStackTab(t *testing.T) {
 	webRoute(t, page, "config")
 	phone, err := page.Evaluate(`() => {
 		const button = document.querySelector('#settings-button');
-		const row1 = [...document.querySelectorAll('.app-title, #stack-label, #stack-tabs, #settings-menu, #connection-status')]
+		const row1 = [...document.querySelectorAll('.app-title, #stack-tabs, #settings-menu, #connection-status')]
 			.filter(e => !e.hidden && e.getClientRects().length > 0)
 			.map(e => e.getBoundingClientRect());
 		return {

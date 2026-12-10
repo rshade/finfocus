@@ -565,7 +565,6 @@ const ctx = {
 };
 
 const stackTabs = document.getElementById('stack-tabs');
-const stackLabel = document.getElementById('stack-label');
 const stackNotice = document.getElementById('stack-notice');
 // A warn marker carries the ⚠ prefix; a progress marker does not. Idle and
 // ready have no marker: once loading clears, the stack is done.
@@ -618,13 +617,12 @@ const openedFromOtherSite =
 let otherSiteNote = openedFromOtherSite;
 const stackHref = (name) => `#/s/${name}/${currentView}`;
 
-// showTablist shows the tab bar and the header label, and makes the view the
-// tab panel.
+// showTablist shows the tab bar and makes the view the tab panel. The selected
+// tab is the one place the header names the active stack.
 function showTablist() {
   stackTabs.setAttribute('role', 'tablist');
   stackTabs.setAttribute('aria-label', 'Stacks');
   stackTabs.hidden = false;
-  stackLabel.hidden = false;
   viewContainer.setAttribute('role', 'tabpanel');
 }
 
@@ -677,7 +675,6 @@ function markTab({ link, marker }, name, state) {
 // comes from the server.
 function updateStackChrome() {
   if (!stackState.multi) return;
-  stackLabel.textContent = stackState.active;
   viewContainer.setAttribute('aria-labelledby', tabId(stackState.active));
   for (const entry of stackState.entries) {
     const nodes = tabNodes.get(entry.name);
@@ -717,7 +714,6 @@ function readSingleStack() {
 // address: the tab and the nav keep #/<view>, and nothing is activated.
 function buildSingleStackTab() {
   showTablist();
-  stackLabel.textContent = singleStack.name;
   viewContainer.setAttribute('aria-labelledby', SINGLE_TAB_ID);
   singleStack.tab = stackTab(singleStack.name, {
     id: SINGLE_TAB_ID,
@@ -873,7 +869,6 @@ function pickStack(hash) {
 // the tabs with none selected and a line asking for one. Nothing is activated
 // and no stream opens.
 function showStackPick(focusGainsAtStart) {
-  stackLabel.textContent = '';
   viewContainer.removeAttribute('aria-labelledby');
   stackState.entries.forEach((entry, index) => {
     const { link } = tabNodes.get(entry.name);

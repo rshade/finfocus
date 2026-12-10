@@ -259,7 +259,7 @@ malformed input files, bad dates) exit 2 through `toValidationError`
   real page behind a hung server. One Pulumi stack is named instead in
   `<meta name="finfocus-stack">` (`Options.StackName`, from
   `checkWebProjectSource`; none for plan, state, or Terraform input): a lone tab
-  and header label with no routing, activation, or `/api/stacks` request (#2088).
+  with no routing, activation, or `/api/stacks` request (#2088).
   `runWebSession` copies that name into `params.stack`: the pipeline otherwise
   re-reads the workspace selection at load time, after any passphrase wait, and
   could price another stack under the label. It also sets

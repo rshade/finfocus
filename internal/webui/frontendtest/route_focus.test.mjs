@@ -60,13 +60,12 @@ async function setup({ stacks } = {}) {
   const statusNode = { textContent: '', dataset: {} };
   const announcer = element();
   const stackTabs = element();
-  const stackLabel = element();
   const documentListeners = new Map();
   const document = {
     activeElement: body,
     body,
     createElement: element,
-    getElementById: (id) => (id === 'view' ? view : id === 'main' ? main : id === 'connection-status' ? statusNode : id === 'view-announcer' ? announcer : id === 'stack-tabs' ? stackTabs : id === 'stack-label' ? stackLabel : null),
+    getElementById: (id) => (id === 'view' ? view : id === 'main' ? main : id === 'connection-status' ? statusNode : id === 'view-announcer' ? announcer : id === 'stack-tabs' ? stackTabs : null),
     querySelector: (selector) => (stacks && selector === 'meta[name="finfocus-stacks"]' ? { content: stacks } : null),
     querySelectorAll: () => [],
     addEventListener: (name, fn) => documentListeners.set(name, fn),

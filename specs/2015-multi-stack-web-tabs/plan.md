@@ -74,7 +74,7 @@ internal/webui/static/views/overview.js  # prompt reads the active stack's snaps
 internal/cli/web_test.go             # flag-type pins (also web_stack_parity_test.go)
 internal/webui/handlers_stacks.go    # new: GET /api/stacks, POST activate
 internal/webui/static/app.js         # tab bar, active-stack base, stream reset
-internal/webui/static/index.html     # tablist container, stack label
+internal/webui/static/index.html     # tablist container (stack label removed by #2508)
 internal/webui/static/styles.css     # tab bar styles
 internal/webui/frontendtest/         # stacks.test.mjs
 internal/cli/testdata/schema-root.golden.json
