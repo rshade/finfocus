@@ -118,8 +118,8 @@ func historyProviderColor(provider string, i int) color.Color {
 	case "azure":
 		return ColorSpot
 	default:
-		palette := []color.Color{ColorHeader, ColorOK, ColorSpinner, ColorInfo}
-		return palette[i%len(palette)]
+		series := []color.Color{ColorSeriesPurple, ColorOK, ColorSeriesPink, ColorHeader}
+		return series[i%len(series)]
 	}
 }
 

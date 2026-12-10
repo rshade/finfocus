@@ -14,6 +14,6 @@ func TestDefaultSpinner(t *testing.T) {
 
 	s := tui.DefaultSpinner()
 	assert.Equal(t, spinner.Dot, s.Spinner)
-	// Verify the spinner uses ColorInfo (ANSI color 33 - blue)
+	// Verify the spinner uses ColorInfo (sky blue)
 	assert.Equal(t, tui.ColorInfo, s.Style.GetForeground(), "DefaultSpinner should use ColorInfo")
 }

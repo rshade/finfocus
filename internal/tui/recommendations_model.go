@@ -197,8 +197,8 @@ func renderRecommendationRow(rec engine.Recommendation, selected bool, layout re
 	// Apply selection styling
 	if selected {
 		return lipgloss.NewStyle().
-			Foreground(lipgloss.Color("229")).
-			Background(lipgloss.Color("57")).
+			Foreground(ColorHighlight).
+			Background(ColorSelectedBg).
 			Render(row)
 	}
 
@@ -567,7 +567,7 @@ func (m *RecommendationsViewModel) renderListView() string {
 		header += fmt.Sprintf("%-*s", m.rowLayout.description, "Description")
 		headerStyle := lipgloss.NewStyle().
 			BorderStyle(lipgloss.NormalBorder()).
-			BorderForeground(lipgloss.Color("240")).
+			BorderForeground(ColorBorder).
 			BorderBottom(true).
 			Bold(true)
 		listView = headerStyle.Render(header) + "\n" + m.virtualList.View().Content

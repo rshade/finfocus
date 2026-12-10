@@ -5,9 +5,10 @@ import (
 	"io"
 	"testing"
 
-	"charm.land/lipgloss/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
@@ -147,8 +148,16 @@ func TestDetermineProgressBarColor(t *testing.T) {
 	t.Parallel()
 
 	assert.Equal(t, progressOKColor(), determineProgressBarColor(50.0))
-	assert.Equal(t, lipgloss.Color("214"), determineProgressBarColor(85.0))
+	assert.Equal(t, progressWarningColor(), determineProgressBarColor(85.0))
+	assert.Equal(t, progressCriticalColor(), determineProgressBarColor(95.0))
 	assert.Equal(t, progressExceededColor(), determineProgressBarColor(110.0))
+	assert.NotEqual(t, progressWarningColor(), progressCriticalColor())
+	assert.NotEqual(t, progressCriticalColor(), progressExceededColor())
+	assert.NotEqual(
+		t,
+		healthStatusColor(pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_CRITICAL, false),
+		healthStatusColor(pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_EXCEEDED, false),
+	)
 }
 
 func TestFormatAlertMessage(t *testing.T) {

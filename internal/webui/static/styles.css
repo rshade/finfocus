@@ -1,64 +1,66 @@
 /* FinFocus web SPA styles (T025).
+   Tokens align with finfocus.dev src/styles/tokens.css.
    Light/dark palettes follow prefers-color-scheme; all text/background pairs
    meet WCAG AA contrast (>= 4.5:1 for body text, >= 3:1 for large text and
-   UI chrome). Focus is always visible via :focus-visible. */
+   UI chrome). --border uses WCAG 3:1 slate rather than decorative rule shades.
+   Focus is always visible via :focus-visible. */
 
 :root {
   color-scheme: light;
 
-  --bg: #ffffff;
-  --bg-subtle: #f4f6f8;
-  --bg-inset: #e9edf1;
-  --fg: #1a1a1a;
-  --fg-muted: #595959;
-  --border: #7b8490;
-  --accent: #0b5cad;
+  --bg: #f8fafc;
+  --bg-subtle: #ffffff;
+  --bg-inset: #e9eff5;
+  --fg: #0f172a;
+  --fg-muted: #475569;
+  --border: #64748b;
+  --accent: #0369a1;
   --accent-fg: #ffffff;
-  --accent-hover: #094a8a;
-  --spot: #00525e;
-  --spot-bg: #d8f4f8;
-  --spot-border: #0e7490;
-  --link: #0b5cad;
-  --focus-ring: #0b5cad;
+  --accent-hover: #025482;
+  --spot: #0369a1;
+  --spot-bg: #dcf1f8;
+  --spot-border: #0789bf;
+  --link: #0369a1;
+  --focus-ring: #0369a1;
   --error: #b3261e;
   --error-bg: #fdeceb;
   --warn: #7a4d00;
   --warn-bg: #fdf3e0;
-  --ok: #1a7f37;
+  --ok: #047857;
   --delta-up: #b3261e;
-  --delta-down: #1a7f37;
-  --row-alt: #f7f9fb;
-  --row-hover: #eef3f8;
-  --shadow: rgba(0, 0, 0, 0.25);
+  --delta-down: #047857;
+  --row-alt: #f1f5f9;
+  --row-hover: #e6f0f6;
+  --shadow: rgba(15, 23, 42, 0.2);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
 
-    --bg: #12161c;
-    --bg-subtle: #1a2029;
-    --bg-inset: #232b36;
-    --fg: #e8eaed;
-    --fg-muted: #b6bdc6;
-    --border: #68778a;
-    --accent: #8ab4f8;
-    --accent-fg: #12161c;
-    --accent-hover: #aecdfa;
-    --spot: #7fe3f0;
-    --spot-bg: #0b3a42;
-    --spot-border: #22a6bd;
-    --link: #8ab4f8;
-    --focus-ring: #8ab4f8;
-    --error: #f28b82;
+    --bg: #0b0f14;
+    --bg-subtle: #111827;
+    --bg-inset: #1e293b;
+    --fg: #f8fafc;
+    --fg-muted: #94a3b8;
+    --border: #6b7c93;
+    --accent: #05acd0;
+    --accent-fg: #0b0f14;
+    --accent-hover: #62d3ec;
+    --spot: #62d3ec;
+    --spot-bg: #0a3b49;
+    --spot-border: #05acd0;
+    --link: #62d3ec;
+    --focus-ring: #62d3ec;
+    --error: #f87171;
     --error-bg: #3b1513;
-    --warn: #fdd663;
+    --warn: #fbbf24;
     --warn-bg: #3a2f10;
-    --ok: #81c995;
-    --delta-up: #f28b82;
-    --delta-down: #81c995;
-    --row-alt: #171c23;
-    --row-hover: #232b36;
+    --ok: #34d399;
+    --delta-up: #f87171;
+    --delta-down: #34d399;
+    --row-alt: #0f151e;
+    --row-hover: #182230;
     --shadow: rgba(0, 0, 0, 0.6);
   }
 }
