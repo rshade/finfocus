@@ -118,7 +118,12 @@ An unchanged resource is priced once. `replace` follows the update rule.
 The after total is the projected bill, and `summary.totalMonthly` in JSON
 is that after total. JSON also includes `finfocus.diff` (`totalBefore`,
 `totalAfter`, `totalDelta`) and per-resource `operation`, `beforeMonthly`,
-and `deltaMonthly`. NDJSON writes one diff entry per line.
+and `deltaMonthly`. When a plugin reports sustainability metrics for a
+resource's before side, the resource also includes `beforeSustainability`,
+keyed and unit-tagged like `sustainability`. On an unchanged (`same`) row it
+equals `sustainability`. The field is absent when there is no before-side
+data, such as for a create, and absent means no data, not zero. FinFocus
+doesn't sum or convert these metrics. NDJSON writes one diff entry per line.
 
 ### Sample Output
 

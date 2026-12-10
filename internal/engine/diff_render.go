@@ -215,10 +215,13 @@ func writeDiffErrors(w io.Writer, errs []ErrorDetail) error {
 type projectedDiffResource struct {
 	CostResult
 
-	Operation     string           `json:"operation"`
-	BeforeMonthly float64          `json:"beforeMonthly"`
-	DeltaMonthly  float64          `json:"deltaMonthly"`
-	PricingSpec   *PricingSpecView `json:"pricing_spec,omitempty"`
+	Operation     string  `json:"operation"`
+	BeforeMonthly float64 `json:"beforeMonthly"`
+	// BeforeSustainability is the before side's plugin metrics, units
+	// unchanged. Absent means no data, never zero.
+	BeforeSustainability map[string]SustainabilityMetric `json:"beforeSustainability,omitempty"`
+	DeltaMonthly         float64                         `json:"deltaMonthly"`
+	PricingSpec          *PricingSpecView                `json:"pricing_spec,omitempty"`
 }
 
 type projectedStackDocument struct {
@@ -286,6 +289,9 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 			Operation:     entry.Operation,
 			BeforeMonthly: monthlyOf(entry.Before),
 			DeltaMonthly:  entry.DeltaMonthly,
+		}
+		if entry.Before != nil {
+			resource.BeforeSustainability = entry.Before.Sustainability
 		}
 		if entry.After != nil {
 			resource.CostResult = *entry.After
