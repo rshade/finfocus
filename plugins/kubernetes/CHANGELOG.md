@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.16](https://github.com/rshade/finfocus/compare/kubernetes-v0.1.15...kubernetes-v0.1.16) (2026-12-11)
+
+
+### Dependencies
+
+* update go dependencies ([#2488](https://github.com/rshade/finfocus/issues/2488)) ([a3bebe2](https://github.com/rshade/finfocus/commit/a3bebe2d31ef8424e47ff0cb306dbe48c3a3b68b))
+* update go dependencies ([#2493](https://github.com/rshade/finfocus/issues/2493)) ([e895b6f](https://github.com/rshade/finfocus/commit/e895b6f2ef07023e1ce0726642ecbe62f116b60a))
+
 ## [0.1.15](https://github.com/rshade/finfocus/compare/kubernetes-v0.1.14...kubernetes-v0.1.15) (2026-12-07)
 
 

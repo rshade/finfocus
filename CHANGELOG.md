@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.16](https://github.com/rshade/finfocus/compare/v0.5.15...v0.5.16) (2026-12-11)
+
+
+### Added
+
+* **engine:** include before-side sustainability in projected diff JSON ([#2516](https://github.com/rshade/finfocus/issues/2516)) ([136983e](https://github.com/rshade/finfocus/commit/136983e53048fbf9d2d667e00ad574513b544d2c))
+* **tui:** align TUI and web UI colours with the FinFocus brand palette ([#2504](https://github.com/rshade/finfocus/issues/2504)) ([30c158e](https://github.com/rshade/finfocus/commit/30c158e33359117418aee1bc53a18e8c9ce6c4dc))
+* **webui:** name the active stack once, in the selected tab ([#2515](https://github.com/rshade/finfocus/issues/2515)) ([77c8557](https://github.com/rshade/finfocus/commit/77c8557da599a30bc7a7da0225ba92b1af819c04))
+
+
+### Fixed
+
+* **budgets:** ask plugins for budget status ([#2499](https://github.com/rshade/finfocus/issues/2499)) ([94dd1cd](https://github.com/rshade/finfocus/commit/94dd1cd20d0a65735502c26e42202af4397e9fee))
+* **recommendations:** drop Pulumi's unknown placeholder from target tags ([#2500](https://github.com/rshade/finfocus/issues/2500)) ([6da9157](https://github.com/rshade/finfocus/commit/6da9157f7ebb12d8e17ddd03ec91b9f5860f815d))
+
+
+### Dependencies
+
+* update go dependencies ([#2488](https://github.com/rshade/finfocus/issues/2488)) ([a3bebe2](https://github.com/rshade/finfocus/commit/a3bebe2d31ef8424e47ff0cb306dbe48c3a3b68b))
+* update go dependencies ([#2493](https://github.com/rshade/finfocus/issues/2493)) ([e895b6f](https://github.com/rshade/finfocus/commit/e895b6f2ef07023e1ce0726642ecbe62f116b60a))
+* update module github.com/bits-and-blooms/bitset to v1.30.0 ([#2495](https://github.com/rshade/finfocus/issues/2495)) ([594b78e](https://github.com/rshade/finfocus/commit/594b78e65f0720672799b2e442d62a248369c767))
+
+
+### Documentation
+
+* **carbon:** record the carbon plugin's purpose and gaps ([#2514](https://github.com/rshade/finfocus/issues/2514)) ([8bcbfaf](https://github.com/rshade/finfocus/commit/8bcbfaf90e974a13e9c60ef50b523262b28f12c4))
+* **roadmap:** replace cost-policy linting with policy results next to cost ([#2507](https://github.com/rshade/finfocus/issues/2507)) ([f8e9938](https://github.com/rshade/finfocus/commit/f8e99381e1d72d62efaca7ab11a323cbe704ee52))
+
 ## [0.5.15](https://github.com/rshade/finfocus/compare/v0.5.14...v0.5.15) (2026-12-09)
 
 
