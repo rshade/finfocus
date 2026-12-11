@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/rshade/finfocus/compare/scorer-v0.1.7...scorer-v0.1.8) (2026-12-11)
+
+
+### Dependencies
+
+* update go dependencies ([#2488](https://github.com/rshade/finfocus/issues/2488)) ([a3bebe2](https://github.com/rshade/finfocus/commit/a3bebe2d31ef8424e47ff0cb306dbe48c3a3b68b))
+
 ## [0.1.7](https://github.com/rshade/finfocus/compare/scorer-v0.1.6...scorer-v0.1.7) (2026-12-07)
 
 

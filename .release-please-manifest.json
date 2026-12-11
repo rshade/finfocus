@@ -1,8 +1,8 @@
 {
-  ".": "0.5.15",
-  "plugins/kubernetes": "0.1.15",
-  "plugins/prometheus": "0.1.10",
-  "plugins/scorer": "0.1.7",
-  "plugins/carbon": "0.1.7",
+  ".": "0.5.16",
+  "plugins/kubernetes": "0.1.16",
+  "plugins/prometheus": "0.1.11",
+  "plugins/scorer": "0.1.8",
+  "plugins/carbon": "0.1.8",
   "packages/vscode-finfocus": "0.1.2"
 }
