@@ -371,10 +371,12 @@ func TestMCPServer_SequentialCallsInOneSession(t *testing.T) {
 // TestMCPServer_MutatingToolHonorsDryRun verifies a mutating tool called with
 // dry-run reports what it would do as JSON without touching the filesystem.
 //
-// No tool on the current surface is confirmation-gated: every command that uses
-// ax.Confirm (recommendations dismiss/snooze/undismiss) takes a positional
-// recommendation ID, which the ax-go live server cannot pass, so those
-// commands are not tools. This test asserts they stay off the tool list.
+// Every command that uses ax.Confirm (recommendations dismiss/snooze/undismiss)
+// takes a positional recommendation ID, which the ax-go live server cannot
+// pass, so those commands are not tools. This test asserts they stay off the
+// tool list. finfocus-cost-history-prune is a tool and still confirms through
+// confirmWithReader: with the server's empty stdin it fails with "prune
+// cancelled" unless the call passes yes or force.
 func TestMCPServer_MutatingToolHonorsDryRun(t *testing.T) {
 	t.Parallel()
 
