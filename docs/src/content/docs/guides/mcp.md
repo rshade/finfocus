@@ -137,8 +137,10 @@ the file for every workspace is `$COPILOT_HOME/mcp-config.json` instead
 }
 ```
 
+<!-- vale ai-tells.ColonUsage = NO -->
 Run `MCP: List Servers` to see the server, then ask for something that
 uses a FinFocus tool and expand the tool call in the chat to confirm it ran.
+<!-- vale ai-tells.ColonUsage = YES -->
 
 ### Cursor
 
