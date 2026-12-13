@@ -120,7 +120,8 @@ a JSON config, add an `env` entry such as
 ### VS Code (GitHub Copilot)
 
 Add FinFocus to `~/.copilot/mcp-config.json` for every workspace, or to
-`.mcp.json` at the workspace root for one project
+`.mcp.json` at the workspace root for one project. When `COPILOT_HOME` is set,
+the file for every workspace is `$COPILOT_HOME/mcp-config.json` instead
 ([VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)):
 
 ```json
@@ -236,9 +237,12 @@ its status.
 
 ### Zed
 
-Add FinFocus to `context_servers` in your Zed settings file
-(`~/.config/zed/settings.json` on macOS and Linux), or use **Settings**, **AI**,
-**MCP Servers**, **Add Server**
+Add FinFocus to `context_servers` in your Zed settings file, or use
+**Settings**, **AI**, **MCP Servers**, **Add Server**. The settings file is
+`~/.config/zed/settings.json` on macOS. On Linux it's
+`$XDG_CONFIG_HOME/zed/settings.json` when `XDG_CONFIG_HOME` is set, and
+`~/.config/zed/settings.json` otherwise. The `zed: open settings file` command
+opens the right file on any system
 ([Zed MCP documentation](https://zed.dev/docs/ai/mcp)):
 
 ```json
