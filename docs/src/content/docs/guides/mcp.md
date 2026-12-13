@@ -386,7 +386,7 @@ tools map to built-in tools as follows:
 | `get_recommendations`                | `finfocus-cost-recommendations`                                                   |
 | `track_budget`                       | `budgets` in `finfocus-overview` JSON, or `finfocus-cost-projected` with `exit-on-threshold` |
 | `detect_anomalies`                   | `finfocus-cost-anomalies` (`method: drift` rows, or `method: robust-median` day-spike rows when a stored daily series qualifies)               |
-| `forecast_costs`                     | Partial: `ExtrapolatedMonthly` in `finfocus-overview` JSON                        |
+| `forecast_costs`                     | `finfocus-cost-forecast`                                                          |
 
 `finfocus-cost-anomalies` returns the same rows as the command. A `method`
 value is either `drift` (the overview's monthly run-rate comparison) or
