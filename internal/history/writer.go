@@ -53,36 +53,15 @@ func copyTags(src map[string]string) map[string]string {
 }
 
 // ExtractTagsFromProperties extracts a flat tag map from a resource properties map.
-// It checks "tagsAll" first (AWS complete tag set including default tags), then "tags".
-// Returns an empty map when properties is nil or contains no recognised tag keys.
+// It checks "tagsAll" first (AWS complete tag set including default tags), then "tags",
+// and reads both the map and the aws-native list forms (see TagMap).
+// Returns an empty map when properties is nil or contains no recognised tags.
 func ExtractTagsFromProperties(properties map[string]any) map[string]string {
-	if properties == nil {
-		return make(map[string]string)
-	}
-
 	for _, key := range []string{"tagsAll", "tags"} {
-		v, found := properties[key]
-		if !found {
-			continue
-		}
-		switch m := v.(type) {
-		case map[string]any:
-			tags := make(map[string]string, len(m))
-			for k, val := range m {
-				if s, ok := val.(string); ok {
-					tags[k] = s
-				} else {
-					tags[k] = fmt.Sprintf("%v", val)
-				}
-			}
-			return tags
-		case map[string]string:
-			tags := make(map[string]string, len(m))
-			maps.Copy(tags, m)
+		if tags := TagMap(properties[key]); len(tags) > 0 {
 			return tags
 		}
 	}
-
 	return make(map[string]string)
 }
 

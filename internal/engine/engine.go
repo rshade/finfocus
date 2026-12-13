@@ -2813,7 +2813,7 @@ func matchesFilter(resource ResourceDescriptor, filter string) bool {
 
 // matchesProperties reports whether the properties of resource match the provided key and value.
 // It performs case-insensitive comparisons. If key has the prefix "tag:", the prefix is removed
-// and the function searches within "tags" or "labels" maps for a matching entry. The value is
+// and the function searches the "tags" or "labels" property (map or aws-native list form). The value is
 // matched as a case-insensitive substring of the property's string representation or of a map
 // entry's string value.
 // resource: the resource whose Properties map is inspected.
@@ -2836,31 +2836,25 @@ func matchesProperties(resource ResourceDescriptor, key, value string) bool {
 				return true
 			}
 		}
-		// Also check if this property is a map and contains the key (for tags/labels)
+		// Also search tags and labels, in the map form or the aws-native list form.
 		kl := strings.ToLower(k)
-		if kl == "tags" || kl == "labels" {
-			if m, ok := v.(map[string]any); ok {
-				if matchInMap(m, propKey, value) {
-					return true
-				}
-			}
+		if (kl == "tags" || kl == "labels") && matchInMap(history.TagMap(v), propKey, value) {
+			return true
 		}
 	}
 	return false
 }
 
 // matchInMap reports whether m contains an entry whose key equals propKey (case-insensitive)
-// and whose value, when formatted to a string, contains value as a substring (case-insensitive).
+// and whose value contains value as a substring (case-insensitive).
 //
 // propKey and value are matched against the map contents in a case-insensitive manner; if a
 // matching key is found and its stringified value contains the provided value, the function
 // returns true, otherwise it returns false.
-func matchInMap(m map[string]any, propKey, value string) bool {
+func matchInMap(m map[string]string, propKey, value string) bool {
 	for mk, mv := range m {
-		if strings.ToLower(mk) == propKey {
-			if strings.Contains(strings.ToLower(fmt.Sprintf("%v", mv)), value) {
-				return true
-			}
+		if strings.ToLower(mk) == propKey && strings.Contains(strings.ToLower(mv), value) {
+			return true
 		}
 	}
 	return false
