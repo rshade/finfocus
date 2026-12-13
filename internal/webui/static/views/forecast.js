@@ -23,8 +23,8 @@ function span(points) {
   return `${day(points[0])} to ${day(points[points.length - 1])}`;
 }
 
-export function mount(container, { api }) {
-  let alive = true, version = 0, queryAbort;
+export function mount(container, { api, stream }) {
+  let alive = true, version = 0, queryAbort, waiting = false, queryPayload;
   const heading = el('h2', { tabindex: '-1', text: 'Forecast' });
   const intro = el('p', { class: 'forecast-intro', text: 'Monthly cost projected from the current month, the same as finfocus cost forecast. The statistical model fits a spend CSV you choose; the file is read in this browser and sent as text.' });
   const error = el('p', { id: 'forecast-error', class: 'error-banner', role: 'alert' }); error.hidden = true;
@@ -137,14 +137,15 @@ export function mount(container, { api }) {
     status.textContent = `${forecast.length} months projected.`;
   }
 
-  async function run() {
+  async function run({ retry } = {}) {
+    waiting = false;
     queryAbort?.abort(); queryAbort = new AbortController();
     const current = ++version;
     const signal = queryAbort.signal;
     error.hidden = true; clearResults();
-    let query;
+    let query = retry ? queryPayload : undefined;
     try {
-      query = await buildQuery();
+      query ??= await buildQuery();
     } catch (err) {
       if (!alive || current !== version) return;
       error.textContent = err.message; error.hidden = false;
@@ -152,12 +153,21 @@ export function mount(container, { api }) {
       return;
     }
     if (!alive || current !== version) return;
+    queryPayload = query;
     status.textContent = 'Running forecast…'; table.setAttribute('aria-busy', 'true');
     try {
       const doc = await api.post('/api/forecast/query', query, { signal });
       if (alive && current === version) render(doc);
     } catch (err) {
       if (!alive || current !== version || err.name === 'AbortError') return;
+      if (err.status === 503) {
+        status.textContent = 'Waiting for stack data…';
+        // A ready event that arrived before this response is already cached.
+        // Retry once now. A later event retries only if this one is still waiting.
+        if (!retry && stream?.snapshot?.ready) queueMicrotask(() => { if (alive && current === version) run({ retry: true }); });
+        else waiting = true;
+        return;
+      }
       error.textContent = err.message; error.hidden = false;
       status.textContent = 'Unable to run the forecast.';
     } finally {
@@ -166,5 +176,13 @@ export function mount(container, { api }) {
   }
 
   form.addEventListener('submit', event => { event.preventDefault(); return run(); });
-  return { unmount() { alive = false; version += 1; queryAbort?.abort(); } };
+  const retryWaiting = () => { if (waiting) run({ retry: true }); };
+  const stopReady = stream?.on?.('ready', retryWaiting);
+  const stopSnapshot = stream?.on?.('snapshot', (data) => { if (data?.ready) retryWaiting(); });
+  return {
+    unmount() {
+      alive = false; version += 1; queryAbort?.abort();
+      stopReady?.(); stopSnapshot?.();
+    },
+  };
 }
