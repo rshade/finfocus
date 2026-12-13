@@ -71,8 +71,9 @@ A surface owns only how it takes input and how it shows the result:
   `finfocus mcp-server --transport=http`. The server comes from
   [ax-go](https://github.com/rshade/ax-go), which turns the command tree into MCP tools. Commands that can't run
   inside a tool call are left out of the tool list: the interactive dashboard, `analyzer serve`,
-  `cost history collect`, `cost history collect-daily`, `setup`, `plugin init`, and `plugin upgrade`. The list,
-  with the reason for each, is `mcpExcludedCommands` in `internal/cli/mcp.go`.
+  `cost history collect`, `cost history collect-daily`, `setup`, `plugin init`, and `plugin upgrade`. So is
+  `cost push`, which writes to Pulumi Cloud and runs only when a person or workflow starts it. The list, with the
+  reason for each, is `mcpExcludedCommands` in `internal/cli/mcp.go`.
 
 ## What this means for you
 
