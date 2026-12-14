@@ -160,6 +160,70 @@ func TestMapResource_UnknownARNIsNotCopied(t *testing.T) {
 	assert.NotContains(t, desc.OldProperties, "pulumi:arn")
 }
 
+func TestMapResource_UnknownInputARNDoesNotTakeTheOutput(t *testing.T) {
+	t.Parallel()
+
+	const unknown = "04da6b54-80e4-46f7-96ec-b56ff0331ba9"
+	desc, err := ingest.MapResource(ingest.PulumiResource{
+		URN:        "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+		Type:       "aws:ec2/instance:Instance",
+		Operation:  "update",
+		OldID:      "i-old",
+		OldInputs:  map[string]any{"arn": unknown},
+		OldOutputs: map[string]any{"arn": "arn:aws:ec2:us-east-1:123456789012:instance/i-old"},
+		Inputs:     map[string]any{"instanceType": "m5.large"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, unknown, desc.OldProperties["arn"])
+	assert.NotContains(t, desc.OldProperties, "pulumi:arn")
+}
+
+func TestMapResource_UnknownForwardARNKeepsTheDeployedARN(t *testing.T) {
+	t.Parallel()
+
+	const unknown = "04da6b54-80e4-46f7-96ec-b56ff0331ba9"
+	const deployed = "arn:aws:ec2:us-east-1:123456789012:instance/i-old"
+	desc, err := ingest.MapResource(ingest.PulumiResource{
+		URN:        "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+		Type:       "aws:ec2/instance:Instance",
+		Operation:  "update",
+		NewID:      "i-old",
+		OldID:      "i-old",
+		Inputs:     map[string]any{"instanceType": "m5.large"},
+		Outputs:    map[string]any{"arn": unknown},
+		OldInputs:  map[string]any{"instanceType": "t3.micro"},
+		OldOutputs: map[string]any{"arn": deployed},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, deployed, desc.Properties["pulumi:arn"])
+	assert.Equal(t, unknown, desc.Properties["arn"])
+}
+
+func TestMapResource_ReplacementOpsKeepIdentitiesApart(t *testing.T) {
+	t.Parallel()
+
+	const unknown = "04da6b54-80e4-46f7-96ec-b56ff0331ba9"
+	urn := "urn:pulumi:dev::app::aws:ec2/instance:Instance::web"
+
+	created, err := ingest.MapResource(ingest.PulumiResource{
+		URN: urn, Type: "aws:ec2/instance:Instance", Operation: "create-replacement",
+		NewID: unknown, OldID: "i-old",
+		Inputs:    map[string]any{"instanceType": "m5.large"},
+		OldInputs: map[string]any{"instanceType": "t3.micro"},
+	})
+	require.NoError(t, err)
+	assert.NotContains(t, created.Properties, "pulumi:cloudId")
+	assert.Equal(t, "i-old", created.OldProperties["pulumi:cloudId"])
+
+	removed, err := ingest.MapResource(ingest.PulumiResource{
+		URN: urn, Type: "aws:ec2/instance:Instance", Operation: "delete-replaced",
+		NewID: "i-new", OldID: "i-old",
+		Inputs: map[string]any{"instanceType": "t3.micro"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "i-old", removed.Properties["pulumi:cloudId"])
+}
+
 func TestMapResource_DeleteKeepsOldIDWhenNewIDIsSet(t *testing.T) {
 	t.Parallel()
 

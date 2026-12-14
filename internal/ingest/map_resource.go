@@ -16,8 +16,9 @@ import (
 // value from the new state. Without old outputs it is the old inputs alone.
 // It stays nil when the step has no old inputs and no prior cloud id.
 // A real cloud id and a string ARN are copied to pulumi:cloudId and
-// pulumi:arn. The unknown sentinel is not copied. A replacement's new side
-// does not receive the replaced resource's id; that id stays on the before side.
+// pulumi:arn. The unknown sentinel is not copied. A same, update, or delete
+// whose forward ARN is missing or unknown keeps the deployed ARN. A
+// replacement's new side does not receive the replaced resource's id or ARN.
 // The function does not currently produce an error; the returned error is nil.
 func MapResource(pulumiResource PulumiResource) (engine.ResourceDescriptor, error) {
 	provider := resourcetype.ExtractProvider(pulumiResource.Type)
@@ -32,7 +33,10 @@ func MapResource(pulumiResource PulumiResource) (engine.ResourceDescriptor, erro
 		forwardCloudID(pulumiResource),
 	)
 	oldProperties = withCloudIdentity(oldProperties, priorCloudID(pulumiResource))
-	oldProperties = withFallbackARN(oldProperties, pulumiResource.OldOutputs)
+	oldProperties = withOutputOnlyARN(oldProperties, pulumiResource.OldOutputs)
+	if forwardARNFallsBack(pulumiResource.Operation) {
+		properties = withDeployedARN(properties, pulumiResource.OldOutputs)
+	}
 
 	return engine.ResourceDescriptor{
 		Type:          pulumiResource.Type,
@@ -54,9 +58,9 @@ const pulumiUnknownValue = "04da6b54-80e4-46f7-96ec-b56ff0331ba9"
 // not assigned a new one.
 func forwardCloudID(resource PulumiResource) string {
 	switch resource.Operation {
-	case stepDelete, "delete-replaced":
+	case stepDelete, stepDeleteReplaced:
 		return resource.OldID
-	case stepReplace, "create-replacement", stepCreate:
+	case stepReplace, stepCreateReplacement, stepCreate:
 		return resource.NewID
 	default:
 		if usableCloudID(resource.NewID) != "" {
@@ -106,18 +110,27 @@ func withCloudIdentity(properties map[string]any, cloudID string) map[string]any
 	return properties
 }
 
-// withFallbackARN records an ARN that exists only on outputs when the merged
-// properties have none. It does not copy the rest of those outputs.
-func withFallbackARN(properties, outputs map[string]any) map[string]any {
+// withOutputOnlyARN records an ARN that exists only on outputs. An arn key
+// already present, including a blank or unknown one, is the merge result and
+// is left alone.
+func withOutputOnlyARN(properties, outputs map[string]any) map[string]any {
+	if properties != nil {
+		if _, exists := properties["arn"]; exists {
+			return properties
+		}
+	}
+	return withDeployedARN(properties, outputs)
+}
+
+// withDeployedARN copies a usable output ARN when the properties do not
+// already name one. It does not copy the rest of the outputs.
+func withDeployedARN(properties, outputs map[string]any) map[string]any {
 	if properties != nil {
 		if _, ok := properties[PropertyPulumiARN]; ok {
 			return properties
 		}
 	}
-	raw, ok := outputs["arn"].(string)
-	if !ok {
-		return properties
-	}
+	raw, _ := outputs["arn"].(string)
 	arn := usableCloudID(raw)
 	if arn == "" {
 		return properties
@@ -127,6 +140,17 @@ func withFallbackARN(properties, outputs map[string]any) map[string]any {
 	}
 	properties[PropertyPulumiARN] = arn
 	return properties
+}
+
+// forwardARNFallsBack reports whether a missing or unknown forward ARN should
+// use the deployed ARN. A create or replacement has no deployed ARN of its own.
+func forwardARNFallsBack(operation string) bool {
+	switch operation {
+	case stepCreate, stepReplace, stepCreateReplacement:
+		return false
+	default:
+		return true
+	}
 }
 
 // refsFromPropertyDependencies copies property-to-URN entries that name at
