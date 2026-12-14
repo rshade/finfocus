@@ -902,8 +902,8 @@ button:disabled {
   word-break: break-all;
 }
 
-.detail-list dd.declared-at,
-.detail-list dd.declared-at-note {
+dd.declared-at,
+dd.declared-at-note {
   word-break: normal;
   overflow-wrap: anywhere;
 }

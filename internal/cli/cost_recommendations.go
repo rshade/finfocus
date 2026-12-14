@@ -26,6 +26,8 @@ import (
 	"github.com/rshade/finfocus/internal/logging"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/proto"
+	"github.com/rshade/finfocus/internal/sourcepos"
+	"github.com/rshade/finfocus/internal/stackload"
 	"github.com/rshade/finfocus/internal/tui"
 )
 
@@ -142,6 +144,22 @@ Valid action types for filtering:
 		},
 	}
 
+	addCostRecommendationsFlags(cmd, &params)
+	declareImplementRecommendations(cmd)
+	// Add subcommands for recommendation lifecycle management
+	cmd.AddCommand(
+		newRecommendationsDismissCmd(),
+		newRecommendationsSnoozeCmd(),
+		newRecommendationsUndismissCmd(),
+		newRecommendationsHistoryCmd(),
+	)
+	addAccessibilityFlags(cmd)
+
+	return cmd
+}
+
+// addCostRecommendationsFlags registers the cost recommendations flags, bound to params.
+func addCostRecommendationsFlags(cmd *cobra.Command, params *costRecommendationsParams) {
 	cmd.Flags().
 		StringVar(&params.pulumiJSONPath, "pulumi-json", "", "Path to Pulumi preview JSON output")
 	cmd.Flags().StringVar(&params.terraformPlan, "terraform-plan", "", "Path to tofu show -json plan output")
@@ -172,16 +190,6 @@ Valid action types for filtering:
 		"Skip the scoring step for this run even when scoring.enabled is set")
 	cmd.Flags().BoolVar(&params.includeDismissed, "include-dismissed", false,
 		"Show dismissed and snoozed recommendations, and ask plugins to include ones they have dismissed")
-	// Add subcommands for recommendation lifecycle management
-	cmd.AddCommand(
-		newRecommendationsDismissCmd(),
-		newRecommendationsSnoozeCmd(),
-		newRecommendationsUndismissCmd(),
-		newRecommendationsHistoryCmd(),
-	)
-	addAccessibilityFlags(cmd)
-
-	return cmd
 }
 
 // executeCostRecommendations orchestrates the cost recommendations workflow: it loads
@@ -210,7 +218,7 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 
 	audit := newCostRecommendationsAudit(ctx, params)
 
-	resources, unchanged, err := loadRecommendationsResources(ctx, cmd, params, audit)
+	resources, unchanged, snapshot, err := loadRecommendationsResources(ctx, cmd, params, audit)
 	if err != nil {
 		return err
 	}
@@ -223,7 +231,7 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 	}
 
 	// Open plugin connections
-	clients, cleanup, err := openPlugins(ctx, params.adapter, audit)
+	clients, cleanup, err := openRecommendationPlugins(ctx, params.adapter, audit)
 	if err != nil {
 		return err
 	}
@@ -260,13 +268,8 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 		return scoreErr
 	}
 
-	// Merge dismissed/snoozed recommendations if --include-dismissed
-	if params.includeDismissed {
-		if mergeErr := mergeDismissedRecommendations(ctx, result); mergeErr != nil {
-			log.Warn().Ctx(ctx).Err(mergeErr).
-				Msg("failed to merge dismissed recommendations, continuing with active only")
-		}
-	}
+	completeRecommendations(ctx, "cost_recommendations", params.includeDismissed,
+		mergeDismissedRecommendations, snapshot, result)
 
 	filteredResult, filteredRecommendations, paginationMeta, err := buildRecommendationsView(ctx, result, params)
 	if err != nil {
@@ -299,25 +302,67 @@ func prepareRecommendationResources(
 	return resolveResourceTypes(ctx, clients, store, resources)
 }
 
-// loadRecommendationsResources classifies saved Terraform plan errors as invalid input.
+// openRecommendationPlugins opens the plugins cost recommendations queries. It
+// is a variable so command tests can supply an in-process plugin.
+//
+//nolint:gochecknoglobals // Test seam for the plugin connections, like openDismissPlugins.
+var openRecommendationPlugins = openPlugins
+
+// loadRecommendationsResources classifies saved Terraform plan errors as invalid
+// input. The snapshot is the Pulumi stack load the resources came from, used to
+// locate each recommendation; it is nil for Terraform input.
 func loadRecommendationsResources(
 	ctx context.Context,
 	cmd *cobra.Command,
 	params costRecommendationsParams,
 	audit *auditContext,
-) ([]engine.ResourceDescriptor, bool, error) {
-	resources, unchanged, err := loadProjectedResources(ctx, cmd, costProjectedParams{
+) ([]engine.ResourceDescriptor, bool, *stackload.Snapshot, error) {
+	resources, unchanged, snapshot, err := loadProjectedInventory(ctx, cmd, costProjectedParams{
 		pulumiJSONPath: params.pulumiJSONPath,
 		terraformPlan:  params.terraformPlan,
 		pulumiState:    params.pulumiState,
 		terraformState: params.terraformState,
 	}, audit)
 	if err != nil && params.terraformPlan != "" {
-		return nil, false, toValidationError(ctx, err)
+		return nil, false, nil, toValidationError(ctx, err)
 	}
 	// Recommend for each URN once, from the replacement's new state, never for
 	// the resource a replacement removes.
-	return collapseLiveReplacements(resources), unchanged, err
+	return collapseLiveReplacements(resources), unchanged, snapshot, err
+}
+
+// completeRecommendations finishes a fetched result the same way for the CLI
+// and the dashboard. With include set, it merges dismissed and snoozed records
+// through merge. It then names each entry's stack resource and declaration
+// (stackload.Snapshot.LocateRecommendations), merged entries included; a nil
+// snapshot (Terraform input) locates nothing. Either step failing only costs
+// its additions, so the failure is logged and the recommendations are kept.
+// operation names the caller in the log.
+func completeRecommendations(
+	ctx context.Context,
+	operation string,
+	include bool,
+	merge func(context.Context, *engine.RecommendationsResult) error,
+	snapshot *stackload.Snapshot,
+	result *engine.RecommendationsResult,
+) {
+	if result == nil {
+		return
+	}
+	log := logging.FromContext(ctx)
+	if include {
+		if err := merge(ctx, result); err != nil {
+			log.Warn().Ctx(ctx).Err(err).Str("component", "cli").Str("operation", operation).
+				Msg("failed to merge dismissed recommendations, continuing with active only")
+		}
+	}
+	if snapshot == nil {
+		return
+	}
+	if err := snapshot.LocateRecommendations(ctx, result.Recommendations); err != nil {
+		log.Warn().Ctx(ctx).Err(err).Str("component", "cli").Str("operation", operation).
+			Msg("recommendation locations unavailable")
+	}
 }
 
 // newCostRecommendationsAudit records the selected input and recommendation filters.
@@ -1184,6 +1229,12 @@ type recommendationJSON struct {
 	Currency         string  `json:"currency,omitempty"`
 	Status           string  `json:"status,omitempty"`
 
+	// URN and Location name the one stack resource ResourceID matches and where
+	// it is declared; ActionDetail is the plugin's concrete change.
+	URN          string                          `json:"urn,omitempty"`
+	Location     *sourcepos.Location             `json:"location,omitempty"`
+	ActionDetail *recommendationActionDetailJSON `json:"action_detail,omitempty"`
+
 	ID              string                      `json:"id,omitempty"`
 	Category        string                      `json:"category,omitempty"`
 	Priority        string                      `json:"priority,omitempty"`
@@ -1237,6 +1288,9 @@ func newRecommendationJSON(rec engine.Recommendation) recommendationJSON {
 		EstimatedSavings: rec.EstimatedSavings,
 		Currency:         rec.Currency,
 		Status:           string(rec.Status),
+		URN:              rec.URN,
+		Location:         rec.Location,
+		ActionDetail:     newActionDetailJSON(rec.ActionDetail),
 		ID:               rec.ID,
 		Category:         rec.Category,
 		Priority:         rec.Priority,
@@ -1271,16 +1325,7 @@ func newRecommendationJSON(rec engine.Recommendation) recommendationJSON {
 			SKU:          r.SKU,
 			Tags:         r.Tags,
 		}
-		if u := r.Utilization; u != nil {
-			out.Resource.Utilization = &recommendationUtilizationJSON{
-				CPUPercent:     u.CPUPercent,
-				MemoryPercent:  u.MemoryPercent,
-				StoragePercent: u.StoragePercent,
-				NetworkInMbps:  u.NetworkInMbps,
-				NetworkOutMbps: u.NetworkOutMbps,
-				CustomMetrics:  u.CustomMetrics,
-			}
-		}
+		out.Resource.Utilization = newUtilizationJSON(r.Utilization)
 	}
 
 	return out

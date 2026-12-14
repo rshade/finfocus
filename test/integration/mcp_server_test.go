@@ -96,6 +96,8 @@ type mcpSession struct {
 	stdout *bufio.Scanner
 	stderr *bytes.Buffer
 	nextID int
+	// initResult is the server's initialize result.
+	initResult json.RawMessage
 }
 
 func startMCPSession(t *testing.T, env *mcpTestEnv, entryArgs ...string) *mcpSession {
@@ -124,7 +126,7 @@ func startMCPSession(t *testing.T, env *mcpTestEnv, entryArgs ...string) *mcpSes
 		}
 	})
 
-	s.request("initialize", map[string]any{
+	s.initResult = s.request("initialize", map[string]any{
 		"protocolVersion": "2025-06-18",
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "finfocus-integration", "version": "1"},

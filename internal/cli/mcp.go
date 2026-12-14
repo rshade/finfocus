@@ -79,7 +79,13 @@ var mcpExcludedCommands = []mcpExclusion{
 //
 //nolint:gochecknoglobals // Test seam for the --mcp entry point.
 var mcpServeFunc = func(ctx context.Context, root *cobra.Command, ver string) error {
-	return mcp.Serve(ctx, root, mcp.WithVersion(ver))
+	return mcp.Serve(ctx, root, mcpOptions(ver)...)
+}
+
+// mcpOptions is the one option set for every MCP entry point (mcp-server on
+// each transport, and --mcp), so they serve the same version and instructions.
+func mcpOptions(ver string) []mcp.Option {
+	return []mcp.Option{mcp.WithVersion(ver), mcp.WithInstructions(mcpInstructions)}
 }
 
 // cancelOnShutdownSignal replaces cmd's context with one canceled by SIGINT or
@@ -111,7 +117,7 @@ type commandLifecycle struct {
 // newMCPServerCmd returns ax-go's reserved mcp-server command with finfocus
 // examples and the finfocus MCP exclusions applied while it serves.
 func newMCPServerCmd(root *cobra.Command, ver string, lc *commandLifecycle) *cobra.Command {
-	cmd := mcp.NewCommand(root, mcp.WithVersion(ver))
+	cmd := mcp.NewCommand(root, mcpOptions(ver)...)
 	cmd.Example = mcpServerExample
 	serve := cmd.RunE
 	cmd.RunE = func(c *cobra.Command, args []string) error {

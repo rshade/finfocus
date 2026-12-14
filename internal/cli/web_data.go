@@ -518,16 +518,11 @@ func (d *webData) recommendations(ctx context.Context, include bool) (*engine.Re
 	if err != nil {
 		return nil, err
 	}
-	if include {
-		if mergeErr := d.mergeDismissed(ctx, result); mergeErr != nil {
-			logging.FromContext(ctx).
-				Warn().
-				Ctx(ctx).
-				Str("component", "cli").
-				Str("operation", "web_recommendations").
-				Msg("dismissed recommendations unavailable")
-		}
+	snapshot := d.snapshot
+	if d.terraformSource {
+		snapshot = nil
 	}
+	completeRecommendations(ctx, "web_recommendations", include, d.mergeDismissed, snapshot, result)
 	return result, nil
 }
 

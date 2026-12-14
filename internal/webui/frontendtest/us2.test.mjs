@@ -69,6 +69,35 @@ test('recommendation detail restores focus and ignores late results after close'
  t.calls.at(-1).resolve({item:{description:'late'},savingsDisplay:'10.00 USD'});await flush();assert.doesNotMatch(dialog.textContent,/late/);t.mounted.unmount();
 });
 
+test('recommendation detail shows Declared at after Resource, or the server note',async()=>{
+ const help='Where this resource is declared in the program.';
+ const openDetail=async(detail)=>{
+  const t=await setup('recommendations');t.calls[0].resolve(recPage('rec'));await flush();
+  t.container.querySelector('.detail-button').dispatch('click');
+  t.calls.at(-1).resolve({item:{id:'rec',resourceId:'i-1',description:'Smaller',status:'Active'},savingsDisplay:'1.00 USD',actionDisplay:'Rightsize',...detail});await flush();
+  const list=t.container.querySelector('dialog').querySelectorAll('dl').at(-1);
+  return{t,list,labels:list.querySelectorAll('dt').map(dt=>dt.querySelector('.declared-at-label')?.textContent??dt.textContent)};
+ };
+ const located=await openDetail({declaredAt:'infra/<b>web/index.ts:12'});
+ assert.deepEqual(located.labels.slice(0,2),['Resource','Declared at']);
+ const term=located.list.querySelectorAll('dt')[1];
+ assert.equal(term.attrs.title,help);assert.match(term.querySelector('.visually-hidden').textContent,/Where this resource is declared/);
+ const path=located.list.querySelector('.declared-at');
+ assert.equal(path.textContent,'infra/<b>web/index.ts:12');
+ assert.deepEqual(path.children.map(c=>typeof c==='string'?c:c.tagName),['infra','/','wbr','<b>web','/','wbr','index.ts:12']);
+ assert.equal(path.querySelector('b'),undefined);
+ located.t.mounted.unmount();
+
+ const missing=await openDetail({declaredAtNote:'No recorded location.'});
+ assert.deepEqual(missing.labels.slice(0,2),['Resource','Declared at']);
+ assert.equal(missing.list.querySelector('.declared-at-note').textContent,'No recorded location.');
+ missing.t.mounted.unmount();
+
+ const bare=await openDetail({});
+ assert.equal(bare.labels.includes('Declared at'),false);
+ bare.t.mounted.unmount();
+});
+
 for (const view of ['cost','recommendations']) {
  test(`${view} detail close does not steal focus the user already moved`,async()=>{
   const t=await setup(view);const makePage=view==='cost'?costPage:recPage;

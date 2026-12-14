@@ -126,6 +126,12 @@ func (s *Server) handleRecommendationItem(w http.ResponseWriter, r *http.Request
 			if spot := rec.SpotDisplay(); spot != "" {
 				body["spotDisplay"] = spot
 			}
+			declaredAt, note := viewmodel.DeclaredAtDisplay(rec.Location, !s.session.LocationsUnresolved())
+			if declaredAt != "" {
+				body["declaredAt"] = declaredAt
+			} else {
+				body["declaredAtNote"] = note
+			}
 			s.WriteJSON(w, http.StatusOK, body)
 			return
 		}

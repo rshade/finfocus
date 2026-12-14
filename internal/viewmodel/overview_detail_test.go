@@ -23,7 +23,9 @@ func TestOverviewDetailRecommendations(t *testing.T) {
 	assert.Equal(t, engine.FormatOverviewCurrency(12.345), detail[0].SavingsDisplay)
 }
 
-func TestBuildOverviewDetailDisplayDeclaredAt(t *testing.T) {
+// TestDeclaredAtDisplay drives the shared rule directly and through the
+// Overview detail, so Overview and the Recommendations dialog stay identical.
+func TestDeclaredAtDisplay(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name     string
@@ -56,6 +58,10 @@ func TestBuildOverviewDetailDisplayDeclaredAt(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			declaredAt, note := DeclaredAtDisplay(tt.location, tt.resolved)
+			assert.Equal(t, tt.want, declaredAt)
+			assert.Equal(t, tt.wantNote, note)
+
 			row := engine.OverviewRowResult{Location: tt.location}
 			got := BuildOverviewDetailDisplay(row, 7, tt.resolved)
 			assert.Equal(t, tt.want, got.DeclaredAt)

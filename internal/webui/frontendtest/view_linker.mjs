@@ -6,6 +6,7 @@ const appUrl = new URL('../static/app.js', import.meta.url).href;
 const chartUrl = new URL('../static/history-chart.js', import.meta.url).href;
 const historyUrl = new URL('../static/history.js', import.meta.url).href;
 const headerNavUrl = new URL('../static/header-nav.js', import.meta.url).href;
+const declaredAtUrl = new URL('../static/declared-at.js', import.meta.url).href;
 
 // Link app.js against its one static import, header-nav.js, which imports
 // nothing. Every harness that evaluates the real app.js links it here.
@@ -42,9 +43,15 @@ export async function linkView(mod, app, context, view) {
     if (target === chartUrl) return chart;
     throw new Error(`history.js imports unexpected module ${specifier}`);
   });
+  const declaredAt = new vm.SourceTextModule(await readFile(new URL(declaredAtUrl), 'utf8'), { context });
+  await declaredAt.link((specifier) => {
+    if (new URL(specifier, declaredAtUrl).href !== appUrl) throw new Error(`declared-at.js imports unexpected module ${specifier}`);
+    return app;
+  });
   await mod.link((specifier) => {
     const target = new URL(specifier, viewUrl).href;
     if (target === spotUrl) return spot;
+    if (target === declaredAtUrl) return declaredAt;
     if (target === appUrl) return app;
     if (target === historyUrl) return history;
     throw new Error(`${view}.js imports unresolvable module ${specifier}`);
