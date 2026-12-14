@@ -480,6 +480,20 @@ func TestMapResource_OldPropertiesWithoutOldOutputsAreOldInputs(t *testing.T) {
 	}, descriptor.OldProperties)
 }
 
+func TestMapResource_ForwardIDWithoutProperties(t *testing.T) {
+	t.Parallel()
+
+	desc, err := ingest.MapResource(ingest.PulumiResource{
+		URN:       "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+		Type:      "aws:ec2/instance:Instance",
+		Operation: "delete",
+		OldID:     "i-gone",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"pulumi:cloudId": "i-gone"}, desc.Properties)
+	assert.Nil(t, desc.OldProperties)
+}
+
 func TestMapResource_NoOldInputsLeavesOldPropertiesNil(t *testing.T) {
 	t.Parallel()
 

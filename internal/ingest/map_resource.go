@@ -14,7 +14,8 @@ import (
 // built the same way from the old state's outputs and inputs, so a diff prices
 // both sides from the same kinds of property and the before side carries no
 // value from the new state. Without old outputs it is the old inputs alone.
-// It stays nil when the step has no old inputs and no prior cloud id.
+// It stays nil when the step has no old inputs. The forward map is created
+// when a usable cloud id would otherwise have nowhere to go.
 // A real cloud id and a string ARN are copied to pulumi:cloudId and
 // pulumi:arn. The unknown sentinel is not copied. A same, update, or delete
 // whose forward ARN is missing or unknown keeps the deployed ARN. A
@@ -28,7 +29,7 @@ func MapResource(pulumiResource PulumiResource) (engine.ResourceDescriptor, erro
 		oldProperties = MergeProperties(pulumiResource.OldOutputs, pulumiResource.OldInputs)
 	}
 
-	properties := withCloudIdentity(
+	properties := withForwardCloudIdentity(
 		MergeProperties(pulumiResource.Outputs, pulumiResource.Inputs),
 		forwardCloudID(pulumiResource),
 	)
@@ -87,8 +88,23 @@ func usableCloudID(id string) string {
 	return id
 }
 
-// withCloudIdentity copies a real cloud id onto properties. It leaves a nil
-// map nil when the id is blank or unknown.
+// withForwardCloudIdentity copies a real cloud id onto the forward properties.
+// A usable id creates the map when inputs and outputs were both absent, so
+// the actual-cost adapter can still read it.
+func withForwardCloudIdentity(properties map[string]any, cloudID string) map[string]any {
+	id := usableCloudID(cloudID)
+	if id == "" {
+		return properties
+	}
+	if properties == nil {
+		properties = map[string]any{}
+	}
+	properties[PropertyPulumiCloudID] = id
+	return properties
+}
+
+// withCloudIdentity copies a real cloud id onto an existing map. A nil map
+// stays nil so the before side does not replace a pricing-property fallback.
 func withCloudIdentity(properties map[string]any, cloudID string) map[string]any {
 	id := usableCloudID(cloudID)
 	if id == "" || properties == nil {
