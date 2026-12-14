@@ -565,6 +565,12 @@ test('every tab link is a fragment, with no absolute URL', async () => {
 
 const settingsName = (t) => t.nodes.settingsLabel.textContent + t.nodes.settingsPage.textContent;
 
+test('the unpriced page keeps Overview current', async () => {
+  const t = await setup({ hash: '#/unpriced' });
+  assert.equal(t.nodes.navLinks[0].dataset.route, 'overview');
+  assert.equal(t.nodes.navLinks[0].getAttribute('aria-current'), 'page');
+});
+
 test('a settings page is current in the panel and named on the Settings button', async () => {
   const t = await setup({ hash: '#/config' });
   const [plugins, config] = t.nodes.settingsLinks;

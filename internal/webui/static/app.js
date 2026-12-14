@@ -21,6 +21,7 @@ const ROUTES = {
   overview: () => import('./views/overview.js'),
   cost: () => import('./views/cost.js'),
   anomalies: () => import('./views/anomalies.js'),
+  unpriced: () => import('./views/unpriced.js'),
   recommendations: () => import('./views/recommendations.js'),
   estimate: () => import('./views/estimate.js'),
   forecast: () => import('./views/forecast.js'),
@@ -515,6 +516,9 @@ function resolveRoute() {
 // Every route link in the header: the view strip and the Settings panel.
 const HEADER_ROUTE_LINKS = '.app-header a[data-route]';
 
+// A view reached only from another view keeps that view's link current.
+const PARENT_ROUTES = { unpriced: 'overview' };
+
 // updateNav is the one rule for the current link, in the view strip and the
 // Settings panel alike. A route change closes the panel, puts a settings page
 // on the Settings button, and scrolls the strip to a current view link.
@@ -959,7 +963,7 @@ async function renderRoute() {
     history.replaceState(null, '', `#/${DEFAULT_ROUTE}`);
   }
   currentView = name;
-  updateNav(name);
+  updateNav(PARENT_ROUTES[name] ?? name);
   if (!stackState.multi) updateSingleStack();
   announcer.textContent = '';
 

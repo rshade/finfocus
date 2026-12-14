@@ -439,20 +439,25 @@ const (
 // summarizeDeclines formats collected plugin declines as
 // "plugin1: reason1; plugin2: reason2" (or "and N more" past the cap).
 func summarizeDeclines(declines []pluginDecline) string {
-	parts := make([]string, 0, min(len(declines), maxDeclineReasons))
-	for i, d := range declines {
-		if i >= maxDeclineReasons {
-			parts = append(parts, fmt.Sprintf("and %d more", len(declines)-i))
-			break
-		}
-		reason := truncateDeclineReason(d.reason)
-		if reason == "" {
+	parts := declineParts(declines[:min(len(declines), maxDeclineReasons)])
+	if len(declines) > maxDeclineReasons {
+		parts = append(parts, fmt.Sprintf("and %d more", len(declines)-maxDeclineReasons))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// declineParts formats each decline as "plugin: reason", or the plugin name
+// alone when it gave no reason.
+func declineParts(declines []pluginDecline) []string {
+	var parts []string
+	for _, d := range declines {
+		if reason := truncateDeclineReason(d.reason); reason == "" {
 			parts = append(parts, d.plugin)
 		} else {
 			parts = append(parts, d.plugin+": "+reason)
 		}
 	}
-	return strings.Join(parts, "; ")
+	return parts
 }
 
 // truncateDeclineReason shortens reason to maxDeclineReasonLen bytes without

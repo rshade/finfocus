@@ -57,6 +57,9 @@ finfocus overview [flags]
   # evaluate every configured budget)
   finfocus overview --plain --yes --budget-scope provider,type
 
+  # List why resources have no projected price
+  finfocus overview --show-unpriced --yes
+
   # Fast cost-only overview (skip pulumi preview)
   finfocus overview --state-only
 ```
@@ -83,6 +86,7 @@ finfocus overview [flags]
       --profile string                   Workload hint for projected cost and recommendations: dev, prod, burst, or default
       --pulumi-json string               path to Pulumi preview JSON
       --pulumi-state string              path to Pulumi state JSON
+      --show-unpriced[=true|false]       list unpriced rows (implies --plain)
   -s, --stack string                     Pulumi stack name for auto-detection (ignored with --pulumi-state/--pulumi-json)
       --state-only[=true|false]          skip pulumi preview (faster, but won't detect pending changes); mutually exclusive with --pulumi-json
       --terraform-plan string            path to tofu show -json output (runs no binary)

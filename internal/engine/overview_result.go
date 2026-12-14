@@ -107,6 +107,8 @@ type OverviewTotals struct {
 	// livePriced records a priced live allocation child. Those rows are left
 	// out of the totals, so a price there does not mean no plugin answered.
 	livePriced bool
+	// unpriced lists the rows ProjectedCoverage counts as unpriced.
+	unpriced []UnpricedResource
 }
 
 // OverviewResult holds all pre-computed display values for the overview.
@@ -271,6 +273,7 @@ func summarizeOverviewRows(rows []OverviewRow) OverviewTotals {
 			break
 		}
 	}
+	s.unpriced = UnpricedResources(rows)
 	s.TotalSavings = savings.Total()
 	if !s.MixedCurrencies {
 		s.Spot = ComputeSpotExposure(overviewSpotItems(rows))

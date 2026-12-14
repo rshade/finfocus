@@ -311,6 +311,8 @@ export function mount(container, ctx) {
 
   const totalsBar = el('p', { class: 'totals-bar' });
   totalsBar.hidden = true;
+  const unpricedLink = el('p', { class: 'unpriced-link' });
+  unpricedLink.hidden = true;
 
   const prevButton = el('button', { type: 'button', class: 'pager-button', text: 'Previous' });
   const nextButton = el('button', { type: 'button', class: 'pager-button', text: 'Next' });
@@ -349,6 +351,7 @@ export function mount(container, ctx) {
       tableWrap,
       pager,
       budgetFooter,
+      unpricedLink,
       detailPanel,
       passphraseDialog.dialog,
       pushDialog.dialog,
@@ -381,7 +384,20 @@ export function mount(container, ctx) {
     }
   }
 
+  function renderUnpricedLink() {
+    const text = pick(state.totals, 'unpricedLink');
+    unpricedLink.hidden = !text;
+    if (!text) {
+      unpricedLink.replaceChildren();
+      return;
+    }
+    const hash = globalThis.location?.hash ?? '';
+    const href = hash.startsWith('#/s/') ? hash.replace(/[^/]*$/, 'unpriced') : '#/unpriced';
+    unpricedLink.replaceChildren(el('a', { href, text: String(text) }));
+  }
+
   function renderTotals() {
+    renderUnpricedLink();
     if (!state.totals) {
       totalsBar.hidden = true;
       return;
@@ -957,6 +973,14 @@ export function mount(container, ctx) {
       children.push(
         el('h4', { text: 'Warnings' }),
         el('ul', { class: 'detail-warnings' }, warnings.map((w) => el('li', { text: String(w) }))),
+      );
+    }
+
+    const unpriced = resp.display?.unpriced;
+    if (unpriced?.length) {
+      children.push(
+        el('h4', { text: 'Not priced' }),
+        el('ul', { class: 'detail-warnings' }, unpriced.map((line) => el('li', { text: String(line) }))),
       );
     }
 

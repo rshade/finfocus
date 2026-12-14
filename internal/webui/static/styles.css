@@ -1864,3 +1864,47 @@ circle.history-plot {
 .push-items td {
   overflow-wrap: break-word;
 }
+
+.unpriced-link a,
+.unpriced-back a {
+  color: var(--accent);
+}
+
+@media (max-width: 48rem) {
+  .unpriced-table,
+  .unpriced-table caption,
+  .unpriced-table tbody,
+  .unpriced-table tr,
+  .unpriced-table td {
+    display: block;
+    min-width: 0;
+  }
+
+  .unpriced-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .unpriced-table tr {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .unpriced-table td {
+    border-bottom: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .unpriced-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--fg-muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+}

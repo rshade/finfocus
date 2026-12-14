@@ -156,10 +156,14 @@ func (e *Engine) projectedFallbackResult(
 		Str("resource_id", resource.ID).
 		Msg("no pricing data available from plugins or specs")
 	notes := declineNotes(noteNoPricingInfo, declines)
+	var declined []string
 	if pluginErr := firstPluginFailure(pluginErrs); pluginErr != nil {
 		notes += " (" + truncateDeclineReason(pluginErr.Error()) + ")"
+	} else {
+		declined = declineParts(declines)
 	}
 	return CostResult{
+		Declines:     declined,
 		ResourceType: resource.Type,
 		ResourceID:   resource.ID,
 		Adapter:      adapterNone,

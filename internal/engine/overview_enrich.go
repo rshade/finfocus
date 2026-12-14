@@ -341,9 +341,7 @@ func enrichProjectedCost(
 				Str("urn", row.URN).
 				Str("notes", costResult.Notes).
 				Msg("skipping projected cost result with error")
-			failure := costResultFailure(row.URN, costResult)
-			row.ProjectedPricingFailed = failure == nil && firstPluginFailure(result.Errors) != nil
-			return failure
+			return recordUnpriced(row, costResult, result.Errors)
 		}
 		row.ProjectedCost = &ProjectedCostData{
 			MonthlyCost:          costResult.Monthly,
@@ -444,6 +442,19 @@ func costResultHasError(result CostResult) bool {
 	return result.Error != nil ||
 		strings.HasPrefix(result.Notes, "ERROR:") ||
 		strings.HasPrefix(result.Notes, "VALIDATION:")
+}
+
+// recordUnpriced marks why a result with an error left the row without a
+// projected price, and returns the row error when the lookup itself failed.
+func recordUnpriced(row *OverviewRow, result CostResult, errs []ErrorDetail) *OverviewRowError {
+	failure := costResultFailure(row.URN, result)
+	if failure == nil {
+		row.ProjectedPricingFailed = firstPluginFailure(errs) != nil
+		for _, decline := range result.Declines {
+			row.Unpriced = append(row.Unpriced, unpricedDeclinePrefix+decline)
+		}
+	}
+	return failure
 }
 
 // costResultFailure returns the row error for a result with an error, or nil

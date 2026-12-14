@@ -75,6 +75,9 @@ type OverviewDetailDisplay struct {
 	DeclaredAt string `json:"declaredAt,omitempty"`
 	// DeclaredAtNote explains a missing DeclaredAt. It is omitted when DeclaredAt is set.
 	DeclaredAtNote string `json:"declaredAtNote,omitempty"`
+	// Unpriced lists why the resource has no projected price, one line per
+	// plugin that declined it.
+	Unpriced []string `json:"unpriced,omitempty"`
 }
 
 // BuildOverviewDetailDisplay shares overview detail currency, impact and drift conventions.
@@ -89,6 +92,7 @@ func BuildOverviewDetailDisplay(
 	if row.ActualCost != nil {
 		display.ActualBreakdown = BreakdownDisplay(row.ActualCost.Breakdown, false)
 	}
+	display.Unpriced = row.Source.Unpriced
 	if row.ProjectedCost != nil {
 		display.ProjectedBreakdown = BreakdownDisplay(row.ProjectedCost.Breakdown, false)
 	}

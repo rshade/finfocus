@@ -248,6 +248,29 @@ func renderSummaryFooter(tw *tabwriter.Writer, summary OverviewTotals, stackCtx 
 	return nil
 }
 
+// RenderOverviewUnpriced writes the list behind overview --show-unpriced.
+func RenderOverviewUnpriced(w io.Writer, result OverviewResult) error {
+	rows := make([]OverviewRow, len(result.Rows))
+	for i := range result.Rows {
+		rows[i] = result.Rows[i].Source
+	}
+	list := UnpricedResources(rows)
+	if _, err := fmt.Fprintf(w, "\n%s\n", UnpricedSummary(len(list))); err != nil {
+		return err
+	}
+	for _, resource := range list {
+		if _, err := fmt.Fprintf(w, "\n%s (%s)\n", resource.URN, resource.Type); err != nil {
+			return err
+		}
+		for _, reason := range resource.Reasons {
+			if _, err := fmt.Fprintf(w, "  %s\n", reason); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // withCurrency appends the currency to a footer amount; "n/a" has none.
 func withCurrency(amount, currency string) string {
 	if amount == overviewTotalUnavailable {

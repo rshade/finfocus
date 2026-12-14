@@ -1,6 +1,10 @@
 package engine
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
 
 // overviewTotalUnavailable is the total shown when no counted resource has a
 // price on that basis. It is never "$0.00", which means priced at zero.
@@ -9,6 +13,109 @@ const overviewTotalUnavailable = "n/a"
 // noPriceNote explains a totals line where no resource has a price.
 const noPriceNote = "No plugin returned a price for any resource, so the totals are unavailable. " +
 	"Install a pricing plugin with finfocus plugin install or from the Plugins page."
+
+// declinedNoteLead replaces noPriceNote when every unpriced resource was
+// declined by an installed plugin, so installing one is not the answer.
+const declinedNoteLead = "No installed plugin could price any resource, so the totals are unavailable. "
+
+// unpricedDeclinePrefix starts each OverviewRow.Unpriced line.
+const unpricedDeclinePrefix = "Declined by "
+
+const (
+	unpricedNoPrice      = "No installed plugin returned a price."
+	unpricedPluginFailed = "A pricing plugin call failed."
+	unpricedLookupFailed = "Price lookup failed: "
+)
+
+// UnpricedResource is a resource the projected total leaves out, and why.
+type UnpricedResource struct {
+	URN     string   `json:"urn"`
+	Name    string   `json:"name"`
+	Type    string   `json:"type"`
+	Reasons []string `json:"reasons"`
+
+	declined bool
+}
+
+// projectedUnpriced reports whether the row is one ProjectedCoverage counts as
+// unpriced.
+func projectedUnpriced(row *OverviewRow) bool {
+	priced := row.ProjectedCost != nil && !row.ProjectedLookupFailed()
+	return !priced && row.ExpansionSource != ExpansionSourceLive &&
+		row.Status != StatusDeleting && !IsPulumiInternalType(row.Type)
+}
+
+// UnpricedResources lists the resources ProjectedCoverage counts as unpriced,
+// in row order.
+func UnpricedResources(rows []OverviewRow) []UnpricedResource {
+	list := []UnpricedResource{}
+	for i := range rows {
+		row := &rows[i]
+		if !projectedUnpriced(row) {
+			continue
+		}
+		list = append(list, UnpricedResource{
+			URN:      row.URN,
+			Name:     ExtractResourceDisplayName(row.URN),
+			Type:     row.Type,
+			Reasons:  unpricedReasons(row),
+			declined: len(row.Unpriced) > 0,
+		})
+	}
+	return list
+}
+
+func unpricedReasons(row *OverviewRow) []string {
+	var reasons []string
+	switch failure := row.ProjectedError; {
+	case len(row.Unpriced) > 0:
+		reasons = slices.Clone(row.Unpriced)
+	case row.ProjectedLookupFailed():
+		if failure == nil {
+			failure = row.Error
+		}
+		reasons = []string{unpricedLookupFailed + failure.Message}
+	case row.ProjectedPricingFailed:
+		reasons = []string{unpricedPluginFailed}
+	default:
+		reasons = []string{unpricedNoPrice}
+	}
+	for i := range reasons {
+		reasons[i] = strings.Join(strings.Fields(reasons[i]), " ")
+	}
+	return reasons
+}
+
+// UnpricedSummary heads a list of count unpriced resources.
+func UnpricedSummary(count int) string {
+	switch count {
+	case 0:
+		return "No unpriced resources."
+	case 1:
+		return "1 resource has no projected price."
+	default:
+		return fmt.Sprintf("%d resources have no projected price.", count)
+	}
+}
+
+// declinedNote replaces noPriceNote when every listed resource was declined.
+func declinedNote(list []UnpricedResource) string {
+	if len(list) == 0 || slices.ContainsFunc(list, func(r UnpricedResource) bool { return !r.declined }) {
+		return noPriceNote
+	}
+	reasons := map[string]struct{}{}
+	for _, resource := range list {
+		for _, reason := range resource.Reasons {
+			reasons[reason] = struct{}{}
+		}
+	}
+	note := declinedNoteLead + list[0].Type + " was declined by " +
+		strings.TrimPrefix(list[0].Reasons[0], unpricedDeclinePrefix)
+	if len(reasons) > 1 {
+		note += fmt.Sprintf(" (first of %d distinct reasons)", len(reasons))
+	}
+	return note
+}
 
 // TotalCoverage counts the resources one overview total covers. Priced
 // resources are in the total; unpriced ones (no price, or a failed fetch) are
@@ -70,13 +177,28 @@ func (t *OverviewTotals) Display() OverviewTotalsDisplay {
 			d.Savings = overviewTotalUnavailable
 		}
 		if d.Actual == overviewTotalUnavailable && d.Projected == overviewTotalUnavailable && !t.livePriced {
-			d.Notes = []string{noPriceNote}
+			d.Notes = []string{declinedNote(t.unpriced)}
 			return d
 		}
 	}
 	d.Notes = appendCoverageNote(d.Notes, "Actual MTD", t.ActualCoverage)
 	d.Notes = appendCoverageNote(d.Notes, "Projected", t.ProjectedCoverage)
 	return d
+}
+
+// UnpricedLink is the web link text to the unpriced list. It is empty when the
+// projected total leaves no resource out.
+func (t *OverviewTotals) UnpricedLink() string {
+	c := t.ProjectedCoverage
+	if c.Unpriced == 0 {
+		return ""
+	}
+	total := c.Priced + c.Unpriced
+	noun := "resources"
+	if total == 1 {
+		noun = "resource"
+	}
+	return fmt.Sprintf("%d of %d %s priced, see unpriced", c.Priced, total, noun)
 }
 
 func coveredTotal(c *TotalCoverage, total float64) string {

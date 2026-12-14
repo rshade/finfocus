@@ -52,6 +52,7 @@ func (s *Server) registerOverview(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/overview/budget", s.handleBudget)
 	mux.HandleFunc("GET /api/overview/resource", s.handleOverviewResource)
 	mux.HandleFunc("GET /api/overview/anomalies", s.handleAnomalies)
+	mux.HandleFunc("GET /api/overview/unpriced", s.handleUnpriced)
 	mux.HandleFunc("POST /api/passphrase", s.handlePassphrase)
 }
 
