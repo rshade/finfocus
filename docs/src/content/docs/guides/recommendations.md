@@ -190,6 +190,44 @@ unchanged.
 The `id` value is the identifier to pass to `dismiss`, `snooze`, `undismiss` and
 `history`.
 
+### Resource declaration and action detail
+
+For a Pulumi stack, each recommendation also gives the stack resource it
+targets and the place in the program that declares it:
+
+```json
+{
+  "resource_id": "i-1234567890abcdef0",
+  "urn": "urn:pulumi:dev::shop::aws:ec2/instance:Instance::web",
+  "location": { "file": "infra/web.ts", "line": 12, "column": 5 },
+  "action_detail": {
+    "rightsize": {
+      "current_instance_type": "t3.medium",
+      "recommended_instance_type": "t3.small"
+    }
+  }
+}
+```
+
+- `urn` is the resource that `resource_id` matches. FinFocus matches a URN
+  first, then a cloud ID that exactly one resource in the stack has. When the
+  ID matches no resource, or more than one, `urn` and `location` are omitted.
+- `location` is the declaration's `file`, `line`, and `column`, relative to
+  the project root, the same value `finfocus overview --format json` reports.
+  It's omitted when Pulumi didn't record a position inside the project (YAML
+  programs don't), when the resource is being deleted, or when there's
+  no project directory (`--pulumi-state` alone).
+- `action_detail` is the concrete change the plugin reported, with one of
+  `rightsize`, `terminate`, `commitment`, `kubernetes`, or `modify` set.
+  `modify` has `modification_type`, `current_config`, and
+  `recommended_config`, and `kubernetes` has `container_name` plus
+  `recommended_requests` and `recommended_limits` (`cpu`, `memory`).
+
+Terraform resources don't have a Pulumi URN. Their recommendations have
+`action_detail` and no `urn` or `location`. The table output is unchanged.
+The [`implement-recommendations` MCP prompt](./mcp.md#the-implement-recommendations-prompt-resource-and-instructions)
+uses these keys to edit the right declaration.
+
 ### Order
 
 Every output lists recommendations in one order. The same input gives the same order on

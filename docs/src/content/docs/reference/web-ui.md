@@ -127,7 +127,7 @@ creates. A resource present in both state and preview uses the preview version.
 | Filter | Filters by resource, action, or description. |
 | Sort by | Savings, Resource, or Action. |
 | **Include dismissed** | Fetches dismissed recommendations too. It reads dismissal records and never changes them. |
-| Row | Opens details, including every scorer signal and reasoning. |
+| Row | Opens details, including every scorer signal and reasoning. After **Resource**, a **Declared at** row shows the same `file:line` or explanation as the Overview detail, for the stack resource that the recommendation targets. Terraform recommendations match no stack resource, so they show the explanation. |
 
 Dismissed recommendations are hidden by default. The browser can't dismiss,
 snooze, or undismiss a recommendation. Results are paged at 250 rows.
@@ -482,6 +482,7 @@ called with the wrong method, gets `404` / `not_found` (`unknown path`).
 | Install or update whose confirmation doesn't match a fresh plan | 409 | `conflict` | The named version, repository, or security level changed. |
 | A second install, update, or remove of the same plugin | 409 | `busy` | That plugin is already being modified. |
 | Catalog host failure | 502 | `upstream` | A rate limit says to set `GITHUB_TOKEN`. Other host failures stay generic. |
+| `GET /api/recommendations/item?id=<id>&key=<key>` | 200 | - | One recommendation from the most recent list: `item` (with `urn` and `location`, the same as the `cost recommendations` JSON, omitted unless the resource ID matches exactly one stack resource), `savingsDisplay`, `actionDisplay`, `scoreDisplay`, `spotDisplay`, and either `declaredAt` (`file:line`) or `declaredAtNote` (the Overview sentence). |
 | `GET /api/recommendations/history?id=<id>` | 200 | - | Lifecycle events for a recommendation in the most recent list, oldest first, plus `warnings` when a plugin couldn't answer. |
 | `GET /api/recommendations/history` with no id | 400 | `invalid_query` | `recommendation id required` |
 | `GET /api/recommendations/history` for an id that isn't in the most recent list | 404 | `not_found` | `recommendation not found` |

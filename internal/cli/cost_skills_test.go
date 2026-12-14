@@ -2,6 +2,7 @@ package cli
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"io"
 	"os"
@@ -17,7 +18,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/sourcepos"
 )
 
 func costSkillDir(t *testing.T, name string) string {
@@ -216,7 +220,7 @@ func TestCostSkillsDeclareSupportedVersion(t *testing.T) {
 	require.NotEmpty(t, released)
 
 	declared := regexp.MustCompile(`\*\*Required CLI: finfocus v(\d+\.\d+\.\d+) or newer\.\*\*`)
-	for _, name := range []string{"cost-check", "cost-drift"} {
+	for _, name := range []string{"cost-check", "cost-drift", "implement-recommendations"} {
 		body, readErr := os.ReadFile(filepath.Join(costSkillDir(t, name), "SKILL.md"))
 		require.NoError(t, readErr)
 		match := declared.FindSubmatch(body)
@@ -286,6 +290,7 @@ func TestCostSkillsArchives(t *testing.T) {
 			"SKILL.md", "references/cli-contract.md", "references/drift-explanations.md",
 			"references/failure-modes.md", "references/report-template.md", "references/thresholds.md",
 		},
+		"implement-recommendations": {"SKILL.md", "references/playbook.md"},
 	} {
 		dir := costSkillDir(t, name)
 		archive, err := zip.OpenReader(filepath.Join(dir, name+".skill"))
@@ -318,7 +323,8 @@ func TestCostSkillsMentionOnlyLiveFlags(t *testing.T) {
 	known := map[string]bool{"json": true, "format": true, "version": true, "show-sames": true}
 	usageFlag := regexp.MustCompile(`--([a-z][a-z-]*)`)
 	for _, cmd := range []*cobra.Command{
-		costSubcommand(t, "projected"), costSubcommand(t, "forecast"), NewOverviewCmd(), NewPluginListCmd(),
+		costSubcommand(t, "projected"), costSubcommand(t, "forecast"), costSubcommand(t, "recommendations"),
+		NewOverviewCmd(), NewPluginListCmd(),
 	} {
 		usage := cmd.Flags().FlagUsages() + cmd.InheritedFlags().FlagUsages()
 		for _, match := range usageFlag.FindAllStringSubmatch(usage, -1) {
@@ -327,9 +333,150 @@ func TestCostSkillsMentionOnlyLiveFlags(t *testing.T) {
 	}
 
 	flagToken := regexp.MustCompile(`(?:^|[\s` + "`" + `(])--([a-z][a-z-]*)`)
-	for _, name := range []string{"cost-check", "cost-drift"} {
+	for _, name := range []string{"cost-check", "cost-drift", "implement-recommendations"} {
 		for _, match := range flagToken.FindAllStringSubmatch(readCostSkill(t, name), -1) {
 			assert.Truef(t, known[match[1]], "%s mentions --%s, which no documented command has", name, match[1])
 		}
 	}
+}
+
+// TestImplementRecommendationsPlaybookNamesLiveJSONKeys pins every JSON key the
+// playbook reads to the struct that writes it, so a renamed key fails here.
+func TestImplementRecommendationsPlaybookNamesLiveJSONKeys(t *testing.T) {
+	t.Parallel()
+
+	playbook := implementRecommendationsPlaybook
+	recommendation := recommendationJSON{
+		ResourceID: "r", ActionType: "RIGHTSIZE", Description: "d", EstimatedSavings: 1, Currency: "USD",
+		Status: "Dismissed", URN: "u", Location: &sourcepos.Location{File: "f", Line: 1, Column: 1},
+		ActionDetail: &recommendationActionDetailJSON{}, ID: "id",
+	}
+	detail := recommendationActionDetailJSON{
+		Rightsize:  &rightsizeActionJSON{},
+		Terminate:  &terminateActionJSON{},
+		Commitment: &commitmentActionJSON{},
+		Kubernetes: &kubernetesActionJSON{},
+		Modify:     &modifyActionJSON{},
+	}
+	for _, tc := range []struct {
+		value any
+		keys  []string
+	}{
+		{recommendation, []string{
+			"id", "resource_id", "action_type", "description", "estimated_savings", "currency",
+			"urn", "location", "action_detail", "status",
+		}},
+		{sourcepos.Location{File: "f", Line: 1, Column: 1}, []string{"file", "line", "column"}},
+		{detail, []string{"rightsize", "terminate", "commitment", "kubernetes", "modify"}},
+		{rightsizeActionJSON{
+			CurrentSKU: "a", RecommendedSKU: "b", CurrentInstanceType: "c", RecommendedInstanceType: "d",
+		}, []string{"current_sku", "recommended_sku", "current_instance_type", "recommended_instance_type"}},
+		{modifyActionJSON{
+			CurrentConfig: map[string]string{"k": "v"}, RecommendedConfig: map[string]string{"k": "v"},
+		}, []string{"current_config", "recommended_config"}},
+		{kubernetesActionJSON{
+			ContainerName:       "c",
+			RecommendedRequests: &kubernetesResourcesJSON{},
+			RecommendedLimits:   &kubernetesResourcesJSON{},
+		}, []string{"container_name", "recommended_requests", "recommended_limits"}},
+		{kubernetesResourcesJSON{CPU: "1", Memory: "1Gi"}, []string{"cpu", "memory"}},
+		{commitmentActionJSON{
+			CommitmentType: "t", Term: "1", PaymentOption: "p", RecommendedQuantity: 1,
+		}, []string{"commitment_type", "term", "payment_option", "recommended_quantity"}},
+	} {
+		live := jsonKeys(t, tc.value)
+		for _, key := range tc.keys {
+			assert.Containsf(t, live, key, "%T writes %s", tc.value, key)
+			assert.Containsf(t, playbook, "`"+key+"`", "the playbook names %s", key)
+		}
+	}
+	for _, path := range []string{"recommendations[]", "finfocus.resources[]"} {
+		assert.Contains(t, playbook, path)
+	}
+
+	// Step 5 reads finfocus.resources[] from cost projected: render real output
+	// so a renamed resource key fails here, not only in the agent's hands.
+	var rendered bytes.Buffer
+	require.NoError(t, engine.RenderProjectedDiff(&rendered, engine.OutputJSON, &engine.DiffResult{
+		Entries: []engine.DiffEntry{{
+			Operation: "update", ResourceType: "aws:ec2/instance:Instance", ResourceID: "urn:x", DeltaMonthly: -5,
+			After: &engine.CostResult{
+				ResourceID: "urn:x",
+				Error:      &engine.StructuredError{Code: engine.ErrCodePluginError, Message: "m"},
+			},
+		}},
+	}, false))
+	var projected struct {
+		FinFocus struct {
+			Resources []map[string]json.RawMessage `json:"resources"`
+		} `json:"finfocus"`
+	}
+	require.NoError(t, json.Unmarshal(rendered.Bytes(), &projected))
+	require.Len(t, projected.FinFocus.Resources, 1)
+	for _, key := range []string{"resourceId", "deltaMonthly", "error"} {
+		assert.Containsf(t, projected.FinFocus.Resources[0], key, "cost projected writes finfocus.resources[].%s", key)
+		assert.Containsf(t, playbook, "`"+key+"`", "the playbook names %s", key)
+	}
+}
+
+// TestImplementRecommendationsPlaybookNamesLiveValues pins the values the
+// playbook tells an agent to compare against to the strings the JSON emits:
+// a renamed status or action type, or a bare short action name, fails here.
+func TestImplementRecommendationsPlaybookNamesLiveValues(t *testing.T) {
+	t.Parallel()
+
+	playbook := implementRecommendationsPlaybook
+	for _, status := range []engine.RecommendationStatus{
+		engine.RecommendationStatusActive, engine.RecommendationStatusDismissed, engine.RecommendationStatusSnoozed,
+	} {
+		assert.Containsf(t, playbook, "`"+string(status)+"`", "the playbook names status %s", status)
+	}
+	for _, action := range []pbc.RecommendationActionType{
+		pbc.RecommendationActionType_RECOMMENDATION_ACTION_TYPE_RIGHTSIZE,
+		pbc.RecommendationActionType_RECOMMENDATION_ACTION_TYPE_MODIFY,
+		pbc.RecommendationActionType_RECOMMENDATION_ACTION_TYPE_TERMINATE,
+		pbc.RecommendationActionType_RECOMMENDATION_ACTION_TYPE_DELETE_UNUSED,
+	} {
+		assert.Containsf(t, playbook, "`"+action.String()+"`", "the playbook names action_type %s as emitted", action)
+	}
+	for _, short := range []string{"TERMINATE", "DELETE_UNUSED", "MODIFY"} {
+		assert.NotContainsf(t, playbook, "`"+short+"`",
+			"action_type values carry the RECOMMENDATION_ACTION_TYPE_ prefix; a bare %s never matches", short)
+	}
+}
+
+// TestImplementRecommendationsPlaybookConfirmsBeforeWriting pins spec
+// FR-013: the confirmation rules come before the playbook applies anything,
+// and the replacement check runs on a copy, not on the user's files.
+func TestImplementRecommendationsPlaybookConfirmsBeforeWriting(t *testing.T) {
+	t.Parallel()
+
+	playbook := implementRecommendationsPlaybook
+	classify := strings.Index(playbook, "## 3. Classify")
+	apply := strings.Index(playbook, "## 4. Apply")
+	require.Positive(t, classify)
+	require.Greater(t, apply, classify, "confirmation comes before the apply step")
+
+	section := playbook[classify:apply]
+	assert.Contains(t, section, "before touching any file")
+	assert.Contains(t, section, "scratch directory")
+	for _, op := range []string{"replace", "create-replacement", "delete-replaced", "delete"} {
+		assert.Containsf(t, section, "`"+op+"`", "a %s step needs confirmation", op)
+	}
+	for _, kind := range []string{"database", "volume", "bucket"} {
+		assert.Containsf(t, section, kind, "a %s holds state", kind)
+	}
+	assert.NotContains(t, section, "apply the edit and preview it",
+		"the preview must not write the user's files before confirmation")
+}
+
+// TestImplementRecommendationsSkillMatchesEmbeddedPlaybook keeps the agent
+// skill's playbook byte-equal to the one the MCP resource serves.
+func TestImplementRecommendationsSkillMatchesEmbeddedPlaybook(t *testing.T) {
+	t.Parallel()
+
+	skill, err := os.ReadFile(filepath.Join(costSkillDir(t, "implement-recommendations"), "references", "playbook.md"))
+	require.NoError(t, err)
+	assert.Equal(t, implementRecommendationsPlaybook, string(skill),
+		"copy internal/cli/playbooks/implement-recommendations.md to the skill and rebuild its .skill archive")
 }

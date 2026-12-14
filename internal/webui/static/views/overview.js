@@ -12,6 +12,7 @@
 // page, expanded set).
 
 import { el, mergeRunStatus } from '../app.js';
+import { declaredAtRow } from '../declared-at.js';
 import { appendResourceHistory } from '../history.js';
 import { spotBadge } from '../spot.js';
 
@@ -889,33 +890,6 @@ export function mount(container, ctx) {
     ];
   }
 
-  const declaredAtHelp = 'Where this resource is declared in the program.';
-
-  // declaredAtValue returns the server path as text nodes with a break after
-  // each slash, or the server's explanation when the path is absent.
-  function declaredAtValue(display) {
-    const path = display?.declaredAt;
-    if (typeof path === 'string' && path !== '') {
-      const nodes = [];
-      path.split('/').forEach((part, index) => {
-        if (index > 0) {
-          nodes.push('/');
-          nodes.push(el('wbr'));
-        }
-        nodes.push(part);
-      });
-      return nodes;
-    }
-    const note = display?.declaredAtNote;
-    return typeof note === 'string' ? note : '';
-  }
-
-  function declaredAtTerm() {
-    return el('dt', { title: declaredAtHelp },
-      el('span', { class: 'declared-at-label', text: 'Declared at' }),
-      el('span', { class: 'visually-hidden', text: ` ${declaredAtHelp}` }));
-  }
-
   function renderDetail(resp, urn) {
     const row =
       resp && typeof resp === 'object' && resp.urn !== undefined
@@ -931,7 +905,7 @@ export function mount(container, ctx) {
         ...[
           [urn.startsWith('urn:') ? 'URN' : 'Address', urn],
           ['Type', pick(row, 'type')],
-          ['Declared at', declaredAtValue(resp.display)],
+          ['Declared at', declaredAtRow(resp.display)],
           ['Status', pick(row, 'statusDisplay')],
           ['Actual MTD', pick(row, 'actualDisplay')],
           ['Projected', priceUnavailable(row) ? 'Price unavailable' : pick(row, 'projectedDisplay')],
@@ -941,11 +915,10 @@ export function mount(container, ctx) {
         ]
           .filter(([, value]) => value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0))
           .flatMap(([label, value]) => {
-            const term = label === 'Declared at' ? declaredAtTerm() : el('dt', { text: label });
+            if (label === 'Declared at') return value;
+            const term = el('dt', { text: label });
             if (label === 'Pricing') return [term, el('dd', {}, spotBadge(String(value)))];
-            if (Array.isArray(value)) return [term, el('dd', { class: 'declared-at' }, ...value)];
-            const note = label === 'Declared at' ? 'declared-at-note' : undefined;
-            return [term, el('dd', { class: note, text: String(value) })];
+            return [term, el('dd', { text: String(value) })];
           })),
     ];
 

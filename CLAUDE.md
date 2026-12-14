@@ -600,6 +600,16 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   including `cost-check` and `cost-drift`. `internal/cli/cost_skills_test.go` pins both to the
   live flags and JSON fields. After editing a skill, rebuild its `.skill` zip
   (`SKILL.md` + `references/`) or the archive test fails.
+- **Implement-recommendations playbook**: the MCP resource serves
+  `internal/cli/playbooks/implement-recommendations.md` (`go:embed` cannot
+  reach `agent-skills/`). `agent-skills/implement-recommendations/references/playbook.md`
+  must be a byte copy: edit the embedded file, copy it over, and rebuild the
+  `.skill` zip, or the drift test fails. The playbook may name only live
+  flags, JSON keys, and the values the JSON emits (`status` is `Active` on
+  every live entry; `action_type` is the full `RECOMMENDATION_ACTION_TYPE_*`
+  name), all pinned in `cost_skills_test.go`. The prompt and resource are
+  declared on `cost recommendations` and add no tool, so
+  `testdata/mcp/tools.golden` stays unchanged.
 
 ## Package-Specific Gotchas
 
@@ -1040,6 +1050,16 @@ Recommendations:
   plugin error text. Only the caller's context aborts the query.
 - Scoring (`internal/scoring`, off by default) pseudonymizes identifiers, only
   warns on failure, and never dismisses or hides anything.
+- Recommendation locations (`specs/2282-implement-recommendations/`):
+  `engine.LocateRecommendations` is the one rule (a URN match, then a cloud ID
+  that exactly one row has; a deleting row gets the URN and no location).
+  The CLI and `webData.recommendations` both finish a result with
+  `completeRecommendations` (the dismissed merge, then
+  `stackload.(*Snapshot).LocateRecommendations`), with a nil snapshot for
+  Terraform input. `urn` and `location` are not cached and not in
+  `dismissed.json`, so `/recs-v4` is unchanged. A locator error is a warning.
+  The web "Declared at" text comes from `viewmodel.DeclaredAtDisplay` (shared
+  with Overview) and `static/declared-at.js`.
 
 Spot (`specs/1836-spot-badge/`, `1838`, `2010`, `2014`):
 

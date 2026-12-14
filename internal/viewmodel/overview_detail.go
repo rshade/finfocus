@@ -5,6 +5,7 @@ import (
 
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/proto"
+	"github.com/rshade/finfocus/internal/sourcepos"
 )
 
 // OverviewDetailRecommendation pairs an active recommendation with its canonical
@@ -48,6 +49,22 @@ const (
 		"so declaration locations are not resolved."
 )
 
+// DeclaredAtDisplay is the one "Declared at" rule for the Overview detail and
+// the Recommendations dialog. It returns "file:line" when loc is set, and
+// otherwise the sentence that explains why it is missing: DeclaredAtUnavailable
+// when the load had no project directory (resolved is false), or
+// DeclaredAtUnrecorded. Exactly one of the two results is non-empty.
+func DeclaredAtDisplay(loc *sourcepos.Location, resolved bool) (string, string) {
+	switch {
+	case loc != nil:
+		return fmt.Sprintf("%s:%d", loc.File, loc.Line), ""
+	case !resolved:
+		return "", DeclaredAtUnavailable
+	default:
+		return "", DeclaredAtUnrecorded
+	}
+}
+
 // OverviewDetailDisplay projects the existing overview detail sections without changing source JSON.
 type OverviewDetailDisplay struct {
 	ActualBreakdown    []CostBreakdown `json:"actualBreakdown"`
@@ -68,14 +85,7 @@ func BuildOverviewDetailDisplay(
 	locationsResolved bool,
 ) OverviewDetailDisplay {
 	display := OverviewDetailDisplay{Impact: OverviewImpactDisplay(row, dayOfMonth), Drift: OverviewDriftDisplay(row)}
-	switch {
-	case row.Location != nil:
-		display.DeclaredAt = fmt.Sprintf("%s:%d", row.Location.File, row.Location.Line)
-	case !locationsResolved:
-		display.DeclaredAtNote = DeclaredAtUnavailable
-	default:
-		display.DeclaredAtNote = DeclaredAtUnrecorded
-	}
+	display.DeclaredAt, display.DeclaredAtNote = DeclaredAtDisplay(row.Location, locationsResolved)
 	if row.ActualCost != nil {
 		display.ActualBreakdown = BreakdownDisplay(row.ActualCost.Breakdown, false)
 	}

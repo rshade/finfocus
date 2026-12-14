@@ -260,6 +260,55 @@ opens the right file on any system
 
 A green dot next to the server in **MCP Servers** means it's running.
 
+## The `implement-recommendations` prompt, resource, and instructions
+
+Besides tools, the server offers one workflow for applying cost
+recommendations to a Pulumi program. `finfocus --mcp`, `finfocus mcp-server`,
+and the HTTP transport all serve it.
+
+| MCP feature | Name | Content |
+| --- | --- | --- |
+| Prompt | `implement-recommendations` | A short message that points the agent at the playbook resource |
+| Resource | `finfocus://skills/implement-recommendations` | The playbook, as `text/markdown` |
+| Instructions | Sent with `initialize` | Names the prompt, the resource, and the `finfocus-cost-recommendations` tool |
+
+The prompt takes four optional arguments:
+
+| Argument | Meaning |
+| --- | --- |
+| `plan_path` | A saved `pulumi preview --json` file. When empty, the agent reads the current project |
+| `min_monthly_savings` | Skip recommendations that save less than this per month |
+| `action` | Comma-separated action types, such as `RIGHTSIZE,MODIFY` |
+| `limit` | The most recommendations to work through, highest savings first |
+
+In Claude Code, run the prompt as a slash command:
+
+```text
+/mcp__finfocus__implement-recommendations
+```
+
+The playbook has the agent fetch recommendations as JSON and open the
+declaration that each recommendation's `location` gives. The agent checks the
+change with `pulumi preview` on a scratch copy of the project, and edits only
+the property that
+`action_detail` gives. It then prices a second preview with
+`finfocus cost projected` and reports each resource's `deltaMonthly` next to
+the recommendation's `estimated_savings`. It asks before a replacement, a
+delete, or an edit to a stateful resource. It doesn't run `pulumi up`,
+dismiss or snooze a recommendation, or commit. When a recommendation has no
+`location`, as in a YAML program, the agent asks you which declaration to
+change instead of searching by name. Terraform recommendations are reported
+without edits.
+
+Assistants that don't use MCP can install the same playbook as the
+`implement-recommendations` agent skill:
+
+```bash
+npx skills add rshade/finfocus -s implement-recommendations
+```
+
+The prompt and the resource don't add tools, and the tool list stays the same.
+
 ## How tools map to commands
 
 Each tool is a finfocus command. The tool name is the command path joined with

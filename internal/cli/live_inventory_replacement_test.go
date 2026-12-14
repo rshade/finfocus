@@ -59,7 +59,7 @@ func TestEstimateInventoryCountsReplacementOnce(t *testing.T) {
 // Not parallel: it sets the process environment (t.Setenv).
 func TestRecommendationsInventoryCountsReplacementOnce(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
-	resources, _, err := loadRecommendationsResources(context.Background(), &cobra.Command{},
+	resources, _, _, err := loadRecommendationsResources(context.Background(), &cobra.Command{},
 		costRecommendationsParams{pulumiJSONPath: writeReplacementPreview(t)}, nil)
 	require.NoError(t, err)
 	assertOneDescriptorPerURN(t, resources)

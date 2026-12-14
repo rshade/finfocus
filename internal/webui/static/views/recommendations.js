@@ -1,4 +1,5 @@
 import { el } from '../app.js';
+import { declaredAtRow } from '../declared-at.js';
 import { spotBadge } from '../spot.js';
 
 const SPOT_RISK_NOTE = 'Spot risk is the chance the spot capacity is interrupted, from 0 to 1.';
@@ -66,8 +67,9 @@ export function mount(container, { api, stream }) {
       if (detail.item.reasoning?.length) detailContent.append(el('h4', { text: 'Reasoning' }));
       for (const reason of detail.item.reasoning ?? []) detailContent.append(el('p', { text: reason }));
       const metadata = el('dl');
-      for (const [name, value] of [['Resource', detail.item.resourceId], ['ID', detail.item.id], ['Source', detail.item.source], ['Category', detail.item.category], ['Status', detail.item.status]]) {
-        if (value) metadata.append(el('dt', { text: name }), el('dd', { text: value }));
+      for (const [name, value] of [['Resource', detail.item.resourceId], ['Declared at', declaredAtRow(detail)], ['ID', detail.item.id], ['Source', detail.item.source], ['Category', detail.item.category], ['Status', detail.item.status]]) {
+        if (Array.isArray(value)) metadata.append(...value);
+        else if (value) metadata.append(el('dt', { text: name }), el('dd', { text: value }));
       }
       detailContent.append(el('h4', { text: 'Resource and recommendation details' }), metadata);
     } catch (err) {

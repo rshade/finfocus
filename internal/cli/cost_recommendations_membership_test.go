@@ -64,7 +64,7 @@ func TestRecommendationsRequestsLiveInventory(t *testing.T) {
 	setupMembershipProject(t)
 	ctx := context.Background()
 	cmd := membershipCommand()
-	resources, unchanged, err := loadRecommendationsResources(
+	resources, unchanged, _, err := loadRecommendationsResources(
 		ctx,
 		cmd,
 		costRecommendationsParams{},

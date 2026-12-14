@@ -19,6 +19,7 @@ import (
 
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/sourcepos"
 	"github.com/rshade/finfocus/internal/viewmodel"
 )
 
@@ -149,6 +150,68 @@ func newRecommendationServer(
 	session := NewSession(context.Background(), SessionOptions{Recommendations: fn})
 	session.SetData(engine.New(nil, nil), nil, engine.DateRange{}, "")
 	return newRunningServer(t, Options{Session: session})
+}
+
+func TestRecommendationItemDeclaredAt(t *testing.T) {
+	t.Parallel()
+	const urn = "urn:pulumi:dev::proj::aws:ec2/instance:Instance::web"
+	located := &sourcepos.Location{File: "infra/web/index.ts", Line: 12, Column: 5}
+	tests := []struct {
+		name       string
+		location   *sourcepos.Location
+		unresolved bool
+		want       map[string]any
+	}{
+		{
+			name:     "located",
+			location: located,
+			want:     map[string]any{"declaredAt": "infra/web/index.ts:12"},
+		},
+		{
+			name: "no recorded location",
+			want: map[string]any{"declaredAtNote": viewmodel.DeclaredAtUnrecorded},
+		},
+		{
+			name:       "no project directory",
+			unresolved: true,
+			want:       map[string]any{"declaredAtNote": viewmodel.DeclaredAtUnavailable},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			session := NewSession(
+				context.Background(),
+				SessionOptions{Recommendations: func(context.Context, bool) (*engine.RecommendationsResult, error) {
+					return &engine.RecommendationsResult{Recommendations: []engine.Recommendation{
+						{ID: "rec", ResourceID: "i-123", Type: "Resize", URN: urn, Location: tt.location},
+					}}, nil
+				}},
+			)
+			session.SetData(engine.New(nil, nil), nil, engine.DateRange{}, "")
+			session.SetLocationsUnresolved(tt.unresolved)
+			s := newRunningServer(t, Options{Session: session})
+
+			resp := overviewRequest(t, s, "GET", "/api/recommendations/item?id=rec", "")
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+			var body struct {
+				Item           engine.Recommendation `json:"item"`
+				DeclaredAt     *string               `json:"declaredAt"`
+				DeclaredAtNote *string               `json:"declaredAtNote"`
+			}
+			require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+			assert.Equal(t, urn, body.Item.URN)
+			assert.Equal(t, tt.location, body.Item.Location)
+			got := map[string]any{}
+			if body.DeclaredAt != nil {
+				got["declaredAt"] = *body.DeclaredAt
+			}
+			if body.DeclaredAtNote != nil {
+				got["declaredAtNote"] = *body.DeclaredAtNote
+			}
+			assert.Equal(t, tt.want, got, "exactly one of declaredAt and declaredAtNote is sent")
+		})
+	}
 }
 
 func TestRecommendationItemFallsBackWhenNoQueryRan(t *testing.T) {

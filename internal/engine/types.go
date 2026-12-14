@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/rshade/finfocus/internal/sourcepos"
 	"github.com/rshade/finfocus/internal/spec"
 )
 
@@ -173,6 +174,16 @@ type SustainabilityMetric struct {
 type Recommendation struct {
 	// ResourceID identifies the resource this recommendation applies to.
 	ResourceID string `json:"resourceId,omitempty"`
+
+	// URN is the Pulumi URN of the one stack resource ResourceID names, set by
+	// LocateRecommendations. Empty when ResourceID matches no resource, or the
+	// cloud ID of more than one. Never cached or persisted.
+	URN string `json:"urn,omitempty"`
+
+	// Location is where the matched resource is declared, relative to the
+	// project root, as Overview reports it. Nil when unmatched, when Pulumi
+	// recorded no position, or when the resource is being deleted.
+	Location *sourcepos.Location `json:"location,omitempty"`
 
 	// Type categorizes the recommendation (e.g., "Right-sizing", "Terminate",
 	// "Purchase Commitment", "Delete Unused", "Adjust Requests")
