@@ -138,7 +138,7 @@ values:
 `summary.display` holds the table footer strings (`projected`, `actual`,
 `delta`), plus `notes` when a total leaves resources out. `budgetDisplay` is
 the budget display the dashboard serves (`healthDisplay`, `amountsDisplay`,
-`footerDisplay`, `footerNote`, `details`); it is present, with empty
+`footerDisplay`, `footerNote`, `details`). It's present, with empty
 `details`, when there is no budget.
 
 When no plugin returns a budget, JSON output applies the budgets in
