@@ -362,9 +362,14 @@ type OverviewRow struct {
 	// price from an unpriced type read this flag.
 	ProjectedPricingFailed bool `json:"-"`
 	// Unpriced says why the row has no projected price: one "Declined by plugin:
-	// reason" line per plugin that declined it. It is empty when a lookup failed,
-	// and is not an error.
+	// reason" line per plugin that declined it. It is set only on rows the
+	// projected coverage counts, is empty when a lookup failed, and is not an
+	// error.
 	Unpriced []string `json:"unpriced,omitempty"`
+	// PricingFailure and FailureDeclines explain a row that ProjectedPricingFailed
+	// marks: the failed call, and the plugins that declined before it.
+	PricingFailure  *PluginFailure `json:"-"`
+	FailureDeclines []string       `json:"-"`
 	// Warnings lists overview conditions in derivation order: drift, error, new.
 	// estimate and stale are not derived yet.
 	Warnings      []OverviewWarning `json:"warnings,omitempty"`

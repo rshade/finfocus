@@ -10,6 +10,9 @@ import (
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/rshade/finfocus/internal/logging"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/proto"
@@ -156,25 +159,43 @@ func (e *Engine) projectedFallbackResult(
 		Str("resource_id", resource.ID).
 		Msg("no pricing data available from plugins or specs")
 	notes := declineNotes(noteNoPricingInfo, declines)
-	var declined []string
+	failure := pluginFailure(pluginErrs)
 	if pluginErr := firstPluginFailure(pluginErrs); pluginErr != nil {
 		notes += " (" + truncateDeclineReason(pluginErr.Error()) + ")"
-	} else {
-		declined = declineParts(declines)
 	}
 	return CostResult{
-		Declines:     declined,
-		ResourceType: resource.Type,
-		ResourceID:   resource.ID,
-		Adapter:      adapterNone,
-		Currency:     defaultCurrency,
-		Notes:        notes,
+		Declines:      declineParts(declines),
+		PluginFailure: failure,
+		ResourceType:  resource.Type,
+		ResourceID:    resource.ID,
+		Adapter:       adapterNone,
+		Currency:      defaultCurrency,
+		Notes:         notes,
 		Error: &StructuredError{
 			Code:         ErrCodeNoCostData,
 			Message:      notes,
 			ResourceType: resource.Type,
 		},
 	}
+}
+
+// pluginFailure describes the failure firstPluginFailure would report.
+func pluginFailure(errs []ErrorDetail) *PluginFailure {
+	for _, detail := range errs {
+		if errors.Is(detail.Error, ErrNoCostData) {
+			continue
+		}
+		failure := &PluginFailure{
+			Plugin: detail.PluginName,
+			Error: truncateDeclineReason(strings.TrimPrefix(
+				detail.Error.Error(), "plugin call failed: ")),
+		}
+		if code := status.Code(detail.Error); code != codes.Unknown {
+			failure.Code = code.String()
+		}
+		return failure
+	}
+	return nil
 }
 
 // firstPluginFailure returns the first plugin error that is not ErrNoCostData.

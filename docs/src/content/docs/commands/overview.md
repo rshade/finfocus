@@ -447,7 +447,9 @@ its totals bar.
 To see which resources the projected total leaves out, run
 `finfocus overview --show-unpriced`. After the plain table it lists each one
 with the plugins that declined it, or the lookup failure. The flag selects
-plain output and doesn't change JSON or NDJSON. In the web overview, the link
+plain output and doesn't change JSON or NDJSON. For a failed pricing call the
+terminal shows the plugin's error, and the web page shows only the plugin and
+status code. In the web overview, the link
 under the table (`40 of 52 resources priced, see unpriced`) opens the same
 list.
 

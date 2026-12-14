@@ -92,7 +92,7 @@ func BuildOverviewDetailDisplay(
 	if row.ActualCost != nil {
 		display.ActualBreakdown = BreakdownDisplay(row.ActualCost.Breakdown, false)
 	}
-	display.Unpriced = row.Source.Unpriced
+	display.Unpriced = row.Source.UnpricedLines(false)
 	if row.ProjectedCost != nil {
 		display.ProjectedBreakdown = BreakdownDisplay(row.ProjectedCost.Breakdown, false)
 	}

@@ -23,7 +23,7 @@ const unpricedDeclinePrefix = "Declined by "
 
 const (
 	unpricedNoPrice      = "No installed plugin returned a price."
-	unpricedPluginFailed = "A pricing plugin call failed."
+	unpricedPluginFailed = "A pricing plugin call failed"
 	unpricedLookupFailed = "Price lookup failed: "
 )
 
@@ -35,14 +35,22 @@ type UnpricedResource struct {
 	Reasons []string `json:"reasons"`
 
 	declined bool
+	// detail replaces Reasons in terminal output when set.
+	detail []string
+}
+
+// coverageCounts reports whether ProjectedCoverage counts the row when it has
+// no price.
+func coverageCounts(row *OverviewRow) bool {
+	return row.ExpansionSource != ExpansionSourceLive &&
+		row.Status != StatusDeleting && !IsPulumiInternalType(row.Type)
 }
 
 // projectedUnpriced reports whether the row is one ProjectedCoverage counts as
 // unpriced.
 func projectedUnpriced(row *OverviewRow) bool {
 	priced := row.ProjectedCost != nil && !row.ProjectedLookupFailed()
-	return !priced && row.ExpansionSource != ExpansionSourceLive &&
-		row.Status != StatusDeleting && !IsPulumiInternalType(row.Type)
+	return !priced && coverageCounts(row)
 }
 
 // UnpricedResources lists the resources ProjectedCoverage counts as unpriced,
@@ -60,6 +68,7 @@ func UnpricedResources(rows []OverviewRow) []UnpricedResource {
 			Type:     row.Type,
 			Reasons:  unpricedReasons(row),
 			declined: len(row.Unpriced) > 0,
+			detail:   failureLines(row, true),
 		})
 	}
 	return list
@@ -76,7 +85,10 @@ func unpricedReasons(row *OverviewRow) []string {
 		}
 		reasons = []string{unpricedLookupFailed + failure.Message}
 	case row.ProjectedPricingFailed:
-		reasons = []string{unpricedPluginFailed}
+		reasons = failureLines(row, false)
+		if reasons == nil {
+			reasons = []string{unpricedPluginFailed + "."}
+		}
 	default:
 		reasons = []string{unpricedNoPrice}
 	}
@@ -84,6 +96,33 @@ func unpricedReasons(row *OverviewRow) []string {
 		reasons[i] = strings.Join(strings.Fields(reasons[i]), " ")
 	}
 	return reasons
+}
+
+// failureLines explains a failed pricing call and the declines before it, or
+// returns nil when the row records none. The error text is included only for
+// terminal output; it never goes to the browser.
+func failureLines(row *OverviewRow, withError bool) []string {
+	failure := row.PricingFailure
+	if failure == nil {
+		return nil
+	}
+	line := unpricedPluginFailed + ": " + failure.Plugin
+	switch {
+	case withError:
+		line += ": " + strings.Join(strings.Fields(failure.Error), " ")
+	case failure.Code != "":
+		line += ": " + failure.Code
+	}
+	return append([]string{line}, row.FailureDeclines...)
+}
+
+// UnpricedLines is the detail-view explanation of a row with no projected
+// price. withError includes a failed call's error text, for terminal output.
+func (r *OverviewRow) UnpricedLines(withError bool) []string {
+	if len(r.Unpriced) > 0 {
+		return r.Unpriced
+	}
+	return failureLines(r, withError)
 }
 
 // UnpricedSummary heads a list of count unpriced resources.

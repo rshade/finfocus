@@ -262,7 +262,11 @@ func RenderOverviewUnpriced(w io.Writer, result OverviewResult) error {
 		if _, err := fmt.Fprintf(w, "\n%s (%s)\n", resource.URN, resource.Type); err != nil {
 			return err
 		}
-		for _, reason := range resource.Reasons {
+		reasons := resource.Reasons
+		if resource.detail != nil {
+			reasons = resource.detail
+		}
+		for _, reason := range reasons {
 			if _, err := fmt.Fprintf(w, "  %s\n", reason); err != nil {
 				return err
 			}
