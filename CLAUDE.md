@@ -563,8 +563,8 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   them); the step's resolved outputs can be the new state's.
   `MapResource` then copies a usable cloud id to `pulumi:cloudId` and the
   resource's own output `arn` to `pulumi:arn` (`specs/2282-billed-projection/`).
-  An input named `arn` is a reference to another resource unless it repeats
-  the output, so it is not copied. A same, update, or delete whose forward
+  An input named `arn` is not copied, including when outputs repeat it,
+  because that value often names another resource. A same, update, or delete whose forward
   ARN is missing or unknown keeps the deployed output ARN.
   `same` and `update` keep `OldID` when `NewID` is blank or the unknown
   sentinel. `create`, `replace`, and `create-replacement` use `NewID` only,

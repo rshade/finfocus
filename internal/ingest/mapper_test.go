@@ -134,10 +134,10 @@ func TestMapResource_PriorARNFromOutputsWhenInputsAreAbsent(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{
-		"pulumi:cloudId": "i-old",
-		"pulumi:arn":     "arn:aws:ec2:us-east-1:123456789012:instance/i-old",
-	}, desc.OldProperties)
+	assert.Nil(t, desc.OldProperties)
+	assert.Equal(t, "i-old", desc.Properties["pulumi:cloudId"])
+	assert.Equal(t, "arn:aws:ec2:us-east-1:123456789012:instance/i-old", desc.Properties["pulumi:arn"])
+	assert.Equal(t, "m5.large", desc.Properties["instanceType"])
 }
 
 func TestMapResource_UnknownARNIsNotCopied(t *testing.T) {
@@ -170,6 +170,9 @@ func TestMapResource_CreateDoesNotCopyAnotherResourcesARN(t *testing.T) {
 		Type:      "aws:cloudwatch/eventTarget:EventTarget",
 		Operation: "create",
 		Inputs: map[string]any{
+			"arn": "arn:aws:lambda:us-east-1:123456789012:function:handler",
+		},
+		Outputs: map[string]any{
 			"arn": "arn:aws:lambda:us-east-1:123456789012:function:handler",
 		},
 	})
@@ -226,11 +229,13 @@ func TestMapResource_ReplacementOpsKeepIdentitiesApart(t *testing.T) {
 	created, err := ingest.MapResource(ingest.PulumiResource{
 		URN: urn, Type: "aws:ec2/instance:Instance", Operation: "create-replacement",
 		NewID: unknown, OldID: "i-old",
-		Inputs:    map[string]any{"instanceType": "m5.large"},
-		OldInputs: map[string]any{"instanceType": "t3.micro"},
+		Inputs:     map[string]any{"instanceType": "m5.large"},
+		OldInputs:  map[string]any{"instanceType": "t3.micro"},
+		OldOutputs: map[string]any{"arn": "arn:aws:ec2:us-east-1:123456789012:instance/i-old"},
 	})
 	require.NoError(t, err)
 	assert.NotContains(t, created.Properties, "pulumi:cloudId")
+	assert.NotContains(t, created.Properties, "pulumi:arn")
 	assert.Equal(t, "i-old", created.OldProperties["pulumi:cloudId"])
 
 	removed, err := ingest.MapResource(ingest.PulumiResource{

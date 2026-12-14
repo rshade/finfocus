@@ -8,7 +8,7 @@ descriptors.
 | Field | Where | Rule |
 | --- | --- | --- |
 | `pulumi:cloudId` | `Properties` | Forward id. See research. Omitted when unknown or blank. |
-| `pulumi:arn` | `Properties` | The resource's own output `arn`. An input `arn` is copied only when it repeats that output. Omitted when missing, blank, or unknown. |
+| `pulumi:arn` | `Properties` | The resource's output `arn`, and only when inputs do not name `arn`. Omitted when missing, blank, or unknown. |
 | `pulumi:cloudId` | `OldProperties` | `OldID`, except on a create. |
 | `pulumi:arn` | `OldProperties` | The before side's own output `arn`, under the same rule. |
 

@@ -36,7 +36,7 @@ func MapResource(pulumiResource PulumiResource) (engine.ResourceDescriptor, erro
 	oldProperties = withCloudIdentity(oldProperties, priorCloudID(pulumiResource))
 	oldProperties = stampARN(oldProperties, ownARN(pulumiResource.OldOutputs, pulumiResource.OldInputs))
 	if forwardARNFallsBack(pulumiResource.Operation) {
-		properties = stampARN(properties, ownARN(pulumiResource.OldOutputs, pulumiResource.OldInputs))
+		properties = stampARN(properties, outputARN(pulumiResource.OldOutputs))
 	}
 
 	return engine.ResourceDescriptor{
@@ -91,47 +91,38 @@ func usableCloudID(id string) string {
 // map nil when the id is blank or unknown.
 func withCloudIdentity(properties map[string]any, cloudID string) map[string]any {
 	id := usableCloudID(cloudID)
-	if id == "" {
+	if id == "" || properties == nil {
 		return properties
-	}
-	if properties == nil {
-		properties = map[string]any{}
 	}
 	properties[PropertyPulumiCloudID] = id
 	return properties
 }
 
-// ownARN is the resource's own ARN from its outputs. An input named arn is a
-// reference to another resource (an event target, a permission) unless it
-// repeats the output value, so it is not this resource's identity.
+// ownARN is the resource's output ARN when inputs do not name arn. An input
+// named arn points at another resource, and providers often copy that input
+// into outputs, so a repeated value is still not this resource's identity.
 func ownARN(outputs, inputs map[string]any) string {
-	raw, ok := outputs["arn"].(string)
-	if !ok {
-		return ""
-	}
 	if inputs != nil {
-		if in, exists := inputs["arn"]; exists {
-			text, isString := in.(string)
-			if !isString || text != raw {
-				return ""
-			}
+		if _, exists := inputs["arn"]; exists {
+			return ""
 		}
 	}
+	return outputARN(outputs)
+}
+
+func outputARN(outputs map[string]any) string {
+	raw, _ := outputs["arn"].(string)
 	return usableCloudID(raw)
 }
 
-// stampARN sets pulumi:arn when arn is usable and the key is not already set.
+// stampARN sets pulumi:arn when arn is usable and the map already exists.
+// A nil map stays nil so a delete can still fall back to its pricing properties.
 func stampARN(properties map[string]any, arn string) map[string]any {
-	if arn == "" {
+	if arn == "" || properties == nil {
 		return properties
 	}
-	if properties != nil {
-		if _, ok := properties[PropertyPulumiARN]; ok {
-			return properties
-		}
-	}
-	if properties == nil {
-		properties = map[string]any{}
+	if _, ok := properties[PropertyPulumiARN]; ok {
+		return properties
 	}
 	properties[PropertyPulumiARN] = arn
 	return properties
