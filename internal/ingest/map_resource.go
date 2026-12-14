@@ -35,8 +35,8 @@ func MapResource(pulumiResource PulumiResource) (engine.ResourceDescriptor, erro
 	properties = stampARN(properties, ownARN(pulumiResource.Outputs, pulumiResource.Inputs))
 	oldProperties = withCloudIdentity(oldProperties, priorCloudID(pulumiResource))
 	oldProperties = stampARN(oldProperties, ownARN(pulumiResource.OldOutputs, pulumiResource.OldInputs))
-	if forwardARNFallsBack(pulumiResource.Operation) {
-		properties = stampARN(properties, outputARN(pulumiResource.OldOutputs))
+	if forwardARNFallsBack(pulumiResource.Operation) && !inputsNameARN(pulumiResource.Inputs) {
+		properties = stampARN(properties, ownARN(pulumiResource.OldOutputs, pulumiResource.OldInputs))
 	}
 
 	return engine.ResourceDescriptor{
@@ -101,11 +101,17 @@ func withCloudIdentity(properties map[string]any, cloudID string) map[string]any
 // ownARN is the resource's output ARN when inputs do not name arn. An input
 // named arn points at another resource, and providers often copy that input
 // into outputs, so a repeated value is still not this resource's identity.
+func inputsNameARN(inputs map[string]any) bool {
+	if inputs == nil {
+		return false
+	}
+	_, exists := inputs["arn"]
+	return exists
+}
+
 func ownARN(outputs, inputs map[string]any) string {
-	if inputs != nil {
-		if _, exists := inputs["arn"]; exists {
-			return ""
-		}
+	if inputsNameARN(inputs) {
+		return ""
 	}
 	return outputARN(outputs)
 }

@@ -199,6 +199,45 @@ func TestMapResource_UnknownInputARNDoesNotTakeTheOutput(t *testing.T) {
 	assert.NotContains(t, desc.OldProperties, "pulumi:arn")
 }
 
+func TestMapResource_InputARNIsNotCopiedOnUpdate(t *testing.T) {
+	t.Parallel()
+
+	const foreign = "arn:aws:lambda:us-east-1:123456789012:function:handler"
+	desc, err := ingest.MapResource(ingest.PulumiResource{
+		URN:        "urn:pulumi:dev::app::aws:cloudwatch/eventTarget:EventTarget::hook",
+		Type:       "aws:cloudwatch/eventTarget:EventTarget",
+		Operation:  "same",
+		NewID:      "hook",
+		OldID:      "hook",
+		Inputs:     map[string]any{"arn": foreign},
+		Outputs:    map[string]any{"arn": foreign},
+		OldInputs:  map[string]any{"arn": foreign},
+		OldOutputs: map[string]any{"arn": foreign},
+	})
+	require.NoError(t, err)
+	assert.NotContains(t, desc.Properties, "pulumi:arn")
+	assert.NotContains(t, desc.OldProperties, "pulumi:arn")
+}
+
+func TestMapResource_NewOutputARNWinsOverTheDeployedARN(t *testing.T) {
+	t.Parallel()
+
+	desc, err := ingest.MapResource(ingest.PulumiResource{
+		URN:        "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+		Type:       "aws:ec2/instance:Instance",
+		Operation:  "update",
+		NewID:      "i-new",
+		OldID:      "i-old",
+		Inputs:     map[string]any{"instanceType": "m5.large"},
+		Outputs:    map[string]any{"arn": "arn:aws:ec2:us-east-1:123456789012:instance/i-new"},
+		OldInputs:  map[string]any{"instanceType": "t3.micro"},
+		OldOutputs: map[string]any{"arn": "arn:aws:ec2:us-east-1:123456789012:instance/i-old"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "arn:aws:ec2:us-east-1:123456789012:instance/i-new", desc.Properties["pulumi:arn"])
+	assert.Equal(t, "arn:aws:ec2:us-east-1:123456789012:instance/i-old", desc.OldProperties["pulumi:arn"])
+}
+
 func TestMapResource_UnknownForwardARNKeepsTheDeployedARN(t *testing.T) {
 	t.Parallel()
 
