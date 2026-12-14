@@ -376,34 +376,54 @@ matrix, surface/size gates, or assumptions about environmental lint failures.
 
 [CLAUDE.md](../../CLAUDE.md) reserves commits for the user. Unless the user has
 explicitly superseded that rule, complete the implementation, verification,
-and review, then provide the exact file list, a Conventional Commit message,
-and a PR title and body for the handoff. Explain this repository rule when it
-prevents committing. Do not stop before the change is ready to review.
+and review, then provide the exact file list and the `PR_MESSAGE.md` produced
+below for the handoff. Explain this repository rule when it prevents
+committing. Do not stop before the change is ready to review.
+
+Before the commit and before `gh pr create`, follow
+[pr-message](pr-message.md) in full. Do not write the commit message or the
+pull request body by hand. A keyword that exists only in a commit message
+does not close the issue when the repository squash-merges: GitHub reads the
+pull request body.
+
+- The claimed issue is `N`. Confirm that number with the issue detection in
+  [pr-message](pr-message.md). Never take it from the branch prefix or from a
+  `specs/` directory name.
+- `PR_MESSAGE.md` is the commit message. Its first line is the pull request
+  title. The pull request body is the file from the first blank line onward,
+  so the subject is not repeated, and that body still contains `Closes #N`.
+- The body must contain its own line `Closes #N` for the issue this pull
+  request finishes. `Part of #N` does not close an issue. Keep the sections
+  [pr-message](pr-message.md) requires. Also include the verdict for each
+  claim from Verify the report, with the reproduction for each one fixed,
+  the spec directory when there is one, and, for a user-facing feature, the
+  web parity status: the hook's Go methods, the render check, and the
+  follow-up issue number or the `Not applicable` reason.
+- If this change does not finish `N`, stop. Finish the issue, or open the
+  pull request against the child issue it does finish and close that child.
+  Do not publish a body that only says `Part of`.
+- Run the validation commands in [pr-message](pr-message.md) before
+  committing. `PR_MESSAGE.md` stays gitignored and out of the commit. Use a
+  breaking-change marker when warranted.
 
 If the user authorizes committing, stage only the named files and commit with
-the prepared message. Include `Closes #N` and the spec directory when relevant;
-use a breaking-change marker when warranted. Preserve the current session's
-authorization for pushing and opening a PR rather than asking again.
+`git commit -F PR_MESSAGE.md`. Preserve the current session's authorization
+for pushing and opening a PR rather than asking again.
 
-The PR body should describe the problem, resulting behavior, linked issue,
-spec if any, the verdict for each claim in the issue from Verify the report
-(with the reproduction for each one fixed), validation results, and,
-for a user-facing feature, the web
-parity status: the hook's Go methods, the render check, and the follow-up
-issue number or the `Not applicable` reason. Store the body in a temporary file outside
-the worktree and pass it with `--body-file`.
+Write the pull request body to a temporary file outside the worktree and
+pass it with `--body-file`. Check for an existing PR before creating one.
+Leave the issue open for `Closes #N` to resolve on merge. Stop at the PR;
+merging requires the user's instruction.
 
 ```bash
 BRANCH="$(git branch --show-current)"
 git push -u origin "$BRANCH"
 gh pr create --repo "$REPO" --base main --head "$BRANCH" \
-  --title "<conventional commit subject>" --body-file "$PR_BODY_FILE"
+  --title "<first line of PR_MESSAGE.md>" --body-file "$PR_BODY_FILE"
 ```
 
-Set `PR_BODY_FILE` to the prepared file and replace the title before execution.
-Check for an existing PR before creating one. Leave the issue open for the
-closing reference to resolve on merge. Stop at the PR; merging requires the
-user's instruction.
+Set `PR_BODY_FILE` to the body extracted from `PR_MESSAGE.md` and set the
+title to that file's first line before execution.
 
 Do not request a GitHub Copilot review (`gh pr edit --add-reviewer @copilot`
 or the web button): each one is billed, and asking again after every fix commit

@@ -15,6 +15,9 @@ to the command. FinFocus's Spec Kit commands use dotted names such as
 `/speckit.specify`. Read the linked command files when no corresponding Codex
 skill is available. Map `/code-review` and `/scout` to the corresponding
 available skills; report unavailable capabilities without claiming to run them.
+Phase 4 of that command prepares the commit and the pull request by following
+[pr-message](../../../.claude/commands/pr-message.md). The pull request body
+must contain `Closes #<issue>` for the issue the pull request finishes.
 
 Apply the current session's instructions and authorization when interpreting
 Claude-specific tool or permission notes. Loading or migrating this skill alone

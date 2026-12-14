@@ -8,6 +8,10 @@ non-obvious rules that have caused real bugs. Feature behavior lives in
 
 - **Do not run `git commit`** unless the user asks for a commit, directly or by
   invoking a workflow whose purpose is a commit (for example `/pick-issue`).
+- A `/pick-issue` commit and pull request come from
+  [pr-message](.claude/commands/pr-message.md). The pull request body has its
+  own `Closes #<issue>` line. A keyword only in the commit does not close the
+  issue on a squash merge. `Part of #N` is not a closing reference.
 - **Always run `make lint` and `make test`** before claiming success.
 - **Do not modify `.golangci.yml`** without explicit approval.
 - The constitution (`.specify/memory/constitution.md`) wins over any runtime
