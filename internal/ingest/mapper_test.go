@@ -51,6 +51,26 @@ func TestMapResource_CloudIdentity(t *testing.T) {
 			wantCloudID: "i-abc", wantOldID: "i-abc",
 		},
 		{
+			name: "create keeps a known new id",
+			resource: ingest.PulumiResource{
+				URN: urn, Type: "aws:ec2/instance:Instance", Operation: "create",
+				NewID:  "i-new",
+				Inputs: map[string]any{"instanceType": "t3.micro"},
+			},
+			wantCloudID: "i-new", wantNilOld: true,
+		},
+		{
+			name: "replace keeps a known new id off the old id",
+			resource: ingest.PulumiResource{
+				URN: urn, Type: "aws:ec2/instance:Instance", Operation: "replace",
+				NewID:     "i-new",
+				OldID:     "i-old",
+				Inputs:    map[string]any{"instanceType": "m5.large"},
+				OldInputs: map[string]any{"instanceType": "t3.micro"},
+			},
+			wantCloudID: "i-new", wantOldID: "i-old",
+		},
+		{
 			name: "create copies neither a missing id nor another resource",
 			resource: ingest.PulumiResource{
 				URN: urn, Type: "aws:ec2/instance:Instance", Operation: "create",
@@ -235,7 +255,9 @@ func TestMapResource_NewOutputARNWinsOverTheDeployedARN(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "arn:aws:ec2:us-east-1:123456789012:instance/i-new", desc.Properties["pulumi:arn"])
+	assert.Equal(t, "i-new", desc.Properties["pulumi:cloudId"])
 	assert.Equal(t, "arn:aws:ec2:us-east-1:123456789012:instance/i-old", desc.OldProperties["pulumi:arn"])
+	assert.Equal(t, "i-old", desc.OldProperties["pulumi:cloudId"])
 }
 
 func TestMapResource_UnknownForwardARNKeepsTheDeployedARN(t *testing.T) {
