@@ -649,6 +649,14 @@ test('budget amounts are separate unbreakable pieces that read as one line', asy
   t.mounted.unmount();
 });
 
+test('budget amounts wrap only between pieces: the row allows breaks, each amount refuses them', async () => {
+  const css = await readFile(new URL('../static/styles.css', import.meta.url), 'utf8');
+  const rule = (selector) => css.match(new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`))?.[1] ?? null;
+  assert.match(rule('.budget-amount'), /white-space:\s*nowrap/, 'an amount never breaks inside');
+  assert.notEqual(rule('.budget-values'), null);
+  assert.doesNotMatch(rule('.budget-values'), /white-space/, 'the line may break between amounts');
+});
+
 test('budget entries without a server group render as one list with no group headings', async () => {
   const t = await setup();
   t.stream.emit('budget', { display: { footerDisplay: 'Budget: OK', details: [budgetEntry('team'), budgetEntry('org')] }, budgets: [] });
