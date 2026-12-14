@@ -10,7 +10,7 @@ The `budget` event and the `budget` field of the `snapshot` event carry
 
 | Field | Type | Change |
 | --- | --- | --- |
-| `display` | `viewmodel.BudgetDisplay` | Footer amounts come from `BudgetResult.Headline` when set (the global budget for scoped config results); health is the worst case across every configured scope |
+| `display` | `viewmodel.BudgetDisplay` | Footer amounts come from `BudgetResult.Headline` when set (the global budget for scoped config results); health is the worst case across every configured scope. `footerNote` and `details[].groupDisplay` (#2378) carry the footer explanation and each entry's group heading |
 | `budgets` | `[]engine.BudgetHealthResult` | One entry per configured scope when plugins return none; each config entry carries `scope` |
 
 `GET /api/overview/budget` (`(*Server).handleBudget`) returns the same

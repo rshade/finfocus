@@ -789,19 +789,39 @@ button:disabled {
   font-size: 1rem;
 }
 
+.budget-group-heading {
+  margin: 0.75rem 0 0.25rem;
+  color: var(--fg-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
 .budget-list {
   margin: 0.25rem 0 0;
   padding-left: 1.25rem;
 }
 
-.budget-list li {
+.budget-item + .budget-item {
+  margin-top: 0.35rem;
+}
+
+/* Name, badge, and amounts wrap as whole pieces; a long scope name breaks
+   inside its own box instead of pushing the amounts out of the panel. */
+.budget-row {
   display: flex;
-  gap: 0.75rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
   align-items: baseline;
+}
+
+.budget-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .budget-health-badge {
   display: inline-block;
+  flex: none;
   padding: 0.1rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -809,10 +829,38 @@ button:disabled {
   font-weight: 700;
 }
 
+.budget-values {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-amount {
+  white-space: nowrap;
+}
+
+.budget-forecast,
+.budget-threshold {
+  margin: 0.1rem 0 0;
+}
+
+.budget-scopes {
+  margin-top: 0.5rem;
+}
+
+.budget-scopes > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
 .budget-empty,
+.budget-note,
 .budget-overall {
   margin: 0.25rem 0;
   color: var(--fg-muted);
+}
+
+.budget-note {
+  font-size: 0.85rem;
 }
 
 /* --- Detail panel -------------------------------------------------------------- */

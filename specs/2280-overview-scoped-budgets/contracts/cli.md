@@ -31,6 +31,12 @@ for the five-budget example and no selection:
 - Plugin budgets: unchanged entries, no `scope`.
 - `budgetDisplay.footerDisplay` / `amountsDisplay`: the global budget's spend
   and limit; `healthDisplay`: the worst case across every configured scope.
+- `budgetDisplay.footerNote` (#2378): a short note saying the footer amounts
+  are the global budget's and its health covers every scope; empty for a
+  single scope and for plugin budgets.
+- `budgetDisplay.details[].groupDisplay` (#2378): `Global`, `Providers`,
+  `Tags`, or `Types`, when the listed entries span more than one kind; empty
+  otherwise and for plugin budgets. The web panel groups entries by it.
 
 ## Plain (`--plain`, or a non-terminal session without `--output`)
 

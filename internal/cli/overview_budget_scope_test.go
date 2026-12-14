@@ -212,6 +212,10 @@ func TestRenderOverviewJSON_ScopedBudgets(t *testing.T) {
 		} `json:"budgets"`
 		BudgetDisplay struct {
 			FooterDisplay string `json:"footerDisplay"`
+			FooterNote    string `json:"footerNote"`
+			Details       []struct {
+				GroupDisplay string `json:"groupDisplay"`
+			} `json:"details"`
 		} `json:"budgetDisplay"`
 	}
 	require.NoError(t, json.Unmarshal(out.Bytes(), &doc))
@@ -223,6 +227,13 @@ func TestRenderOverviewJSON_ScopedBudgets(t *testing.T) {
 	assert.InDelta(t, 80.0, doc.Budgets[4].Limit, 1e-9)
 	assert.Equal(t, "Budget: CRITICAL $100.00 / $500.00 (20.0%)", doc.BudgetDisplay.FooterDisplay,
 		"the footer reads the global budget; the type budget at 95% sets the health")
+	assert.Equal(t, "Spend and limit are the global budget's. Health is the worst of 5 budget scopes.",
+		doc.BudgetDisplay.FooterNote)
+	groups := make([]string, 0, len(doc.BudgetDisplay.Details))
+	for _, detail := range doc.BudgetDisplay.Details {
+		groups = append(groups, detail.GroupDisplay)
+	}
+	assert.Equal(t, []string{"Global", "Providers", "Providers", "Tags", "Types"}, groups)
 }
 
 func TestOverviewConfigBudget_SelectionListsChosenScopes(t *testing.T) {

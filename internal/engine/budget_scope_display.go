@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 
@@ -100,6 +101,25 @@ func scopedStatusToProto(status *ScopedBudgetStatus, globalCurrency string) *pbc
 	}
 	ApplyDefaultThresholds(budget)
 	return budget
+}
+
+// BudgetScopeType reports the kind of scope a config budget entry covers, read
+// from the identifier ScopedBudgetStatus.ScopeIdentifier stored in its
+// metadata. Plugin budgets report false, whatever their metadata holds.
+func BudgetScopeType(budget *pbc.Budget) (ScopeType, bool) {
+	if budget.GetSource() != configBudgetSource {
+		return "", false
+	}
+	scope := budget.GetMetadata()[BudgetScopeMetadataKey]
+	if scope == globalScope {
+		return ScopeTypeGlobal, true
+	}
+	kind, key, found := strings.Cut(scope, ":")
+	scopeType := ScopeType(kind)
+	if !found || key == "" || scopeType == ScopeTypeGlobal || !scopeType.IsValid() {
+		return "", false
+	}
+	return scopeType, true
 }
 
 // scopedBudgetIdentity returns the entry ID and display name for a scope. The

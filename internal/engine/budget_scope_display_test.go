@@ -191,3 +191,58 @@ func TestBuildScopedBudgetResult_NilOrEmpty(t *testing.T) {
 	assert.Nil(t, engine.BuildScopedBudgetResult(context.Background(), nil, nil))
 	assert.Nil(t, engine.BuildScopedBudgetResult(context.Background(), &engine.ScopedBudgetResult{}, nil))
 }
+
+func TestBudgetScopeType(t *testing.T) {
+	t.Parallel()
+
+	scoped := func(scope string) *pbc.Budget {
+		return &pbc.Budget{Source: "config", Metadata: map[string]string{engine.BudgetScopeMetadataKey: scope}}
+	}
+	pluginScoped := &pbc.Budget{
+		Source:   "aws-budgets",
+		Metadata: map[string]string{engine.BudgetScopeMetadataKey: "global"},
+	}
+	tests := []struct {
+		name   string
+		budget *pbc.Budget
+		want   engine.ScopeType
+		ok     bool
+	}{
+		{"global", scoped("global"), engine.ScopeTypeGlobal, true},
+		{"provider", scoped("provider:aws"), engine.ScopeTypeProvider, true},
+		{"tag selector with colons", scoped("tag:team:platform"), engine.ScopeTypeTag, true},
+		{"resource type with colons", scoped("type:aws:ec2/instance:Instance"), engine.ScopeTypeType, true},
+		{"plugin budget has no scope", &pbc.Budget{Id: "plugin"}, "", false},
+		{"plugin budget with scope metadata", pluginScoped, "", false},
+		{"nil budget", nil, "", false},
+		{"unknown kind", scoped("region:us-east-1"), "", false},
+		{"kind without key", scoped("provider"), "", false},
+		{"kind with an empty key", scoped("provider:"), "", false},
+		{"global with a key", scoped("global:x"), "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := engine.BudgetScopeType(tt.budget)
+			assert.Equal(t, tt.ok, ok)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestBuildScopedBudgetResult_EntriesReportTheirScopeType(t *testing.T) {
+	t.Parallel()
+
+	result := engine.BuildScopedBudgetResult(context.Background(), fiveScopeResult(), nil)
+	require.NotNil(t, result)
+	var kinds []engine.ScopeType
+	for _, budget := range result.Budgets {
+		kind, ok := engine.BudgetScopeType(budget)
+		require.True(t, ok, budget.GetId())
+		kinds = append(kinds, kind)
+	}
+	assert.Equal(t, []engine.ScopeType{
+		engine.ScopeTypeGlobal, engine.ScopeTypeProvider, engine.ScopeTypeProvider,
+		engine.ScopeTypeTag, engine.ScopeTypeType,
+	}, kinds)
+}
