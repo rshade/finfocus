@@ -1,6 +1,7 @@
 package viewmodel
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -108,4 +109,81 @@ func TestBudgetDisplayHeadlineAmounts(t *testing.T) {
 	summed := BuildBudgetDisplay(&engine.BudgetResult{Budgets: []*pbc.Budget{aws, typ}, Summary: summary})
 	assert.Equal(t, "Budget: CRITICAL $196.00 / $380.00 (51.6%)", summed.FooterDisplay,
 		"without a headline the footer sums, as before")
+}
+
+func TestBudgetDisplayGroupsConfigScopesByKind(t *testing.T) {
+	t.Parallel()
+
+	scoped := func(scope string) *pbc.Budget {
+		return &pbc.Budget{
+			Id:       scope,
+			Name:     scope,
+			Source:   "config",
+			Metadata: map[string]string{engine.BudgetScopeMetadataKey: scope},
+			Amount:   &pbc.BudgetAmount{Limit: 100, Currency: "USD"},
+			Status:   &pbc.BudgetStatus{},
+		}
+	}
+	groups := func(display BudgetDisplay) []string {
+		names := make([]string, 0, len(display.Details))
+		for _, detail := range display.Details {
+			names = append(names, detail.GroupDisplay)
+		}
+		return names
+	}
+
+	every := BuildBudgetDisplay(&engine.BudgetResult{Budgets: []*pbc.Budget{
+		scoped("global"), scoped("provider:aws"), scoped("provider:azure"),
+		scoped("tag:team:platform"), scoped("type:aws:ec2/instance:Instance"),
+	}})
+	assert.Equal(t, []string{"Global", "Providers", "Providers", "Tags", "Types"}, groups(every))
+
+	oneKind := BuildBudgetDisplay(&engine.BudgetResult{Budgets: []*pbc.Budget{
+		scoped("provider:aws"), scoped("provider:azure"),
+	}})
+	assert.Equal(t, []string{"", ""}, groups(oneKind), "a single kind needs no headings")
+
+	plugin := BuildBudgetDisplay(&engine.BudgetResult{Budgets: []*pbc.Budget{
+		{Id: "team", Amount: &pbc.BudgetAmount{Limit: 10}, Status: &pbc.BudgetStatus{}},
+		{Id: "org", Amount: &pbc.BudgetAmount{Limit: 20}, Status: &pbc.BudgetStatus{}},
+	}})
+	assert.Equal(t, []string{"", ""}, groups(plugin), "plugin budgets have no scope and stay ungrouped")
+}
+
+func TestBudgetDisplayFooterNoteNamesTheHeadline(t *testing.T) {
+	t.Parallel()
+
+	entry := func(id string, currency string) *pbc.Budget {
+		return &pbc.Budget{
+			Id:     id,
+			Amount: &pbc.BudgetAmount{Limit: 100, Currency: currency},
+			Status: &pbc.BudgetStatus{CurrentSpend: 10, Health: pbc.BudgetHealthStatus_BUDGET_HEALTH_STATUS_OK},
+		}
+	}
+	global, aws, typ := entry("global", "USD"), entry("aws", "USD"), entry("type", "USD")
+	all := []*pbc.Budget{global, aws, typ}
+	summary := engine.CalculateExtendedSummary(context.Background(), all)
+
+	scoped := BuildBudgetDisplay(&engine.BudgetResult{Budgets: all, Summary: summary, Headline: global})
+	assert.Equal(t, "Spend and limit are the global budget's. Health is the worst of 3 budget scopes.",
+		scoped.FooterNote)
+
+	selected := BuildBudgetDisplay(&engine.BudgetResult{
+		Budgets: []*pbc.Budget{aws}, Summary: summary, Headline: global,
+	})
+	assert.Equal(t, scoped.FooterNote, selected.FooterNote, "the note counts every scope, not only those listed")
+
+	mixedSummary := engine.CalculateExtendedSummary(context.Background(), []*pbc.Budget{global, entry("eur", "EUR")})
+	mixed := BuildBudgetDisplay(&engine.BudgetResult{Budgets: all, Summary: mixedSummary, Headline: global})
+	assert.Empty(t, mixed.AmountsDisplay)
+	assert.Equal(t, "Health is the worst of 2 budget scopes.", mixed.FooterNote,
+		"without amounts the note speaks only to health")
+
+	globalOnly := engine.CalculateExtendedSummary(context.Background(), []*pbc.Budget{global})
+	assert.Empty(t, BuildBudgetDisplay(&engine.BudgetResult{
+		Budgets: []*pbc.Budget{global}, Summary: globalOnly, Headline: global,
+	}).FooterNote, "one scope needs no note")
+
+	assert.Empty(t, BuildBudgetDisplay(&engine.BudgetResult{Budgets: all, Summary: summary}).FooterNote,
+		"plugin budgets sum their amounts, so the note does not apply")
 }

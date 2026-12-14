@@ -21,6 +21,9 @@ const SORT_CYCLE = ['cost', 'name', 'type', 'delta'];
 const SORT_LABELS = { cost: 'Cost', name: 'Name', type: 'Type', delta: 'Delta' };
 const PHASE_COUNT = 7;
 const FILTER_DEBOUNCE_MS = 300;
+// Past this many budget scopes the panel lists them behind a disclosure; the
+// footer line and its note stay visible.
+const BUDGET_COLLAPSE_AFTER = 8;
 
 const COLUMNS = [
   'Resource',
@@ -79,6 +82,45 @@ const PUSH_RESULT_VIEW = {
   description: "The last attempt's results. Some items may already be in Pulumi Cloud; Confirm push tries again.",
 };
 
+let budgetGroupSeq = 0;
+
+// budgetLists renders budget entries as one list per server group
+// (groupDisplay), keeping the server's order. Entries with no group share one
+// unlabelled list. headingTag nests the group headings under the caller's own.
+function budgetLists(budgets, headingTag) {
+  const nodes = [];
+  let list = null;
+  let group = '';
+  for (const budget of budgets) {
+    const name = budget.groupDisplay ?? '';
+    if (!list || name !== group) {
+      group = name;
+      list = el('ul', { class: 'budget-list' });
+      if (name) {
+        budgetGroupSeq += 1;
+        const id = `budget-group-${budgetGroupSeq}`;
+        nodes.push(el(headingTag, { class: 'budget-group-heading', id, text: name }));
+        list.setAttribute('aria-labelledby', id);
+      }
+      nodes.push(list);
+    }
+    list.append(budgetItem(budget));
+  }
+  return nodes;
+}
+
+function budgetItem(budget) {
+  const values = `${budget.currentSpendDisplay} / ${budget.limitDisplay}${budget.utilizationDisplay ? ` (${budget.utilizationDisplay})` : ''}`;
+  const item = el('li', { class: 'budget-item' },
+    el('div', { class: 'budget-row' },
+      el('span', { class: 'budget-name', text: budget.name }),
+      el('span', { class: 'budget-health-badge', text: budget.healthDisplay }),
+      el('span', { class: 'budget-values', text: values })));
+  if (budget.forecastedDisplay) item.append(el('p', { class: 'budget-forecast', text: `Forecasted: ${budget.forecastedDisplay}` }));
+  for (const threshold of budget.thresholds ?? []) item.append(el('p', { class: 'budget-threshold', text: `ALERT: ${threshold.text}` }));
+  return item;
+}
+
 function pushDisplay(result) {
   const display = pick(result, 'display');
   return display && typeof display === 'object' ? display : {};
@@ -122,6 +164,7 @@ export function mount(container, ctx) {
   let historyAbort;
   let queryTimer = null;
   let budgetVersion = 0;
+  let budgetScopesOpen = false;
 
   const state = {
     phases: new Map(), // phase number -> { name, status }
@@ -486,24 +529,27 @@ export function mount(container, ctx) {
       return;
     }
     const display = result?.display;
+    const details = display?.details ?? [];
+    // The rebuild replaces the disclosure, so carry over its live open state
+    // (its toggle event may not have fired yet) and keyboard focus on it.
+    const previous = budgetFooter.querySelector('.budget-scopes');
+    if (previous) budgetScopesOpen = previous.open;
+    const summaryHadFocus = Boolean(previous) && document.activeElement === previous.querySelector('summary');
     const children = [el('h3', { class: 'budget-heading', text: 'Budget health' })];
     if (display?.footerDisplay) children.push(el('p', { class: 'budget-overall', text: display.footerDisplay }));
-    if (display?.details?.length) children.push(budgetList(display.details));
+    if (display?.footerNote) children.push(el('p', { class: 'budget-note', text: display.footerNote }));
+    if (details.length > BUDGET_COLLAPSE_AFTER) {
+      const disclosure = el('details', { class: 'budget-scopes' },
+        el('summary', { text: 'All budget scopes' }), ...budgetLists(details, 'h4'));
+      disclosure.open = budgetScopesOpen;
+      children.push(disclosure);
+    } else if (details.length) {
+      children.push(...budgetLists(details, 'h4'));
+    }
     if (children.length === 1) children.push(el('p', { class: 'budget-empty', text: 'No budget data.' }));
     budgetFooter.replaceChildren(...children);
     budgetFooter.hidden = false;
-  }
-
-  function budgetList(budgets) {
-    const list = el('ul', { class: 'budget-list' });
-    for (const budget of budgets) {
-      const item = el('li', {}, el('span', { class: 'budget-name', text: budget.name }), el('span', { class: 'budget-health-badge', text: budget.healthDisplay }),
-        el('span', { class: 'budget-values', text: `${budget.currentSpendDisplay} / ${budget.limitDisplay}${budget.utilizationDisplay ? ` (${budget.utilizationDisplay})` : ''}` }));
-      if (budget.forecastedDisplay) item.append(el('p', { text: `Forecasted: ${budget.forecastedDisplay}` }));
-      for (const threshold of budget.thresholds ?? []) item.append(el('p', { class: 'budget-threshold', text: `ALERT: ${threshold.text}` }));
-      list.append(item);
-    }
-    return list;
+    if (summaryHadFocus) budgetFooter.querySelector('.budget-scopes')?.querySelector('summary')?.focus();
   }
 
   function previewAllowed() {
@@ -962,7 +1008,7 @@ export function mount(container, ctx) {
 
     children.push(...blastRadiusSection(resp.blastRadius, (dependentUrn) => openDetail(dependentUrn, { from: currentDetail })));
 
-    if (resp.budgetDisplay?.details?.length) children.push(el('h4', { text: 'Budget status' }), budgetList(resp.budgetDisplay.details));
+    if (resp.budgetDisplay?.details?.length) children.push(el('h4', { text: 'Budget status' }), ...budgetLists(resp.budgetDisplay.details, 'h5'));
 
     detailPanel.replaceChildren(...children);
     detailPanel.querySelector('h3')?.focus();

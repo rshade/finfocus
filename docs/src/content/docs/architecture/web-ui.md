@@ -363,6 +363,8 @@ reads as part of the page rather than an add-on:
    with numeric columns aligned, a pager, and a detail panel opened from a row.
 7. Panels below the table, such as budget health, which lists one entry per
    configured budget scope under a line that reads the global budget. The
+   entries sit under headings by scope kind (`groupDisplay`), one list per
+   kind, and past eight entries they collapse behind a disclosure. The
    Cost view's slot 7 panel shows cost history as a series chart over a
    captioned table. Range controls and a snapshot diff follow it.
    Overview and Cost detail panels add a Cost history section after their

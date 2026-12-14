@@ -619,6 +619,71 @@ test('budget health shows each server spend limit and utilization', async () => 
   t.mounted.unmount();
 });
 
+const budgetEntry = (name, groupDisplay = '') => ({ groupDisplay, name, healthDisplay: 'OK', currentSpendDisplay: '$0.00', limitDisplay: '$100.00', utilizationDisplay: '0.0%', thresholds: [] });
+const scopedBudget = (details) => ({ display: { footerDisplay: 'Budget: OK $0.00 / $500.00 (0.0%)', footerNote: "Spend and limit are the global budget's. Health is the worst of 5 budget scopes.", details }, budgets: [] });
+
+test('budget health groups scopes under the server group names, in data order', async () => {
+  const t = await setup();
+  t.stream.emit('budget', scopedBudget([budgetEntry('Global Budget', 'Global'), budgetEntry('Provider: aws', 'Providers'), budgetEntry('Provider: azure', 'Providers'), budgetEntry('Tag: team:platform', 'Tags'), budgetEntry('Type: aws:ec2/instance:Instance', 'Types')]));
+  const footer = t.container.querySelector('.budget-footer');
+  assert.equal(footer.querySelector('.budget-note').textContent, "Spend and limit are the global budget's. Health is the worst of 5 budget scopes.");
+  const headings = footer.querySelectorAll('h4');
+  assert.deepEqual(headings.map((node) => node.textContent), ['Global', 'Providers', 'Tags', 'Types']);
+  const lists = footer.querySelectorAll('ul');
+  assert.deepEqual(lists.map((list) => list.querySelectorAll('li').length), [1, 2, 1, 1]);
+  lists.forEach((list, index) => assert.equal(list.attrs['aria-labelledby'], headings[index].id, 'each list is named by its heading'));
+  assert.equal(new Set(headings.map((node) => node.id)).size, 4);
+  assert.deepEqual(footer.querySelectorAll('.budget-name').map((node) => node.textContent), ['Global Budget', 'Provider: aws', 'Provider: azure', 'Tag: team:platform', 'Type: aws:ec2/instance:Instance']);
+  assert.equal(footer.querySelector('details'), null, 'five scopes stay expanded');
+  t.mounted.unmount();
+});
+
+test('budget entries without a server group render as one list with no group headings', async () => {
+  const t = await setup();
+  t.stream.emit('budget', { display: { footerDisplay: 'Budget: OK', details: [budgetEntry('team'), budgetEntry('org')] }, budgets: [] });
+  const footer = t.container.querySelector('.budget-footer');
+  assert.equal(footer.querySelectorAll('ul').length, 1);
+  assert.equal(footer.querySelectorAll('h4').length, 0);
+  assert.equal(footer.querySelector('.budget-note'), null);
+  assert.equal(footer.querySelector('ul').attrs['aria-labelledby'], undefined);
+  t.mounted.unmount();
+});
+
+test('many budget scopes collapse behind a disclosure that keeps its state across updates', async () => {
+  const t = await setup();
+  const many = [budgetEntry('Global Budget', 'Global'), ...Array.from({ length: 9 }, (_, i) => budgetEntry(`Type: t${i}`, 'Types'))];
+  t.stream.emit('budget', scopedBudget(many));
+  let disclosure = t.container.querySelector('.budget-footer').querySelector('details');
+  assert.ok(disclosure, 'ten scopes collapse');
+  assert.equal(disclosure.open, false);
+  assert.equal(disclosure.querySelector('summary').textContent, 'All budget scopes');
+  assert.equal(disclosure.querySelectorAll('li').length, 10, 'nothing is dropped or reordered');
+  assert.match(t.container.querySelector('.budget-footer').textContent, /Budget: OK \$0.00/, 'the footer line stays outside the disclosure');
+  disclosure.open = true; disclosure.dispatch('toggle');
+  t.stream.emit('budget', scopedBudget(many));
+  disclosure = t.container.querySelector('.budget-footer').querySelector('details');
+  assert.equal(disclosure.open, true, 'an opened list stays open when new budget data arrives');
+  t.mounted.unmount();
+});
+
+test('the budget scope disclosure keeps keyboard focus and its live open state across re-renders', async () => {
+  const t = await setup();
+  const scopes = (n) => [budgetEntry('Global Budget', 'Global'), ...Array.from({ length: n - 1 }, (_, i) => budgetEntry(`Type: t${i}`, 'Types'))];
+  t.stream.emit('budget', scopedBudget(scopes(8)));
+  assert.equal(t.container.querySelector('.budget-footer').querySelector('details'), null, 'eight scopes stay expanded');
+  t.stream.emit('budget', scopedBudget(scopes(9)));
+  const first = t.container.querySelector('.budget-footer').querySelector('details');
+  assert.ok(first, 'nine scopes collapse');
+  first.querySelector('summary').focus();
+  first.open = true;
+  t.stream.emit('budget', scopedBudget(scopes(9)));
+  const next = t.container.querySelector('.budget-footer').querySelector('details');
+  assert.notEqual(next, first);
+  assert.equal(next.open, true, 'an open state whose toggle event has not fired yet survives');
+  assert.equal(t.document.activeElement, next.querySelector('summary'), 'focus moves to the rebuilt summary');
+  t.mounted.unmount();
+});
+
 test('progressive enrichment preserves keyboard focus on a resource button', async () => {
   const t = await setup(); t.calls[0].resolve(page([row('alpha')])); await flush();
   const button = t.container.querySelector('.resource-link'); button.focus();
@@ -991,7 +1056,7 @@ test('resource detail appends cost history after blast radius and budget', async
   t.calls.at(-1).resolve({
     row: row('alpha', { displayName: 'Alpha' }),
     blastRadius: radius([]),
-    budgetDisplay: { details: [{ name: 'Global', healthDisplay: 'OK', currentSpendDisplay: '$1.00', limitDisplay: '$120.00' }] },
+    budgetDisplay: { details: [{ groupDisplay: 'Global', name: 'Global', healthDisplay: 'OK', currentSpendDisplay: '$1.00', limitDisplay: '$120.00' }, { groupDisplay: 'Providers', name: 'Provider: aws', healthDisplay: 'OK', currentSpendDisplay: '$1.00', limitDisplay: '$80.00' }] },
   });
   await flush();
   const historyCall = t.calls.at(-1);
@@ -1004,6 +1069,7 @@ test('resource detail appends cost history after blast radius and budget', async
   await flush();
   const panel = t.container.querySelector('.detail-panel');
   assert.deepEqual(panel.querySelectorAll('h4').map((node) => node.textContent).slice(-3), ['Blast radius', 'Budget status', 'Cost history']);
+  assert.deepEqual(panel.querySelectorAll('h5').map((node) => node.textContent), ['Global', 'Providers'], 'group headings nest below Budget status');
   assert.match(panel.querySelector('.history-points').textContent, /EIGHT/);
   assert.doesNotMatch(panel.querySelector('.history-points').textContent, /\$8|8\.00/);
   t.container.querySelector('.detail-close').dispatch('click');

@@ -138,8 +138,8 @@ values:
 `summary.display` holds the table footer strings (`projected`, `actual`,
 `delta`), plus `notes` when a total leaves resources out. `budgetDisplay` is
 the budget display the dashboard serves (`healthDisplay`, `amountsDisplay`,
-`footerDisplay`, `details`); it is present, with empty `details`, when there
-is no budget.
+`footerDisplay`, `footerNote`, `details`); it is present, with empty
+`details`, when there is no budget.
 
 When no plugin returns a budget, JSON output applies the budgets in
 `cost.budgets` in the config, the same fallback the interactive dashboard and
@@ -153,7 +153,12 @@ amount in the global budget's currency, while `--exit-on-threshold` and
 budget notifications skip evaluation. Because one
 resource counts toward several scopes, `budgetDisplay` takes its spend and
 limit from the global budget, and its health is the worst across every
-configured scope. Plugin budgets have no `scope`.
+configured scope. `footerNote` says so in a short note when more than one
+scope is configured, and it's empty otherwise. When the listed entries span
+more than one kind of scope, each `details` entry's `groupDisplay` names its
+kind (`Global`, `Providers`, `Tags`, `Types`), and the dashboard lists the
+entries under those headings. Plugin budgets have no `scope` and no
+`groupDisplay`.
 
 In non-interactive runs (plain, JSON, NDJSON), SIGINT and SIGTERM cancel the
 load: the Pulumi child stops and every plugin closes before finfocus exits.
