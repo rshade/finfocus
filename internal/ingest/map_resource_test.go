@@ -341,6 +341,7 @@ func TestMapResource(t *testing.T) {
 					"size":             float64(100),
 					"iops":             float64(3000),
 					"arn":              "arn:aws:ec2:us-east-1:123:volume/vol-123",
+					"pulumi:arn":       "arn:aws:ec2:us-east-1:123:volume/vol-123",
 				},
 			},
 			wantErr: false,

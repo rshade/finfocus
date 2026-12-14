@@ -254,14 +254,14 @@ func planOperation(actions []string) (string, bool) {
 	switch strings.Join(actions, ",") {
 	case "no-op":
 		return engine.DiffOperationSame, true
-	case "create":
+	case stepCreate:
 		return engine.DiffOperationCreate, true
 	case engine.DiffOperationUpdate:
 		return engine.DiffOperationUpdate, true
-	case "delete":
+	case stepDelete:
 		return engine.DiffOperationDelete, true
 	case "delete,create", "create,delete":
-		return "replace", true
+		return stepReplace, true
 	default:
 		return "", false
 	}

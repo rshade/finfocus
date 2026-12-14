@@ -78,6 +78,13 @@ type PulumiState struct {
 	StackTrace []StackFrame `json:"stackTrace,omitempty"`
 }
 
+// Step operation names shared by plan extraction and descriptor mapping.
+const (
+	stepCreate  = "create"
+	stepDelete  = "delete"
+	stepReplace = "replace"
+)
+
 // PulumiResource contains the detailed information about a resource in a Pulumi step.
 type PulumiResource struct {
 	Type                 string
@@ -199,11 +206,11 @@ func (p *PulumiPlan) GetResourcesWithContext(ctx context.Context) []PulumiResour
 	for _, step := range p.Steps {
 		var res PulumiResource
 		switch step.Op {
-		case "create", "update", "same":
+		case stepCreate, "update", "same":
 			res = extractForwardResource(step)
-		case "replace", "create-replacement":
+		case stepReplace, "create-replacement":
 			res = extractReplaceResource(step)
-		case "delete", "delete-replaced":
+		case stepDelete, "delete-replaced":
 			res = extractDeleteResource(step)
 		default:
 			skippedOps = append(skippedOps, step.Op)

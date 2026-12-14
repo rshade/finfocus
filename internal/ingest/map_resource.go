@@ -13,8 +13,11 @@ import (
 // resource's outputs with its inputs (inputs take precedence). OldProperties is
 // built the same way from the old state's outputs and inputs, so a diff prices
 // both sides from the same kinds of property and the before side carries no
-// value from the new state. Without old outputs it is the old inputs alone; it
-// stays nil when the step has no old inputs.
+// value from the new state. Without old outputs it is the old inputs alone.
+// It stays nil when the step has no old inputs and no prior cloud id.
+// A real cloud id and a string ARN are copied to pulumi:cloudId and
+// pulumi:arn. The unknown sentinel is not copied. A replacement's new side
+// does not receive the replaced resource's id; that id stays on the before side.
 // The function does not currently produce an error; the returned error is nil.
 func MapResource(pulumiResource PulumiResource) (engine.ResourceDescriptor, error) {
 	provider := resourcetype.ExtractProvider(pulumiResource.Type)
@@ -24,15 +27,106 @@ func MapResource(pulumiResource PulumiResource) (engine.ResourceDescriptor, erro
 		oldProperties = MergeProperties(pulumiResource.OldOutputs, pulumiResource.OldInputs)
 	}
 
+	properties := withCloudIdentity(
+		MergeProperties(pulumiResource.Outputs, pulumiResource.Inputs),
+		forwardCloudID(pulumiResource),
+	)
+	oldProperties = withCloudIdentity(oldProperties, priorCloudID(pulumiResource))
+	oldProperties = withFallbackARN(oldProperties, pulumiResource.OldOutputs)
+
 	return engine.ResourceDescriptor{
 		Type:          pulumiResource.Type,
 		ID:            pulumiResource.URN,
 		Provider:      provider,
-		Properties:    MergeProperties(pulumiResource.Outputs, pulumiResource.Inputs),
+		Properties:    properties,
 		Refs:          refsFromPropertyDependencies(pulumiResource.PropertyDependencies),
 		Operation:     pulumiResource.Operation,
 		OldProperties: oldProperties,
 	}, nil
+}
+
+// pulumiUnknownValue is Pulumi's unknown sentinel. It is never a cloud id or ARN.
+const pulumiUnknownValue = "04da6b54-80e4-46f7-96ec-b56ff0331ba9"
+
+// forwardCloudID is the cloud id of the resource this step describes now.
+// A replacement does not inherit the id of the resource it replaces. An
+// update or unchanged resource keeps the deployed id when the preview has
+// not assigned a new one.
+func forwardCloudID(resource PulumiResource) string {
+	switch resource.Operation {
+	case stepDelete, "delete-replaced":
+		return resource.OldID
+	case stepReplace, "create-replacement", stepCreate:
+		return resource.NewID
+	default:
+		if usableCloudID(resource.NewID) != "" {
+			return resource.NewID
+		}
+		return resource.OldID
+	}
+}
+
+// priorCloudID is the deployed id, recorded on the before side. A create has
+// no deployed resource.
+func priorCloudID(resource PulumiResource) string {
+	if resource.Operation == stepCreate {
+		return ""
+	}
+	return resource.OldID
+}
+
+func usableCloudID(id string) string {
+	if id == "" || id == pulumiUnknownValue {
+		return ""
+	}
+	return id
+}
+
+// withCloudIdentity copies a real cloud id and a string ARN onto properties.
+// It leaves a nil map nil when there is nothing to record, and it does not
+// copy the unknown sentinel.
+func withCloudIdentity(properties map[string]any, cloudID string) map[string]any {
+	id := usableCloudID(cloudID)
+	arn := ""
+	if raw, ok := properties["arn"].(string); ok {
+		arn = usableCloudID(raw)
+	}
+	if id == "" && arn == "" {
+		return properties
+	}
+	if properties == nil {
+		properties = map[string]any{}
+	}
+	if id != "" {
+		properties[PropertyPulumiCloudID] = id
+	}
+	if arn != "" {
+		properties[PropertyPulumiARN] = arn
+	}
+	return properties
+}
+
+// withFallbackARN records an ARN that exists only on outputs when the merged
+// properties have none. It does not copy the rest of those outputs.
+func withFallbackARN(properties, outputs map[string]any) map[string]any {
+	if properties != nil {
+		if _, ok := properties[PropertyPulumiARN]; ok {
+			return properties
+		}
+	}
+	raw, ok := outputs["arn"].(string)
+	if !ok {
+		return properties
+	}
+	arn := usableCloudID(raw)
+	if arn == "" {
+		return properties
+	}
+	if properties == nil {
+		properties = map[string]any{}
+	}
+	properties[PropertyPulumiARN] = arn
+	return properties
 }
 
 // refsFromPropertyDependencies copies property-to-URN entries that name at

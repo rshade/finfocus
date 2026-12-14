@@ -561,6 +561,14 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   `rootBlockDevice.volumeId` (#2258). A preview step's `OldProperties` merges
   `OldState` inputs over `OldState` outputs only (old inputs alone without
   them); the step's resolved outputs can be the new state's.
+  `MapResource` then copies a usable cloud id to `pulumi:cloudId` and a
+  string `arn` to `pulumi:arn` on both sides (`specs/2282-billed-projection/`).
+  `same` and `update` keep `OldID` when `NewID` is blank or the unknown
+  sentinel. `create`, `replace`, and `create-replacement` use `NewID` only,
+  so a replacement's old id stays on `OldProperties`. `delete` and
+  `delete-replaced` use `OldID`. The sentinel is never copied. Terraform
+  mapping does not gain `pulumi:cloudId`. The tags digest already covers
+  the keys, so this needs no cache-suffix bump.
 - `__`-prefixed inputs (`__defaults`, `__provider`) are Pulumi internals; filter
   them from anything shown to users.
 - Analyzer import: `pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"`
