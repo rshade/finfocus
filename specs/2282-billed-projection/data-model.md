@@ -8,9 +8,9 @@ descriptors.
 | Field | Where | Rule |
 | --- | --- | --- |
 | `pulumi:cloudId` | `Properties` | Forward id. See research. Omitted when unknown or blank. |
-| `pulumi:arn` | `Properties` | String `arn` after the input-over-output merge. Omitted when missing, blank, or unknown. |
+| `pulumi:arn` | `Properties` | The resource's own output `arn`. An input `arn` is copied only when it repeats that output. Omitted when missing, blank, or unknown. |
 | `pulumi:cloudId` | `OldProperties` | `OldID`, except on a create. |
-| `pulumi:arn` | `OldProperties` | String `arn` on the before-side merge. |
+| `pulumi:arn` | `OldProperties` | The before side's own output `arn`, under the same rule. |
 
 `OldProperties` stays nil when the step has no old inputs and no prior id.
 

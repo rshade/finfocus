@@ -70,7 +70,9 @@ func TestMapResource_CloudIdentity(t *testing.T) {
 				Inputs:    map[string]any{"instanceType": "m5.large"},
 				OldInputs: map[string]any{
 					"instanceType": "t3.micro",
-					"arn":          "arn:aws:ec2:us-east-1:123456789012:instance/i-old",
+				},
+				OldOutputs: map[string]any{
+					"arn": "arn:aws:ec2:us-east-1:123456789012:instance/i-old",
 				},
 			},
 			absentForward: true,
@@ -158,6 +160,22 @@ func TestMapResource_UnknownARNIsNotCopied(t *testing.T) {
 	assert.NotContains(t, desc.Properties, "pulumi:arn")
 	assert.Equal(t, "i-abc", desc.OldProperties["pulumi:cloudId"])
 	assert.NotContains(t, desc.OldProperties, "pulumi:arn")
+}
+
+func TestMapResource_CreateDoesNotCopyAnotherResourcesARN(t *testing.T) {
+	t.Parallel()
+
+	desc, err := ingest.MapResource(ingest.PulumiResource{
+		URN:       "urn:pulumi:dev::app::aws:cloudwatch/eventTarget:EventTarget::hook",
+		Type:      "aws:cloudwatch/eventTarget:EventTarget",
+		Operation: "create",
+		Inputs: map[string]any{
+			"arn": "arn:aws:lambda:us-east-1:123456789012:function:handler",
+		},
+	})
+	require.NoError(t, err)
+	assert.NotContains(t, desc.Properties, "pulumi:arn")
+	assert.NotContains(t, desc.Properties, "pulumi:cloudId")
 }
 
 func TestMapResource_UnknownInputARNDoesNotTakeTheOutput(t *testing.T) {

@@ -32,10 +32,11 @@ func MapResource(pulumiResource PulumiResource) (engine.ResourceDescriptor, erro
 		MergeProperties(pulumiResource.Outputs, pulumiResource.Inputs),
 		forwardCloudID(pulumiResource),
 	)
+	properties = stampARN(properties, ownARN(pulumiResource.Outputs, pulumiResource.Inputs))
 	oldProperties = withCloudIdentity(oldProperties, priorCloudID(pulumiResource))
-	oldProperties = withOutputOnlyARN(oldProperties, pulumiResource.OldOutputs)
+	oldProperties = stampARN(oldProperties, ownARN(pulumiResource.OldOutputs, pulumiResource.OldInputs))
 	if forwardARNFallsBack(pulumiResource.Operation) {
-		properties = withDeployedARN(properties, pulumiResource.OldOutputs)
+		properties = stampARN(properties, ownARN(pulumiResource.OldOutputs, pulumiResource.OldInputs))
 	}
 
 	return engine.ResourceDescriptor{
@@ -86,54 +87,48 @@ func usableCloudID(id string) string {
 	return id
 }
 
-// withCloudIdentity copies a real cloud id and a string ARN onto properties.
-// It leaves a nil map nil when there is nothing to record, and it does not
-// copy the unknown sentinel.
+// withCloudIdentity copies a real cloud id onto properties. It leaves a nil
+// map nil when the id is blank or unknown.
 func withCloudIdentity(properties map[string]any, cloudID string) map[string]any {
 	id := usableCloudID(cloudID)
-	arn := ""
-	if raw, ok := properties["arn"].(string); ok {
-		arn = usableCloudID(raw)
-	}
-	if id == "" && arn == "" {
+	if id == "" {
 		return properties
 	}
 	if properties == nil {
 		properties = map[string]any{}
 	}
-	if id != "" {
-		properties[PropertyPulumiCloudID] = id
-	}
-	if arn != "" {
-		properties[PropertyPulumiARN] = arn
-	}
+	properties[PropertyPulumiCloudID] = id
 	return properties
 }
 
-// withOutputOnlyARN records an ARN that exists only on outputs. An arn key
-// already present, including a blank or unknown one, is the merge result and
-// is left alone.
-func withOutputOnlyARN(properties, outputs map[string]any) map[string]any {
-	if properties != nil {
-		if _, exists := properties["arn"]; exists {
-			return properties
+// ownARN is the resource's own ARN from its outputs. An input named arn is a
+// reference to another resource (an event target, a permission) unless it
+// repeats the output value, so it is not this resource's identity.
+func ownARN(outputs, inputs map[string]any) string {
+	raw, ok := outputs["arn"].(string)
+	if !ok {
+		return ""
+	}
+	if inputs != nil {
+		if in, exists := inputs["arn"]; exists {
+			text, isString := in.(string)
+			if !isString || text != raw {
+				return ""
+			}
 		}
 	}
-	return withDeployedARN(properties, outputs)
+	return usableCloudID(raw)
 }
 
-// withDeployedARN copies a usable output ARN when the properties do not
-// already name one. It does not copy the rest of the outputs.
-func withDeployedARN(properties, outputs map[string]any) map[string]any {
+// stampARN sets pulumi:arn when arn is usable and the key is not already set.
+func stampARN(properties map[string]any, arn string) map[string]any {
+	if arn == "" {
+		return properties
+	}
 	if properties != nil {
 		if _, ok := properties[PropertyPulumiARN]; ok {
 			return properties
 		}
-	}
-	raw, _ := outputs["arn"].(string)
-	arn := usableCloudID(raw)
-	if arn == "" {
-		return properties
 	}
 	if properties == nil {
 		properties = map[string]any{}
