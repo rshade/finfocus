@@ -155,3 +155,4 @@ review.
 | [to-v0.7.12.md](references/to-v0.7.12.md) | Additive; `SupportsRequest.capability`; client errors keep gRPC status |
 | [to-v0.7.13.md](references/to-v0.7.13.md) | Additive; actual-cost provenance; `supported_resources` |
 | [to-v0.8.0.md](references/to-v0.8.0.md) | Connect v2; plain messages; `Register*Handler` |
+| [to-v0.8.1.md](references/to-v0.8.1.md) | Additive; FOCUS 1.5 columns, recommendation impact metrics, anomaly overspend, `PolicySourceService` |

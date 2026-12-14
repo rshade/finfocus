@@ -214,6 +214,24 @@ var hops = []Hop{
 		},
 		Guide: "to-v0.8.0.md",
 	},
+	{
+		To:      "v0.8.1",
+		Summary: "Additive release; FOCUS 1.5 columns, recommendation impact metrics, anomaly overspend, PolicySourceService",
+		Manual: []string{
+			"Plugins that build FocusCostRecord or ContractCommitment: ValidateFocusRecord now checks FOCUS 1.5 " +
+				"columns (allocated_service_name, principal_id, credential_id, requester_details); pricing_currency " +
+				"rejects lowercase/mixed-case ISO 4217 variants (e.g. \"usd\") while allowing consumption currencies " +
+				"such as \"Credits\"; ValidateContractCommitment drops Quarter(s) and requires the largest whole unit",
+			"Plugins that return RecommendationImpact or RecommendationSummary: ValidateRecommendationImpact now " +
+				"rejects NaN/Inf estimated_savings and validates current_impact_metrics and projected_impact_metrics " +
+				"(also checked by conformance); ValidateRecommendation allows negative estimated_savings on ANOMALY " +
+				"recommendations, and CalculateRecommendationSummary excludes ANOMALY from savings totals and sums " +
+				"negative anomaly savings into total_anomaly_overspend",
+			"Optional: PolicySourceService (PLUGIN_CAPABILITY_POLICY_SOURCE, pluginsdk.PolicySourceProvider) is " +
+				"new and opt-in; do not adopt it as part of a routine SDK upgrade",
+		},
+		Guide: "to-v0.8.1.md",
+	},
 }
 
 // Hops returns a copy of the hop table, oldest first, with guide URLs set.

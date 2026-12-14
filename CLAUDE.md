@@ -1209,6 +1209,16 @@ Specs 613-623 hold the details. Invariants:
   capabilities and skips them, because core has no caller for those services.
   v0.7.13 adds `ActualCostResult.provenance` (`BILLED`, then `UNSPECIFIED`,
   then `ESTIMATED`).
+- finfocus-spec v0.8.1 is additive: `PolicySourceService`
+  (`PLUGIN_CAPABILITY_POLICY_SOURCE`, named and skipped in
+  `ConvertCapabilities` because core has no caller yet),
+  `RecommendationImpact` sustainability impact metrics
+  (`current_impact_metrics`, `projected_impact_metrics`), negative
+  `estimated_savings` on `ANOMALY` recommendations with
+  `RecommendationSummary.total_anomaly_overspend`, and FOCUS 1.5 Cost and Usage
+  columns (`allocated_service_name`, `principal_id`, `credential_id`,
+  `requester_details` — PII, never print or log by default; consumption
+  `pricing_currency`; largest-whole-unit commitment durations).
 - `SpecVersion` must be `v`-prefixed, or `GetPluginInfo` returns `Internal`.
 - `plugin.manifest.json` is the flat `registry.Manifest`; `plugin validate`
   needs name and version to match the install dir.
