@@ -228,16 +228,27 @@ func (t *OverviewTotals) Display() OverviewTotalsDisplay {
 // UnpricedLink is the web link text to the unpriced list. It is empty when the
 // projected total leaves no resource out.
 func (t *OverviewTotals) UnpricedLink() string {
+	// Totals stop at the first currency mismatch, so coverage is partial then.
+	// The unpriced list still covers every row.
+	if n := len(t.unpriced); t.MixedCurrencies {
+		if n == 0 {
+			return ""
+		}
+		return fmt.Sprintf("%d %s not priced, see unpriced", n, resourceNoun(n))
+	}
 	c := t.ProjectedCoverage
 	if c.Unpriced == 0 {
 		return ""
 	}
 	total := c.Priced + c.Unpriced
-	noun := "resources"
-	if total == 1 {
-		noun = "resource"
+	return fmt.Sprintf("%d of %d %s priced, see unpriced", c.Priced, total, resourceNoun(total))
+}
+
+func resourceNoun(n int) string {
+	if n == 1 {
+		return "resource"
 	}
-	return fmt.Sprintf("%d of %d %s priced, see unpriced", c.Priced, total, noun)
+	return "resources"
 }
 
 func coveredTotal(c *TotalCoverage, total float64) string {
@@ -252,9 +263,5 @@ func appendCoverageNote(notes []string, label string, c TotalCoverage) []string 
 		return notes
 	}
 	total := c.Priced + c.Unpriced
-	noun := "resources"
-	if total == 1 {
-		noun = "resource"
-	}
-	return append(notes, fmt.Sprintf("%s: %d of %d %s priced", label, c.Priced, total, noun))
+	return append(notes, fmt.Sprintf("%s: %d of %d %s priced", label, c.Priced, total, resourceNoun(total)))
 }
