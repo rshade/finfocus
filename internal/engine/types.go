@@ -563,6 +563,9 @@ type CostResult struct {
 	// handling. The Notes field may still contain ERROR: or VALIDATION: prefixes
 	// for backward compatibility (see internal/proto/adapter.go).
 	Error *StructuredError `json:"error,omitempty"`
+	// Declines lists "plugin: reason" for each plugin that declined this
+	// resource. It is set only on a projected placeholder with no plugin failure.
+	Declines []string `json:"-"`
 	// Actual cost specific fields
 	TotalCost  float64   `json:"totalCost,omitempty"`
 	DailyCosts []float64 `json:"dailyCosts,omitempty"`

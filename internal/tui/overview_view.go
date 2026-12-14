@@ -318,6 +318,7 @@ func (m OverviewModel) renderDetailViewForDay(dayOfMonth int) string {
 	renderDetailCostImpactForDay(&content, row, dayOfMonth)
 	renderDetailCostDrift(&content, row)
 	renderDetailRecommendations(&content, row)
+	renderDetailUnpriced(&content, row)
 	renderDetailError(&content, row)
 	if m.graphLoaded {
 		renderDetailBlastRadius(&content, m.blastRadiusFor(row))
@@ -456,6 +457,20 @@ func renderDetailRecommendations(content *strings.Builder, row engine.OverviewRo
 			content.WriteString(ValueStyle.Render(rec.SpotDisplay))
 			content.WriteString("\n")
 		}
+	}
+	content.WriteString("\n")
+}
+
+// renderDetailUnpriced writes why plugins did not price the resource.
+func renderDetailUnpriced(content *strings.Builder, row engine.OverviewRowResult) {
+	if len(row.Source.Unpriced) == 0 {
+		return
+	}
+	content.WriteString(HeaderStyle.Render("NOT PRICED"))
+	content.WriteString("\n")
+	for _, line := range row.Source.Unpriced {
+		content.WriteString(ValueStyle.Render("  " + line))
+		content.WriteString("\n")
 	}
 	content.WriteString("\n")
 }

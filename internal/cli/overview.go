@@ -56,6 +56,7 @@ type overviewParams struct {
 	output          string
 	filter          []string
 	plain           bool
+	showUnpriced    bool
 	forceColor      bool
 	noColor         bool
 	yes             bool
@@ -115,6 +116,9 @@ for existing state without running a plan.`,
   # evaluate every configured budget)
   finfocus overview --plain --yes --budget-scope provider,type
 
+  # List why resources have no projected price
+  finfocus overview --show-unpriced --yes
+
   # Fast cost-only overview (skip pulumi preview)
   finfocus overview --state-only`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -138,6 +142,8 @@ for existing state without running a plan.`,
 	cmd.Flags().StringVar(&params.output, "output", "table", "output format (table, json, ndjson)")
 	cmd.Flags().StringSliceVarP(&params.filter, "filter", "f", nil, "resource filters")
 	cmd.Flags().BoolVar(&params.plain, "plain", false, "force non-interactive plain text output")
+	cmd.Flags().BoolVar(&params.showUnpriced, "show-unpriced", false,
+		"list unpriced rows (implies --plain)")
 	cmd.Flags().BoolVar(&params.forceColor, "force-color", false,
 		"style the plain table when stdout is not a terminal; same switch as --color")
 	cmd.Flags().BoolVar(&params.noColor, "no-color", false,
@@ -190,6 +196,7 @@ func executeOverview(cmd *cobra.Command, params overviewParams) error {
 	log := logging.FromContext(ctx)
 	params.output = resolveOutputFormat(cmd, "output", params.output)
 	params = applyOverviewAccessibility(cmd, params)
+	params.plain = params.plain || params.showUnpriced
 	if err := validateInfrastructureInputs(cmd); err != nil {
 		return toValidationError(ctx, err)
 	}
@@ -346,6 +353,9 @@ func finalizeOverviewOutput(
 
 	// Render output.
 	renderErr := renderOverviewOutput(cmd, params.output, overviewResult, stackCtx, result.Budget)
+	if renderErr == nil && params.showUnpriced && params.output == outputFormatTable {
+		renderErr = engine.RenderOverviewUnpriced(cmd.OutOrStdout(), overviewResult)
+	}
 	if renderErr != nil {
 		audit.logFailure(ctx, renderErr)
 		return renderErr

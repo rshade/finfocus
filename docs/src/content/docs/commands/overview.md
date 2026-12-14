@@ -429,7 +429,12 @@ SUMMARY      prod                      3 resources  $61.43 USD   $66.00 USD  -$2
 A total covers only the resources that have a price on its basis. When none
 does, the footer prints `n/a` instead of `$0.00`. When neither total has a
 priced resource, a note says that no plugin returned a price and how to install
-one. When some resources have no
+one. If installed plugins declined every unpriced resource, the note gives the
+first resource type, the plugin, and its reason, and counts the distinct
+reasons. The resource detail in the terminal UI and the web overview lists each
+plugin that declined it. JSON and NDJSON rows have the same lines in an
+`unpriced` array, which is omitted when no plugin declined the resource. A
+decline isn't an error, so `errors` doesn't list it. When some resources have no
 price, the total stays and a note says how many it covers, for example
 `Projected: 40 of 52 resources priced`. A resource that a plugin prices at $0
 counts as priced, so a stack of free resources still totals `$0.00`. Unpriced
@@ -438,6 +443,13 @@ are unpriced creating resources for the actual total or unpriced deleting
 resources for the projected one. Live cluster allocation rows are left out of
 the totals and the counts. The web overview shows the same values and notes in
 its totals bar.
+
+To see which resources the projected total leaves out, run
+`finfocus overview --show-unpriced`. After the plain table it lists each one
+with the plugins that declined it, or the lookup failure. The flag selects
+plain output and doesn't change JSON or NDJSON. In the web overview, the link
+under the table (`40 of 52 resources priced, see unpriced`) opens the same
+list.
 
 The actual and projected lookups fail separately. When one fails, its column
 shows `ERR` and the resource counts as unpriced on that basis only. The other

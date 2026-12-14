@@ -1544,3 +1544,23 @@ test('partial push failure renders every item outcome on the status line', async
   assert.ok(status.querySelector('.push-items') === null, 'the status reports the latest attempt only');
   t.mounted.unmount();
 });
+
+test('resource detail lists why a resource is not priced as text', async () => {
+  const declined = await setup(); declined.calls[0].resolve(page([row('alpha')])); await flush();
+  declined.container.querySelector('.resource-link').dispatch('click');
+  declined.calls.at(-1).resolve({ row: row('alpha'), display: { unpriced: ['Declined by aws-public: <b>no</b>'] }, budgets: [] }); await flush();
+  const panel = declined.container.querySelector('.detail-panel');
+  assert.match(panel.textContent, /Not priced/);
+  assert.match(panel.textContent, /Declined by aws-public: <b>no<\/b>/);
+  assert.equal(panel.querySelector('b'), null);
+  declined.mounted.unmount();
+});
+
+test('the unpriced link shows the server text and only when something is unpriced', async () => {
+  const view = await setup();
+  view.calls[0].resolve(page([row('alpha')], { totals: { unpricedLink: '40 of 52 resources priced, see unpriced' } })); await flush();
+  const link = view.container.querySelector('.unpriced-link');
+  assert.equal(link.textContent, '40 of 52 resources priced, see unpriced');
+  assert.equal(link.querySelector('a').attrs.href, '#/unpriced');
+  view.mounted.unmount();
+});

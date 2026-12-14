@@ -257,6 +257,9 @@ type OverviewTotalsPayload struct {
 	// Notes are engine.OverviewTotals.Display notes: why a total is "n/a",
 	// or how many resources a partial total covers.
 	Notes []string `json:"notes,omitempty"`
+	// UnpricedLink is the text of the link to the unpriced list, omitted when
+	// the projected total leaves no resource out.
+	UnpricedLink string `json:"unpricedLink,omitempty"`
 }
 
 // totalsPayload builds the totals the page renders. Until ready, rows are the
@@ -288,6 +291,7 @@ func totalsPayload(t engine.OverviewTotals, ready bool) OverviewTotalsPayload {
 		TotalDeltaDisplay:     display.Delta,
 		TotalSavingsDisplay:   display.Savings,
 		Notes:                 display.Notes,
+		UnpricedLink:          t.UnpricedLink(),
 	}
 }
 

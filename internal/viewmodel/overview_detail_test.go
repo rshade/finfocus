@@ -69,3 +69,17 @@ func TestDeclaredAtDisplay(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildOverviewDetailDisplayUnpriced(t *testing.T) {
+	t.Parallel()
+
+	row := engine.ComputeOverviewRowResult(engine.OverviewRow{
+		URN:      "urn:a",
+		Type:     "aws:a:A",
+		Unpriced: []string{"Declined by aws-public: no a"},
+	})
+
+	display := BuildOverviewDetailDisplay(row, 10, true)
+
+	assert.Equal(t, []string{"Declined by aws-public: no a"}, display.Unpriced)
+}
