@@ -42,6 +42,35 @@ func TestFilterResourcesProviderUsesTheCloud(t *testing.T) {
 	}
 }
 
+func TestFilterResourcesTagReadsAWSNativeListTags(t *testing.T) {
+	t.Parallel()
+
+	secret := map[string]any{"4dabf18193072939515e22adb298388d": "1", "plaintext": "platform"}
+	resources := []ResourceDescriptor{
+		{ID: "classic", Type: "aws:ec2/instance:Instance", Properties: map[string]any{
+			"tags": map[string]any{"team": "platform"},
+		}},
+		{ID: "native", Type: "aws-native:ec2:Instance", Properties: map[string]any{
+			"tags": []any{map[string]any{"key": "team", "value": "platform"}},
+		}},
+		{ID: "native-other", Type: "aws-native:ec2:Instance", Properties: map[string]any{
+			"tags": []any{map[string]any{"key": "team", "value": "data"}},
+		}},
+		{ID: "secret", Type: "aws:ec2/instance:Instance", Properties: map[string]any{
+			"tags": map[string]any{"team": secret},
+		}},
+		{ID: "gke", Type: "gcp:container/cluster:Cluster", Properties: map[string]any{
+			"labels": map[string]any{"team": "platform"},
+		}},
+	}
+
+	var got []string
+	for _, resource := range FilterResources(resources, "tag:team=platform") {
+		got = append(got, resource.ID)
+	}
+	assert.Equal(t, []string{"classic", "native", "gke"}, got)
+}
+
 func TestProviderAggregationGroupsByCloud(t *testing.T) {
 	t.Parallel()
 

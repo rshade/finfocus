@@ -4696,3 +4696,22 @@ func TestExtractResourceTagsDropsSecretValues(t *testing.T) {
 		assert.Equal(t, map[string]string{"team": "payments"}, tags, key)
 	}
 }
+
+// TestActualCostTagsDropCredentialNames checks the plugin boundary: a
+// credential-named tag never reaches GetActualCost, in either tag form.
+func TestActualCostTagsDropCredentialNames(t *testing.T) {
+	t.Parallel()
+
+	for name, tags := range map[string]any{
+		"map": map[string]any{"team": "payments", "api_token": "abc", "DbPassword": "hunter2"},
+		"aws-native list": []any{
+			map[string]any{"key": "team", "value": "payments"},
+			map[string]any{"key": "api_token", "value": "abc"},
+			map[string]any{"key": "DbPassword", "value": "hunter2"},
+		},
+	} {
+		_, _, got := resolveActualCostIdentifiers("urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+			map[string]any{"tags": tags})
+		assert.Equal(t, map[string]string{"team": "payments"}, got, name)
+	}
+}

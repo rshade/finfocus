@@ -49,6 +49,23 @@ func TestBudgetTags(t *testing.T) {
 			want: map[string]string{"team": "platform"},
 		},
 		{
+			name: "aws-native tags are a list of key and value objects",
+			properties: map[string]any{"tags": []any{
+				map[string]any{"key": "team", "value": "platform"},
+				map[string]any{"key": "env", "value": "prod"},
+			}},
+			want: map[string]string{"team": "platform", "env": "prod"},
+		},
+		{
+			name: "aws-native secret values and credential-named keys are left out",
+			properties: map[string]any{"tags": []any{
+				map[string]any{"key": "team", "value": "platform"},
+				map[string]any{"key": "owner", "value": secret},
+				map[string]any{"key": "api_token", "value": "abc"},
+			}},
+			want: map[string]string{"team": "platform"},
+		},
+		{
 			name:       "no tags",
 			properties: map[string]any{"instanceType": "t3.micro"},
 			want:       map[string]string{},

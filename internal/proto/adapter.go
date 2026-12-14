@@ -1470,40 +1470,11 @@ func UserTags(properties map[string]any) map[string]string {
 	return extractTagMap(properties, "tags")
 }
 
-// extractTagMap returns a map[string]string of tags stored under the given key in properties.
-// It looks up properties[key] and, if present and a map, copies its entries into a string map.
-// Non-string values are converted to their string representation; unsupported types or a missing key return an empty map.
-// extractTagMap extracts a tag map from properties under the given key.
-// It returns a map[string]string when the value at properties[key] is either
-// a map[string]string or a map[string]interface{}. For a map[string]interface{},
-// each value is converted to its string representation; for non-string values
-// the result contains the formatted string. If the key is not present or the
-// value is not a supported map type, an empty map is returned.
+// extractTagMap returns the tags stored under key in properties, in either the
+// map form or the aws-native list form (see history.TagMap). Pulumi secret
+// values are left out; a missing key or unsupported value returns an empty map.
 func extractTagMap(properties map[string]any, key string) map[string]string {
-	result := make(map[string]string)
-	v, found := properties[key]
-	if !found {
-		return result
-	}
-
-	switch m := v.(type) {
-	case map[string]any:
-		for k, val := range m {
-			if history.IsPulumiSecret(val) {
-				// %v would print the secret's ciphertext or plaintext.
-				continue
-			}
-			if s, isStr := val.(string); isStr {
-				result[k] = s
-			} else {
-				result[k] = fmt.Sprintf("%v", val)
-			}
-		}
-	case map[string]string:
-		maps.Copy(result, m)
-	}
-
-	return result
+	return history.TagMap(properties[key])
 }
 
 // toStringMap converts a map[string]interface{} to a map[string]string.
