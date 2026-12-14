@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -237,5 +238,21 @@ func TestUnpricedIsSetOnlyOnRowsCoverageCounts(t *testing.T) {
 			require.Nil(t, enrichProjectedCost(context.Background(), &row, mock, ResourceDescriptor{}))
 			assert.Len(t, row.Unpriced, tt.want)
 		})
+	}
+}
+
+func TestPluginFailureNamesTimeoutsWithoutAGRPCStatus(t *testing.T) {
+	t.Parallel()
+
+	for want, err := range map[string]error{
+		"DeadlineExceeded": context.DeadlineExceeded,
+		"Canceled":         context.Canceled,
+		"":                 errors.New("broken"),
+	} {
+		failure := pluginFailure(
+			[]ErrorDetail{{PluginName: "aws-ce", Error: fmt.Errorf("plugin call failed: %w", err)}},
+		)
+		require.NotNil(t, failure)
+		assert.Equal(t, want, failure.Code, err.Error())
 	}
 }

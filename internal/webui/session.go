@@ -269,10 +269,14 @@ func totalsPayload(t engine.OverviewTotals, ready bool) OverviewTotalsPayload {
 	if t.MixedCurrencies {
 		t.TotalActual, t.TotalProjected, t.TotalDelta, t.TotalSavings = 0, 0, 0, 0
 		t.Spot = nil
-		return OverviewTotalsPayload{
+		payload := OverviewTotalsPayload{
 			OverviewTotals:    t,
 			UnavailableReason: "Totals unavailable: resources use different currencies.",
 		}
+		if ready {
+			payload.UnpricedLink = t.UnpricedLink()
+		}
+		return payload
 	}
 	if !ready {
 		return OverviewTotalsPayload{

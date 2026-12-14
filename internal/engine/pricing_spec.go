@@ -190,7 +190,12 @@ func pluginFailure(errs []ErrorDetail) *PluginFailure {
 			Error: truncateDeclineReason(strings.TrimPrefix(
 				detail.Error.Error(), "plugin call failed: ")),
 		}
-		if code := status.Code(detail.Error); code != codes.Unknown {
+		code := status.Code(detail.Error)
+		if code == codes.Unknown {
+			// A deadline or cancel raised on this side carries no gRPC status.
+			code = status.FromContextError(detail.Error).Code()
+		}
+		if code != codes.Unknown {
 			failure.Code = code.String()
 		}
 		return failure
