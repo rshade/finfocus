@@ -12,6 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/proto"
 )
 
 func declinedRow(typ string, declines ...string) OverviewRow {
@@ -255,4 +258,24 @@ func TestPluginFailureNamesTimeoutsWithoutAGRPCStatus(t *testing.T) {
 		require.NotNil(t, failure)
 		assert.Equal(t, want, failure.Code, err.Error())
 	}
+}
+
+func TestCarbonFailureIsNotAPricingFailure(t *testing.T) {
+	t.Parallel()
+
+	carbon := &carbonTestAPI{query: func(context.Context) (*proto.GetProjectedCostResponse, error) {
+		return nil, status.Error(codes.Unavailable, "offline")
+	}}
+	price := &carbonTestAPI{decline: "no a"}
+	eng := New(
+		[]*pluginhost.Client{carbonTestClient("money", price), carbonTestClient("carbon", carbon, "carbon")},
+		nil,
+	)
+	row := OverviewRow{URN: "urn:a", Type: "aws:ec2/instance:Instance", Status: StatusActive}
+
+	require.Nil(t, enrichProjectedCost(context.Background(), &row, eng, carbonTestResource()))
+
+	require.Positive(t, carbon.calls.Load(), "carbon must have been asked and failed")
+	assert.False(t, row.ProjectedPricingFailed)
+	assert.Equal(t, []string{"Declined by money: no a"}, row.Unpriced)
 }

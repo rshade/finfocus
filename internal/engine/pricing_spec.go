@@ -182,7 +182,7 @@ func (e *Engine) projectedFallbackResult(
 // pluginFailure describes the failure firstPluginFailure would report.
 func pluginFailure(errs []ErrorDetail) *PluginFailure {
 	for _, detail := range errs {
-		if errors.Is(detail.Error, ErrNoCostData) {
+		if !isPricingFailure(detail.Error) {
 			continue
 		}
 		failure := &PluginFailure{
@@ -203,12 +203,17 @@ func pluginFailure(errs []ErrorDetail) *PluginFailure {
 	return nil
 }
 
-// firstPluginFailure returns the first plugin error that is not ErrNoCostData.
-// ErrNoCostData only means "the plugin returned no rows", which the base
-// placeholder note already states.
+// isPricingFailure reports whether err is a failed price lookup. ErrNoCostData
+// only means "the plugin returned no rows", which the base placeholder note
+// already states, and a carbon call prices nothing.
+func isPricingFailure(err error) bool {
+	return !errors.Is(err, ErrNoCostData) && !errors.Is(err, errCarbonEnrichment)
+}
+
+// firstPluginFailure returns the first pricing failure in errs.
 func firstPluginFailure(errs []ErrorDetail) error {
 	for _, detail := range errs {
-		if !errors.Is(detail.Error, ErrNoCostData) {
+		if isPricingFailure(detail.Error) {
 			return detail.Error
 		}
 	}

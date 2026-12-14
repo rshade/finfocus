@@ -18,6 +18,10 @@ const (
 	capabilityCarbon = "carbon"
 )
 
+// errCarbonEnrichment marks a failed carbon call in the result errors. It says
+// nothing about whether the resource's price lookup failed.
+var errCarbonEnrichment = errors.New("carbon enrichment failed")
+
 // enrichProjectedCarbon runs after monetary cache reads/writes, so a carbon
 // source's process-local assumptions never enter the monetary cache. It mutates
 // only the existing row's missing carbon and notes; monetary fields are retained.
@@ -53,7 +57,7 @@ func (e *Engine) enrichProjectedCarbon(
 			Str("plugin", match.Client.Name).Msg("carbon enrichment unavailable")
 		failures = append(failures, ErrorDetail{
 			ResourceType: resource.Type, ResourceID: resource.ID, PluginName: match.Client.Name,
-			Error: fmt.Errorf("carbon enrichment failed: %w", err), Timestamp: time.Now(),
+			Error: fmt.Errorf("%w: %w", errCarbonEnrichment, err), Timestamp: time.Now(),
 		})
 		if !match.Fallback || carbonCtx.Err() != nil {
 			break
