@@ -638,6 +638,17 @@ test('budget health groups scopes under the server group names, in data order', 
   t.mounted.unmount();
 });
 
+test('budget amounts are separate unbreakable pieces that read as one line', async () => {
+  const t = await setup();
+  t.stream.emit('budget', { display: { footerDisplay: 'Budget: OK', details: [{ ...budgetEntry('Global Budget'), currentSpendDisplay: '$1,234,567.89', limitDisplay: '$123,456,789.12', utilizationDisplay: '1.0%' }, { ...budgetEntry('No utilization'), utilizationDisplay: '' }] }, budgets: [] });
+  const values = t.container.querySelector('.budget-footer').querySelectorAll('.budget-values');
+  assert.deepEqual(values[0].querySelectorAll('.budget-amount').map((node) => node.textContent), ['$1,234,567.89', '$123,456,789.12', '(1.0%)']);
+  assert.equal(values[0].textContent, '$1,234,567.89 / $123,456,789.12 (1.0%)');
+  assert.deepEqual(values[1].querySelectorAll('.budget-amount').map((node) => node.textContent), ['$0.00', '$100.00']);
+  assert.equal(values[1].textContent, '$0.00 / $100.00');
+  t.mounted.unmount();
+});
+
 test('budget entries without a server group render as one list with no group headings', async () => {
   const t = await setup();
   t.stream.emit('budget', { display: { footerDisplay: 'Budget: OK', details: [budgetEntry('team'), budgetEntry('org')] }, budgets: [] });

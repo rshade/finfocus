@@ -830,8 +830,12 @@ button:disabled {
 }
 
 .budget-values {
-  white-space: nowrap;
+  min-width: 0;
   font-variant-numeric: tabular-nums;
+}
+
+.budget-amount {
+  white-space: nowrap;
 }
 
 .budget-forecast,

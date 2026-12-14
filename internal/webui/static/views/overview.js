@@ -109,13 +109,20 @@ function budgetLists(budgets, headingTag) {
   return nodes;
 }
 
+// budgetValues keeps each amount whole while the line may wrap between them.
+function budgetValues(budget) {
+  const amount = (text) => el('span', { class: 'budget-amount', text });
+  const values = el('span', { class: 'budget-values' }, amount(budget.currentSpendDisplay), ' / ', amount(budget.limitDisplay));
+  if (budget.utilizationDisplay) values.append(' ', amount(`(${budget.utilizationDisplay})`));
+  return values;
+}
+
 function budgetItem(budget) {
-  const values = `${budget.currentSpendDisplay} / ${budget.limitDisplay}${budget.utilizationDisplay ? ` (${budget.utilizationDisplay})` : ''}`;
   const item = el('li', { class: 'budget-item' },
     el('div', { class: 'budget-row' },
       el('span', { class: 'budget-name', text: budget.name }),
       el('span', { class: 'budget-health-badge', text: budget.healthDisplay }),
-      el('span', { class: 'budget-values', text: values })));
+      budgetValues(budget)));
   if (budget.forecastedDisplay) item.append(el('p', { class: 'budget-forecast', text: `Forecasted: ${budget.forecastedDisplay}` }));
   for (const threshold of budget.thresholds ?? []) item.append(el('p', { class: 'budget-threshold', text: `ALERT: ${threshold.text}` }));
   return item;
