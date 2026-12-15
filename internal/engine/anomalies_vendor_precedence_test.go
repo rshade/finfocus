@@ -161,3 +161,28 @@ func TestSelectAnomalies_RobustMedianWinnerKeepsVendorDetail(t *testing.T) {
 	assert.Equal(t, "anom-1", flagged.Vendor.RecommendationID)
 	assert.Equal(t, "robust-median +vendor", got.MethodLabel())
 }
+
+// TestSelectAnomalies_SameIDFromTwoPluginsIsDeterministic pins the source as
+// the last tie-break: two plugins sending one id with equal amounts give the
+// same report in either order, for a stack resource and outside the stack.
+func TestSelectAnomalies_SameIDFromTwoPluginsIsDeterministic(t *testing.T) {
+	t.Parallel()
+
+	fromSource := func(source, resource string) Recommendation {
+		r := vendorRec("anom-1", resource, 40, 120)
+		r.Source = source
+		return r
+	}
+	a, b := fromSource("apptio", vendorDBURN), fromSource("flexera", vendorDBURN)
+	outA, outB := fromSource("apptio", "i-elsewhere"), fromSource("flexera", "i-elsewhere")
+
+	forward := SelectAnomalies(vendorStackRows(), nil, vendorInput(a, b, outA, outB))
+	reverse := SelectAnomalies(vendorStackRows(), nil, vendorInput(b, a, outB, outA))
+
+	assert.Equal(t, forward, reverse)
+	require.Len(t, forward.Anomalies, 1)
+	assert.Equal(t, "apptio", forward.Anomalies[0].Source)
+	require.Len(t, forward.Anomalies[0].AlsoFlagged, 1, "both anomalies are kept")
+	require.Len(t, forward.OutsideStack, 2)
+	assert.Equal(t, "apptio", forward.OutsideStack[0].Source)
+}

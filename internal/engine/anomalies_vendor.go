@@ -50,8 +50,8 @@ type VendorAnomalyStatus struct {
 	// SkippedNoDetail counts ANOMALY recommendations without the typed
 	// anomaly detail, or whose detail lacks its required window start.
 	SkippedNoDetail int `json:"skippedNoDetail,omitempty"`
-	// SkippedMissingCost counts anomalies without both the expected and the
-	// observed cost, whose deviation cannot be computed.
+	// SkippedMissingCost counts anomalies without both a finite expected and
+	// a finite observed cost, whose deviation cannot be computed.
 	SkippedMissingCost int `json:"skippedMissingCost,omitempty"`
 }
 
@@ -172,7 +172,9 @@ func selectVendorAnomalies(vendor *VendorRecommendations, rows []OverviewRow) ve
 }
 
 // usableVendorRecommendations copies the ANOMALY recommendations that carry
-// a window start and both costs, and counts the others in status.
+// a window start and both costs, and counts the others in status. A NaN or
+// infinite cost, or a deviation that overflows, is no usable cost: JSON
+// cannot encode it, so one such record would stop the whole report.
 func usableVendorRecommendations(recs []Recommendation, status *VendorAnomalyStatus) []Recommendation {
 	usable := make([]Recommendation, 0, len(recs))
 	for i := range recs {
@@ -186,7 +188,7 @@ func usableVendorRecommendations(recs []Recommendation, status *VendorAnomalySta
 		switch {
 		case detail == nil || detail.WindowStart == nil:
 			status.SkippedNoDetail++
-		case detail.ExpectedCost == nil || detail.ObservedCost == nil:
+		case !usableVendorCosts(detail):
 			status.SkippedMissingCost++
 		default:
 			usable = append(usable, recs[i])
@@ -195,8 +197,21 @@ func usableVendorRecommendations(recs []Recommendation, status *VendorAnomalySta
 	return usable
 }
 
+func usableVendorCosts(detail *AnomalyActionDetail) bool {
+	if detail.ExpectedCost == nil || detail.ObservedCost == nil {
+		return false
+	}
+	expected, observed := *detail.ExpectedCost, *detail.ObservedCost
+	return isFinite(expected) && isFinite(observed) && isFinite(observed-expected)
+}
+
+func isFinite(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
 // strongerOutsideAnomaly orders the outside-the-stack rows: the larger
-// absolute deviation first, then the resource, then the recommendation id.
+// absolute deviation first, then the resource, the recommendation id, and
+// the source, so two plugins sending one id never depend on plugin order.
 func strongerOutsideAnomaly(a, b Anomaly) bool {
 	if da, db := math.Abs(a.Deviation), math.Abs(b.Deviation); da != db {
 		return da > db
@@ -204,12 +219,15 @@ func strongerOutsideAnomaly(a, b Anomaly) bool {
 	if a.Resource != b.Resource {
 		return a.Resource < b.Resource
 	}
-	return a.Vendor.RecommendationID < b.Vendor.RecommendationID
+	if a.Vendor.RecommendationID != b.Vendor.RecommendationID {
+		return a.Vendor.RecommendationID < b.Vendor.RecommendationID
+	}
+	return a.Source < b.Source
 }
 
 // strongerVendorAnomaly orders vendor anomalies of one resource: the larger
-// absolute deviation first, then the currency code, then the recommendation
-// id, so the listed one never depends on plugin order.
+// absolute deviation first, then the currency code, the recommendation id,
+// and the source, so the listed one never depends on plugin order.
 func strongerVendorAnomaly(a, b Anomaly) bool {
 	if strongerDeviation(a, b) {
 		return true
@@ -217,7 +235,10 @@ func strongerVendorAnomaly(a, b Anomaly) bool {
 	if strongerDeviation(b, a) {
 		return false
 	}
-	return a.Vendor.RecommendationID < b.Vendor.RecommendationID
+	if a.Vendor.RecommendationID != b.Vendor.RecommendationID {
+		return a.Vendor.RecommendationID < b.Vendor.RecommendationID
+	}
+	return a.Source < b.Source
 }
 
 // vendorAnomaly builds the row for a usable ANOMALY recommendation: the
@@ -249,7 +270,7 @@ func vendorAnomaly(rec Recommendation, asOf time.Time) Anomaly {
 			DetectionMethod:  detail.DetectionMethod,
 			AnomalyType:      detail.AnomalyType,
 			Metric:           detail.Metric,
-			Deviation:        detail.Deviation,
+			Deviation:        finiteOrNil(detail.Deviation),
 			DeviationUnit:    detail.DeviationUnit,
 			Dimensions:       detail.Dimensions,
 			Ongoing:          detail.WindowEnd == nil,
@@ -325,4 +346,13 @@ func (a Anomaly) ScopeLabel() string {
 		pairs = append(pairs, key+"="+a.Vendor.Dimensions[key])
 	}
 	return strings.Join(pairs, " ")
+}
+
+// finiteOrNil drops a NaN or infinite vendor deviation. It is optional
+// detail, so the row stays listed without it.
+func finiteOrNil(v *float64) *float64 {
+	if v == nil || !isFinite(*v) {
+		return nil
+	}
+	return v
 }

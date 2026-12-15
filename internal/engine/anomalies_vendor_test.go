@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -355,4 +356,31 @@ func TestSelectAnomalies_OutsideStackTieBreaks(t *testing.T) {
 		got = append(got, a.Resource+"/"+a.Vendor.RecommendationID)
 	}
 	assert.Equal(t, []string{"i-alpha/anom-a", "i-alpha/anom-z", "i-zeta/anom-b"}, got)
+}
+
+// TestSelectAnomalies_VendorNonFiniteValues pins that a NaN or infinite
+// cost is not a usable cost, so one bad record cannot stop the report from
+// rendering, and that a non-finite vendor deviation is left out.
+func TestSelectAnomalies_VendorNonFiniteValues(t *testing.T) {
+	t.Parallel()
+
+	nanDeviation := vendorRec("anom-dev", vendorWebURN, 10, 20)
+	nan := math.NaN()
+	nanDeviation.ActionDetail.Anomaly.Deviation = &nan
+
+	report := SelectAnomalies(vendorStackRows(), nil, vendorInput(
+		vendorRec("anom-nan", vendorDBURN, 40, math.NaN()),
+		vendorRec("anom-inf", vendorDBURN, math.Inf(1), 120),
+		vendorRec("anom-overflow", vendorDBURN, -math.MaxFloat64, math.MaxFloat64),
+		nanDeviation,
+	))
+
+	require.Len(t, report.Anomalies, 1)
+	got := report.Anomalies[0]
+	assert.Equal(t, "anom-dev", got.Vendor.RecommendationID)
+	assert.Nil(t, got.Vendor.Deviation, "a NaN vendor deviation is left out")
+	require.NotNil(t, report.Vendor)
+	assert.Equal(t, 3, report.Vendor.SkippedMissingCost)
+	var buf bytes.Buffer
+	require.NoError(t, RenderAnomaliesAsJSON(&buf, report))
 }
