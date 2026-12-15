@@ -101,7 +101,7 @@ func TestBuildAnomalyDisplay(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tt.want, BuildAnomalyDisplay(tt.anomaly))
+			assert.Equal(t, tt.want, BuildAnomalyDisplay(tt.anomaly, false))
 		})
 	}
 }
@@ -111,4 +111,99 @@ func TestAnomalySummary(t *testing.T) {
 
 	assert.Equal(t, "2 of 10 resources", AnomalySummary(2, 10))
 	assert.Equal(t, "0 of 0 resources", AnomalySummary(0, 0))
+}
+
+func TestBuildAnomalyDisplay_Vendor(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	vendorRow := engine.Anomaly{
+		Resource: "urn:db", Period: engine.DateRange{Start: start, End: end},
+		Baseline: 40, Observed: 120, Deviation: 80, PercentDrift: 200,
+		Method: engine.AnomalyMethodVendor, Source: "flexera", Currency: "USD",
+		Vendor: &engine.VendorAnomalyDetail{RecommendationID: "anom-1"},
+	}
+
+	t.Run("method label only when the table shows the column", func(t *testing.T) {
+		t.Parallel()
+		assert.Equal(t, "vendor (flexera)", BuildAnomalyDisplay(vendorRow, true).Method)
+		assert.Empty(t, BuildAnomalyDisplay(vendorRow, false).Method)
+
+		won := engine.Anomaly{
+			Method:      engine.AnomalyMethodRobustMedian,
+			Baseline:    2,
+			AlsoFlagged: []engine.Anomaly{vendorRow},
+		}
+		assert.Equal(t, "robust-median +vendor", BuildAnomalyDisplay(won, true).Method)
+	})
+
+	t.Run("an ongoing window", func(t *testing.T) {
+		t.Parallel()
+		ongoing := vendorRow
+		ongoing.Vendor = &engine.VendorAnomalyDetail{Ongoing: true}
+		ongoing.Period.End = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+		assert.Equal(t, "Dec 1 – ongoing", BuildAnomalyDisplay(ongoing, false).Period)
+		assert.Equal(t, "Dec 1 – Dec 3, 2026", BuildAnomalyDisplay(vendorRow, false).Period)
+	})
+
+	t.Run("a zero expected cost has no percent", func(t *testing.T) {
+		t.Parallel()
+		zero := vendorRow
+		zero.Baseline, zero.Deviation, zero.PercentDrift = 0, 120, 0
+		assert.Equal(t, "n/a", BuildAnomalyDisplay(zero, false).Drift)
+	})
+
+	t.Run("outside rows name their scope", func(t *testing.T) {
+		t.Parallel()
+		dims := vendorRow
+		dims.Resource = ""
+		dims.Scope = engine.AnomalyScopeOutsideStack
+		dims.Vendor = &engine.VendorAnomalyDetail{Dimensions: map[string]string{
+			"service": "Amazon EC2", "account": "123456789012",
+		}}
+		assert.Equal(t, "account=123456789012 service=Amazon EC2", BuildAnomalyDisplay(dims, false).Scope)
+
+		resource := vendorRow
+		resource.Resource = "i-not-in-stack"
+		resource.Scope = engine.AnomalyScopeOutsideStack
+		assert.Equal(t, "i-not-in-stack", BuildAnomalyDisplay(resource, false).Scope)
+
+		assert.Empty(t, BuildAnomalyDisplay(vendorRow, false).Scope, "a stack row has no scope text")
+	})
+}
+
+func TestAnomalyNotes(t *testing.T) {
+	t.Parallel()
+
+	assert.Nil(t, AnomalyNotes(nil))
+	assert.Equal(t, []string{
+		"Vendor anomalies unavailable: a plugin's recommendations call failed.",
+		"Skipped 1 vendor anomaly without anomaly detail.",
+		"Skipped 3 vendor anomalies without both expected and observed cost.",
+	}, AnomalyNotes(&engine.VendorAnomalyStatus{Unavailable: true, SkippedNoDetail: 1, SkippedMissingCost: 3}))
+}
+
+func TestAnomalyStatusLine(t *testing.T) {
+	t.Parallel()
+
+	notes := []string{"Skipped 1 vendor anomaly without anomaly detail."}
+	tests := []struct {
+		name         string
+		shown, total int
+		notes        []string
+		want         string
+	}{
+		{"rows without notes", 2, 7, nil, "2 of 7 resources"},
+		{"rows with notes", 1, 10, notes, "1 of 10 resources. Skipped 1 vendor anomaly without anomaly detail."},
+		{"empty list", 0, 49, nil, "No anomalies found (0 of 49 resources)."},
+		{"empty list with notes", 0, 3, notes,
+			"No anomalies found (0 of 3 resources). Skipped 1 vendor anomaly without anomaly detail."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, AnomalyStatusLine(tt.shown, tt.total, tt.notes))
+		})
+	}
 }

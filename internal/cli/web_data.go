@@ -526,6 +526,23 @@ func (d *webData) recommendations(ctx context.Context, include bool) (*engine.Re
 	return result, nil
 }
 
+// anomalyRecommendations is the Anomalies view's recommendation provider:
+// the fetch `cost anomalies` makes (fetchAnomalyRecommendations), over the
+// same inventory (anomalyInventory) and the rows the view selects from. Unlike recommendations
+// it never runs the scorer and never merges dismissed records.
+func (d *webData) anomalyRecommendations(
+	ctx context.Context,
+	rows []engine.OverviewRow,
+) (*engine.RecommendationsResult, error) {
+	unlock, err := d.lock(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	resources, snapshot := anomalyInventory(d.snapshot, cloneWebResources(d.terraformPlanned), d.terraformSource)
+	return fetchAnomalyRecommendations(ctx, d.eng, d.clients, d.cache, resources, rows, snapshot)
+}
+
 func (d *webData) tableTrends() (map[string]string, string) { return d.trends, d.totalTrend }
 
 // recommendationHistory reads one recommendation's lifecycle through the

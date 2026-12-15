@@ -19,7 +19,7 @@ func TestAnomaliesParityWithCLIJSON(t *testing.T) {
 	t.Parallel()
 	rows := anomalyFixtureRows()
 	var cli bytes.Buffer
-	require.NoError(t, engine.RenderAnomaliesAsJSON(&cli, engine.SelectAnomalies(rows, nil)))
+	require.NoError(t, engine.RenderAnomaliesAsJSON(&cli, engine.SelectAnomalies(rows, nil, nil)))
 	session := NewSession(context.Background(), SessionOptions{})
 	session.Ready(rows)
 	s := newRunningServer(t, Options{Session: session})
@@ -56,7 +56,7 @@ func TestAnomaliesParityWithCLIJSONForDailySeries(t *testing.T) {
 	series := dailyAnomalyFixture()
 
 	var cli bytes.Buffer
-	require.NoError(t, engine.RenderAnomaliesAsJSON(&cli, engine.SelectAnomalies(rows, series)))
+	require.NoError(t, engine.RenderAnomaliesAsJSON(&cli, engine.SelectAnomalies(rows, series, nil)))
 	session := NewSession(context.Background(), SessionOptions{
 		DailyPoints: func(context.Context) ([]history.DailyPoint, error) {
 			return series, nil

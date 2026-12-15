@@ -71,26 +71,32 @@ type SessionOptions struct {
 	// only, so the anomalies handler can score a day against its own recent
 	// days. A nil provider means no daily series: the drift rows stand, and
 	// a stack that has never been collected is an empty series, not an error.
-	DailyPoints           func(context.Context) ([]history.DailyPoint, error)
-	Trends                func() (map[string]string, string)
-	DayOfMonth            int
-	Preview               func(context.Context) ([]engine.OverviewRow, error)
-	SubmitPassphrase      func(context.Context, string) error
-	ConfigView            func(context.Context) (config.Page, error)
-	ConfigPreview         func(context.Context, config.WriteRequest) (config.PatchResult, error)
-	ConfigSave            func(context.Context, config.WriteRequest) (config.PatchResult, error)
-	PluginCatalog         func(context.Context) ([]PluginCatalogRow, error)
-	PluginRegistries      func(context.Context) ([]PluginRegistryRow, error)
-	PluginRegistryAdd     func(context.Context, PluginRegistryRequest) error
-	PluginRegistryRemove  func(context.Context, string) error
-	PluginPlan            func(context.Context, string, PluginPlanRequest) (PluginPlan, error)
-	PluginPrepare         func(context.Context, string, PluginOperationRequest) error
-	PluginInstall         func(context.Context, string, PluginOperationRequest, func(PluginProgress)) error
-	PluginRemove          func(context.Context, string, PluginOperationRequest, func(PluginProgress)) error
-	PluginValidate        func(context.Context, string) (PluginValidateResult, error)
-	PluginSettings        func(context.Context, string) (PluginSettingsView, error)
-	PluginSettingsPrepare func(context.Context, string, config.WriteRequest) (config.WriteRequest, error)
-	ReloadPlugins         func(context.Context) error
+	DailyPoints func(context.Context) ([]history.DailyPoint, error)
+	// AnomalyRecommendations asks the plugins for the recommendations of the
+	// resources the given rows list, the fetch `cost anomalies` makes, so the
+	// anomalies handler can list vendor anomalies. It never runs the scorer.
+	// An error is not an HTTP error: the page says vendor anomalies are
+	// unavailable. A nil provider lists no vendor anomalies.
+	AnomalyRecommendations func(context.Context, []engine.OverviewRow) (*engine.RecommendationsResult, error)
+	Trends                 func() (map[string]string, string)
+	DayOfMonth             int
+	Preview                func(context.Context) ([]engine.OverviewRow, error)
+	SubmitPassphrase       func(context.Context, string) error
+	ConfigView             func(context.Context) (config.Page, error)
+	ConfigPreview          func(context.Context, config.WriteRequest) (config.PatchResult, error)
+	ConfigSave             func(context.Context, config.WriteRequest) (config.PatchResult, error)
+	PluginCatalog          func(context.Context) ([]PluginCatalogRow, error)
+	PluginRegistries       func(context.Context) ([]PluginRegistryRow, error)
+	PluginRegistryAdd      func(context.Context, PluginRegistryRequest) error
+	PluginRegistryRemove   func(context.Context, string) error
+	PluginPlan             func(context.Context, string, PluginPlanRequest) (PluginPlan, error)
+	PluginPrepare          func(context.Context, string, PluginOperationRequest) error
+	PluginInstall          func(context.Context, string, PluginOperationRequest, func(PluginProgress)) error
+	PluginRemove           func(context.Context, string, PluginOperationRequest, func(PluginProgress)) error
+	PluginValidate         func(context.Context, string) (PluginValidateResult, error)
+	PluginSettings         func(context.Context, string) (PluginSettingsView, error)
+	PluginSettingsPrepare  func(context.Context, string, config.WriteRequest) (config.WriteRequest, error)
+	ReloadPlugins          func(context.Context) error
 	// PushPreview computes dry-run Pulumi Cloud tags and annotation size for the
 	// stack's deployed state without performing writes.
 	PushPreview func(context.Context) (writers.WriteResult, error)
