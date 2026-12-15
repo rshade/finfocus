@@ -590,3 +590,25 @@ func TestGolden_DetailView_ScopedBudgets(t *testing.T) {
 	output := model.renderDetailViewForDay(goldenDayOfMonth)
 	testGolden(t, "detail_scoped_budgets", output)
 }
+
+// TestGolden_DetailView_PricingFailed verifies the NOT PRICED section names the
+// failed plugin with its error and lists the earlier declines, one per line.
+func TestGolden_DetailView_PricingFailed(t *testing.T) {
+	t.Parallel()
+
+	model := newListModel(t, []engine.OverviewRow{{
+		URN:                    "urn:pulumi:prod::myapp::aws:s3/bucket:Bucket::assets",
+		Type:                   "aws:s3/bucket:Bucket",
+		Status:                 engine.StatusActive,
+		ProjectedPricingFailed: true,
+		PricingFailure: &engine.PluginFailure{
+			Plugin: "aws-public",
+			Code:   "Unavailable",
+			Error:  "rpc error: code = Unavailable desc = connection closed",
+		},
+		FailureDeclines: []string{"kubernetes: unsupported\nresource type"},
+	}})
+	model.height = 40
+
+	testGolden(t, "overview_detail_pricing_failed", model.renderDetailViewForDay(goldenDayOfMonth))
+}

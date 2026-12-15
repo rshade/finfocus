@@ -78,7 +78,7 @@ func unpricedReasons(row *OverviewRow) []string {
 	var reasons []string
 	switch failure := row.ProjectedError; {
 	case len(row.Unpriced) > 0:
-		reasons = slices.Clone(row.Unpriced)
+		reasons = row.Unpriced
 	case row.ProjectedLookupFailed():
 		if failure == nil {
 			failure = row.Error
@@ -92,10 +92,20 @@ func unpricedReasons(row *OverviewRow) []string {
 	default:
 		reasons = []string{unpricedNoPrice}
 	}
-	for i := range reasons {
-		reasons[i] = strings.Join(strings.Fields(reasons[i]), " ")
+	return singleLines(reasons)
+}
+
+// singleLines returns a copy of lines with runs of whitespace, newlines
+// included, collapsed, so each entry renders as one line.
+func singleLines(lines []string) []string {
+	if len(lines) == 0 {
+		return nil
 	}
-	return reasons
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		out[i] = strings.Join(strings.Fields(line), " ")
+	}
+	return out
 }
 
 // failureLines explains a failed pricing call and the declines before it, or
@@ -109,18 +119,18 @@ func failureLines(row *OverviewRow, withError bool) []string {
 	line := unpricedPluginFailed + ": " + failure.Plugin
 	switch {
 	case withError:
-		line += ": " + strings.Join(strings.Fields(failure.Error), " ")
+		line += ": " + failure.Error
 	case failure.Code != "":
 		line += ": " + failure.Code
 	}
-	return append([]string{line}, row.FailureDeclines...)
+	return singleLines(append([]string{line}, row.FailureDeclines...))
 }
 
 // UnpricedLines is the detail-view explanation of a row with no projected
 // price. withError includes a failed call's error text, for terminal output.
 func (r *OverviewRow) UnpricedLines(withError bool) []string {
 	if len(r.Unpriced) > 0 {
-		return r.Unpriced
+		return singleLines(r.Unpriced)
 	}
 	return failureLines(r, withError)
 }

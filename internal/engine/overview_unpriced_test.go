@@ -279,3 +279,28 @@ func TestCarbonFailureIsNotAPricingFailure(t *testing.T) {
 	assert.False(t, row.ProjectedPricingFailed)
 	assert.Equal(t, []string{"Declined by money: no a"}, row.Unpriced)
 }
+
+func TestUnpricedLinesStayOnOneLineEach(t *testing.T) {
+	t.Parallel()
+
+	want := []string{"A pricing plugin call failed: aws-ce: boom", "kubernetes: unsupported region"}
+	failed := OverviewRow{
+		PricingFailure:  &PluginFailure{Plugin: "aws-ce", Error: "boom"},
+		FailureDeclines: []string{"kubernetes: unsupported\nregion"},
+	}
+	assert.Equal(t, want, failed.UnpricedLines(true))
+	assert.Equal(t, "kubernetes: unsupported\nregion", failed.FailureDeclines[0], "row state is unchanged")
+
+	declined := OverviewRow{Unpriced: []string{"kubernetes: unsupported\nregion"}}
+	assert.Equal(t, want[1:], declined.UnpricedLines(true))
+}
+
+func TestPluginFailureKeepsAnExplicitUnknownCode(t *testing.T) {
+	t.Parallel()
+
+	err := fmt.Errorf("plugin call failed: %w", status.Error(codes.Unknown, "backend failed"))
+	failure := pluginFailure([]ErrorDetail{{PluginName: "aws-ce", Error: err}})
+
+	require.NotNil(t, failure)
+	assert.Equal(t, "Unknown", failure.Code)
+}
