@@ -277,14 +277,18 @@ func outsideVendorAnomaly(rec Recommendation, asOf time.Time) Anomaly {
 }
 
 // HasPercentDrift reports whether PercentDrift is defined for this row. A
-// robust-median row with a zero median and a vendor row with a zero expected
-// cost have no percent: their JSON leaves percentDrift out, and renderers
-// show that no value exists instead of a computed zero.
+// robust-median row with a zero median and a vendor row whose expected cost
+// is not above zero have no percent: their JSON leaves percentDrift out, and
+// renderers show that no value exists instead of a computed zero.
 func (a Anomaly) HasPercentDrift() bool {
-	if a.Baseline != 0 {
+	switch a.Method {
+	case AnomalyMethodVendor:
+		return a.Baseline > 0
+	case AnomalyMethodRobustMedian:
+		return a.Baseline != 0
+	default:
 		return true
 	}
-	return a.Method != AnomalyMethodRobustMedian && a.Method != AnomalyMethodVendor
 }
 
 // MethodLabel is the method as the table and the web page name it: the

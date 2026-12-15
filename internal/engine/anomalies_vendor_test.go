@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -318,4 +319,40 @@ func TestSelectAnomalies_VendorLocatedOnceAgainstTheStack(t *testing.T) {
 	assert.Empty(t, report.Anomalies, "the filtered row must not take the anomaly")
 	require.Len(t, report.OutsideStack, 1)
 	assert.Equal(t, vendorDBCloud, report.OutsideStack[0].Vendor.ResourceID)
+}
+
+// TestSelectAnomalies_VendorNegativeExpectedHasNoPercent pins FR-003: the
+// percent exists only when the expected cost is above zero, so a credit
+// shows no percent rather than a computed +0.0%.
+func TestSelectAnomalies_VendorNegativeExpectedHasNoPercent(t *testing.T) {
+	t.Parallel()
+
+	report := SelectAnomalies(vendorStackRows(), nil, vendorInput(vendorRec("anom-1", vendorDBURN, -40, 80)))
+
+	require.Len(t, report.Anomalies, 1)
+	got := report.Anomalies[0]
+	assert.InDelta(t, 120.0, got.Deviation, 1e-9)
+	assert.False(t, got.HasPercentDrift())
+	var buf bytes.Buffer
+	require.NoError(t, RenderAnomaliesAsTable(&buf, report))
+	assert.Regexp(t, `\+120\.00\s+n/a\s+USD`, buf.String())
+}
+
+// TestSelectAnomalies_OutsideStackTieBreaks pins the order of outside rows
+// with the same absolute deviation: by resource, then recommendation id.
+func TestSelectAnomalies_OutsideStackTieBreaks(t *testing.T) {
+	t.Parallel()
+
+	report := SelectAnomalies(vendorStackRows(), nil, vendorInput(
+		vendorRec("anom-b", "i-zeta", 10, 60),
+		vendorRec("anom-z", "i-alpha", 10, 60),
+		vendorRec("anom-a", "i-alpha", 60, 10),
+	))
+
+	require.Len(t, report.OutsideStack, 3)
+	got := make([]string, 0, 3)
+	for _, a := range report.OutsideStack {
+		got = append(got, a.Resource+"/"+a.Vendor.RecommendationID)
+	}
+	assert.Equal(t, []string{"i-alpha/anom-a", "i-alpha/anom-z", "i-zeta/anom-b"}, got)
 }
