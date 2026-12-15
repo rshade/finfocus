@@ -75,8 +75,10 @@ pulumi api -X GET "/api/stacks/<org>/<project>/<stack>/annotations/finfocus-cost
 The annotation lists every deployed resource (excluding synthetic
 `ExpansionSourceLive` split rows) by Pulumi URN, type, status, projected cost,
 and month-to-date cost, along with UTC timestamps, `finfocusVersion`,
-`stackUpdateVersion`, `usageProfile`, `hoursPerMonth`, `currency`, `mtdPeriod`,
-`totals`, and `coverage`. Error message text, cloud provider `resourceId`
+`stackUpdateVersion`, `usageProfile`, `projectedBasis`, `hoursPerMonth`,
+`currency`, `mtdPeriod`, `totals`, and `coverage`. Each priced resource also
+includes its `projectedBasis`, `list` or `billed`, as chosen with `--basis` or
+`cost.projected.basis`. Error message text, cloud provider `resourceId`
 values, resource properties, property diffs, recommendations, warnings, source
 locations, and credentials are never published.
 

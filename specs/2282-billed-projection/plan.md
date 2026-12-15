@@ -87,8 +87,25 @@ docs/src/content/docs/                    # later: user docs for --basis
 
 ## Slice boundary
 
-This pull request implements User Story 1 only. Stories 2 through 4 stay
-specified and unbuilt. `#2479` stays open.
+User Story 1 shipped in #2528. This branch implements Stories 2 through 4
+in core: the basis choice, selection, Overview and push, labels, and the
+commitment join. T013 (aws-ce billed provenance, commitment ids, and
+`GetContractCommitments`) is a plugin repository change and stays open, so
+`#2479` stays open until it lands.
+
+Source for this slice:
+
+```text
+internal/config/projected_basis.go        # setting and parser
+internal/proto/actual_commitments.go      # bucket commitment ids
+internal/engine/billed_basis.go           # rate, eligibility, diff selection
+internal/engine/commitments.go            # GetContractCommitments join
+internal/engine/overview_basis.go         # Overview rule
+internal/engine/basis_display.go          # every label
+internal/cli/projected_basis.go           # --basis and resolution
+internal/writers/                          # projectedBasis in push
+internal/webui/handlers_forecast.go       # Forecast display strings
+```
 
 ## Complexity Tracking
 

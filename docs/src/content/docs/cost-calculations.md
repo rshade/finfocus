@@ -57,6 +57,47 @@ the plugin returns. It doesn't invent a development discount. Measured
 commands (`cost actual`, `cost history collect`, and a historical cluster
 window) don't send the hint. Projected JSON names it as `finfocus.profile`.
 
+### Projected basis
+
+A projected amount comes from list price unless you choose the billed basis
+with `--basis billed` or `cost.projected.basis`. `cost projected`,
+`cost forecast`, `overview`, `cost push`, and `finfocus --web` accept it.
+The billed basis reads one bill per qualifying resource, so it stays off by
+default.
+
+With the billed basis, a resource takes its billed rate when all of these
+hold:
+
+- It already exists and the plan leaves it unchanged, or the update keeps
+  the same cloud identifier and the same list price on both sides. A
+  deleted resource's before side also qualifies.
+- A plugin returns at least 2 complete billed days in the 14 whole UTC days
+  before today. Days the provider still marks estimated, and today, don't
+  count.
+- Those days share one currency.
+
+The rate is the mean of those days, scaled to a 730-hour month. A new
+resource, a replacement, and an update whose list price changes keep list
+price, because the bill can't say whether a discount applies to the new
+configuration. A resource that no plugin can list-price still takes its billed
+rate.
+
+In JSON, each projected row includes `basis` (`list` or `billed`), and a
+billed row adds `billedWindow` and any `commitments` the bill reported.
+Table and terminal output tag a billed amount `billed`, and the detail view
+shows its window. When a total adds both bases, its note says so.
+When a billed rate depends on a commitment, the row says the rate may
+change when the commitment ends, and it warns when the plugin reports an
+end date within 90 days.
+
+A failed bill lookup keeps list price, lists the failure under billed rate
+notes (`basisErrors` in JSON), and doesn't change the exit code. The
+Overview totals count those resources, and `cost forecast` lists each one
+under its warnings. Overview
+drift compares month-to-date spend with the projected amount the row shows,
+so under the billed basis it measures change against the recent bill.
+`cost anomalies` always uses list price.
+
 ### Resource Classification
 
 Resources are classified by type and provider:

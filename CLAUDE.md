@@ -1089,6 +1089,20 @@ Diff, forecast, and history:
 
 - Projected diff collapses replacement steps sharing a URN into one `update`
   (`collapseReplacements`).
+- Billed basis (`specs/2282-billed-projection/`, `contracts/projected-basis.md`):
+  opt-in through `--basis billed` or `cost.projected.basis`, read only by a
+  command that declares `--basis` (`resolveProjectedBasis`); any other
+  command, including `cost anomalies`, is list whatever the config says.
+  Selection runs in `GetProjectedCostDiff` (`applyDiffBasis`) and in Overview
+  enrichment (`applyOverviewBasis`), never in `GetProjectedCost`: basis
+  fields go on copies, so the projected cache, estimates, history, and the
+  policy pack stay list price. A replacement is detected by a missing or
+  different forward cloud id, because `collapseReplacements` turns it into
+  an `update`. A failed bill lookup goes to `BasisErrors` /
+  `OverviewRow.BasisError`, never `Errors`, so it marks nothing failed and
+  keeps the exit code. Labels come only from `internal/engine/basis_display.go`.
+  Bucket provenance and commitment ids ride on `DailyObservation`; the
+  `daily_observations` cache filter is v2 for that.
 - `cost forecast` does not change `cost projected` totals. A blank currency is
   USD.
 - Cost history (`internal/history`): files are

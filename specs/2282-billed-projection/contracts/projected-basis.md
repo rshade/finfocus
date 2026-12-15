@@ -1,21 +1,79 @@
-# Contract: Projected basis (later slice)
+# Contract: Projected basis
 
-Not implemented in the identity pull request. Named here so the web hook
-calls the same Go methods as the CLI.
+The choice is `--basis list|billed`, then `cost.projected.basis`, then
+`list` (`resolveProjectedBasis` in `internal/cli/projected_basis.go`). Only
+commands that declare `--basis` read it: `cost projected`, `cost forecast`,
+`overview`, `cost push`, and the root command for `--web`. Every other
+command, including `cost anomalies`, projects list price whatever the
+config says. A value other than `list` or `billed` exits 2 before state
+loads, and `config validate` reports a saved one.
 
-| Surface | Method |
+| Surface | Go method |
 | --- | --- |
-| `cost projected` and Forecast | `(*engine.Engine).GetProjectedCostDiff` |
-| Overview projected amounts | the overview row builder that already reads that diff |
-| `cost push` and the dashboard push | `OverviewPipeline.PriceDeployedRows` |
+| `cost projected`, `cost forecast`, web Forecast | `(*engine.Engine).GetProjectedCostDiff` |
+| `overview`, web Overview, Overview totals | `engine.EnrichOverviewRows` (each row through `applyOverviewBasis`) |
+| `cost push`, dashboard push | `OverviewPipeline.PriceDeployedRows` |
+| Basis on an engine | `(*engine.Engine).WithProjectedBasis` |
 
-The choice is `--basis list|billed`, default `list`. Web handlers pass that
-choice through. They do not compute a rate.
+Web handlers read the rows and strings those methods return. They compute
+no rate and no label.
 
-JSON adds a basis on each projected row (`list` or `billed`) and the billed
-window when the basis is `billed`. A mixed total includes a sentence that
-the bases differ. The table, terminal UI, Forecast, and Overview show those
-same strings.
+## Rate
+
+The 14 whole UTC days before today. Buckets the plugin marks estimated, and
+buckets dated today or later, do not count. At least 2 distinct days in one
+currency. The rate is the mean day times 730 / 24. The lookup asks the
+actual-cost plugins with `SkipStateEstimate` and per-day observations, so a
+state estimate never becomes a bill.
+
+## Eligibility
+
+| Row | Basis |
+| --- | --- |
+| `same` with a forward cloud id | billed |
+| `update` with the same forward and prior id and equal list prices, both priced | billed on both sides; change 0 |
+| `delete` | before side billed, found by the prior id |
+| `create`, replacement, price-moving `update` | list |
+| list lookup failed (an error other than `NO_COST_DATA`) | list; no bill is read |
+| `same` with no list price (`NO_COST_DATA`) | billed alone when the bill exists |
+
+Overview applies the same rule to Active rows and to price-stable Updating
+rows. A failed bill lookup keeps list price, or leaves an unpriced row
+unpriced, and is reported apart from pricing errors: `DiffResult.BasisErrors`
+(JSON `basisErrors`, table `BILLED RATE NOTES`) and `OverviewRow.BasisError`.
+The list-price copy it kept carries `CostResult.BilledRateFailed`
+(`json:"-"`), so `cost forecast`, which reads only the costs, lists it under
+its warnings (`BilledRateWarning`).
+It never marks the row failed or changes the exit code.
+
+## Commitments
+
+A bucket names its commitments through `commitment_discount_id` and the
+`ContractCommitmentId` entries of `contract_applied`. End dates come from
+`SupplementalDatasetService.GetContractCommitments`, asked once per engine
+and only of plugins that advertise `contract_commitments`. An end within
+90 days sets `endsSoon`. No end date is invented.
+
+## Output
+
+| Field | Where |
+| --- | --- |
+| `basis`, `billedWindow{from,to,days}`, `commitments[{id,endsAt,endsSoon}]` | each projected cost in JSON and NDJSON |
+| `finfocus.basis`, `finfocus.basisNote`, `finfocus.basisErrors` | `cost projected` JSON |
+| `basis`, `basisNote` | `cost forecast` JSON and web Forecast `display` |
+| `display.basis`, `display.basisNote`, `basisError` | `overview` JSON rows |
+| `basisDisplay`, `basisNote`, `basisTag` | `OverviewRowResult` (TUI detail, web Overview; `basisTag` marks the projected cell) |
+| `projectedBasis` | push publication, annotation, and each priced resource |
+
+The strings come from one builder each in `internal/engine/basis_display.go`:
+`BasisDisplay`, `CommitmentNote`, `BasisMixNote` (also in
+`OverviewTotals.Display().Notes`, with the count of failed bill lookups),
+`BasisChoiceDisplay`, `ShownBasis`, and `BilledTag`.
+A table or chart line marks a billed amount; an unmarked amount is list
+price, so a list-basis table is unchanged.
+
+Overview drift compares month-to-date spend with the projected amount the
+row shows, so `Delta = Extrapolated - Projected` holds under either basis.
 
 `GetProjectedCost` does not take a basis. Estimates, history, the policy
-pack, and the projected cache keep calling it.
+pack, and the projected cache keep calling it and stay list price.
