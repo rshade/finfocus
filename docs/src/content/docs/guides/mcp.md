@@ -434,7 +434,7 @@ tools map to built-in tools as follows:
 | `validate_plugin` / `health_check`   | `finfocus-plugin-validate`                                                        |
 | `get_recommendations`                | `finfocus-cost-recommendations`                                                   |
 | `track_budget`                       | `budgets` in `finfocus-overview` JSON, or `finfocus-cost-projected` with `exit-on-threshold` |
-| `detect_anomalies`                   | `finfocus-cost-anomalies` (`method: drift` rows, or `method: robust-median` day-spike rows when a stored daily series qualifies)               |
+| `detect_anomalies`                   | `finfocus-cost-anomalies` (`method: drift` rows, `method: robust-median` day-spike rows when a stored daily series qualifies, or `method: vendor` rows a plugin reports) |
 | `forecast_costs`                     | `finfocus-cost-forecast`                                                          |
 
 `finfocus-cost-anomalies` returns the same rows as the command. A `method`
@@ -448,6 +448,16 @@ the 3.5 cutoff is a config key. A flat series (MAD of 0) emits no statistical
 row, so the drift row remains: that hole is documented rather than covered by a
 second threshold. Missing days are gaps, never zeros, and currencies are never
 pooled into one median.
+
+A `vendor` row is an anomaly a plugin's vendor detected, read from an
+`ANOMALY` recommendation with its typed detail. Its `baseline` and `observed`
+are the vendor's expected and observed totals over the vendor's window, and the
+vendor's own deviation is under `vendor` in its own unit, never money. A
+resource is listed once: a `robust-median` row wins, then the strongest vendor
+anomaly, then the `drift` row, and vendor anomalies that weren't listed stay in
+`alsoFlagged`. Vendor anomalies that name no resource of the stack are in
+`outsideStack`. When a plugin's recommendations call fails, the tool still
+returns FinFocus's own rows with `vendor.unavailable` set.
 
 ## Documentation from Context7
 

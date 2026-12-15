@@ -7,7 +7,8 @@ description: List resources whose month-to-date run-rate has diverged from the p
 enough daily actuals stored, its most recent complete day is scored against its own
 recent days (`method: robust-median`). When it doesn't, the overview's drift
 warnings stand (`method: drift`): a row appears when a resource's extrapolated
-monthly run-rate differs from its projected monthly cost by more than 10%. An
+monthly run-rate differs from its projected monthly cost by more than 10%. A
+plugin whose vendor detects anomalies adds its own rows (`method: vendor`). An
 agent or a person gets the short list instead of reading every overview row.
 
 The command runs the same pricing pipeline as `finfocus overview`, so it's as
@@ -87,21 +88,28 @@ A robust-median row carries the baseline window instead of a projected month:
 | Field | Meaning |
 | --- | --- |
 | `resource` | Resource URN |
-| `baseline` | `drift`: projected monthly cost, normalized to the calendar month. `robust-median`: the median daily cost of the days before the observation |
-| `observed` | `drift`: run-rate extrapolated to a full month, not the month-to-date spend. `robust-median`: the most recent complete UTC day's amount |
+| `baseline` | `drift`: projected monthly cost, normalized to the calendar month. `robust-median`: the median daily cost of the days before the observation. `vendor`: the vendor's expected cost over its window |
+| `observed` | `drift`: run-rate extrapolated to a full month, not the month-to-date spend. `robust-median`: the most recent complete UTC day's amount. `vendor`: the vendor's observed cost over its window |
 | `deviation` | `observed` minus `baseline` |
-| `percentDrift` | `deviation` as a percentage of `baseline`. Omitted when a robust-median row's median is 0, because the percentage is undefined then |
+| `percentDrift` | `deviation` as a percentage of `baseline`. Omitted when a robust-median row's median is 0 or a vendor row's expected cost is 0, because the percentage is undefined then |
 | `severity` | Always `warning`: a row exists only past a documented cutoff |
-| `method` | `drift` or `robust-median` |
-| `currency` | Currency of the actual cost, or of the daily series |
+| `method` | `drift`, `robust-median`, or `vendor` |
+| `currency` | Currency of the actual cost, of the daily series, or of the vendor's figures (USD when the plugin sends none) |
 | `baselineWindow` | `robust-median` only: the first and last day inside the median |
+| `source` | `vendor` only: the source the plugin reported |
+| `vendor` | `vendor` only: the vendor's own detail (see [The vendor method](#the-vendor-method)) |
+| `alsoFlagged` | Vendor anomalies for the same resource that weren't listed, each a full `vendor` row |
+
+Two report-level fields appear only when vendor anomalies need them:
+`outsideStack` lists vendor anomalies that name no resource of the stack, and
+`vendor` explains vendor anomalies that couldn't be listed.
 
 Rows are ordered by absolute deviation, largest first, then by URN. NDJSON
 prints one anomaly per line and nothing when the list is empty. The table
 prints a `N of M resources` line and never a total, because rows can be in
 different currencies. Its `DRIFT %` column shows `n/a` for a robust-median row
-whose median is 0, because that percentage is undefined. The web page marks the
-same rows `n/a`.
+whose median is 0, or a vendor row whose expected cost is 0, because that
+percentage is undefined. The web page marks the same rows `n/a`.
 
 ## The robust-median method
 
@@ -152,6 +160,78 @@ Two things stay silent by design:
 
 <a id="what-is-not-an-anomaly"></a>
 
+## The vendor method
+
+Some plugins read anomalies a FinOps vendor has already detected and send each
+one as an `ANOMALY` recommendation with a typed anomaly detail. The command
+asks the installed plugins for recommendations about the resources it lists,
+the same question `finfocus cost recommendations` asks. It doesn't run the
+recommendation scorer, and a dismissed recommendation is still listed,
+because a dismissal hides advice, not a spike.
+
+An anomaly is listed when its detail has a window start and both an expected
+and an observed cost:
+
+- `baseline` is the expected cost and `observed` is the observed cost, both
+  totals over the vendor's window, so they aren't monthly or daily figures.
+- `period` is the vendor's window. An anomaly that is still going on has no
+  end, so its period ends at the time of the run and `vendor.ongoing` is
+  `true`. The table prints `ongoing` as the end.
+- `deviation` is `observed` minus `baseline` in the row's currency. The
+  vendor's own deviation is kept as `vendor.deviation` in its own
+  `vendor.deviationUnit` (such as `stddev`, `percent`, or `score`) and is never
+  read as money.
+- `vendor` also carries the recommendation id, the resource id the plugin
+  sent, `detectedAt`, `detectionMethod`, `anomalyType`, `metric`, and the
+  `dimensions` the anomaly is scoped by.
+
+`ANOMALY` recommendations without the detail, or without a window start, are
+counted in `vendor.skippedNoDetail`. Those without both costs are counted in
+`vendor.skippedMissingCost`. The table prints one line for each count.
+
+### One row per resource
+
+A resource matches a vendor anomaly when the plugin's resource id is the URN
+or a cloud id the stack records, the same match `cost recommendations` uses.
+Each resource is listed once, chosen in this order:
+
+1. A `robust-median` row, because it scores the resource's own days.
+2. The vendor anomaly with the largest absolute deviation. Ties go to the
+   lower currency code, then the lower recommendation id.
+3. The `drift` row.
+
+Vendor anomalies for that resource that weren't listed stay on the listed row
+in `alsoFlagged`, strongest first, so nothing the vendor reported is hidden. A
+resource whose cost lookup failed or that a preview deletes has no drift or
+robust-median row, but its vendor anomaly is still listed, since the figures
+are the vendor's own.
+
+When a vendor row or an `alsoFlagged` mark is listed, the table adds a
+`METHOD` column after `TYPE`: `drift`, `robust-median`, or `vendor (<source>)`,
+followed by `+vendor` on a row that carries `alsoFlagged`. A `PERIOD` column
+follows it, as `start..end` dates, ending in `ongoing` for a vendor window the
+vendor hasn't closed. Without either, the table has the columns it always
+had.
+
+### Outside this stack
+
+A vendor anomaly scoped only by billing dimensions, or one whose resource the
+stack doesn't hold, goes to `outsideStack`. Its `scope` is `outside-stack`,
+its `resource` is the id the plugin sent (empty for a dimension-scoped one),
+and it never counts toward `considered`. The table prints these rows after the
+count line under `Vendor anomalies outside this stack`, with a `SCOPE` column
+holding the resource id or the sorted `key=value` dimensions. NDJSON prints
+them after the per-resource rows. A resource that `--filter` removed isn't
+outside the stack: its vendor anomalies are dropped, and the plugins aren't
+asked about it.
+
+### When a plugin fails
+
+A failed recommendations call never fails the command. FinFocus still lists
+its own rows, sets `vendor.unavailable` in JSON, prints one line in the table,
+and writes one warning on stderr. The plugin's error goes to the log, not to
+the output. The exit code doesn't change.
+
 ## What isn't an anomaly
 
 The overview already leaves drift unset for these, and so does this command:
@@ -165,7 +245,9 @@ The overview already leaves drift unset for these, and so does this command:
   drift row stands, and if drift didn't fire either, it gets no row.
 
 A resource whose cost lookup failed is also left out, even if drift data is
-present. An empty stack exits 0 with an empty list.
+present. An empty stack exits 0 with an empty list. These rules cover the
+drift and robust-median methods: a vendor anomaly for such a resource is still
+listed.
 
 ## Exit codes
 

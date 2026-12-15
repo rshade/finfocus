@@ -15,7 +15,8 @@ List resources whose month-to-date run-rate diverged from the projection
 
 ```text
 List the overview drift warnings as rows, plus robust-median rows when the
-stack's stored daily actuals mark the latest complete day as a spike.
+stack's stored daily actuals mark the latest complete day as a spike, plus
+the anomalies a plugin's vendor reported.
 
 Drift rows are resources whose extrapolated monthly run-rate differs from
 their projected monthly cost by more than 10%. The thresholds and the skips
@@ -40,6 +41,29 @@ used, because the daily store is already a rolling history of that stack.
 The default cost window (the current month, which the drift comparison
 needs) never truncates it, so the method works as soon as the store holds
 fifteen days of one currency.
+
+Plugins that report cost anomalies send them as ANOMALY recommendations.
+Each one with the typed anomaly detail and both its expected and observed
+cost is listed with method "vendor": baseline is the vendor's expected cost
+and observed its observed cost, both totals over the vendor's window (period;
+an ongoing window ends at the time of the run), and deviation is their
+difference in the row's currency. The vendor's own deviation, in its own unit
+(stddev, percent, or score), is kept under vendor in JSON. Recommendations
+without the detail, or without both costs, are counted, not listed. Only the
+resources the rows list are asked about, so --filter narrows them too.
+
+A resource is listed once: a robust-median row wins, then the strongest
+vendor anomaly (the largest absolute deviation), then the drift row. Vendor
+anomalies that are not listed stay on the listed row under alsoFlagged, and
+the table's METHOD column marks that row "+vendor". The METHOD and PERIOD
+columns appear only when a vendor row or such a mark is listed; PERIOD ends
+in "ongoing" for a vendor window that is still open. Vendor anomalies
+that name no resource of the stack (scoped by billing dimensions, or a
+resource the stack does not hold) are listed after the table under "Vendor
+anomalies outside this stack" and under outsideStack in JSON; they never
+count toward considered. When a plugin's recommendations call fails, the
+command still lists FinFocus's own anomalies, prints one warning on stderr,
+sets vendor.unavailable in JSON, and exits 0.
 
 Drift baseline is the projected monthly cost normalized to the calendar
 month, and drift observed is the extrapolated monthly run-rate, not the raw

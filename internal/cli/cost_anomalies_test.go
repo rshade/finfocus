@@ -105,7 +105,7 @@ func TestCostAnomalies_JSONMatchesSharedFunction(t *testing.T) {
 	require.NoError(t, err)
 
 	var want bytes.Buffer
-	require.NoError(t, engine.RenderAnomaliesAsJSON(&want, engine.SelectAnomalies(rows, nil)))
+	require.NoError(t, engine.RenderAnomaliesAsJSON(&want, engine.SelectAnomalies(rows, nil, nil)))
 	assert.JSONEq(t, want.String(), out)
 
 	var decoded engine.AnomalyReport
