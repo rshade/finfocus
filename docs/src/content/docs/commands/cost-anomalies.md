@@ -101,7 +101,7 @@ A robust-median row carries the baseline window instead of a projected month:
 | `alsoFlagged` | Vendor anomalies for the same resource that weren't listed, each a full `vendor` row |
 
 Two report-level fields appear only when vendor anomalies need them:
-`outsideStack` lists vendor anomalies that don't name a resource of the stack, and
+`outsideStack` lists vendor anomalies without a resource in the stack, and
 `vendor` explains vendor anomalies that couldn't be listed.
 
 Rows are ordered by absolute deviation, largest first, then by URN. NDJSON

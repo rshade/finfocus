@@ -455,7 +455,7 @@ are the vendor's expected and observed totals over the vendor's window, and the
 vendor's own deviation is under `vendor` in its own unit, never money. Each
 resource gets one row, in this order of preference: `robust-median`, the
 strongest vendor anomaly, `drift`. Vendor anomalies that weren't listed stay in
-`alsoFlagged`. Vendor anomalies that don't name a resource of the stack are in
+`alsoFlagged`, and those without a resource in the stack are in
 `outsideStack`. When a plugin's recommendations call fails, the tool still
 returns FinFocus's own rows with `vendor.unavailable` set.
 
