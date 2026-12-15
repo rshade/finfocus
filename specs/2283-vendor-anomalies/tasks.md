@@ -116,7 +116,7 @@ JSON for the same input; the view renders both tables from server text.
 - [X] T032 [US4] Implement the method column, the outside table, and the notes in internal/webui/static/views/anomalies.js (run the frontend tests under `ulimit -v` and `timeout`)
 - [X] T033 [US4] Update `GET /api/overview/anomalies` and the Anomalies view description in docs/src/content/docs/reference/web-ui.md (`vendor` method, `outsideStack`, `vendor`, `notes`, `showMethod`, new display fields; the endpoint now asks plugins for recommendations through the cache and still prices nothing)
 - [X] T034 [US4] Render `#/anomalies` with Playwright from `../finfocus-demo` (unchanged empty state) and with a `page.route` stub of `/api/overview/anomalies` holding vendor, also-flagged, and outside rows; compare with the spec's Web UI Fit and stop the server and browser afterward
-- [ ] T035 [US4] After the PR opens, file one UX-only `web-ui` follow-up issue (layout, rendering, interaction, copy, accessibility of the vendor rows, the outside table, and the notes; no engine, API, redaction, or data-shape work)
+- [X] T035 [US4] After the PR opens, file one UX-only `web-ui` follow-up issue (layout, rendering, interaction, copy, accessibility of the vendor rows, the outside table, and the notes; no engine, API, redaction, or data-shape work): #2538
 
 ---
 
