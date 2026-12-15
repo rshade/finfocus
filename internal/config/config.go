@@ -1352,8 +1352,27 @@ func (c *Config) getCostValue(parts []string) (any, error) {
 		return c.getCostBudgetsValue(parts[1:])
 	case "history":
 		return c.getCostHistoryValue(parts[1:])
+	case "projected":
+		return c.getCostProjectedValue(parts[1:])
 	default:
 		return nil, fmt.Errorf("unknown cost setting: %s", parts[0])
+	}
+}
+
+// getCostProjectedValue reads cost.projected. An unset basis reads as list,
+// its default; a saved value is returned as written, even when invalid.
+func (c *Config) getCostProjectedValue(parts []string) (any, error) {
+	if len(parts) == 0 {
+		return c.Cost.Projected, nil
+	}
+	switch strings.Join(parts, ".") {
+	case "basis":
+		if c.Cost.Projected.Basis == "" {
+			return string(ProjectedBasisList), nil
+		}
+		return c.Cost.Projected.Basis, nil
+	default:
+		return nil, fmt.Errorf("unknown cost.projected setting: %s", strings.Join(parts, "."))
 	}
 }
 

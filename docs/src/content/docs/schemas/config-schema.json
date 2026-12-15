@@ -9,6 +9,19 @@
       "type": "object",
       "description": "Cost management settings",
       "properties": {
+        "projected": {
+          "type": "object",
+          "description": "Projected cost settings",
+          "properties": {
+            "basis": {
+              "type": "string",
+              "enum": ["list", "billed"],
+              "default": "list",
+              "description": "Projected cost basis. billed projects an existing, unchanged resource from its complete billed days. --basis overrides it."
+            }
+          },
+          "additionalProperties": false
+        },
         "history": {
           "type": "object",
           "properties": {

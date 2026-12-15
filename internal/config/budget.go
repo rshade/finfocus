@@ -345,6 +345,9 @@ type CostConfig struct {
 	// workspace name in the history identity. It defaults to false.
 	Terraform TerraformCostConfig `yaml:"terraform" json:"terraform"`
 
+	// Projected holds projected-cost settings, such as the basis.
+	Projected ProjectedCostConfig `yaml:"projected,omitempty" json:"projected,omitzero"`
+
 	// Profile is the default usage profile for projected cost and recommendations.
 	// An omitted field means no preference. A present empty value is invalid.
 	// Accepted values are dev, prod, burst, and default.
@@ -401,6 +404,10 @@ func (c CostConfig) Validate() error {
 		if _, err := ParseRequiredUsageProfile(c.Profile); err != nil {
 			return fmt.Errorf("profile: %w", err)
 		}
+	}
+
+	if _, err := ParseProjectedBasis(c.Projected.Basis); err != nil {
+		return fmt.Errorf("projected.basis: %w", err)
 	}
 
 	return nil

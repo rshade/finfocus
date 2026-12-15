@@ -88,6 +88,13 @@ func KnownSettings() []Setting {
 		},
 		{Key: keyBudgetGlobalPeriod, Kind: KindEnum, Help: "Global budget period", Enum: []string{"monthly"}},
 		{
+			Key:  KeyProjectedBasis,
+			Kind: KindEnum,
+			Help: "Projected cost basis. billed projects an existing, unchanged resource from its complete " +
+				"billed days, which queries the bill for each one. --basis overrides this.",
+			Enum: []string{string(ProjectedBasisList), string(ProjectedBasisBilled)},
+		},
+		{
 			Key: keyPulumiCloudEnabled, Kind: KindEnum,
 			Help: "Import resource identity from Pulumi Cloud update history",
 			Enum: []string{cloudModeFalse, "auto", envBoolTrue},

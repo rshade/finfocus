@@ -443,6 +443,8 @@ func defaultValue(key string) any {
 		return DefaultBudgetPeriod
 	case keyPulumiCloudEnabled:
 		return cloudModeFalse
+	case KeyProjectedBasis:
+		return string(ProjectedBasisList)
 	case "scoring.enabled", "web.logs.enabled":
 		return false
 	case "scoring.identifier_mode":
