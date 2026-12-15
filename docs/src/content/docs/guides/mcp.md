@@ -452,10 +452,10 @@ pooled into one median.
 A `vendor` row is an anomaly a plugin's vendor detected, read from an
 `ANOMALY` recommendation with its typed detail. Its `baseline` and `observed`
 are the vendor's expected and observed totals over the vendor's window, and the
-vendor's own deviation is under `vendor` in its own unit, never money. A
-resource is listed once: a `robust-median` row wins, then the strongest vendor
-anomaly, then the `drift` row, and vendor anomalies that weren't listed stay in
-`alsoFlagged`. Vendor anomalies that name no resource of the stack are in
+vendor's own deviation is under `vendor` in its own unit, never money. Each
+resource gets one row, in this order of preference: `robust-median`, the
+strongest vendor anomaly, `drift`. Vendor anomalies that weren't listed stay in
+`alsoFlagged`. Vendor anomalies that don't name a resource of the stack are in
 `outsideStack`. When a plugin's recommendations call fails, the tool still
 returns FinFocus's own rows with `vendor.unavailable` set.
 

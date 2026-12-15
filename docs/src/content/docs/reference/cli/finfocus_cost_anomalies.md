@@ -52,8 +52,9 @@ difference in the row's currency. The vendor's own deviation, in its own unit
 without the detail, or without both costs, are counted, not listed. Only the
 resources the rows list are asked about, so --filter narrows them too.
 
-A resource is listed once: a robust-median row wins, then the strongest
-vendor anomaly (the largest absolute deviation), then the drift row. Vendor
+Each resource gets one row. A robust-median row comes first, then the
+strongest vendor anomaly (the largest absolute deviation), then the drift
+row. Vendor
 anomalies that are not listed stay on the listed row under alsoFlagged, and
 the table's METHOD column marks that row "+vendor". The METHOD and PERIOD
 columns appear only when a vendor row or such a mark is listed; PERIOD ends

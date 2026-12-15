@@ -91,7 +91,7 @@ A robust-median row carries the baseline window instead of a projected month:
 | `baseline` | `drift`: projected monthly cost, normalized to the calendar month. `robust-median`: the median daily cost of the days before the observation. `vendor`: the vendor's expected cost over its window |
 | `observed` | `drift`: run-rate extrapolated to a full month, not the month-to-date spend. `robust-median`: the most recent complete UTC day's amount. `vendor`: the vendor's observed cost over its window |
 | `deviation` | `observed` minus `baseline` |
-| `percentDrift` | `deviation` as a percentage of `baseline`. Omitted when a robust-median row's median is 0 or a vendor row's expected cost is 0, because the percentage is undefined then |
+| `percentDrift` | `deviation` as a percentage of `baseline`. Omitted when a `robust-median` row's median is 0 or a vendor row's expected cost is 0, because the percentage is undefined then |
 | `severity` | Always `warning`: a row exists only past a documented cutoff |
 | `method` | `drift`, `robust-median`, or `vendor` |
 | `currency` | Currency of the actual cost, of the daily series, or of the vendor's figures (USD when the plugin sends none) |
@@ -101,7 +101,7 @@ A robust-median row carries the baseline window instead of a projected month:
 | `alsoFlagged` | Vendor anomalies for the same resource that weren't listed, each a full `vendor` row |
 
 Two report-level fields appear only when vendor anomalies need them:
-`outsideStack` lists vendor anomalies that name no resource of the stack, and
+`outsideStack` lists vendor anomalies that don't name a resource of the stack, and
 `vendor` explains vendor anomalies that couldn't be listed.
 
 Rows are ordered by absolute deviation, largest first, then by URN. NDJSON
@@ -163,25 +163,26 @@ Two things stay silent by design:
 ## The vendor method
 
 Some plugins read anomalies a FinOps vendor has already detected and send each
-one as an `ANOMALY` recommendation with a typed anomaly detail. The command
-asks the installed plugins for recommendations about the resources it lists,
-the same question `finfocus cost recommendations` asks. It doesn't run the
-recommendation scorer, and a dismissed recommendation is still listed,
-because a dismissal hides advice, not a spike.
+one as an `ANOMALY` recommendation with a typed anomaly detail. For the
+resources it lists, the command sends the installed plugins the
+recommendations request that `finfocus cost recommendations` sends. It
+doesn't run the recommendation scorer. Dismissing a recommendation hides
+advice, and an anomaly reports spend that already happened: a dismissed
+anomaly is still listed.
 
 An anomaly is listed when its detail has a window start and both an expected
 and an observed cost:
 
 - `baseline` is the expected cost and `observed` is the observed cost, both
   totals over the vendor's window, so they aren't monthly or daily figures.
-- `period` is the vendor's window. An anomaly that is still going on has no
-  end, so its period ends at the time of the run and `vendor.ongoing` is
+- `period` is the vendor's window. An anomaly that's still going on has no
+  end. Its period then ends at the time of the run, and `vendor.ongoing` is
   `true`. The table prints `ongoing` as the end.
 - `deviation` is `observed` minus `baseline` in the row's currency. The
   vendor's own deviation is kept as `vendor.deviation` in its own
   `vendor.deviationUnit` (such as `stddev`, `percent`, or `score`) and is never
   read as money.
-- `vendor` also carries the recommendation id, the resource id the plugin
+- `vendor` also holds the recommendation id, the resource id the plugin
   sent, `detectedAt`, `detectionMethod`, `anomalyType`, `metric`, and the
   `dimensions` the anomaly is scoped by.
 
@@ -202,13 +203,13 @@ Each resource is listed once, chosen in this order:
 
 Vendor anomalies for that resource that weren't listed stay on the listed row
 in `alsoFlagged`, strongest first, so nothing the vendor reported is hidden. A
-resource whose cost lookup failed or that a preview deletes has no drift or
-robust-median row, but its vendor anomaly is still listed, since the figures
+resource whose cost lookup failed or that a preview deletes has no `drift` or
+`robust-median` row, but its vendor anomaly is still listed, since the figures
 are the vendor's own.
 
 When a vendor row or an `alsoFlagged` mark is listed, the table adds a
 `METHOD` column after `TYPE`: `drift`, `robust-median`, or `vendor (<source>)`,
-followed by `+vendor` on a row that carries `alsoFlagged`. A `PERIOD` column
+followed by `+vendor` on a row with `alsoFlagged`. A `PERIOD` column
 follows it, as `start..end` dates, ending in `ongoing` for a vendor window the
 vendor hasn't closed. Without either, the table has the columns it always
 had.
@@ -225,11 +226,11 @@ them after the per-resource rows. A resource that `--filter` removed isn't
 outside the stack: its vendor anomalies are dropped, and the plugins aren't
 asked about it.
 
-### When a plugin fails
+### Plugin failures
 
 A failed recommendations call never fails the command. FinFocus still lists
-its own rows, sets `vendor.unavailable` in JSON, prints one line in the table,
-and writes one warning on stderr. The plugin's error goes to the log, not to
+its own rows and reports the failure in each output: `vendor.unavailable` in
+JSON, a note line in the table, and one warning on stderr. The plugin's error goes to the log, not to
 the output. The exit code doesn't change.
 
 ## What isn't an anomaly
@@ -245,9 +246,9 @@ The overview already leaves drift unset for these, and so does this command:
   drift row stands, and if drift didn't fire either, it gets no row.
 
 A resource whose cost lookup failed is also left out, even if drift data is
-present. An empty stack exits 0 with an empty list. These rules cover the
-drift and robust-median methods: a vendor anomaly for such a resource is still
-listed.
+present. An empty stack exits 0 with an empty list. These rules apply to the
+`drift` and `robust-median` methods. A vendor anomaly for such a resource is
+still listed.
 
 ## Exit codes
 
