@@ -143,8 +143,13 @@ func TestBuildAnomalyDisplay_Vendor(t *testing.T) {
 		ongoing := vendorRow
 		ongoing.Vendor = &engine.VendorAnomalyDetail{Ongoing: true}
 		ongoing.Period.End = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
-		assert.Equal(t, "Dec 1 – ongoing", BuildAnomalyDisplay(ongoing, false).Period)
+		assert.Equal(t, "Dec 1, 2026 – ongoing", BuildAnomalyDisplay(ongoing, false).Period)
 		assert.Equal(t, "Dec 1 – Dec 3, 2026", BuildAnomalyDisplay(vendorRow, false).Period)
+
+		lastYear := ongoing
+		lastYear.Period.Start = time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC)
+		assert.Equal(t, "Dec 1, 2025 – ongoing", BuildAnomalyDisplay(lastYear, false).Period,
+			"an ongoing window names its start year, as the CLI does")
 	})
 
 	t.Run("a zero expected cost has no percent", func(t *testing.T) {

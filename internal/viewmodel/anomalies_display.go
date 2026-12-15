@@ -113,7 +113,7 @@ func anomalyPeriod(a engine.Anomaly) string {
 		return ""
 	}
 	if a.Vendor != nil && a.Vendor.Ongoing {
-		return p.Start.Format(anomalyDateLayout) + anomalyPeriodJoiner + engine.AnomalyPeriodOngoing
+		return p.Start.Format(anomalyDateYearLayout) + anomalyPeriodJoiner + engine.AnomalyPeriodOngoing
 	}
 	if p.Start.Year() == p.End.Year() {
 		return p.Start.Format(anomalyDateLayout) + anomalyPeriodJoiner + p.End.Format(anomalyDateYearLayout)

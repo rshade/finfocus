@@ -33,8 +33,8 @@ recommendations through the recommendation cache; it prices nothing.
 Each `AnomalyRow.display` gains `method` (`omitempty`, set on every row only
 when `showMethod` is true: for example `vendor (flexera)`,
 `robust-median +vendor`), `scope` (outside rows only: resource id or
-dimensions), and `period` reads `Dec 1 – ongoing` for an ongoing window.
-`drift` is `n/a` for a vendor row whose baseline is 0.
+dimensions), and `period` reads `Dec 1, 2026 – ongoing` for an ongoing window.
+`drift` is `n/a` for a vendor row whose baseline is not above 0.
 
 Removing `summary`, `status`, `notes`, `showMethod`, and every `display` object
 leaves exactly the CLI JSON for the same input (SC-005).

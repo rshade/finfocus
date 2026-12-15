@@ -215,7 +215,7 @@ test('anomalies view builds nodes from text only and formats nothing itself', as
 
 const vendorAnomaly = (overrides = {}) => anomaly({
   resource: 'urn::db', type: 'aws:rds/instance:Instance', method: 'vendor', source: 'flexera',
-  display: { baseline: '$40.00', observed: '$120.00', deviation: '+$80.00', drift: 'n/a', period: 'Dec 1 – ongoing', method: 'vendor (flexera)' },
+  display: { baseline: '$40.00', observed: '$120.00', deviation: '+$80.00', drift: 'n/a', period: 'Dec 1, 2026 – ongoing', method: 'vendor (flexera)' },
   ...overrides,
 });
 const outside = (overrides = {}) => anomaly({
@@ -232,7 +232,7 @@ test('anomalies method column appears only when the server says so', async () =>
   assert.deepEqual(main.querySelectorAll('th').map(h => h.textContent),
     ['Resource', 'Type', 'Method', 'Period', 'Baseline', 'Observed', 'Deviation', 'Drift %', 'Currency']);
   const rows = main.querySelectorAll('tbody')[0].querySelectorAll('tr');
-  assert.deepEqual(cells(rows[1]), ['urn::db', 'aws:rds/instance:Instance', 'vendor (flexera)', 'Dec 1 – ongoing', '$40.00', '$120.00', '+$80.00', 'n/a', 'USD']);
+  assert.deepEqual(cells(rows[1]), ['urn::db', 'aws:rds/instance:Instance', 'vendor (flexera)', 'Dec 1, 2026 – ongoing', '$40.00', '$120.00', '+$80.00', 'n/a', 'USD']);
   assert.equal(cells(rows[0])[2], 'drift');
 
   t.stream.emit('ready', {});
