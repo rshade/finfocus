@@ -138,6 +138,22 @@ test('anomalies failure shows an alert and does not keep the old table as curren
   t.mounted.unmount();
 });
 
+test('anomalies failure also clears the outside-stack table', async () => {
+  for (const status of [500, 503]) {
+    const t = await setup();
+    t.calls[0].resolve({ ...page([]), outsideStack: [outside()] });
+    await flush();
+    assert.equal(t.container.querySelectorAll('.table-wrap')[1].hidden, false);
+    t.stream.emit('ready', {});
+    t.calls[1].reject(Object.assign(new Error('overview anomalies unavailable'), { status }));
+    await flush();
+    const outsideWrap = t.container.querySelectorAll('.table-wrap')[1];
+    assert.equal(outsideWrap.hidden, true, `a ${status} hides the outside table`);
+    assert.equal(outsideWrap.querySelectorAll('caption').length, 0, `a ${status} drops the outside rows`);
+    t.mounted.unmount();
+  }
+});
+
 test('anomalies refresh on ready and on a ready snapshot only', async () => {
   const t = await setup();
   t.calls[0].resolve(page([]));

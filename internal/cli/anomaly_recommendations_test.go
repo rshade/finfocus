@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sort"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 
+	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/ingest"
 	"github.com/rshade/finfocus/internal/pluginhost"
@@ -26,16 +28,17 @@ const (
 )
 
 // anomalyRecommendationClient answers GetRecommendations with fixed
-// recommendations and records the resources each call asked about.
+// recommendations and records the resources and excluded ids each call sent.
 type anomalyRecommendationClient struct {
 	proto.CostSourceClient
 
 	recommendations []*proto.Recommendation
 	err             error
 
-	mu    sync.Mutex
-	asked []string
-	calls int
+	mu       sync.Mutex
+	asked    []string
+	excluded []string
+	calls    int
 }
 
 func (c *anomalyRecommendationClient) GetRecommendations(
@@ -49,6 +52,7 @@ func (c *anomalyRecommendationClient) GetRecommendations(
 	for _, resource := range req.TargetResources {
 		c.asked = append(c.asked, resource.ID)
 	}
+	c.excluded = append(c.excluded, req.ExcludedRecommendationIDs...)
 	if c.err != nil {
 		return nil, c.err
 	}
@@ -102,9 +106,17 @@ func anomalyRecsDescriptors() []engine.ResourceDescriptor {
 	}
 }
 
-func anomalyRecsEngine(client *anomalyRecommendationClient) (*engine.Engine, []*pluginhost.Client) {
+// anomalyRecsEngine builds an engine over the fake client with an empty
+// dismissal store in the test's own directory. Without one the engine loads,
+// and can rewrite, the dismissal file of the user running the tests.
+func anomalyRecsEngine(
+	t *testing.T, client *anomalyRecommendationClient,
+) (*engine.Engine, *config.DismissalStore, []*pluginhost.Client) {
+	t.Helper()
+	store, err := config.NewDismissalStore(filepath.Join(t.TempDir(), "dismissed.json"))
+	require.NoError(t, err)
 	clients := []*pluginhost.Client{{Name: "fake", API: client}}
-	return engine.New(clients, nil), clients
+	return engine.New(clients, nil).WithDismissalStore(store), store, clients
 }
 
 func TestFetchAnomalyRecommendations(t *testing.T) {
@@ -115,7 +127,7 @@ func TestFetchAnomalyRecommendations(t *testing.T) {
 		client := &anomalyRecommendationClient{recommendations: []*proto.Recommendation{
 			anomalyProtoRecommendation("anom-1", anomalyRecsDBURN, 40, 120),
 		}}
-		eng, clients := anomalyRecsEngine(client)
+		eng, _, clients := anomalyRecsEngine(t, client)
 		// --filter left only the database row.
 		rows := []engine.OverviewRow{{URN: anomalyRecsDBURN, Type: "aws:rds/instance:Instance"}}
 
@@ -138,7 +150,7 @@ func TestFetchAnomalyRecommendations(t *testing.T) {
 		client := &anomalyRecommendationClient{recommendations: []*proto.Recommendation{
 			anomalyProtoRecommendation("anom-1", "i-shared", 40, 120),
 		}}
-		eng, clients := anomalyRecsEngine(client)
+		eng, _, clients := anomalyRecsEngine(t, client)
 		inventory := anomalyRecsDescriptors()
 		for i := range inventory {
 			inventory[i].Properties[ingest.PropertyTerraformCloudID] = "i-shared"
@@ -153,10 +165,46 @@ func TestFetchAnomalyRecommendations(t *testing.T) {
 		assert.Empty(t, result.Recommendations[0].URN, "the whole inventory decides, not the filtered rows")
 	})
 
+	t.Run("a Pulumi stack locates through its snapshot", func(t *testing.T) {
+		t.Parallel()
+		client := &anomalyRecommendationClient{recommendations: []*proto.Recommendation{
+			anomalyProtoRecommendation("anom-cloud", "p", 40, 120),
+		}}
+		eng, _, clients := anomalyRecsEngine(t, client)
+		snapshot := locateFixtureSnapshot(t, filepath.Join(locateFixtureDir(t), "program-edited"))
+		rows := []engine.OverviewRow{{URN: locateFixturePacked}}
+
+		result, err := fetchAnomalyRecommendations(
+			context.Background(), eng, clients, nil, snapshot.Descriptors(), rows, snapshot)
+
+		require.NoError(t, err)
+		require.Len(t, result.Recommendations, 1)
+		assert.Equal(t, locateFixturePacked, result.Recommendations[0].URN, "the cloud id names its resource")
+	})
+
+	t.Run("a dismissed anomaly is excluded as any recommendation is", func(t *testing.T) {
+		t.Parallel()
+		client := &anomalyRecommendationClient{}
+		eng, store, clients := anomalyRecsEngine(t, client)
+		require.NoError(t, store.Set(&config.DismissalRecord{
+			RecommendationID: "anom-dismissed",
+			Status:           config.StatusDismissed,
+			Reason:           "DISMISSAL_REASON_BUSINESS_CONSTRAINT",
+			DismissedAt:      time.Now(),
+		}))
+		rows := []engine.OverviewRow{{URN: anomalyRecsDBURN, Type: "aws:rds/instance:Instance"}}
+
+		_, err := fetchAnomalyRecommendations(
+			context.Background(), eng, clients, nil, anomalyRecsDescriptors(), rows, nil)
+
+		require.NoError(t, err)
+		assert.Equal(t, []string{"anom-dismissed"}, client.excluded)
+	})
+
 	t.Run("no listed resource asks no plugin", func(t *testing.T) {
 		t.Parallel()
 		client := &anomalyRecommendationClient{}
-		eng, clients := anomalyRecsEngine(client)
+		eng, _, clients := anomalyRecsEngine(t, client)
 
 		result, err := fetchAnomalyRecommendations(
 			context.Background(), eng, clients, nil, anomalyRecsDescriptors(), nil, nil)
@@ -170,7 +218,7 @@ func TestFetchAnomalyRecommendations(t *testing.T) {
 	t.Run("a plugin failure is recorded on the result", func(t *testing.T) {
 		t.Parallel()
 		client := &anomalyRecommendationClient{err: errors.New("vendor API down")}
-		eng, clients := anomalyRecsEngine(client)
+		eng, _, clients := anomalyRecsEngine(t, client)
 		rows := []engine.OverviewRow{{URN: anomalyRecsWebURN}}
 
 		result, err := fetchAnomalyRecommendations(

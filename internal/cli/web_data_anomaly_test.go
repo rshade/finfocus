@@ -22,7 +22,7 @@ func TestWebDataAnomalyRecommendationsSkipsScorerAndDismissals(t *testing.T) {
 	client := &anomalyRecommendationClient{recommendations: []*proto.Recommendation{
 		anomalyProtoRecommendation("anom-1", anomalyRecsDBURN, 40, 120),
 	}}
-	eng, clients := anomalyRecsEngine(client)
+	eng, _, clients := anomalyRecsEngine(t, client)
 	data := &webData{
 		gate:             make(chan struct{}, 1),
 		eng:              eng,
@@ -66,7 +66,7 @@ func TestAnomalyInventoryKeepsDeletions(t *testing.T) {
 	deleting := engine.ResourceDescriptor{ID: anomalyRecsWebURN, Type: "aws:ec2/instance:Instance",
 		Operation: engine.DiffOperationDelete}
 	client := &anomalyRecommendationClient{}
-	eng, clients := anomalyRecsEngine(client)
+	eng, _, clients := anomalyRecsEngine(t, client)
 	data := &webData{
 		gate: make(chan struct{}, 1), eng: eng, clients: clients,
 		terraformSource: true, terraformPlanned: []engine.ResourceDescriptor{deleting},
