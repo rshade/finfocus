@@ -321,7 +321,35 @@ func setActionDetail(
 			CurrentConfig:     scrub.mapValues(d.Modify.CurrentConfig),
 			RecommendedConfig: scrub.mapValues(d.Modify.RecommendedConfig),
 		}}
+	case d.Anomaly != nil:
+		out.ActionDetail = &pbc.Recommendation_Anomaly{Anomaly: anomalyToProto(d.Anomaly, scrub)}
 	}
+}
+
+// anomalyToProto sends the vendor's anomaly detail. Dimension values go
+// through the scrubber, as Modify configs do, because they are free text that
+// can repeat the resource's raw id or name.
+func anomalyToProto(a *engine.AnomalyActionDetail, scrub scrubber) *pbc.AnomalyAction {
+	out := &pbc.AnomalyAction{
+		ExpectedCost:    a.ExpectedCost,
+		ObservedCost:    a.ObservedCost,
+		Deviation:       a.Deviation,
+		DeviationUnit:   a.DeviationUnit,
+		DetectionMethod: a.DetectionMethod,
+		AnomalyType:     a.AnomalyType,
+		Metric:          a.Metric,
+		Dimensions:      scrub.mapValues(a.Dimensions),
+	}
+	if a.WindowStart != nil {
+		out.WindowStart = timestamppb.New(*a.WindowStart)
+	}
+	if a.WindowEnd != nil {
+		out.WindowEnd = timestamppb.New(*a.WindowEnd)
+	}
+	if a.DetectedAt != nil {
+		out.DetectedAt = timestamppb.New(*a.DetectedAt)
+	}
+	return out
 }
 
 // applyAllowlist clears every optional field not named in the allowlist. An empty

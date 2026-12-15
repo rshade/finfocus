@@ -1,6 +1,10 @@
 package cli
 
-import "github.com/rshade/finfocus/internal/engine"
+import (
+	"time"
+
+	"github.com/rshade/finfocus/internal/engine"
+)
 
 // recommendationActionDetailJSON is the snake_case form of
 // engine.RecommendationActionDetail in cost recommendations JSON and NDJSON.
@@ -11,6 +15,7 @@ type recommendationActionDetailJSON struct {
 	Commitment *commitmentActionJSON `json:"commitment,omitempty"`
 	Kubernetes *kubernetesActionJSON `json:"kubernetes,omitempty"`
 	Modify     *modifyActionJSON     `json:"modify,omitempty"`
+	Anomaly    *anomalyActionJSON    `json:"anomaly,omitempty"`
 }
 
 type rightsizeActionJSON struct {
@@ -56,6 +61,22 @@ type modifyActionJSON struct {
 	ModificationType  string            `json:"modification_type,omitempty"`
 	CurrentConfig     map[string]string `json:"current_config,omitempty"`
 	RecommendedConfig map[string]string `json:"recommended_config,omitempty"`
+}
+
+// anomalyActionJSON is a vendor-detected cost anomaly. window_end is absent
+// while the anomaly is ongoing; deviation is in deviation_unit, not currency.
+type anomalyActionJSON struct {
+	WindowStart     *time.Time        `json:"window_start,omitempty"`
+	WindowEnd       *time.Time        `json:"window_end,omitempty"`
+	DetectedAt      *time.Time        `json:"detected_at,omitempty"`
+	ExpectedCost    *float64          `json:"expected_cost,omitempty"`
+	ObservedCost    *float64          `json:"observed_cost,omitempty"`
+	Deviation       *float64          `json:"deviation,omitempty"`
+	DeviationUnit   string            `json:"deviation_unit,omitempty"`
+	DetectionMethod string            `json:"detection_method,omitempty"`
+	AnomalyType     string            `json:"anomaly_type,omitempty"`
+	Metric          string            `json:"metric,omitempty"`
+	Dimensions      map[string]string `json:"dimensions,omitempty"`
 }
 
 // newActionDetailJSON maps the engine's action detail to its JSON form, or nil
@@ -105,6 +126,21 @@ func newActionDetailJSON(d *engine.RecommendationActionDetail) *recommendationAc
 			ModificationType:  r.ModificationType,
 			CurrentConfig:     r.CurrentConfig,
 			RecommendedConfig: r.RecommendedConfig,
+		}
+	}
+	if r := d.Anomaly; r != nil {
+		out.Anomaly = &anomalyActionJSON{
+			WindowStart:     r.WindowStart,
+			WindowEnd:       r.WindowEnd,
+			DetectedAt:      r.DetectedAt,
+			ExpectedCost:    r.ExpectedCost,
+			ObservedCost:    r.ObservedCost,
+			Deviation:       r.Deviation,
+			DeviationUnit:   r.DeviationUnit,
+			DetectionMethod: r.DetectionMethod,
+			AnomalyType:     r.AnomalyType,
+			Metric:          r.Metric,
+			Dimensions:      r.Dimensions,
 		}
 	}
 	return out
