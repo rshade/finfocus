@@ -67,6 +67,13 @@ Run `make lint` and `make test` before calling work done.
   `~/.finfocus/config.hujson`.
 - Scrub Pulumi plan fixtures of real identifiers.
 
+### Out of Scope
+
+- **Mixed currencies are not supported.** A stack billed in two currencies is
+  very unlikely. Returning an error or showing totals as unavailable is enough.
+  Do not add handling or tests for that case, do not file issues about it, and
+  drop review findings that only matter there.
+
 ### User-Facing CLI Features
 
 - Constitution Principle VII (Web Parity): the spec has a `Web UI Fit`
