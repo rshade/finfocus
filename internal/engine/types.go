@@ -564,8 +564,11 @@ type CostResult struct {
 	// for backward compatibility (see internal/proto/adapter.go).
 	Error *StructuredError `json:"error,omitempty"`
 	// Declines lists "plugin: reason" for each plugin that declined this
-	// resource. It is set only on a projected placeholder with no plugin failure.
+	// resource. It is set only on a projected placeholder.
 	Declines []string `json:"-"`
+	// PluginFailure is the plugin call that left a projected placeholder without
+	// a price. Its error text can name local paths, so it is never serialized.
+	PluginFailure *PluginFailure `json:"-"`
 	// Actual cost specific fields
 	TotalCost  float64   `json:"totalCost,omitempty"`
 	DailyCosts []float64 `json:"dailyCosts,omitempty"`
@@ -635,6 +638,15 @@ type ErrorDetail struct {
 	PluginName   string
 	Error        error
 	Timestamp    time.Time
+}
+
+// PluginFailure describes a failed pricing call.
+type PluginFailure struct {
+	Plugin string
+	// Code is the gRPC status code name, empty when the error carries none.
+	Code string
+	// Error is the truncated error text, for terminal output only.
+	Error string
 }
 
 // CostResultWithErrors wraps results and any errors encountered during cost calculation.

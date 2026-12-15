@@ -10,6 +10,9 @@ import (
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/rshade/finfocus/internal/logging"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/proto"
@@ -156,19 +159,18 @@ func (e *Engine) projectedFallbackResult(
 		Str("resource_id", resource.ID).
 		Msg("no pricing data available from plugins or specs")
 	notes := declineNotes(noteNoPricingInfo, declines)
-	var declined []string
+	failure := pluginFailure(pluginErrs)
 	if pluginErr := firstPluginFailure(pluginErrs); pluginErr != nil {
 		notes += " (" + truncateDeclineReason(pluginErr.Error()) + ")"
-	} else {
-		declined = declineParts(declines)
 	}
 	return CostResult{
-		Declines:     declined,
-		ResourceType: resource.Type,
-		ResourceID:   resource.ID,
-		Adapter:      adapterNone,
-		Currency:     defaultCurrency,
-		Notes:        notes,
+		Declines:      declineParts(declines),
+		PluginFailure: failure,
+		ResourceType:  resource.Type,
+		ResourceID:    resource.ID,
+		Adapter:       adapterNone,
+		Currency:      defaultCurrency,
+		Notes:         notes,
 		Error: &StructuredError{
 			Code:         ErrCodeNoCostData,
 			Message:      notes,
@@ -177,12 +179,42 @@ func (e *Engine) projectedFallbackResult(
 	}
 }
 
-// firstPluginFailure returns the first plugin error that is not ErrNoCostData.
-// ErrNoCostData only means "the plugin returned no rows", which the base
-// placeholder note already states.
+// pluginFailure describes the failure firstPluginFailure would report.
+func pluginFailure(errs []ErrorDetail) *PluginFailure {
+	for _, detail := range errs {
+		if !isPricingFailure(detail.Error) {
+			continue
+		}
+		failure := &PluginFailure{
+			Plugin: detail.PluginName,
+			Error: truncateDeclineReason(strings.TrimPrefix(
+				detail.Error.Error(), "plugin call failed: ")),
+		}
+		// A plugin can answer Unknown, so only an error without a status,
+		// such as a deadline or cancel raised on this side, is converted.
+		st, ok := status.FromError(detail.Error)
+		if !ok {
+			st = status.FromContextError(detail.Error)
+		}
+		if ok || st.Code() != codes.Unknown {
+			failure.Code = st.Code().String()
+		}
+		return failure
+	}
+	return nil
+}
+
+// isPricingFailure reports whether err is a failed price lookup. ErrNoCostData
+// only means "the plugin returned no rows", which the base placeholder note
+// already states, and a carbon call prices nothing.
+func isPricingFailure(err error) bool {
+	return !errors.Is(err, ErrNoCostData) && !errors.Is(err, errCarbonEnrichment)
+}
+
+// firstPluginFailure returns the first pricing failure in errs.
 func firstPluginFailure(errs []ErrorDetail) error {
 	for _, detail := range errs {
-		if !errors.Is(detail.Error, ErrNoCostData) {
+		if isPricingFailure(detail.Error) {
 			return detail.Error
 		}
 	}

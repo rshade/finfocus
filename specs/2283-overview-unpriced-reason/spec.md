@@ -65,6 +65,12 @@ A user troubleshooting partial coverage asks for the list, on the CLI or the web
 - **FR-006**: JSON and NDJSON rows MUST carry the declines in an optional `unpriced`
   string array, and MUST NOT add them to `errors[]`. This replaces the issue's
   `errors[]` wording (owner decision, 2026-12-14).
+- **FR-006a**: `unpriced` MUST be set only on rows the projected coverage counts, so
+  deleting, `pulumi:` bookkeeping and live allocation rows never carry it and a JSON
+  consumer counts the same resources as the coverage note.
+- **FR-006b**: A failed pricing call MUST name the plugin in the list and detail,
+  with any earlier declines. Error text appears in terminal output only; the web
+  shows the plugin and gRPC status code.
 - **FR-007**: Partial coverage MUST NOT add per-decline lines by default.
   `overview --show-unpriced` MUST list, after the plain table, each resource the
   projected coverage counts as unpriced, with its declines or failure.

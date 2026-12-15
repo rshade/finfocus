@@ -322,6 +322,8 @@ func enrichProjectedCost(
 	resource ResourceDescriptor,
 ) *OverviewRowError {
 	log := logging.FromContext(ctx)
+	// A row can be priced again after a preview, so drop the last explanation.
+	row.Unpriced, row.PricingFailure, row.FailureDeclines = nil, nil, nil
 
 	result, err := eng.GetProjectedCostWithErrors(ctx, []ResourceDescriptor{resource})
 	if err != nil {
@@ -450,11 +452,25 @@ func recordUnpriced(row *OverviewRow, result CostResult, errs []ErrorDetail) *Ov
 	failure := costResultFailure(row.URN, result)
 	if failure == nil {
 		row.ProjectedPricingFailed = firstPluginFailure(errs) != nil
-		for _, decline := range result.Declines {
-			row.Unpriced = append(row.Unpriced, unpricedDeclinePrefix+decline)
+		if coverageCounts(row) {
+			recordReasons(row, result)
 		}
 	}
 	return failure
+}
+
+// recordReasons keeps a placeholder's explanation on the row. A failed call is
+// not a decline, so it is kept apart from Unpriced.
+func recordReasons(row *OverviewRow, result CostResult) {
+	var declines []string
+	for _, decline := range result.Declines {
+		declines = append(declines, unpricedDeclinePrefix+decline)
+	}
+	if row.ProjectedPricingFailed {
+		row.PricingFailure, row.FailureDeclines = result.PluginFailure, declines
+		return
+	}
+	row.Unpriced = declines
 }
 
 // costResultFailure returns the row error for a result with an error, or nil

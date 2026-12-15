@@ -1,0 +1,14 @@
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ RESOURCE DETAIL                                                                                                    │
+│                                                                                                                    │
+│ URN:    urn:pulumi:prod::myapp::aws:s3/bucket:Bucket::assets                                                       │
+│ Type:   aws:s3/bucket:Bucket                                                                                       │
+│ Status: active                                                                                                     │
+│                                                                                                                    │
+│ NOT PRICED                                                                                                         │
+│   A pricing plugin call failed: aws-public: rpc error: code = Unavailable desc = connection closed                 │
+│   kubernetes: unsupported resource type                                                                            │
+│                                                                                                                    │
+│                                                                                                                    │
+│ Press ESC to return                                                                                                │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

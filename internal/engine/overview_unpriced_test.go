@@ -3,10 +3,18 @@ package engine
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/proto"
 )
 
 func declinedRow(typ string, declines ...string) OverviewRow {
@@ -168,4 +176,131 @@ func TestRenderOverviewUnpriced(t *testing.T) {
 	deleting.Status = StatusDeleting
 	require.NoError(t, RenderOverviewUnpriced(&out, ComputeOverviewResult([]OverviewRow{deleting}, 10)))
 	assert.Equal(t, "\nNo unpriced resources.\n", out.String())
+}
+
+func TestUnpricedFailureNamesPluginAndKeepsDetailOffTheWire(t *testing.T) {
+	t.Parallel()
+
+	rpcErr := status.Error(codes.Unavailable, "dial /home/me/.finfocus/plugin.sock: token=hunter2")
+	errs := []ErrorDetail{{
+		PluginName: "aws-ce",
+		Error:      fmt.Errorf("plugin call failed: %w", pluginStatusError(rpcErr)),
+	}}
+	eng := &Engine{}
+	placeholder := eng.projectedFallbackResult(context.Background(),
+		ResourceDescriptor{Type: "aws:a:A", ID: "urn:a"}, nil,
+		[]pluginDecline{{plugin: "aws-public", reason: "no a"}}, errs)
+	mock := &mockEnricher{projectedResult: &CostResultWithErrors{Results: []CostResult{placeholder}, Errors: errs}}
+	row := OverviewRow{URN: "urn:a", Type: "aws:a:A", Status: StatusActive}
+
+	require.Nil(t, enrichProjectedCost(context.Background(), &row, mock, ResourceDescriptor{}))
+
+	list := UnpricedResources([]OverviewRow{row})
+	require.Len(t, list, 1)
+	assert.Equal(t, []string{
+		"A pricing plugin call failed: aws-ce: Unavailable",
+		"Declined by aws-public: no a",
+	}, list[0].Reasons)
+	wire, err := json.Marshal(struct {
+		Row  OverviewRow        `json:"row"`
+		List []UnpricedResource `json:"list"`
+	}{row, list})
+	require.NoError(t, err)
+	assert.NotContains(t, string(wire), "hunter2")
+	assert.NotContains(t, string(wire), "/home/me")
+
+	var out bytes.Buffer
+	require.NoError(t, RenderOverviewUnpriced(&out, ComputeOverviewResult([]OverviewRow{row}, 10)))
+	assert.Contains(t, out.String(), "A pricing plugin call failed: aws-ce: Unavailable: dial /home/me")
+	assert.Contains(t, out.String(), "Declined by aws-public: no a")
+}
+
+func TestUnpricedIsSetOnlyOnRowsCoverageCounts(t *testing.T) {
+	t.Parallel()
+
+	placeholder := (&Engine{}).projectedFallbackResult(context.Background(),
+		ResourceDescriptor{Type: "aws:a:A", ID: "urn:a"}, nil,
+		[]pluginDecline{{plugin: "aws-public", reason: "no a"}}, nil)
+	mock := &mockEnricher{projectedResult: &CostResultWithErrors{Results: []CostResult{placeholder}}}
+	tests := []struct {
+		name string
+		row  OverviewRow
+		want int
+	}{
+		{name: "active", row: OverviewRow{Type: "aws:a:A", Status: StatusActive}, want: 1},
+		{name: "deleting", row: OverviewRow{Type: "aws:a:A", Status: StatusDeleting}},
+		{name: "bookkeeping", row: OverviewRow{Type: "pulumi:providers:aws", Status: StatusActive}},
+		{name: "live child", row: OverviewRow{Type: "aws:a:A", ExpansionSource: ExpansionSourceLive}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			row := tt.row
+			row.URN = "urn:a"
+			require.Nil(t, enrichProjectedCost(context.Background(), &row, mock, ResourceDescriptor{}))
+			require.Nil(t, enrichProjectedCost(context.Background(), &row, mock, ResourceDescriptor{}))
+			assert.Len(t, row.Unpriced, tt.want)
+		})
+	}
+}
+
+func TestPluginFailureNamesTimeoutsWithoutAGRPCStatus(t *testing.T) {
+	t.Parallel()
+
+	for want, err := range map[string]error{
+		"DeadlineExceeded": context.DeadlineExceeded,
+		"Canceled":         context.Canceled,
+		"":                 errors.New("broken"),
+	} {
+		failure := pluginFailure(
+			[]ErrorDetail{{PluginName: "aws-ce", Error: fmt.Errorf("plugin call failed: %w", err)}},
+		)
+		require.NotNil(t, failure)
+		assert.Equal(t, want, failure.Code, err.Error())
+	}
+}
+
+func TestCarbonFailureIsNotAPricingFailure(t *testing.T) {
+	t.Parallel()
+
+	carbon := &carbonTestAPI{query: func(context.Context) (*proto.GetProjectedCostResponse, error) {
+		return nil, status.Error(codes.Unavailable, "offline")
+	}}
+	price := &carbonTestAPI{decline: "no a"}
+	eng := New(
+		[]*pluginhost.Client{carbonTestClient("money", price), carbonTestClient("carbon", carbon, "carbon")},
+		nil,
+	)
+	row := OverviewRow{URN: "urn:a", Type: "aws:ec2/instance:Instance", Status: StatusActive}
+
+	require.Nil(t, enrichProjectedCost(context.Background(), &row, eng, carbonTestResource()))
+
+	require.Positive(t, carbon.calls.Load(), "carbon must have been asked and failed")
+	assert.False(t, row.ProjectedPricingFailed)
+	assert.Equal(t, []string{"Declined by money: no a"}, row.Unpriced)
+}
+
+func TestUnpricedLinesStayOnOneLineEach(t *testing.T) {
+	t.Parallel()
+
+	want := []string{"A pricing plugin call failed: aws-ce: boom", "kubernetes: unsupported region"}
+	failed := OverviewRow{
+		PricingFailure:  &PluginFailure{Plugin: "aws-ce", Error: "boom"},
+		FailureDeclines: []string{"kubernetes: unsupported\nregion"},
+	}
+	assert.Equal(t, want, failed.UnpricedLines(true))
+	assert.Equal(t, "kubernetes: unsupported\nregion", failed.FailureDeclines[0], "row state is unchanged")
+
+	declined := OverviewRow{Unpriced: []string{"kubernetes: unsupported\nregion"}}
+	assert.Equal(t, want[1:], declined.UnpricedLines(true))
+}
+
+func TestPluginFailureKeepsAnExplicitUnknownCode(t *testing.T) {
+	t.Parallel()
+
+	err := fmt.Errorf("plugin call failed: %w", status.Error(codes.Unknown, "backend failed"))
+	failure := pluginFailure([]ErrorDetail{{PluginName: "aws-ce", Error: err}})
+
+	require.NotNil(t, failure)
+	assert.Equal(t, "Unknown", failure.Code)
 }

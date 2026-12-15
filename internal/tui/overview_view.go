@@ -463,12 +463,13 @@ func renderDetailRecommendations(content *strings.Builder, row engine.OverviewRo
 
 // renderDetailUnpriced writes why plugins did not price the resource.
 func renderDetailUnpriced(content *strings.Builder, row engine.OverviewRowResult) {
-	if len(row.Source.Unpriced) == 0 {
+	lines := row.Source.UnpricedLines(true)
+	if len(lines) == 0 {
 		return
 	}
 	content.WriteString(HeaderStyle.Render("NOT PRICED"))
 	content.WriteString("\n")
-	for _, line := range row.Source.Unpriced {
+	for _, line := range lines {
 		content.WriteString(ValueStyle.Render("  " + line))
 		content.WriteString("\n")
 	}
