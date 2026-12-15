@@ -444,7 +444,7 @@ its own earlier days), or `vendor` (an anomaly a plugin reports).
 
 The statistical method needs at least 14 earlier daily points in one
 currency. The median leaves out the observation day. A row is emitted when
-the absolute robust z-score, `0.6745 * (observed - median) / MAD`, reaches
+the absolute modified z-score, `0.6745 * (observed - median) / MAD`, reaches
 3.5. Severity stays `warning`, and neither the 14-day minimum nor
 the 3.5 cutoff is a config key. A flat series (MAD of 0) emits no statistical
 row, so the drift row remains: that hole is documented rather than covered by a
