@@ -56,6 +56,7 @@ func applyOverviewBasis(ctx context.Context, row *OverviewRow, eng overviewEnric
 		billed.PricingCategory = row.ProjectedCost.PricingCategory
 		billed.SpotInterruptionRisk = row.ProjectedCost.SpotInterruptionRisk
 	}
+	row.listProjected = row.ProjectedCost
 	row.ProjectedCost = billed
 	if row.Status == StatusUpdating {
 		baseline := *billed
@@ -88,4 +89,26 @@ func overviewListPriceHolds(before, after *ProjectedCostData) bool {
 		&CostResult{Monthly: before.MonthlyCost, Currency: before.Currency},
 		&CostResult{Monthly: after.MonthlyCost, Currency: after.Currency},
 	)
+}
+
+// OverviewListCosts returns the list-price projected cost of each row that
+// counts toward the projected total, in the shape the projected budget input
+// uses. Cost history records these, so a billed Overview never changes what
+// history stores.
+func OverviewListCosts(rows []OverviewRow) []CostResult {
+	var costs []CostResult
+	for i := range rows {
+		row := &rows[i]
+		list := row.ListProjectedCost()
+		if list == nil || !row.CountsProjected() {
+			continue
+		}
+		costs = append(costs, CostResult{
+			ResourceType: row.Type,
+			ResourceID:   row.URN,
+			Currency:     list.Currency,
+			Monthly:      list.MonthlyCost,
+		})
+	}
+	return costs
 }

@@ -149,18 +149,20 @@ func lookupBilledRate(
 	if err != nil {
 		return nil, billedLookupError(resource, err, now)
 	}
-	for _, detail := range result.Errors {
-		if detail.Error == nil || isNoActualCostData(detail.Error) {
-			continue
-		}
-		return nil, billedLookupError(resource, detail.Error, now)
-	}
+	// A plugin's bill stands even when another plugin failed, as in
+	// cost actual; the failure matters only when no bill was found.
 	for i := range result.Results {
 		rate, ok := billedRateFromObservations(result.Results[i].DailyObservations, from, today)
 		if ok {
 			rate.adapter = result.Results[i].Adapter
 			return &rate, nil
 		}
+	}
+	for _, detail := range result.Errors {
+		if detail.Error == nil || isNoActualCostData(detail.Error) {
+			continue
+		}
+		return nil, billedLookupError(resource, detail.Error, now)
 	}
 	return nil, nil
 }
@@ -393,11 +395,11 @@ func (e *Engine) applyDiffBasis(
 func diffBilledCandidates(
 	resources []ResourceDescriptor, ops []string, before, after []*CostResult, pricingErrs []ErrorDetail,
 ) []billedCandidate {
-	failed := failedResources(pricingErrs)
+	errsByResource := errorsByResource(pricingErrs)
 	var candidates []billedCandidate
 	for i, resource := range resources {
-		if _, listFailed := failed[resourceKey{resource.Type, resource.ID}]; listFailed ||
-			listLookupFailed(before[i]) || listLookupFailed(after[i]) {
+		errs := errsByResource[resourceKey{resource.Type, resource.ID}]
+		if listPriceFailed(before[i], errs) || listPriceFailed(after[i], errs) {
 			continue
 		}
 		switch side := diffBilledSide(ops[i], resource, before[i], after[i]); side {
@@ -452,12 +454,26 @@ func isBilled(cost *CostResult) bool {
 
 type resourceKey struct{ typ, id string }
 
-func failedResources(errs []ErrorDetail) map[resourceKey]struct{} {
-	failed := make(map[resourceKey]struct{}, len(errs))
+func errorsByResource(errs []ErrorDetail) map[resourceKey][]ErrorDetail {
+	byResource := make(map[resourceKey][]ErrorDetail, len(errs))
 	for _, detail := range errs {
-		failed[resourceKey{detail.ResourceType, detail.ResourceID}] = struct{}{}
+		key := resourceKey{detail.ResourceType, detail.ResourceID}
+		byResource[key] = append(byResource[key], detail)
 	}
-	return failed
+	return byResource
+}
+
+// listPriceFailed is the one rule for a list price whose lookup failed, shared
+// by the projected comparison and Overview: an error other than NO_COST_DATA,
+// or a NO_COST_DATA placeholder left by a plugin call that failed. errs are the
+// resource's own pricing errors. A priced result never failed, even when a
+// fallback plugin errored before another priced it, and an empty plugin answer
+// (ErrNoCostData) is not a failure.
+func listPriceFailed(cost *CostResult, errs []ErrorDetail) bool {
+	if listLookupFailed(cost) {
+		return true
+	}
+	return cost != nil && costResultHasError(*cost) && firstPluginFailure(errs) != nil
 }
 
 // listLookupFailed reports a list price whose lookup failed. NO_COST_DATA is

@@ -443,7 +443,7 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 		audit.logFailure(ctx, budgetErr)
 		return toAxExitError(ctx, budgetErr)
 	}
-	recordTerraformProjection(ctx, cmd, diff.AfterCosts())
+	recordTerraformProjection(ctx, cmd, diff.ListAfterCosts())
 	audit.logSuccess(ctx, len(diff.Entries), diff.Summary.TotalAfter)
 	return nil
 }

@@ -29,6 +29,9 @@ type DiffEntry struct {
 	// plan resource's references resolve differently there. After stays
 	// plan-scoped for the plan totals and budgets.
 	stackAfter *CostResult
+	// listAfter is After at list price, set only when After is billed. Cost
+	// history records list prices whatever the basis.
+	listAfter *CostResult
 }
 
 // DiffSummary is the plan-level before, after, and delta totals.
@@ -93,6 +96,26 @@ func (d *DiffResult) AfterCosts() []CostResult {
 	for i := range d.Entries {
 		if d.Entries[i].After != nil {
 			out = append(out, *d.Entries[i].After)
+		}
+	}
+	return out
+}
+
+// ListAfterCosts is AfterCosts at list price: a billed entry contributes its
+// list result, which keeps its error when no plugin priced it. Cost history
+// reads these, so a billed projection never changes what history stores.
+func (d *DiffResult) ListAfterCosts() []CostResult {
+	if d == nil {
+		return nil
+	}
+	out := make([]CostResult, 0, len(d.Entries))
+	for i := range d.Entries {
+		cost := d.Entries[i].After
+		if d.Entries[i].listAfter != nil {
+			cost = d.Entries[i].listAfter
+		}
+		if cost != nil {
+			out = append(out, *cost)
 		}
 	}
 	return out

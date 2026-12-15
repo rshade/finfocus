@@ -370,7 +370,7 @@ func finalizeOverviewOutput(
 	overrides := applyOverviewBudgetFlags(cmd, params)
 	spend := overviewBudgetSpend(result.Rows)
 	if overviewUsesTerraform(params) {
-		recordTerraformProjection(ctx, cmd, spend.Results)
+		recordTerraformProjection(ctx, cmd, engine.OverviewListCosts(result.Rows))
 	}
 	renderBudget := params.output == outputFormatTable
 	if budgetErr := evaluateBudgetStatusWithRender(cmd, spend, renderBudget, overrides); budgetErr != nil {
@@ -1142,8 +1142,7 @@ func overviewInitAndEnrich(
 	pipe.OnPassphraseRequired = func() { p.Send(tui.OverviewPassphraseRequiredMsg{}) }
 	pipe.OnReady = func(result OverviewPipelineResult) {
 		if overviewUsesTerraform(params) {
-			costResults, _ := overviewRowsToBudgetInputs(result.Rows)
-			recordTerraformProjection(enrichCtx, cmd, costResults)
+			recordTerraformProjection(enrichCtx, cmd, engine.OverviewListCosts(result.Rows))
 		}
 	}
 

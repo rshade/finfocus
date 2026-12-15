@@ -453,7 +453,7 @@ func costResultHasError(result CostResult) bool {
 func recordUnpriced(row *OverviewRow, result CostResult, errs []ErrorDetail) *OverviewRowError {
 	failure := costResultFailure(row.URN, result)
 	if failure == nil {
-		row.ProjectedPricingFailed = firstPluginFailure(errs) != nil
+		row.ProjectedPricingFailed = listPriceFailed(&result, errs)
 		if coverageCounts(row) {
 			recordReasons(row, result)
 		}

@@ -311,6 +311,13 @@ func TestGetProjectedCostDiff_BilledBasis(t *testing.T) {
 		assert.InDelta(t, 10+billedMonthly*2+40+10, diff.Summary.TotalAfter, 1e-9)
 		assert.Empty(t, diff.BasisErrors)
 		assert.Empty(t, diff.Errors)
+
+		history := 0.0
+		for _, cost := range diff.ListAfterCosts() {
+			assert.NotEqual(t, basisBilled, cost.ProjectedBasis, cost.ResourceID)
+			history += cost.Monthly
+		}
+		assert.InDelta(t, 10+10+10+40+10, history, 1e-9, "cost history records list prices")
 	})
 
 	t.Run("list basis never reads a bill", func(t *testing.T) {
@@ -361,6 +368,7 @@ func TestGetProjectedCostDiff_BilledBasis(t *testing.T) {
 				"i-unpriced": twoBilledDays(1.2, ""),
 			},
 		}
+		plugin.emptyUnknown = true
 		eng := billedEngine(plugin, config.ProjectedBasisBilled)
 		diff, err := eng.GetProjectedCostDiff(ctx, []ResourceDescriptor{
 			billedResource("unpriced", DiffOperationSame, "x9.unknown", "", "i-unpriced", ""),
@@ -370,6 +378,54 @@ func TestGetProjectedCostDiff_BilledBasis(t *testing.T) {
 		assert.Equal(t, basisBilled, diff.Entries[0].After.ProjectedBasis)
 		assert.InDelta(t, billedMonthly, diff.Entries[0].After.Monthly, 1e-9)
 		assert.Nil(t, diff.Entries[0].After.Error)
+
+		history := diff.ListAfterCosts()
+		require.Len(t, history, 1)
+		require.NotNil(t, history[0].Error, "history skips a row no plugin list-priced")
+		assert.Equal(t, ErrCodeNoCostData, history[0].Error.Code)
+	})
+
+	t.Run("one plugin's bill stands when another actual-cost plugin fails", func(t *testing.T) {
+		t.Parallel()
+		plugin := &billedPlugin{
+			skuPricePlugin: newSKUPricePlugin(prices, nil),
+			buckets:        map[string][]proto.ActualCostPoint{"i-kept": twoBilledDays(1.2, "")},
+		}
+		throttled := &billedPlugin{
+			skuPricePlugin: newSKUPricePlugin(prices, nil),
+			failActual:     map[string]bool{"i-kept": true},
+		}
+		eng := New([]*pluginhost.Client{{Name: "a-throttled", API: throttled}, {Name: "billing", API: plugin}}, nil).
+			WithProjectedBasis(config.ProjectedBasisBilled)
+		eng.clock = billedNow
+		diff, err := eng.GetProjectedCostDiff(ctx, []ResourceDescriptor{
+			billedResource("kept", DiffOperationSame, "t3.micro", "", "i-kept", ""),
+		})
+		require.NoError(t, err)
+		require.Len(t, diff.Entries, 1)
+		assert.Equal(t, basisBilled, diff.Entries[0].After.ProjectedBasis)
+		assert.InDelta(t, billedMonthly, diff.Entries[0].After.Monthly, 1e-9)
+		assert.Empty(t, diff.BasisErrors)
+	})
+
+	t.Run("a fallback plugin's failure does not keep a priced row off its bill", func(t *testing.T) {
+		t.Parallel()
+		plugin := &billedPlugin{
+			skuPricePlugin: newSKUPricePlugin(prices, nil),
+			buckets:        map[string][]proto.ActualCostPoint{"i-kept": twoBilledDays(1.2, "")},
+		}
+		down := &billedPlugin{skuPricePlugin: newSKUPricePlugin(prices, map[string]bool{"kept": true})}
+		eng := New([]*pluginhost.Client{{Name: "a-down", API: down}, {Name: "billing", API: plugin}}, nil).
+			WithProjectedBasis(config.ProjectedBasisBilled)
+		eng.clock = billedNow
+		diff, err := eng.GetProjectedCostDiff(ctx, []ResourceDescriptor{
+			billedResource("kept", DiffOperationSame, "t3.micro", "", "i-kept", ""),
+		})
+		require.NoError(t, err)
+		require.Len(t, diff.Entries, 1)
+		require.NotEmpty(t, diff.Errors, "the first plugin's failure is still reported")
+		assert.Equal(t, basisBilled, diff.Entries[0].After.ProjectedBasis)
+		assert.InDelta(t, billedMonthly, diff.Entries[0].After.Monthly, 1e-9)
 	})
 
 	t.Run("an unchanged row with no list price and a failed bill stays unpriced and says why", func(t *testing.T) {
@@ -379,6 +435,7 @@ func TestGetProjectedCostDiff_BilledBasis(t *testing.T) {
 			buckets:        map[string][]proto.ActualCostPoint{"i-unpriced": twoBilledDays(1.2, "")},
 			failActual:     map[string]bool{"i-unpriced": true},
 		}
+		plugin.emptyUnknown = true
 		eng := billedEngine(plugin, config.ProjectedBasisBilled)
 		diff, err := eng.GetProjectedCostDiff(ctx, []ResourceDescriptor{
 			billedResource("unpriced", DiffOperationSame, "x9.unknown", "", "i-unpriced", ""),
@@ -454,6 +511,49 @@ func TestGetProjectedCostDiff_BilledBasis(t *testing.T) {
 		}
 		assert.InDelta(t, 10+billedMonthly, total, 1e-9)
 	})
+
+	t.Run("a billed plan row keeps its bill when its references reprice against the stack", func(t *testing.T) {
+		t.Parallel()
+		plugin := &billedRegionPlugin{bills: &billedPlugin{
+			skuPricePlugin: newSKUPricePlugin(nil, nil),
+			buckets:        map[string][]proto.ActualCostPoint{"pool-1": twoBilledDays(1.2, "")},
+		}}
+		eng := New([]*pluginhost.Client{{Name: "azure", API: plugin}}, nil).
+			WithProjectedBasis(config.ProjectedBasisBilled)
+		eng.clock = billedNow
+		pool := referencedNodePool(DiffOperationSame, "Standard_D4s_v3", "")
+		pool.Origin = OriginPlan
+		pool.Properties[PropertyPulumiCloudID] = "pool-1"
+		cluster := referencedCluster(DiffOperationSame)
+		cluster.Origin = OriginState
+		diff, err := eng.GetProjectedCostDiff(ctx, []ResourceDescriptor{pool, cluster})
+		require.NoError(t, err)
+
+		// The cluster is $1 at list price; the pool would reprice to $10.
+		assert.InDelta(t, billedMonthly+1, diff.Summary.StackTotal, 1e-9)
+		total := 0.0
+		for _, cost := range diff.StackAfterCosts() {
+			total += cost.Monthly
+			if cost.ResourceID == nodePoolURN {
+				assert.Equal(t, basisBilled, cost.ProjectedBasis)
+			}
+		}
+		assert.InDelta(t, billedMonthly+1, total, 1e-9)
+	})
+}
+
+// billedRegionPlugin prices like regionPricedPlugin and answers bills from
+// bills.
+type billedRegionPlugin struct {
+	regionPricedPlugin
+
+	bills *billedPlugin
+}
+
+func (p *billedRegionPlugin) GetActualCost(
+	ctx context.Context, in *proto.GetActualCostRequest, opts ...grpc.CallOption,
+) (*proto.GetActualCostResponse, error) {
+	return p.bills.GetActualCost(ctx, in, opts...)
 }
 
 func TestBilledCommitments(t *testing.T) {

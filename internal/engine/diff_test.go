@@ -647,6 +647,9 @@ type skuPricePlugin struct {
 	calls  int
 	byID   map[string]int
 	attrs  []*structpb.Struct
+	// emptyUnknown answers a SKU missing from prices with no results, which
+	// the engine reports as NO_COST_DATA. Otherwise such a SKU is priced $0.
+	emptyUnknown bool
 }
 
 func newSKUPricePlugin(prices map[string]float64, fail map[string]bool) *skuPricePlugin {
@@ -675,7 +678,10 @@ func (p *skuPricePlugin) GetProjectedCost(
 		return nil, errors.New("plugin down")
 	}
 	sku := resource.Properties["instanceType"]
-	monthly := p.prices[sku]
+	monthly, priced := p.prices[sku]
+	if !priced && p.emptyUnknown {
+		return &proto.GetProjectedCostResponse{}, nil
+	}
 	return &proto.GetProjectedCostResponse{Results: []*proto.CostResult{{
 		Currency:    "USD",
 		MonthlyCost: monthly,

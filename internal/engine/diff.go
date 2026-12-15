@@ -57,8 +57,9 @@ func (e *Engine) GetProjectedCostDiff(
 	before := costsByResource(plan.beforeAt, beforeCosts, len(resources))
 	after := costsByResource(plan.afterAt, afterCosts, len(resources))
 	pricingErrs := slices.Concat(afterErrs, beforeErrs)
+	listAfter := slices.Clone(after)
 	basisErrs := e.applyDiffBasis(ctx, resources, plan.ops, before, after, pricingErrs)
-	result := assembleDiff(resources, plan.ops, before, after, pricingErrs)
+	result := assembleDiff(resources, plan.ops, before, after, listAfter, pricingErrs)
 	result.BasisErrors = basisErrs
 	result.Profile = config.UsageProfileLabel(e.usageProfile)
 	result.Basis = string(e.ProjectedBasis())
@@ -316,7 +317,7 @@ func deleteBaseline(resource ResourceDescriptor) map[string]any {
 func assembleDiff(
 	resources []ResourceDescriptor,
 	ops []string,
-	before, after []*CostResult,
+	before, after, listAfter []*CostResult,
 	errs []ErrorDetail,
 ) *DiffResult {
 	result := &DiffResult{
@@ -328,6 +329,9 @@ func assembleDiff(
 			continue
 		}
 		entry := buildDiffEntry(resource, ops[i], before[i], after[i])
+		if isBilled(after[i]) {
+			entry.listAfter = listCost(listAfter[i])
+		}
 		result.Entries = append(result.Entries, entry)
 		addDiffSummary(&result.Summary, entry)
 	}

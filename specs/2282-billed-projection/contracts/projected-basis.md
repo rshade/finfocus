@@ -34,8 +34,13 @@ state estimate never becomes a bill.
 | `update` with the same forward and prior id and equal list prices, both priced | billed on both sides; change 0 |
 | `delete` | before side billed, found by the prior id |
 | `create`, replacement, price-moving `update` | list |
-| list lookup failed (an error other than `NO_COST_DATA`) | list; no bill is read |
-| `same` with no list price (`NO_COST_DATA`) | billed alone when the bill exists |
+| list lookup failed: an error other than `NO_COST_DATA`, or a `NO_COST_DATA` row left by a failed plugin call | list; no bill is read |
+| `same` with no list price (`NO_COST_DATA`, no plugin call failed) | billed alone when the bill exists |
+
+One rule (`listPriceFailed`) decides a failed list lookup for both the
+projected comparison and Overview. It reads the row's own result and pricing
+errors: a priced row never failed, even when a fallback plugin errored before
+another priced it, and an empty plugin answer is not a failure.
 
 Overview applies the same rule to Active rows and to price-stable Updating
 rows. A failed bill lookup keeps list price, or leaves an unpriced row
@@ -45,13 +50,17 @@ The list-price copy it kept carries `CostResult.BilledRateFailed`
 (`json:"-"`), so `cost forecast`, which reads only the costs, lists it under
 its warnings (`BilledRateWarning`).
 It never marks the row failed or changes the exit code.
+A bill from one actual-cost plugin stands when another fails, as in
+`cost actual`; the failure is reported only when no bill was found.
 
 ## Commitments
 
 A bucket names its commitments through `commitment_discount_id` and the
 `ContractCommitmentId` entries of `contract_applied`. End dates come from
-`SupplementalDatasetService.GetContractCommitments`, asked once per engine
-and only of plugins that advertise `contract_commitments`. An end within
+`SupplementalDatasetService.GetContractCommitments`, asked only of plugins
+that advertise `contract_commitments`. The answer is kept for the engine's
+life, except after a canceled read or an `Unavailable` or `DeadlineExceeded`
+failure, which the next lookup retries. An end within
 90 days sets `endsSoon`. No end date is invented.
 
 ## Output
@@ -76,4 +85,8 @@ Overview drift compares month-to-date spend with the projected amount the
 row shows, so `Delta = Extrapolated - Projected` holds under either basis.
 
 `GetProjectedCost` does not take a basis. Estimates, history, the policy
-pack, and the projected cache keep calling it and stay list price.
+pack, and the projected cache keep calling it and stay list price. A billed
+row keeps its list result behind the billed one: Terraform projection
+history records `DiffResult.ListAfterCosts()` from `cost projected` and
+`engine.OverviewListCosts(rows)` (`OverviewRow.ListProjectedCost`) from
+`overview`, while budgets follow the amount the row shows.

@@ -96,7 +96,8 @@ Overview totals count those resources, and `cost forecast` lists each one
 under its warnings. Overview
 drift compares month-to-date spend with the projected amount the row shows,
 so under the billed basis it measures change against the recent bill.
-`cost anomalies` always uses list price.
+`cost anomalies` always uses list price, and so do estimates and cost
+history. Budgets compare against the amounts the table shows.
 
 ### Resource Classification
 

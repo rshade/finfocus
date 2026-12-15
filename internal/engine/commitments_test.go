@@ -145,6 +145,24 @@ func TestCommitmentEnds_PluginFailureNamesNoDate(t *testing.T) {
 	assert.Len(t, conn.requests, 1, "a failed read is not retried within one engine")
 }
 
+func TestCommitmentEnds_RetriesAFailureThatMayPass(t *testing.T) {
+	t.Parallel()
+
+	for _, code := range []codes.Code{codes.Unavailable, codes.DeadlineExceeded, codes.Canceled} {
+		t.Run(code.String(), func(t *testing.T) {
+			t.Parallel()
+			conn := &commitmentConn{err: status.Error(code, "try later")}
+			plugin := &billedPlugin{skuPricePlugin: newSKUPricePlugin(nil, nil)}
+			eng := New([]*pluginhost.Client{commitmentClient(plugin, conn)}, nil)
+			eng.clock = billedNow
+
+			assert.Empty(t, eng.commitmentEnds(context.Background()))
+			assert.Empty(t, eng.commitmentEnds(context.Background()))
+			assert.Len(t, conn.requests, 2, "a long-lived engine asks again")
+		})
+	}
+}
+
 func TestCommitmentEnds_SkipsPluginsThatDoNotServeThem(t *testing.T) {
 	t.Parallel()
 

@@ -381,6 +381,9 @@ type OverviewRow struct {
 	// BasisError is a failed billed-rate lookup. The row keeps its list price,
 	// or stays unpriced when it had none, and is not marked failed.
 	BasisError string `json:"basisError,omitempty"`
+	// listProjected is the list-price ProjectedCost behind a billed one, nil
+	// when no plugin priced the row. Read it through ListProjectedCost.
+	listProjected *ProjectedCostData
 	// Warnings lists overview conditions in derivation order: drift, error, new.
 	// estimate and stale are not derived yet.
 	Warnings      []OverviewWarning `json:"warnings,omitempty"`
@@ -431,6 +434,17 @@ func (r *OverviewRow) ProjectedLookupFailed() bool {
 // toward the projected total, coverage, spot share and budgets.
 func (r *OverviewRow) CountsProjected() bool {
 	return r.ProjectedCost != nil && !r.ProjectedLookupFailed() && r.ExpansionSource != ExpansionSourceLive
+}
+
+// ListProjectedCost is the row's projected cost at list price: the shown
+// amount of a list row, the list amount kept behind a billed one, or nil when
+// no plugin priced it. Cost history reads it; everything else reads the
+// shown ProjectedCost.
+func (r *OverviewRow) ListProjectedCost() *ProjectedCostData {
+	if r.ProjectedCost != nil && r.ProjectedCost.Basis == basisBilled {
+		return r.listProjected
+	}
+	return r.ProjectedCost
 }
 
 // Validate checks that the OverviewRow fields are well-formed. It validates

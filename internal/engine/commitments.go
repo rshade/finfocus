@@ -36,28 +36,38 @@ type commitmentIndex struct {
 // commitmentEnds returns each commitment's end date by contract commitment id,
 // from every plugin that serves contract commitments, for commitments whose
 // period overlaps the warning horizon. A plugin that fails is logged and
-// skipped: a missing end date is shown as none, never guessed.
+// skipped: a missing end date is shown as none, never guessed. The answer is
+// kept for the engine's life unless a read failed in a way a later call may
+// not (a canceled context, Unavailable, DeadlineExceeded), so a long-lived
+// web engine is not left without end dates by one bad moment.
 func (e *Engine) commitmentEnds(ctx context.Context) map[string]time.Time {
 	e.commitments.mu.Lock()
 	defer e.commitments.mu.Unlock()
 	if e.commitments.loaded {
 		return e.commitments.ends
 	}
-	e.commitments.loaded = true
 	now := e.now()
 	ends := make(map[string]time.Time)
+	settled := true
 	for _, client := range e.clients {
 		if client == nil || client.Conn == nil ||
 			!client.AdvertisesCapability(pbc.PluginCapability_PLUGIN_CAPABILITY_CONTRACT_COMMITMENTS) {
 			continue
 		}
-		readPluginCommitments(ctx, client, now, ends)
+		if !readPluginCommitments(ctx, client, now, ends) {
+			settled = false
+		}
 	}
+	e.commitments.loaded = settled
 	e.commitments.ends = ends
 	return ends
 }
 
-func readPluginCommitments(ctx context.Context, client *pluginhost.Client, now time.Time, ends map[string]time.Time) {
+// readPluginCommitments adds one plugin's end dates to ends. It reports false
+// when the read failed in a way a later call may not.
+func readPluginCommitments(
+	ctx context.Context, client *pluginhost.Client, now time.Time, ends map[string]time.Time,
+) bool {
 	service := pbc.NewSupplementalDatasetServiceClient(client.Conn)
 	request := &pbc.GetContractCommitmentsRequest{
 		Start:    timestamppb.New(now),
@@ -75,7 +85,7 @@ func readPluginCommitments(ctx context.Context, client *pluginhost.Client, now t
 				Str("plugin", client.Name).
 				Err(err).
 				Msg("contract commitments unavailable; billed rates show no end date")
-			return
+			return ctx.Err() == nil && !supportsFailureIsTransient(err)
 		}
 		for _, commitment := range response.GetCommitments() {
 			end, ok := commitmentEnd(commitment)
@@ -88,10 +98,11 @@ func readPluginCommitments(ctx context.Context, client *pluginhost.Client, now t
 			}
 		}
 		if response.GetNextPageToken() == "" {
-			return
+			return true
 		}
 		request.PageToken = response.GetNextPageToken()
 	}
+	return true
 }
 
 // commitmentEnd is when a commitment's obligations end. The commitment period

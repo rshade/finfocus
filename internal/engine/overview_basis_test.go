@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/rshade/finfocus/internal/config"
+	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/proto"
 )
 
@@ -78,6 +79,13 @@ func TestEnrichOverviewRow_BilledBasis(t *testing.T) {
 			assert.Equal(t, basisList, row.ProjectedCost.Basis, row.URN)
 		}
 		assert.InDelta(t, 40, rows[2].ProjectedCost.MonthlyCost, 1e-9)
+
+		history := OverviewListCosts(rows)
+		require.Len(t, history, len(rows))
+		for _, cost := range history {
+			assert.NotEqual(t, billedMonthly, cost.Monthly, "cost history records list prices: %s", cost.ResourceID)
+		}
+		assert.InDelta(t, 10, history[0].Monthly, 1e-9)
 	})
 
 	t.Run("list basis reads no bill", func(t *testing.T) {
@@ -109,19 +117,37 @@ func TestEnrichOverviewRow_BilledBasis(t *testing.T) {
 
 	t.Run("a row with no list price takes the bill alone", func(t *testing.T) {
 		t.Parallel()
-		eng := billedEngine(newPlugin(), config.ProjectedBasisBilled)
+		plugin := newPlugin()
+		plugin.emptyUnknown = true
+		eng := billedEngine(plugin, config.ProjectedBasisBilled)
 		row := overviewBilledRow("active", "i-active", StatusActive, "unlisted", "")
 		enrichOverviewRow(ctx, &row, eng, dates)
 		require.NotNil(t, row.ProjectedCost)
 		assert.Equal(t, basisBilled, row.ProjectedCost.Basis)
 		assert.InDelta(t, billedMonthly, row.ProjectedCost.MonthlyCost, 1e-9)
 		assert.Empty(t, row.BasisError)
+		assert.Nil(t, row.ListProjectedCost())
+		assert.Empty(t, OverviewListCosts([]OverviewRow{row}), "history skips a row no plugin list-priced")
+	})
+
+	t.Run("a fallback plugin's failure does not keep a priced row off its bill", func(t *testing.T) {
+		t.Parallel()
+		down := &billedPlugin{skuPricePlugin: newSKUPricePlugin(prices, map[string]bool{"active": true})}
+		eng := New([]*pluginhost.Client{{Name: "a-down", API: down}, {Name: "billing", API: newPlugin()}}, nil).
+			WithProjectedBasis(config.ProjectedBasisBilled)
+		eng.clock = billedNow
+		row := overviewBilledRow("active", "i-active", StatusActive, "t3.micro", "")
+		enrichOverviewRow(ctx, &row, eng, dates)
+		require.NotNil(t, row.ProjectedCost)
+		assert.Equal(t, basisBilled, row.ProjectedCost.Basis)
+		assert.InDelta(t, billedMonthly, row.ProjectedCost.MonthlyCost, 1e-9)
 	})
 
 	t.Run("a row with no list price and a failed bill stays unpriced and says why", func(t *testing.T) {
 		t.Parallel()
 		plugin := newPlugin()
 		plugin.failActual = map[string]bool{"i-active": true}
+		plugin.emptyUnknown = true
 		eng := billedEngine(plugin, config.ProjectedBasisBilled)
 		row := overviewBilledRow("active", "i-active", StatusActive, "unlisted", "")
 		enrichOverviewRow(ctx, &row, eng, dates)
