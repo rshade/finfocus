@@ -1,0 +1,109 @@
+// Copyright 2026 Richard Shade. All rights reserved.
+// Licensed under the Apache License, Version 2.0. See LICENSE for details.
+
+package engine
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+
+	"github.com/rshade/finfocus/internal/logging"
+	"github.com/rshade/finfocus/internal/pluginhost"
+)
+
+const (
+	// commitmentPageSize is the page size asked of GetContractCommitments.
+	commitmentPageSize = 1000
+	// commitmentPageCap bounds the pages read from one plugin.
+	commitmentPageCap = 100
+	// commitmentCallTimeout bounds each GetContractCommitments call.
+	commitmentCallTimeout = 10 * time.Second
+)
+
+// commitmentIndex holds the commitment end dates plugins returned, read once
+// per engine the first time a billed rate names a commitment.
+type commitmentIndex struct {
+	mu     sync.Mutex
+	loaded bool
+	ends   map[string]time.Time
+}
+
+// commitmentEnds returns each commitment's end date by contract commitment id,
+// from every plugin that serves contract commitments, for commitments whose
+// period overlaps the warning horizon. A plugin that fails is logged and
+// skipped: a missing end date is shown as none, never guessed.
+func (e *Engine) commitmentEnds(ctx context.Context) map[string]time.Time {
+	e.commitments.mu.Lock()
+	defer e.commitments.mu.Unlock()
+	if e.commitments.loaded {
+		return e.commitments.ends
+	}
+	e.commitments.loaded = true
+	now := e.now()
+	ends := make(map[string]time.Time)
+	for _, client := range e.clients {
+		if client == nil || client.Conn == nil ||
+			!client.AdvertisesCapability(pbc.PluginCapability_PLUGIN_CAPABILITY_CONTRACT_COMMITMENTS) {
+			continue
+		}
+		readPluginCommitments(ctx, client, now, ends)
+	}
+	e.commitments.ends = ends
+	return ends
+}
+
+func readPluginCommitments(ctx context.Context, client *pluginhost.Client, now time.Time, ends map[string]time.Time) {
+	service := pbc.NewSupplementalDatasetServiceClient(client.Conn)
+	request := &pbc.GetContractCommitmentsRequest{
+		Start:    timestamppb.New(now),
+		End:      timestamppb.New(now.Add(commitmentWarningHorizon)),
+		PageSize: commitmentPageSize,
+	}
+	for range commitmentPageCap {
+		callCtx, cancel := context.WithTimeout(ctx, commitmentCallTimeout)
+		response, err := service.GetContractCommitments(callCtx, request)
+		cancel()
+		if err != nil {
+			logging.FromContext(ctx).Warn().Ctx(ctx).
+				Str("component", "engine").
+				Str("operation", "get_contract_commitments").
+				Str("plugin", client.Name).
+				Err(err).
+				Msg("contract commitments unavailable; billed rates show no end date")
+			return
+		}
+		for _, commitment := range response.GetCommitments() {
+			end, ok := commitmentEnd(commitment)
+			id := commitment.GetContractCommitmentId()
+			if !ok || id == "" {
+				continue
+			}
+			if existing, seen := ends[id]; !seen || end.Before(existing) {
+				ends[id] = end
+			}
+		}
+		if response.GetNextPageToken() == "" {
+			return
+		}
+		request.PageToken = response.GetNextPageToken()
+	}
+}
+
+// commitmentEnd is when a commitment's obligations end. The commitment period
+// applies when either of its bounds is set, otherwise the contract period, as
+// GetContractCommitments matches windows.
+func commitmentEnd(commitment *pbc.ContractCommitment) (time.Time, bool) {
+	end := commitment.GetContractPeriodEnd()
+	if commitment.GetContractCommitmentPeriodStart() != nil || commitment.GetContractCommitmentPeriodEnd() != nil {
+		end = commitment.GetContractCommitmentPeriodEnd()
+	}
+	if end == nil {
+		return time.Time{}, false
+	}
+	return end.AsTime().UTC(), true
+}

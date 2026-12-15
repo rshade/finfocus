@@ -54,8 +54,14 @@ func (e *Engine) GetProjectedCostDiff(
 	if err != nil {
 		return nil, err
 	}
-	result := assembleDiff(resources, plan, beforeCosts, afterCosts, append(afterErrs, beforeErrs...))
+	before := costsByResource(plan.beforeAt, beforeCosts, len(resources))
+	after := costsByResource(plan.afterAt, afterCosts, len(resources))
+	pricingErrs := slices.Concat(afterErrs, beforeErrs)
+	basisErrs := e.applyDiffBasis(ctx, resources, plan.ops, before, after, pricingErrs)
+	result := assembleDiff(resources, plan.ops, before, after, pricingErrs)
+	result.BasisErrors = basisErrs
 	result.Profile = config.UsageProfileLabel(e.usageProfile)
+	result.Basis = string(e.ProjectedBasis())
 	e.attachPricingExplanations(ctx, resources, plan, result)
 	splitDiffOrigins(resources, result, costsByResource(plan.stackAfterAt, stackCosts, len(resources)))
 	return result, nil
@@ -110,9 +116,15 @@ func splitDiffOrigins(resources []ResourceDescriptor, result *DiffResult, stackA
 			result.StackUnchanged = append(result.StackUnchanged, entry)
 			continue
 		}
-		if index < len(stackAfter) && stackAfter[index] != nil && !costResultHasError(*stackAfter[index]) {
+		// A billed row's amount comes from its bill, not its references, so a
+		// repriced list amount does not apply to it.
+		if index < len(stackAfter) && stackAfter[index] != nil && !costResultHasError(*stackAfter[index]) &&
+			!isBilled(entry.After) {
 			stackAdjustment += monthlyOf(stackAfter[index]) - monthlyOf(entry.After)
-			entry.stackAfter = stackAfter[index]
+			entry.stackAfter = listCost(stackAfter[index])
+			if entry.After != nil {
+				entry.stackAfter.BilledRateFailed = entry.After.BilledRateFailed
+			}
 		}
 		entries = append(entries, entry)
 	}
@@ -300,14 +312,13 @@ func deleteBaseline(resource ResourceDescriptor) map[string]any {
 	return resource.Properties
 }
 
+// assembleDiff builds the entries from costs indexed like resources.
 func assembleDiff(
 	resources []ResourceDescriptor,
-	plan diffPricingPlan,
-	beforeCosts, afterCosts []*CostResult,
+	ops []string,
+	before, after []*CostResult,
 	errs []ErrorDetail,
 ) *DiffResult {
-	before := costsByResource(plan.beforeAt, beforeCosts, len(resources))
-	after := costsByResource(plan.afterAt, afterCosts, len(resources))
 	result := &DiffResult{
 		Entries: make([]DiffEntry, 0, len(resources)),
 		Errors:  errs,
@@ -316,7 +327,7 @@ func assembleDiff(
 		if isUnpricedInternalType(resource.Type, before[i], after[i]) {
 			continue
 		}
-		entry := buildDiffEntry(resource, plan.ops[i], before[i], after[i])
+		entry := buildDiffEntry(resource, ops[i], before[i], after[i])
 		result.Entries = append(result.Entries, entry)
 		addDiffSummary(&result.Summary, entry)
 	}

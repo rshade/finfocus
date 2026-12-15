@@ -107,6 +107,7 @@ func enrichOverviewRow(ctx context.Context, row *OverviewRow, eng overviewEnrich
 	// Each side keeps its own error; row.Error is the actual-first summary.
 	row.ActualError = actualErr
 	row.ProjectedError = projectedErr
+	applyOverviewBasis(ctx, row, eng, actualResource)
 	if actualErr != nil {
 		row.Error = actualErr
 	} else if projectedErr != nil {

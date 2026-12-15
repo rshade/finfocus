@@ -226,6 +226,11 @@ type ProjectedCostData struct {
 	// on-demand price and the savings computed from it (see CostResult).
 	OnDemandEquivalentMonthly *float64 `json:"onDemandEquivalentMonthlyCost,omitempty"`
 	SpotSavingsPercent        *float64 `json:"spotSavingsPercent,omitempty"`
+	// Basis, BilledWindow, and Commitments say what MonthlyCost was taken
+	// from, as on a projected CostResult. Basis is "list" or "billed".
+	Basis        string             `json:"basis,omitempty"`
+	BilledWindow *BilledWindow      `json:"billedWindow,omitempty"`
+	Commitments  []BilledCommitment `json:"commitments,omitempty"`
 }
 
 // Validate checks that the ProjectedCostData fields are consistent.
@@ -373,6 +378,9 @@ type OverviewRow struct {
 	// marks: the failed call, and the plugins that declined before it.
 	PricingFailure  *PluginFailure `json:"-"`
 	FailureDeclines []string       `json:"-"`
+	// BasisError is a failed billed-rate lookup. The row keeps its list price,
+	// or stays unpriced when it had none, and is not marked failed.
+	BasisError string `json:"basisError,omitempty"`
 	// Warnings lists overview conditions in derivation order: drift, error, new.
 	// estimate and stale are not derived yet.
 	Warnings      []OverviewWarning `json:"warnings,omitempty"`

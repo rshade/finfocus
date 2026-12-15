@@ -1,0 +1,91 @@
+// Copyright 2026 Richard Shade. All rights reserved.
+// Licensed under the Apache License, Version 2.0. See LICENSE for details.
+
+package engine
+
+import (
+	"context"
+	"time"
+
+	"github.com/rshade/finfocus/internal/config"
+)
+
+// overviewBasisSource is what Overview needs from an engine to apply the
+// projected basis. *Engine implements it. An enricher without it, such as a
+// test double, projects list price.
+type overviewBasisSource interface {
+	ProjectedBasis() config.ProjectedBasis
+	commitmentEnds(ctx context.Context) map[string]time.Time
+	now() time.Time
+}
+
+// applyOverviewBasis labels the row's projected cost and, when the engine
+// projects billed, replaces it with the billed rate under the rule the
+// projected comparison uses: an unchanged row, or an update whose list price
+// holds, with no failed list lookup. identity carries the deployed cloud id.
+// Overview leaves a delete on its actual run-rate, as before.
+func applyOverviewBasis(ctx context.Context, row *OverviewRow, eng overviewEnricher, identity ResourceDescriptor) {
+	if row.ProjectedCost != nil {
+		row.ProjectedCost.Basis = basisList
+	}
+	source, ok := eng.(overviewBasisSource)
+	if !ok || source.ProjectedBasis() != config.ProjectedBasisBilled || !overviewRowBillable(*row, identity) {
+		return
+	}
+	rate, failure := lookupBilledRate(ctx, eng, identity, source.now())
+	if failure != nil {
+		row.BasisError = failure.Error.Error()
+		return
+	}
+	if rate == nil || (row.ProjectedCost != nil && row.ProjectedCost.Currency != rate.currency) {
+		return
+	}
+	var ends map[string]time.Time
+	if len(rate.commitmentIDs) > 0 {
+		ends = source.commitmentEnds(ctx)
+	}
+	window := rate.window
+	billed := &ProjectedCostData{
+		MonthlyCost:  rate.monthly,
+		Currency:     rate.currency,
+		Basis:        basisBilled,
+		BilledWindow: &window,
+		Commitments:  billedCommitments(rate.commitmentIDs, ends, source.now()),
+	}
+	if row.ProjectedCost != nil {
+		billed.PricingCategory = row.ProjectedCost.PricingCategory
+		billed.SpotInterruptionRisk = row.ProjectedCost.SpotInterruptionRisk
+	}
+	row.ProjectedCost = billed
+	if row.Status == StatusUpdating {
+		baseline := *billed
+		row.BaselineProjectedCost = &baseline
+	}
+}
+
+// overviewRowBillable applies the billed rule to an Overview row.
+func overviewRowBillable(row OverviewRow, identity ResourceDescriptor) bool {
+	if row.ProjectedError != nil || row.ProjectedPricingFailed || billedIdentity(identity.Properties) == "" {
+		return false
+	}
+	switch row.Status {
+	case StatusActive:
+		return true
+	case StatusUpdating:
+		return overviewListPriceHolds(row.BaselineProjectedCost, row.ProjectedCost)
+	case StatusCreating, StatusDeleting, StatusReplacing:
+		return false
+	default:
+		return false
+	}
+}
+
+func overviewListPriceHolds(before, after *ProjectedCostData) bool {
+	if before == nil || after == nil {
+		return false
+	}
+	return listPriceHolds(
+		&CostResult{Monthly: before.MonthlyCost, Currency: before.Currency},
+		&CostResult{Monthly: after.MonthlyCost, Currency: after.Currency},
+	)
+}

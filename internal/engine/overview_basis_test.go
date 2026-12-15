@@ -1,0 +1,186 @@
+// Copyright 2026 Richard Shade. All rights reserved.
+// Licensed under the Apache License, Version 2.0. See LICENSE for details.
+
+package engine
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rshade/finfocus/internal/config"
+	"github.com/rshade/finfocus/internal/proto"
+)
+
+func overviewBilledRow(urn, cloudID string, status ResourceStatus, sku, newSKU string) OverviewRow {
+	row := OverviewRow{
+		URN:        urn,
+		Type:       "aws:ec2/instance:Instance",
+		ResourceID: cloudID,
+		Status:     status,
+		Properties: map[string]any{"instanceType": sku},
+	}
+	if newSKU != "" {
+		row.ProjectedProperties = map[string]any{"instanceType": newSKU}
+		row.PropertyDiffs = []PropertyDiff{{Key: "tags.team", OldValue: "a", NewValue: "b"}}
+	}
+	return row
+}
+
+func TestEnrichOverviewRow_BilledBasis(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	prices := map[string]float64{"t3.micro": 10, "m5.large": 40}
+	billedMonthly := 1.2 * 730 / 24
+	dates := DateRange{Start: billedDay(13), End: billedNow()}
+	newPlugin := func() *billedPlugin {
+		return &billedPlugin{
+			skuPricePlugin: newSKUPricePlugin(prices, nil),
+			buckets: map[string][]proto.ActualCostPoint{
+				"i-active": twoBilledDays(1.2, ""), "i-stable": twoBilledDays(1.2, ""),
+				"i-resized": twoBilledDays(1.2, ""), "i-replaced": twoBilledDays(1.2, ""),
+			},
+		}
+	}
+
+	t.Run("matches the projected comparison", func(t *testing.T) {
+		t.Parallel()
+		eng := billedEngine(newPlugin(), config.ProjectedBasisBilled)
+		rows := []OverviewRow{
+			overviewBilledRow("active", "i-active", StatusActive, "t3.micro", ""),
+			overviewBilledRow("stable", "i-stable", StatusUpdating, "t3.micro", "t3.micro"),
+			overviewBilledRow("resized", "i-resized", StatusUpdating, "t3.micro", "m5.large"),
+			overviewBilledRow("replaced", "i-replaced", StatusReplacing, "t3.micro", "t3.micro"),
+			overviewBilledRow("new", "", StatusCreating, "t3.micro", ""),
+		}
+		for i := range rows {
+			enrichOverviewRow(ctx, &rows[i], eng, dates)
+		}
+
+		for _, row := range rows[:2] {
+			require.NotNil(t, row.ProjectedCost, row.URN)
+			assert.Equal(t, basisBilled, row.ProjectedCost.Basis, row.URN)
+			assert.InDelta(t, billedMonthly, row.ProjectedCost.MonthlyCost, 1e-9, row.URN)
+			require.NotNil(t, row.ProjectedCost.BilledWindow, row.URN)
+			assert.Nil(t, row.Error, row.URN)
+		}
+		delta, ok := CalculateRowDelta(rows[1], 14)
+		require.True(t, ok)
+		assert.InDelta(t, 0, delta, 1e-9, "a price-stable update shows no change")
+
+		for _, row := range rows[2:] {
+			require.NotNil(t, row.ProjectedCost, row.URN)
+			assert.Equal(t, basisList, row.ProjectedCost.Basis, row.URN)
+		}
+		assert.InDelta(t, 40, rows[2].ProjectedCost.MonthlyCost, 1e-9)
+	})
+
+	t.Run("list basis reads no bill", func(t *testing.T) {
+		t.Parallel()
+		plugin := newPlugin()
+		eng := billedEngine(plugin, config.ProjectedBasisList)
+		row := overviewBilledRow("active", "i-active", StatusActive, "t3.micro", "")
+		enrichOverviewRow(ctx, &row, eng, dates)
+		assert.Zero(t, plugin.billedWindowCalls())
+		require.NotNil(t, row.ProjectedCost)
+		assert.Equal(t, basisList, row.ProjectedCost.Basis)
+		assert.InDelta(t, 10, row.ProjectedCost.MonthlyCost, 1e-9)
+	})
+
+	t.Run("a failed bill keeps list price and does not mark the row", func(t *testing.T) {
+		t.Parallel()
+		plugin := newPlugin()
+		plugin.failActual = map[string]bool{"i-active": true}
+		eng := billedEngine(plugin, config.ProjectedBasisBilled)
+		row := overviewBilledRow("active", "i-active", StatusActive, "t3.micro", "")
+		enrichOverviewRow(ctx, &row, eng, dates)
+		require.NotNil(t, row.ProjectedCost)
+		assert.Equal(t, basisList, row.ProjectedCost.Basis)
+		assert.InDelta(t, 10, row.ProjectedCost.MonthlyCost, 1e-9)
+		assert.Contains(t, row.BasisError, "kept list price")
+		assert.Nil(t, row.ProjectedError)
+		assert.False(t, row.ProjectedLookupFailed())
+	})
+
+	t.Run("a row with no list price takes the bill alone", func(t *testing.T) {
+		t.Parallel()
+		eng := billedEngine(newPlugin(), config.ProjectedBasisBilled)
+		row := overviewBilledRow("active", "i-active", StatusActive, "unlisted", "")
+		enrichOverviewRow(ctx, &row, eng, dates)
+		require.NotNil(t, row.ProjectedCost)
+		assert.Equal(t, basisBilled, row.ProjectedCost.Basis)
+		assert.InDelta(t, billedMonthly, row.ProjectedCost.MonthlyCost, 1e-9)
+		assert.Empty(t, row.BasisError)
+	})
+
+	t.Run("a row with no list price and a failed bill stays unpriced and says why", func(t *testing.T) {
+		t.Parallel()
+		plugin := newPlugin()
+		plugin.failActual = map[string]bool{"i-active": true}
+		eng := billedEngine(plugin, config.ProjectedBasisBilled)
+		row := overviewBilledRow("active", "i-active", StatusActive, "unlisted", "")
+		enrichOverviewRow(ctx, &row, eng, dates)
+		if row.ProjectedCost != nil {
+			assert.Equal(t, basisList, row.ProjectedCost.Basis)
+			assert.Zero(t, row.ProjectedCost.MonthlyCost)
+		}
+		assert.Contains(t, row.BasisError, "billed rate unavailable")
+	})
+}
+
+func TestComputeOverviewResult_NamesBasis(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	plugin := &billedPlugin{
+		skuPricePlugin: newSKUPricePlugin(map[string]float64{"t3.micro": 10}, nil),
+		buckets: map[string][]proto.ActualCostPoint{
+			"i-billed": twoBilledDays(1.2, "ri-1"),
+			"i-failed": twoBilledDays(1.2, ""),
+		},
+		failActual: map[string]bool{"i-failed": true},
+	}
+	eng := billedEngine(plugin, config.ProjectedBasisBilled)
+	dates := DateRange{Start: billedDay(13), End: billedNow()}
+	rows := []OverviewRow{
+		overviewBilledRow("billed", "i-billed", StatusActive, "t3.micro", ""),
+		overviewBilledRow("failed", "i-failed", StatusActive, "t3.micro", ""),
+		overviewBilledRow("new", "", StatusCreating, "t3.micro", ""),
+	}
+	for i := range rows {
+		enrichOverviewRow(ctx, &rows[i], eng, dates)
+	}
+
+	result := ComputeOverviewResult(rows, 14)
+	byURN := map[string]OverviewRowResult{}
+	for _, row := range result.Rows {
+		byURN[row.URN] = row
+	}
+	assert.Equal(t, "billed · 2026-12-12 to 2026-12-13 (2 days)", byURN["billed"].BasisDisplay)
+	assert.Equal(t, "Billed under commitment ri-1; the rate may change when it ends.", byURN["billed"].BasisNote)
+	assert.Equal(t, basisList, byURN["failed"].BasisDisplay)
+	assert.Equal(t, BilledRateUnavailableNote, byURN["failed"].BasisNote)
+	assert.Equal(t, basisList, byURN["new"].BasisDisplay)
+	assert.Empty(t, byURN["new"].BasisNote)
+	assert.Contains(t, result.Summary.Display().Notes, "Total mixes bases: 1 billed, 2 list price.")
+	assert.Contains(t, result.Summary.Display().Notes, "Billed rate unavailable for 1 resource; list price applies.")
+
+	var table bytes.Buffer
+	require.NoError(t, RenderOverviewAsTable(&table, result, StackContext{}))
+	billedLine, listLine := "", ""
+	for _, line := range strings.Split(table.String(), "\n") {
+		switch {
+		case strings.HasPrefix(line, "billed"):
+			billedLine = line
+		case strings.HasPrefix(line, "new"):
+			listLine = line
+		}
+	}
+	assert.Contains(t, billedLine, " billed")
+	assert.NotContains(t, listLine, " billed")
+}

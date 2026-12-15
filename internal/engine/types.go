@@ -678,6 +678,37 @@ type CostResult struct {
 	// stored in the cache and not shown to users: the winner is chosen before
 	// the row is cached, and a cache hit is not ranked again.
 	Provenance CostProvenance `json:"-"`
+
+	// ProjectedBasis is "list" or "billed" on a projected comparison or an
+	// Overview projection. Only those set it, on their own copies, so the
+	// projected cache never stores it and other commands never show it.
+	ProjectedBasis string `json:"basis,omitempty"`
+	// BilledWindow is the complete billed days a billed Monthly came from.
+	BilledWindow *BilledWindow `json:"billedWindow,omitempty"`
+	// Commitments are the RIs or Savings Plans a billed Monthly was billed
+	// under. The rate can change when one ends.
+	Commitments []BilledCommitment `json:"commitments,omitempty"`
+	// BilledRateFailed marks a cost that kept list price because its bill
+	// could not be read. The failure itself is in DiffResult.BasisErrors;
+	// this lets a consumer of the costs alone, such as the forecast, say so.
+	BilledRateFailed bool `json:"-"`
+}
+
+// BilledWindow is the span of complete billed days behind a billed rate. From
+// and To are UTC dates, both included. Days counts the days that had a bill.
+type BilledWindow struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+	Days int       `json:"days"`
+}
+
+// BilledCommitment is one commitment a billed rate depends on. EndsAt is set
+// only when a plugin returned the commitment's end. EndsSoon is set when that
+// end falls inside the warning horizon.
+type BilledCommitment struct {
+	ID       string     `json:"id"`
+	EndsAt   *time.Time `json:"endsAt,omitempty"`
+	EndsSoon bool       `json:"endsSoon,omitempty"`
 }
 
 // ErrorDetail captures information about a failed resource cost calculation.
@@ -751,6 +782,11 @@ type DailyObservation struct {
 	Timestamp time.Time `json:"timestamp"`
 	Cost      float64   `json:"cost"`
 	Currency  string    `json:"currency"`
+	// Estimated is set when the plugin marked this bucket ESTIMATED, such as
+	// today's figure ahead of the bill. A billed rate never counts it.
+	Estimated bool `json:"estimated,omitempty"`
+	// CommitmentIDs are the commitments the bucket was billed under.
+	CommitmentIDs []string `json:"commitmentIds,omitempty"`
 }
 
 // CrossProviderAggregation represents daily/monthly cost aggregation across providers.

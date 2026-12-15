@@ -69,8 +69,15 @@ type DiffResult struct {
 	// StackErrors holds pricing failures of state-origin resources. Errors keeps
 	// plan resources only, as in v0.5.2; the stack output reports these.
 	StackErrors []ErrorDetail
+	// BasisErrors are failed billed-rate lookups. Each of those rows kept its
+	// list price, so they are notes, not pricing errors: they never mark a
+	// row as failed or change the exit code.
+	BasisErrors []ErrorDetail
 	// Profile is the resolved usage profile for this diff. "default" is no preference.
 	Profile string
+	// Basis is the projected basis this diff was priced with, list or billed.
+	// Each entry's own basis says which one it took.
+	Basis string
 	// EmptyPlan is set by the caller when the plan held nothing to price, so a
 	// $0 total is not mistaken for an estimate.
 	EmptyPlan bool

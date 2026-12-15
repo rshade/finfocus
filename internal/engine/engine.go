@@ -149,6 +149,9 @@ type Engine struct {
 	supportsCache         map[supportsCacheKey]supportsResult // Supports() cache, per client
 	supportsMu            sync.RWMutex                        // Guards supportsCache
 	envDigest             string                              // Settings digest of the clients this engine retained
+	projectedBasis        config.ProjectedBasis               // list (default) or billed; see WithProjectedBasis
+	clock                 func() time.Time                    // nil uses time.Now; tests pin the billed window
+	commitments           commitmentIndex                     // contract commitment ends, read once per engine
 }
 
 // supportsCacheKey keys a Supports() answer by the client that gave it, so two
@@ -2270,9 +2273,11 @@ func observationsFromProto(points []proto.ActualCostPoint) []DailyObservation {
 	out := make([]DailyObservation, len(points))
 	for i, point := range points {
 		out[i] = DailyObservation{
-			Timestamp: point.Timestamp,
-			Cost:      point.Cost,
-			Currency:  point.Currency,
+			Timestamp:     point.Timestamp,
+			Cost:          point.Cost,
+			Currency:      point.Currency,
+			Estimated:     point.Provenance == pbc.CostProvenance_COST_PROVENANCE_ESTIMATED,
+			CommitmentIDs: point.CommitmentIDs,
 		}
 	}
 	return out
@@ -4699,9 +4704,10 @@ func generateActualCostCacheKey(request ActualCostRequest) string {
 	}
 	// Collecting plugin day buckets must not reuse a total-only cache entry,
 	// which has no observations. Cost actual leaves this unset, so its key
-	// stays the same.
+	// stays the same. v2 buckets carry Estimated and CommitmentIDs; a v1 entry
+	// would read every bucket as billed.
 	if request.RetainDailyObservations {
-		filters["daily_observations"] = "v1"
+		filters["daily_observations"] = "v2"
 	}
 	if request.Adapter != "" {
 		filters["adapter"] = request.Adapter

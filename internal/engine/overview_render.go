@@ -156,6 +156,9 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 		if row.SpotDisplay != "" {
 			projected += " " + row.SpotDisplay
 		}
+		if row.BasisTag != "" {
+			projected += " " + row.BasisTag
+		}
 		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			resource, resType, row.StatusDisplay,
 			row.ActualDisplay, projected, row.DeltaDisplay,
@@ -313,6 +316,9 @@ type OverviewRowDisplay struct {
 	Actual    string `json:"actual"`
 	Delta     string `json:"delta"`
 	Status    string `json:"status"`
+	// Basis and BasisNote are OverviewRowResult.BasisDisplay and BasisNote.
+	Basis     string `json:"basis,omitempty"`
+	BasisNote string `json:"basisNote,omitempty"`
 }
 
 // OverviewSummaryDisplay carries the footer strings of the overview table,
@@ -394,6 +400,8 @@ func BuildOverviewJSONOutput(
 				Delta:     row.DeltaDisplay,
 				Status:    row.StatusDisplay,
 				Support:   row.SupportDisplay,
+				Basis:     row.BasisDisplay,
+				BasisNote: row.BasisNote,
 			},
 		}
 	}
