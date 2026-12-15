@@ -111,7 +111,9 @@ sets vendor.unavailable in JSON, and exits 0.
 
 Drift baseline is the projected monthly cost normalized to the calendar
 month, and drift observed is the extrapolated monthly run-rate, not the raw
-month-to-date spend. A row whose cost lookup failed is not an anomaly.
+month-to-date spend. A row whose cost lookup failed gets no drift or
+robust-median row; a vendor anomaly for it is still listed. A dismissed
+vendor anomaly is not listed.
 
 Without --pulumi-json the command reads the deployed state and does not run
 pulumi preview. The daily series follows the stack the overview resolved, so

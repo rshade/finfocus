@@ -166,9 +166,9 @@ Some plugins read anomalies a FinOps vendor has already detected and send each
 one as an `ANOMALY` recommendation with a typed anomaly detail. For the
 resources it lists, the command sends the installed plugins the
 recommendations request that `finfocus cost recommendations` sends. It
-doesn't run the recommendation scorer. Dismissing a recommendation hides
-advice, and an anomaly reports spend that already happened: a dismissed
-anomaly is still listed.
+doesn't run the recommendation scorer. Dismissal works as it does for any
+recommendation: after `finfocus cost recommendations dismiss <id>`, that
+anomaly isn't listed.
 
 An anomaly is listed when its detail has a window start and both an expected
 and an observed cost:
