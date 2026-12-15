@@ -46,7 +46,8 @@ const (
 // from its own reference. For drift rows Baseline and Observed are monthly
 // figures and Observed is the extrapolated run-rate, never the raw
 // month-to-date spend; for robust-median rows they are one day's amount and
-// the median of the earlier days.
+// the median of the earlier days; for vendor rows they are the vendor's
+// expected and observed totals over the vendor's window.
 type Anomaly struct {
 	Resource     string    `json:"resource"`
 	Type         string    `json:"type"`
@@ -62,13 +63,29 @@ type Anomaly struct {
 	// robust-median rows, so a reader can see what was compared. Drift rows
 	// leave it unset.
 	BaselineWindow *DateRange `json:"baselineWindow,omitempty"`
+	// Source is the plugin-reported source of a vendor row.
+	Source string `json:"source,omitempty"`
+	// Scope is AnomalyScopeOutsideStack on a row of AnomalyReport.OutsideStack
+	// and empty otherwise, so an NDJSON reader can tell the two apart.
+	Scope string `json:"scope,omitempty"`
+	// Vendor carries a vendor row's own detail.
+	Vendor *VendorAnomalyDetail `json:"vendor,omitempty"`
+	// AlsoFlagged holds the vendor anomalies for this resource that were not
+	// listed, strongest first, so nothing the vendor reported is hidden.
+	AlsoFlagged []Anomaly `json:"alsoFlagged,omitempty"`
 }
 
 // AnomalyReport is the anomaly list together with the number of rows the
 // overview produced, so an empty list differs from a failed load.
+//
+// OutsideStack lists vendor anomalies that name no stack resource; they never
+// count toward Considered. Vendor explains vendor anomalies that could not be
+// listed and is nil when there is nothing to explain.
 type AnomalyReport struct {
-	Considered int       `json:"considered"`
-	Anomalies  []Anomaly `json:"anomalies"`
+	Considered   int                  `json:"considered"`
+	Anomalies    []Anomaly            `json:"anomalies"`
+	OutsideStack []Anomaly            `json:"outsideStack,omitempty"`
+	Vendor       *VendorAnomalyStatus `json:"vendor,omitempty"`
 }
 
 // SelectAnomalies projects overview rows onto the rows that carry drift data
@@ -83,55 +100,40 @@ type AnomalyReport struct {
 // resource's series is split by currency and each side is scored on its own;
 // the row reports the qualifying currency with the larger absolute deviation.
 //
-// Per resource URN a statistical row replaces the drift row when it
-// qualifies, and otherwise the drift row stands, so a resource appears at
-// most once. A row with an error is never an anomaly, and neither is a row a
+// vendor adds the anomalies plugins reported (see selectVendorAnomalies); nil
+// means no vendor input and leaves the report as the FinFocus methods alone
+// produce it.
+//
+// Per resource URN the listed row is chosen in this order: a qualifying
+// statistical row, then the strongest vendor anomaly, then the drift row, so
+// a resource appears at most once. Vendor anomalies for that resource that
+// are not listed are kept on the listed row in AlsoFlagged. A row with an
+// error is never a drift or statistical anomaly, and neither is a row a
 // preview marks for deletion: it has no forward projection, but enrichment
 // still prices it and a web preview can change a row's status after its drift
 // was set, so the status is checked here. A row whose projected pricing
 // failed in a plugin call is excluded by the flag alone, because enrichment
-// can leave row.Error unset while the costs are still missing. The result is
-// ordered by absolute deviation, largest first, then by resource URN. Neither
+// can leave row.Error unset while the costs are still missing. Those skips do
+// not apply to vendor rows, whose figures are the vendor's own. The result is
+// ordered by absolute deviation, largest first, then by resource URN. No
 // input is modified.
-func SelectAnomalies(rows []OverviewRow, series []history.DailyPoint) AnomalyReport {
+func SelectAnomalies(rows []OverviewRow, series []history.DailyPoint, vendor *VendorRecommendations) AnomalyReport {
 	report := AnomalyReport{Considered: len(rows), Anomalies: []Anomaly{}}
 	statistical := scoreDailyAnomalies(series)
+	vendors := selectVendorAnomalies(vendor, rows)
 	presented := make(map[string]struct{}, len(rows))
 	for i := range rows {
 		row := &rows[i]
-		if row.Error != nil || row.ProjectedPricingFailed || row.Status == StatusDeleting {
-			continue
-		}
 		urn := row.URN
 		if _, dup := presented[urn]; dup {
 			// One row per resource: the first occurrence stands.
 			continue
 		}
-		stat, ok := statistical.pick(urn)
-		if ok {
-			stat.Type = row.Type
-			report.Anomalies = append(report.Anomalies, stat)
-			presented[urn] = struct{}{}
+		listed, ok := listedAnomaly(row, statistical, vendors.byURN[urn])
+		if !ok {
 			continue
 		}
-		if row.CostDrift == nil {
-			continue
-		}
-		anomaly := Anomaly{
-			Resource:     urn,
-			Type:         row.Type,
-			Baseline:     row.CostDrift.Projected,
-			Observed:     row.CostDrift.ExtrapolatedMonthly,
-			Deviation:    row.CostDrift.Delta,
-			PercentDrift: row.CostDrift.PercentDrift,
-			Severity:     AnomalySeverityWarning,
-			Method:       AnomalyMethodDrift,
-		}
-		if row.ActualCost != nil {
-			anomaly.Period = row.ActualCost.Period
-			anomaly.Currency = row.ActualCost.Currency
-		}
-		report.Anomalies = append(report.Anomalies, anomaly)
+		report.Anomalies = append(report.Anomalies, listed)
 		presented[urn] = struct{}{}
 	}
 	sort.SliceStable(report.Anomalies, func(i, j int) bool {
@@ -141,7 +143,57 @@ func SelectAnomalies(rows []OverviewRow, series []history.DailyPoint) AnomalyRep
 		}
 		return a.Resource < b.Resource
 	})
+	report.OutsideStack = vendors.outside
+	if !vendors.status.isZero() {
+		status := vendors.status
+		report.Vendor = &status
+	}
 	return report
+}
+
+// listedAnomaly picks the one row to list for a stack resource: robust-median,
+// then the strongest vendor anomaly (vendors is ordered strongest first),
+// then drift. The FinFocus methods need the row's own figures, so they skip a
+// row with an error, a failed projected price, or a pending delete. Vendor
+// anomalies that are not listed ride along in AlsoFlagged.
+func listedAnomaly(row *OverviewRow, statistical statisticalSeries, vendors []Anomaly) (Anomaly, bool) {
+	core := row.Error == nil && !row.ProjectedPricingFailed && row.Status != StatusDeleting
+	var listed Anomaly
+	switch stat, ok := statistical.pick(row.URN); {
+	case core && ok:
+		stat.Type = row.Type
+		listed = stat
+	case len(vendors) > 0:
+		listed = vendors[0]
+		vendors = vendors[1:]
+	case core && row.CostDrift != nil:
+		listed = driftAnomaly(row)
+	default:
+		return Anomaly{}, false
+	}
+	if len(vendors) > 0 {
+		listed.AlsoFlagged = vendors
+	}
+	return listed, true
+}
+
+// driftAnomaly is the drift row for an overview row that carries drift data.
+func driftAnomaly(row *OverviewRow) Anomaly {
+	anomaly := Anomaly{
+		Resource:     row.URN,
+		Type:         row.Type,
+		Baseline:     row.CostDrift.Projected,
+		Observed:     row.CostDrift.ExtrapolatedMonthly,
+		Deviation:    row.CostDrift.Delta,
+		PercentDrift: row.CostDrift.PercentDrift,
+		Severity:     AnomalySeverityWarning,
+		Method:       AnomalyMethodDrift,
+	}
+	if row.ActualCost != nil {
+		anomaly.Period = row.ActualCost.Period
+		anomaly.Currency = row.ActualCost.Currency
+	}
+	return anomaly
 }
 
 // statisticalSeries scores every series in points and keeps the
