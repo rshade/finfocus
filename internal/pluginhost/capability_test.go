@@ -50,6 +50,10 @@ func TestClientAdvertisesCapability(t *testing.T) {
 		{"unspecified asks nothing", clientWithCaps(pluginhost.CapabilityUsageStats),
 			pbc.PluginCapability_PLUGIN_CAPABILITY_UNSPECIFIED, true},
 		{"capability core does not name", clientWithCaps(pluginhost.CapabilityUsageStats),
+			pbc.PluginCapability_PLUGIN_CAPABILITY_INVOICE_DATA, true},
+		{"contract commitments not listed", clientWithCaps(pluginhost.CapabilityUsageStats),
+			pbc.PluginCapability_PLUGIN_CAPABILITY_CONTRACT_COMMITMENTS, false},
+		{"contract commitments listed", clientWithCaps(pluginhost.CapabilityContractCommitments),
 			pbc.PluginCapability_PLUGIN_CAPABILITY_CONTRACT_COMMITMENTS, true},
 	}
 	for _, tt := range tests {

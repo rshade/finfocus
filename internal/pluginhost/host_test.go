@@ -350,6 +350,11 @@ func TestConvertCapabilities(t *testing.T) {
 			},
 			expected: []string{"projected_costs"},
 		},
+		{
+			name:     "NamesContractCommitments",
+			input:    []pbc.PluginCapability{pbc.PluginCapability_PLUGIN_CAPABILITY_CONTRACT_COMMITMENTS},
+			expected: []string{pluginhost.CapabilityContractCommitments},
+		},
 	}
 
 	for _, tt := range tests {
