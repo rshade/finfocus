@@ -1,0 +1,6 @@
+RESOURCE                                               TYPE                          BASELINE  OBSERVED  DEVIATION  DRIFT %  CURRENCY
+urn:pulumi:dev::app::aws:ec2/instance:Instance::web    aws:ec2/instance:Instance     720.00    1080.00   +360.00    +50.0%   USD
+urn:pulumi:dev::app::aws:s3/bucket:Bucket::logs        aws:s3/bucket:Bucket          12.00     96.00     +84.00     +700.0%  USD
+urn:pulumi:dev::app::aws:lambda/function:Function::fn  aws:lambda/function:Function  0.00      3.50      +3.50      n/a      EUR
+
+3 of 9 resources
