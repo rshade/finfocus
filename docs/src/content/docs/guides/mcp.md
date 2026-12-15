@@ -438,9 +438,9 @@ tools map to built-in tools as follows:
 | `forecast_costs`                     | `finfocus-cost-forecast`                                                          |
 
 `finfocus-cost-anomalies` returns the same rows as the command. A `method`
-value is either `drift` (the overview's monthly run-rate comparison) or
+value is `drift` (the overview's monthly run-rate comparison),
 `robust-median` (the resource's most recent complete UTC day against the median of
-its own earlier days). The statistical method needs at least 14 earlier daily
+its own earlier days), or `vendor` (an anomaly a plugin reports). The statistical method needs at least 14 earlier daily
 points in one currency, excludes the observation day from the median, and
 emits a row when the absolute robust z-score, `0.6745 * (observed - median) /
 MAD`, reaches 3.5. Severity stays `warning`, and neither the 14-day minimum nor
