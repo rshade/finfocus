@@ -372,6 +372,7 @@ func TestSelectAnomalies_VendorNonFiniteValues(t *testing.T) {
 		vendorRec("anom-nan", vendorDBURN, 40, math.NaN()),
 		vendorRec("anom-inf", vendorDBURN, math.Inf(1), 120),
 		vendorRec("anom-overflow", vendorDBURN, -math.MaxFloat64, math.MaxFloat64),
+		vendorRec("anom-percent", vendorDBURN, 1, 1e308),
 		nanDeviation,
 	))
 
@@ -380,7 +381,7 @@ func TestSelectAnomalies_VendorNonFiniteValues(t *testing.T) {
 	assert.Equal(t, "anom-dev", got.Vendor.RecommendationID)
 	assert.Nil(t, got.Vendor.Deviation, "a NaN vendor deviation is left out")
 	require.NotNil(t, report.Vendor)
-	assert.Equal(t, 3, report.Vendor.SkippedMissingCost)
+	assert.Equal(t, 4, report.Vendor.SkippedMissingCost)
 	var buf bytes.Buffer
 	require.NoError(t, RenderAnomaliesAsJSON(&buf, report))
 }

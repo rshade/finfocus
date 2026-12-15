@@ -173,8 +173,9 @@ func selectVendorAnomalies(vendor *VendorRecommendations, rows []OverviewRow) ve
 
 // usableVendorRecommendations copies the ANOMALY recommendations that carry
 // a window start and both costs, and counts the others in status. A NaN or
-// infinite cost, or a deviation that overflows, is no usable cost: JSON
-// cannot encode it, so one such record would stop the whole report.
+// infinite cost, or a deviation or percent that overflows, is no usable
+// cost: JSON cannot encode it, so one such record would stop the whole
+// report.
 func usableVendorRecommendations(recs []Recommendation, status *VendorAnomalyStatus) []Recommendation {
 	usable := make([]Recommendation, 0, len(recs))
 	for i := range recs {
@@ -202,7 +203,11 @@ func usableVendorCosts(detail *AnomalyActionDetail) bool {
 		return false
 	}
 	expected, observed := *detail.ExpectedCost, *detail.ObservedCost
-	return isFinite(expected) && isFinite(observed) && isFinite(observed-expected)
+	deviation := observed - expected
+	if !isFinite(expected) || !isFinite(observed) || !isFinite(deviation) {
+		return false
+	}
+	return expected <= 0 || isFinite(deviation/expected*driftPercentMultiplier)
 }
 
 func isFinite(v float64) bool {
