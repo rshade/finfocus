@@ -68,6 +68,7 @@ finfocus overview [flags]
 
 ```text
   -a, --adapter string                   restrict to a specific adapter plugin
+      --basis string                     Projected basis: list (default) prices from list price; billed projects an existing, unchanged resource from its complete billed days
       --budget-scope string              Filter budget scopes to display: global, provider, provider=aws, tag, type (comma-separated)
       --color[=true|false]               style the plain table when stdout is not a terminal; same switch as --force-color
       --exit-code int                    Exit code to use when budget thresholds are exceeded (0-255) (default 1)

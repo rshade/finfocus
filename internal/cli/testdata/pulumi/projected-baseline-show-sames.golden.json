@@ -1,5 +1,6 @@
 {
   "finfocus": {
+    "basis": "list",
     "diff": {
       "creates": 0,
       "currency": "USD",
@@ -14,6 +15,7 @@
     "resources": [
       {
         "adapter": "none",
+        "basis": "list",
         "beforeMonthly": 0,
         "breakdown": null,
         "currency": "USD",
@@ -34,6 +36,7 @@
       },
       {
         "adapter": "none",
+        "basis": "list",
         "beforeMonthly": 0,
         "breakdown": null,
         "currency": "USD",
@@ -54,6 +57,7 @@
       },
       {
         "adapter": "none",
+        "basis": "list",
         "beforeMonthly": 0,
         "breakdown": null,
         "currency": "USD",
@@ -74,6 +78,7 @@
       },
       {
         "adapter": "none",
+        "basis": "list",
         "beforeMonthly": 0,
         "breakdown": null,
         "currency": "USD",
@@ -94,6 +99,7 @@
       },
       {
         "adapter": "none",
+        "basis": "list",
         "beforeMonthly": 0,
         "breakdown": null,
         "currency": "USD",
@@ -126,6 +132,7 @@
       "resources": [
         {
           "adapter": "none",
+          "basis": "list",
           "breakdown": null,
           "currency": "USD",
           "endDate": "<normalized>",
@@ -143,6 +150,7 @@
         },
         {
           "adapter": "none",
+          "basis": "list",
           "breakdown": null,
           "currency": "USD",
           "endDate": "<normalized>",
@@ -160,6 +168,7 @@
         },
         {
           "adapter": "none",
+          "basis": "list",
           "breakdown": null,
           "currency": "USD",
           "endDate": "<normalized>",
@@ -177,6 +186,7 @@
         },
         {
           "adapter": "none",
+          "basis": "list",
           "breakdown": null,
           "currency": "USD",
           "endDate": "<normalized>",
@@ -194,6 +204,7 @@
         },
         {
           "adapter": "none",
+          "basis": "list",
           "breakdown": null,
           "currency": "USD",
           "endDate": "<normalized>",

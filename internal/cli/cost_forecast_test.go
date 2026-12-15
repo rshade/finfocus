@@ -90,6 +90,41 @@ func TestRunForecast_JSONProjectsEachResource(t *testing.T) {
 	assert.Contains(t, doc.Warnings[0], "bad")
 }
 
+func TestRunForecast_NamesBasisAndBilledWarnings(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)
+	ends := now.AddDate(0, 0, 30)
+	var buf bytes.Buffer
+	cmd := forecastTestCmd(t, &buf, "--months", "1", "--output", "json")
+	err := runForecast(cmd, forecastDeps{
+		now:         now,
+		cfg:         &config.Config{},
+		skipPrice:   true,
+		skipHistory: true,
+		costs: []engine.CostResult{
+			{
+				ResourceID: "web", ResourceType: "aws:ec2:Instance", Monthly: 5, Currency: "USD",
+				ProjectedBasis: "billed",
+				Commitments:    []engine.BilledCommitment{{ID: "sp-1", EndsAt: &ends, EndsSoon: true}},
+			},
+			{
+				ResourceID: "batch", ResourceType: "aws:ec2:Instance", Monthly: 10, Currency: "USD",
+				ProjectedBasis: "list", BilledRateFailed: true,
+			},
+		},
+	})
+	require.NoError(t, err)
+	var doc forecastJSON
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &doc))
+	assert.Equal(t, "mixed", doc.Basis)
+	assert.Equal(t, "Total mixes bases: 1 billed, 1 list price.", doc.BasisNote)
+	assert.ElementsMatch(t, []string{
+		"web: Warning: commitment sp-1 ends within 90 days. " +
+			"Billed under commitment sp-1 (ends 2026-11-19); the rate may change when it ends.",
+		"batch: " + engine.BilledRateUnavailableNote,
+	}, doc.Warnings)
+}
+
 func TestRunForecast_HistoryAndBudget(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer

@@ -1,4 +1,5 @@
 {
+  "basis": "list",
   "currency": "EUR",
   "monthlyCost": 100,
   "supportLifecycle": {

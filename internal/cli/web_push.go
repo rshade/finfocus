@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/esc"
 	"github.com/rshade/finfocus/internal/logging"
@@ -51,7 +50,7 @@ type pushTarget struct {
 	session      esc.Session
 	ref          pulumicloud.StackRef
 	stackVersion int
-	usageProfile string
+	labels       publicationLabels
 	err          error
 }
 
@@ -98,12 +97,12 @@ func (d *webData) initPushTarget(ctx context.Context) {
 	if p == nil || d.pushInputReason() != "" {
 		return
 	}
-	profile, err := resolveUsageProfile(d.cmd, usageProfileSource(d.params.cfg))
+	labels, err := resolvePublicationLabels(d.cmd, d.params.cfg)
 	if err != nil {
 		p.fail(err.Error())
 		return
 	}
-	target := &pushTarget{usageProfile: config.UsageProfileLabel(profile)}
+	target := &pushTarget{labels: labels}
 	target.session, target.ref, err = resolveDefaultCostPushTarget(
 		ctx,
 		d.params.stack,
@@ -219,7 +218,7 @@ func (d *webData) runPush(ctx context.Context, dryRun bool) (writers.WriteResult
 		return writers.WriteResult{}, fmt.Errorf("%w: %s", writers.ErrPushUnavailable, reason)
 	}
 	pub, err := buildDeployedPublication(
-		slices.Clone(capture.rows), capture.period, target.ref, target.stackVersion, target.usageProfile, capture.at,
+		slices.Clone(capture.rows), capture.period, target.ref, target.stackVersion, target.labels, capture.at,
 	)
 	if err != nil {
 		return writers.WriteResult{}, err

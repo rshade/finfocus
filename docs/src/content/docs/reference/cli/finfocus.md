@@ -76,6 +76,7 @@ finfocus [flags]
       --allow-push[=true|false]             allow publishing deployed stack costs to Pulumi Cloud from the Overview view (only valid with --web)
       --allowed-host stringArray            accept this public host name behind an HTTPS proxy on this machine, such as tailscale serve; repeatable, exact names only (only valid with --web)
       --allowed-user stringArray            tailnet login admitted by --trusted-proxy; repeatable (only valid with --web)
+      --basis string                        Projected basis: list (default) prices from list price; billed projects an existing, unchanged resource from its complete billed days (only valid with --web)
       --cache-ttl int                       cache TTL in seconds; when set, overrides FINFOCUS_CACHE_TTL and config (0 disables the cache)
       --debug[=true|false]                  enable debug logging
       --dry-run[=true|false]                emit the envelope without side effects

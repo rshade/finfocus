@@ -1,5 +1,6 @@
 {
   "adapter": "lifecycle",
+  "basis": "list",
   "beforeMonthly": 0,
   "breakdown": {
     "unit_price": 0

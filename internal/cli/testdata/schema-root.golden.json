@@ -25,6 +25,11 @@
       "usage": "tailnet login admitted by --trusted-proxy; repeatable (only valid with --web)"
     },
     {
+      "name": "basis",
+      "type": "string",
+      "usage": "Projected basis: list (default) prices from list price; billed projects an existing, unchanged resource from its complete billed days (only valid with --web)"
+    },
+    {
       "name": "cache-ttl",
       "type": "int",
       "default": "0",

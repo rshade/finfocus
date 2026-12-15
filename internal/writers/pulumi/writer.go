@@ -58,6 +58,7 @@ type AnnotationDocument struct {
 	FinFocusVersion    version.Version         `json:"finfocusVersion"`
 	StackUpdateVersion int                     `json:"stackUpdateVersion"`
 	UsageProfile       string                  `json:"usageProfile"`
+	ProjectedBasis     string                  `json:"projectedBasis,omitempty"`
 	HoursPerMonth      int                     `json:"hoursPerMonth"`
 	Currency           string                  `json:"currency"`
 	MTDPeriod          AnnotationPeriod        `json:"mtdPeriod"`
@@ -99,6 +100,7 @@ func (w *Writer) Write(
 		StackVersion:      pub.StackVersion,
 		DryRun:            opts.DryRun,
 		UsageProfile:      pub.UsageProfile,
+		ProjectedBasis:    pub.ProjectedBasis,
 		Currency:          pub.Currency,
 		AnnotationBytes:   len(rawDoc),
 		ProjectedCoverage: pub.ProjectedCoverage,
@@ -307,6 +309,7 @@ func buildAnnotationDocument(pub writers.Publication) AnnotationDocument {
 		FinFocusVersion:    pub.FinFocusVersion,
 		StackUpdateVersion: pub.StackVersion,
 		UsageProfile:       pub.UsageProfile,
+		ProjectedBasis:     pub.ProjectedBasis,
 		HoursPerMonth:      pub.HoursPerMonth,
 		Currency:           pub.Currency,
 		MTDPeriod: AnnotationPeriod{

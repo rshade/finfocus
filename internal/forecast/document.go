@@ -23,6 +23,8 @@ type Document struct {
 	Budget            *float64            `json:"budget,omitempty"`
 	Series            []Series            `json:"series"`
 	Warnings          []string            `json:"warnings,omitempty"`
+	Basis             string              `json:"basis,omitempty"`
+	BasisNote         string              `json:"basisNote,omitempty"`
 }
 
 // InputError marks a forecast setting the caller got wrong. Its message is the
@@ -119,6 +121,8 @@ func NewDocument(projection Projection, series []Series, budget float64) Documen
 		ModelOrder: projection.ModelOrder,
 		Series:     series,
 		Warnings:   projection.Warnings,
+		Basis:      projection.Basis,
+		BasisNote:  projection.BasisNote,
 	}
 	if projection.Confidence > 0 {
 		confidence := projection.Confidence

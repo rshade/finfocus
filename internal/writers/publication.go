@@ -35,6 +35,9 @@ func BuildPublication(input PublicationInput) (Publication, error) {
 			Projected: projectedCostValue(row),
 			MTD:       mtdCostValue(row),
 		}
+		if entry.Projected.Kind == CostValuePriced && row.ProjectedCost != nil {
+			entry.ProjectedBasis = row.ProjectedCost.Basis
+		}
 		if err := entry.Projected.Validate(); err != nil {
 			return Publication{}, fmt.Errorf("resource %q projected cost: %w", row.URN, err)
 		}
@@ -58,6 +61,7 @@ func BuildPublication(input PublicationInput) (Publication, error) {
 		GeneratedAt:       input.GeneratedAt.UTC(),
 		FinFocusVersion:   input.FinFocusVersion,
 		UsageProfile:      input.UsageProfile,
+		ProjectedBasis:    input.ProjectedBasis,
 		HoursPerMonth:     engine.HoursPerMonth,
 		Currency:          input.Overview.Summary.Currency,
 		Period:            period,

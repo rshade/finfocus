@@ -213,8 +213,8 @@ func TestCostPushPublishesTagsAndAnnotationMatchingOverview(t *testing.T) {
 			gotStateOnly = true
 			gotProfileFlag, _ = cmd.Flags().GetString("profile")
 			return costPushGatherResult{
-				rows:         rows,
-				usageProfile: "prod",
+				rows:   rows,
+				labels: publicationLabels{usageProfile: "prod", projectedBasis: "list"},
 			}, nil
 		},
 	}
@@ -265,7 +265,10 @@ func TestCostPushTextAndFormatJSON(t *testing.T) {
 				pulumicloud.StackRef{Org: "myorg", Project: "myproj", Stack: "dev"}, nil
 		},
 		gatherState: func(context.Context, *cobra.Command, overviewParams, engine.DateRange) (costPushGatherResult, error) {
-			return costPushGatherResult{rows: sampleDeployedRows(period), usageProfile: "default"}, nil
+			return costPushGatherResult{
+				rows:   sampleDeployedRows(period),
+				labels: publicationLabels{usageProfile: "default", projectedBasis: "list"},
+			}, nil
 		},
 	}
 
@@ -327,7 +330,10 @@ func TestCostPush60ResourceScaleUnderBudget(t *testing.T) {
 				pulumicloud.StackRef{Org: "myorg", Project: "myproj", Stack: "dev"}, nil
 		},
 		gatherState: func(context.Context, *cobra.Command, overviewParams, engine.DateRange) (costPushGatherResult, error) {
-			return costPushGatherResult{rows: rows, usageProfile: "default"}, nil
+			return costPushGatherResult{
+				rows:   rows,
+				labels: publicationLabels{usageProfile: "default", projectedBasis: "list"},
+			}, nil
 		},
 	}
 

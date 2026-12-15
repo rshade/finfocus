@@ -367,6 +367,12 @@ func renderDetailActualCost(content *strings.Builder, row engine.OverviewRowResu
 // renderDetailProjectedCost writes projected cost details to the builder.
 func renderDetailProjectedCost(content *strings.Builder, row engine.OverviewRowResult) {
 	if row.ProjectedCost == nil {
+		if row.BasisNote != "" {
+			content.WriteString(HeaderStyle.Render("PROJECTED COST (Monthly)"))
+			content.WriteString("\n")
+			writeDetailBasisNote(content, row.BasisNote)
+			content.WriteString("\n")
+		}
 		return
 	}
 	content.WriteString(HeaderStyle.Render("PROJECTED COST (Monthly)"))
@@ -384,7 +390,21 @@ func renderDetailProjectedCost(content *strings.Builder, row engine.OverviewRowR
 		content.WriteString(SpotStyle.Render(row.SpotDisplay))
 		content.WriteString("\n")
 	}
+	if row.BasisDisplay != "" {
+		content.WriteString(LabelStyle.Render("  Basis: "))
+		content.WriteString(ValueStyle.Render(row.BasisDisplay))
+		content.WriteString("\n")
+	}
+	if row.BasisNote != "" {
+		writeDetailBasisNote(content, row.BasisNote)
+	}
 	renderBreakdown(content, row.ProjectedCost.Breakdown)
+	content.WriteString("\n")
+}
+
+func writeDetailBasisNote(content *strings.Builder, note string) {
+	content.WriteString(LabelStyle.Render("  Note: "))
+	content.WriteString(ValueStyle.Render(note))
 	content.WriteString("\n")
 }
 

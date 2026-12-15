@@ -47,7 +47,7 @@ var wslBrowserOpenDelay = 1500 * time.Millisecond
 var webCompanionFlags = []string{
 	"port", "no-browser", flagPulumiJSON, flagPulumiState,
 	"stack", "from", "to", "adapter", "filter",
-	"allowed-host", "trusted-proxy", "allowed-user", "allow-push",
+	"allowed-host", "trusted-proxy", "allowed-user", "allow-push", projectedBasisFlag,
 }
 
 // webPipelineHook observes the pipeline a web session builds, just before it
@@ -141,6 +141,7 @@ func registerWebFlags(cmd *cobra.Command, flags *webFlagValues) {
 		"tailnet login admitted by --trusted-proxy; repeatable (only valid with --web)")
 	cmd.Flags().BoolVar(&flags.allowPush, "allow-push", false,
 		"allow publishing deployed stack costs to Pulumi Cloud from the Overview view (only valid with --web)")
+	cmd.Flags().String(projectedBasisFlag, "", projectedBasisFlagHelp+" (only valid with --web)")
 }
 
 // validate enforces the --web flag combination rules: --web and --mcp are
@@ -197,6 +198,9 @@ func runWebSession(cmd *cobra.Command, flags *webFlagValues) error {
 		cfg:         config.New(),
 	}
 	if _, err := resolveUsageProfile(cmd, usageProfileSource(params.cfg)); err != nil {
+		return toValidationError(ctx, err)
+	}
+	if _, err := resolveProjectedBasis(cmd, usageProfileSource(params.cfg)); err != nil {
 		return toValidationError(ctx, err)
 	}
 	dateRange, err := resolveOverviewDateRange(flags.from, flags.to, time.Now())

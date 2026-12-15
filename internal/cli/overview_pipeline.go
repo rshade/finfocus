@@ -529,7 +529,7 @@ func (p *OverviewPipeline) startEngine(
 	p.emitPhase(OverviewPhasePrepareEngine, overviewPhasePrepareEngineName)
 	data.Rows = resolveOverviewRows(ctx, clients, data.Rows, overviewUsesTerraform(p.cfg.params))
 	eng, cacheCleanup := p.newEngine(ctx, clients)
-	if err := applyUsageProfile(p.cfg.cmd, eng, usageProfileSource(p.cfg.params.cfg)); err != nil {
+	if err := applyProjectionSettings(p.cfg.cmd, eng, usageProfileSource(p.cfg.params.cfg)); err != nil {
 		cacheCleanup()
 		pluginCleanup()
 		p.emitError(&PhaseError{Phase: OverviewPhasePrepareEngine, Err: err})

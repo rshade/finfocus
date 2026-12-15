@@ -214,7 +214,10 @@ func TestCostPushProjectDirBindsSelectedStackESC(t *testing.T) {
 					src, ok := esc.SourceFromContext(ctx)
 					require.True(t, ok, "pricing must receive an ESC source")
 					stackCtx = src.Options().Stack
-					return costPushGatherResult{rows: sampleDeployedRows(period), usageProfile: "default"}, nil
+					return costPushGatherResult{
+						rows:   sampleDeployedRows(period),
+						labels: publicationLabels{usageProfile: "default", projectedBasis: "list"},
+					}, nil
 				},
 			}
 			args := []string{"cost", "push", "--dry-run", "--output", "json", "--stack", "dev"}

@@ -150,6 +150,7 @@ func buildForecast(
 	readHistory func() ([]history.CostSnapshot, error),
 ) (forecastBuild, error) {
 	resources, warnings := forecastResources(costs, settings.growthType, settings.rate)
+	warnings = append(warnings, forecastBasisWarnings(costs)...)
 	if settings.growthType == forecast.GrowthNone && settings.rate != nil {
 		warnings = append(warnings, "growth rate ignored for growth type none")
 	}
@@ -185,7 +186,23 @@ func buildForecast(
 	}
 	sort.Strings(warnings)
 	projection.Warnings = warnings
+	projection.Basis = engine.CostsBasis(costs)
+	projection.BasisNote = engine.BasisMixNote(costs)
 	return forecastBuild{projection: projection, history: historySeries, budget: budget}, nil
+}
+
+// forecastBasisWarnings warns for each cost whose billed rate could not be
+// read, and each billed cost whose commitment ends within the warning horizon.
+func forecastBasisWarnings(costs []engine.CostResult) []string {
+	var warnings []string
+	for _, cost := range costs {
+		for _, note := range []string{engine.BilledRateWarning(cost), engine.CommitmentWarning(cost)} {
+			if note != "" {
+				warnings = append(warnings, fmt.Sprintf("%s: %s", forecastCostLabel(cost), note))
+			}
+		}
+	}
+	return warnings
 }
 
 // statisticalForecast fits the spend history and attaches the plan's growth

@@ -97,6 +97,21 @@ test('growth query sends only the fields that are set and renders the server str
   t.mounted.unmount();
 });
 
+test('a billed or mixed forecast names its basis and the mixed-total sentence', async () => {
+  const t = await setup();
+  await t.submit();
+  t.calls[0].resolve({
+    ...growthResponse,
+    basis: 'mixed', basisNote: 'Total mixes bases: 1 billed, 2 list price.',
+    display: { ...growthResponse.display, basis: 'mixed', basisNote: 'Total mixes bases: 1 billed, 2 list price.' },
+  });
+  await flush();
+  const text = t.container.textContent;
+  assert.match(text, /Basis: mixed/);
+  assert.match(text, /Total mixes bases: 1 billed, 2 list price\./);
+  t.mounted.unmount();
+});
+
 test('history toggle off sends noHistory', async () => {
   const t = await setup();
   t.field('forecast-history').checked = false;

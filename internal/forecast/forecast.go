@@ -105,6 +105,10 @@ type Projection struct {
 	Forecast          Series              `json:"forecast"`
 	ByProvider        []Series            `json:"byProvider,omitempty"`
 	Warnings          []string            `json:"warnings,omitempty"`
+	// Basis is what the priced costs were taken from: list, billed, or mixed.
+	// BasisNote is the sentence for a mixed total. Both come from the caller.
+	Basis     string `json:"basis,omitempty"`
+	BasisNote string `json:"basisNote,omitempty"`
 
 	Model      string  `json:"model,omitempty"`
 	ModelOrder string  `json:"modelOrder,omitempty"`

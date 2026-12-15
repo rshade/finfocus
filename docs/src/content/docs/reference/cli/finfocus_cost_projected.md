@@ -66,6 +66,7 @@ finfocus cost projected [flags]
 
 ```text
       --adapter string                       Use only the specified adapter plugin
+      --basis string                         Projected basis: list (default) prices from list price; billed projects an existing, unchanged resource from its complete billed days
       --color[=true|false]                   Force a colored budget box when stdout is not a terminal (the cost diff table is always plain text)
       --explain[=true|false]                 Show plugin GetPricingSpec details for each resource without changing the cost
       --filter stringArray                   Resource filter expressions (e.g., 'type=aws:ec2/instance')

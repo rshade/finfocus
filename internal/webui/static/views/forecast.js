@@ -120,6 +120,8 @@ export function mount(container, { api, stream }) {
       if (forecast.length > 1) totals.append(summary(`${forecast[forecast.length - 1].month}:`, forecast[forecast.length - 1].value));
     }
     if (doc.display.budget) totals.append(summary('Budget:', doc.display.budget));
+    if (doc.display.basis) totals.append(summary('Basis:', doc.display.basis));
+    if (doc.display.basisNote) totals.append(el('span', { class: 'totals-note', text: doc.display.basisNote }));
     totals.hidden = false;
 
     head.replaceChildren(el('th', { scope: 'col', text: 'Month' }),

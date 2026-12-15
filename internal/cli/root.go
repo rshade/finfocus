@@ -345,6 +345,9 @@ func newCostCmd() *cobra.Command {
 			if _, err := resolveUsageProfile(cmd, cfg); err != nil {
 				return toValidationError(cmd.Context(), err)
 			}
+			if _, err := resolveProjectedBasis(cmd, cfg); err != nil {
+				return toValidationError(cmd.Context(), err)
+			}
 			if err := validateBudgetFlagOverrides(cfg, overrides); err != nil {
 				return err
 			}

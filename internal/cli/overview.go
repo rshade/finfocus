@@ -160,6 +160,7 @@ for existing state without running a plan.`,
 	cmd.Flags().BoolVar(&params.stateOnly, "state-only", false,
 		"skip pulumi preview (faster, but won't detect pending changes); mutually exclusive with --pulumi-json")
 	cmd.Flags().String("profile", "", usageProfileFlagHelp)
+	addProjectedBasisFlag(cmd)
 	cmd.MarkFlagsMutuallyExclusive("state-only", "pulumi-json")
 	addAccessibilityFlags(cmd)
 	cmd.Flags().Lookup("color").Usage = "style the plain table when stdout is not a terminal; same switch as --force-color"
@@ -214,6 +215,9 @@ func executeOverview(cmd *cobra.Command, params overviewParams) error {
 		params.cfg = config.New()
 	}
 	if _, err := resolveUsageProfile(cmd, usageProfileSource(params.cfg)); err != nil {
+		return toValidationError(ctx, err)
+	}
+	if _, err := resolveProjectedBasis(cmd, usageProfileSource(params.cfg)); err != nil {
 		return toValidationError(ctx, err)
 	}
 

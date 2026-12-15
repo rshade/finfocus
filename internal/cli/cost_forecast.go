@@ -115,6 +115,7 @@ uses the same currency. A missing history file does not fail the command.`,
 	cmd.Flags().String("output", forecastOutputPlain, "Output format: plain, json, or ndjson")
 	cmd.Flags().Bool("plain", false, "Force the ASCII chart")
 	cmd.Flags().Bool("no-color", false, "Disable ANSI colors on the chart")
+	addProjectedBasisFlag(cmd)
 	return cmd
 }
 
@@ -359,8 +360,8 @@ func forecastCosts(
 		cfg,
 	)
 	defer cacheCleanup()
-	if profileErr := applyUsageProfile(cmd, eng, cfg); profileErr != nil {
-		return nil, toValidationError(ctx, profileErr)
+	if settingsErr := applyProjectionSettings(cmd, eng, cfg); settingsErr != nil {
+		return nil, toValidationError(ctx, settingsErr)
 	}
 	eng = eng.WithJobs(jobs)
 	resources = prepareForecastResources(
@@ -620,6 +621,12 @@ func writeForecastPlain(
 	}
 	for _, c := range projection.SupportChanges {
 		cmd.Println(c.Display(projection.Currency))
+	}
+	if basis := engine.ShownBasis(projection.Basis); basis != "" {
+		cmd.Printf("Basis: %s.\n", basis)
+	}
+	if projection.BasisNote != "" {
+		cmd.Println(projection.BasisNote)
 	}
 	if len(projection.Warnings) > 0 {
 		cmd.Println("Warnings:")

@@ -210,6 +210,33 @@ test('the detail panel shows the SPOT tag for a spot row', async () => {
   t.mounted.unmount();
 });
 
+test('a billed row shows the server basis tag and a list row shows none', async () => {
+  const t = await setup();
+  t.calls[0].resolve(page([row('alpha', { basisTag: 'billed' }), row('beta')])); await flush();
+  assert.equal(t.container.querySelector('tr[data-urn="alpha"]').querySelectorAll('.basis-tag').length, 1);
+  assert.equal(t.container.querySelector('tr[data-urn="alpha"]').querySelector('.basis-tag').textContent, 'billed');
+  assert.equal(t.container.querySelector('tr[data-urn="beta"]').querySelectorAll('.basis-tag').length, 0);
+  t.mounted.unmount();
+});
+
+test('the detail panel shows the server basis label and note', async () => {
+  const t = await setup();
+  t.calls[0].resolve(page([row('alpha')])); await flush();
+  t.container.querySelector('.resource-link').dispatch('click');
+  t.calls.at(-1).resolve(row('alpha', {
+    displayName: 'Alpha',
+    basisDisplay: 'billed · 2026-11-30 to 2026-12-13 (14 days)',
+    basisNote: 'Billed under commitment ri-1; the rate may change when it ends.',
+  })); await flush();
+  const list = t.container.querySelector('.detail-panel').querySelector('.detail-list');
+  const terms = list.querySelectorAll('dt').map((dt) => dt.textContent);
+  assert.ok(terms.includes('Basis'), 'Basis term is listed');
+  assert.ok(terms.includes('Basis note'), 'Basis note term is listed');
+  assert.match(list.textContent, /billed · 2026-11-30 to 2026-12-13 \(14 days\)/);
+  assert.match(list.textContent, /Billed under commitment ri-1/);
+  t.mounted.unmount();
+});
+
 test('server-formatted totals render verbatim without browser currency formatting', async () => {
   const t = await setup();
   t.calls[0].resolve(page([row('alpha')], { totals: { totalActual: 12.345, totalActualDisplay: '$12.35', totalProjectedDisplay: '$25.00', totalDeltaDisplay: '+$12.65', totalSavingsDisplay: '$2.00', currency: 'USD' } }));

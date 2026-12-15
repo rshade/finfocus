@@ -132,6 +132,7 @@ otherwise cost.terraform.include_workspace applies. Pulumi ignores this setting.
 		"Price from plugin GetPricingSpec before local YAML when projected cost is missing")
 	cmd.Flags().BoolVar(&params.explain, "explain", false,
 		"Show plugin GetPricingSpec details for each resource without changing the cost")
+	addProjectedBasisFlag(cmd)
 	addAccessibilityFlags(cmd)
 	scopeAccessibilityFlagsToBudget(cmd)
 
@@ -408,8 +409,8 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 		cfg,
 	)
 	defer cacheCleanup()
-	if profileErr := applyUsageProfile(cmd, eng, cfg); profileErr != nil {
-		return toValidationError(ctx, profileErr)
+	if settingsErr := applyProjectionSettings(cmd, eng, cfg); settingsErr != nil {
+		return toValidationError(ctx, settingsErr)
 	}
 	eng = eng.WithJobs(params.jobs).WithPricingSpecFallback(
 		pricingSpecFallbackForCmd(cmd, params.pricingSpecFallback, cfg),

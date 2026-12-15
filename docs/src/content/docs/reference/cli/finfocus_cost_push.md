@@ -47,6 +47,7 @@ finfocus cost push [flags]
 ## Options
 
 ```text
+      --basis string        Projected basis: list (default) prices from list price; billed projects an existing, unchanged resource from its complete billed days
   -h, --help[=true|false]   help for push
       --output string       Output format (text, json) (default "text")
 ```

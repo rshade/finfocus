@@ -47,6 +47,7 @@ finfocus cost forecast [flags]
 
 ```text
       --adapter string                   Use only the specified adapter plugin
+      --basis string                     Projected basis: list (default) prices from list price; billed projects an existing, unchanged resource from its complete billed days
       --confidence float                 Bound level for --model arima, between 0 and 1 (default 0.95)
       --exclude stringArray              Ignore spend history from FROM to TO, as FROM:TO (repeatable, --model arima)
       --filter stringArray               Resource filter expressions (e.g., 'type=aws:ec2/instance')

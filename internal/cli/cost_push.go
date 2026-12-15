@@ -30,8 +30,14 @@ const (
 )
 
 type costPushGatherResult struct {
-	rows         []engine.OverviewRow
-	usageProfile string
+	rows   []engine.OverviewRow
+	labels publicationLabels
+}
+
+// publicationLabels name the choices a publication's amounts were priced with.
+type publicationLabels struct {
+	usageProfile   string
+	projectedBasis string
 }
 
 type costPushDeps struct {
@@ -74,6 +80,7 @@ FINFOCUS_PROJECT_DIR selects configuration only.`,
 	}
 
 	cmd.Flags().StringVar(&outputFormat, "output", outputFormatText, "Output format (text, json)")
+	addProjectedBasisFlag(cmd)
 	return cmd
 }
 
@@ -93,7 +100,7 @@ func buildDeployedPublication(
 	dateRange engine.DateRange,
 	stack pulumicloud.StackRef,
 	stackVersion int,
-	usageProfile string,
+	labels publicationLabels,
 	now time.Time,
 ) (writers.Publication, error) {
 	nowUTC := now.UTC()
@@ -105,7 +112,8 @@ func buildDeployedPublication(
 		StackVersion:    stackVersion,
 		GeneratedAt:     nowUTC,
 		FinFocusVersion: version.Current(),
-		UsageProfile:    usageProfile,
+		UsageProfile:    labels.usageProfile,
+		ProjectedBasis:  labels.projectedBasis,
 		Period:          dateRange,
 		Overview:        overview,
 	})
@@ -195,7 +203,7 @@ func executeCostPush(
 		dateRange,
 		stackRef,
 		meta.Version,
-		gathered.usageProfile,
+		gathered.labels,
 		now,
 	)
 	if err != nil {
@@ -385,7 +393,7 @@ func gatherDeployedOverviewState(
 	params overviewParams,
 	dateRange engine.DateRange,
 ) (costPushGatherResult, error) {
-	profile, err := resolveUsageProfile(cmd, usageProfileSource(params.cfg))
+	labels, err := resolvePublicationLabels(cmd, params.cfg)
 	if err != nil {
 		return costPushGatherResult{}, toValidationError(ctx, err)
 	}
@@ -412,8 +420,26 @@ func gatherDeployedOverviewState(
 	}
 	result := pipe.Result()
 	return costPushGatherResult{
-		rows:         result.Rows,
-		usageProfile: config.UsageProfileLabel(profile),
+		rows:   result.Rows,
+		labels: labels,
+	}, nil
+}
+
+// resolvePublicationLabels resolves the usage profile and projected basis a
+// push prices with, from the command's flags and the merged config.
+func resolvePublicationLabels(cmd *cobra.Command, cfg *config.Config) (publicationLabels, error) {
+	source := usageProfileSource(cfg)
+	profile, err := resolveUsageProfile(cmd, source)
+	if err != nil {
+		return publicationLabels{}, err
+	}
+	basis, err := resolveProjectedBasis(cmd, source)
+	if err != nil {
+		return publicationLabels{}, err
+	}
+	return publicationLabels{
+		usageProfile:   config.UsageProfileLabel(profile),
+		projectedBasis: string(basis),
 	}, nil
 }
 

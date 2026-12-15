@@ -45,10 +45,14 @@ func (r WriteResult) Display() ResultDisplay {
 			Detail: outcomeDetail(o),
 		})
 	}
+	basis := ""
+	if r.ProjectedBasis != "" {
+		basis = ", basis " + r.ProjectedBasis
+	}
 	return ResultDisplay{
 		Stack: fmt.Sprintf(
-			"%s (update version %d, profile %s, currency %s, %s)",
-			r.Stack, r.StackVersion, r.UsageProfile, r.Currency, mode,
+			"%s (update version %d, profile %s%s, currency %s, %s)",
+			r.Stack, r.StackVersion, r.UsageProfile, basis, r.Currency, mode,
 		),
 		Coverage: fmt.Sprintf(
 			"projected %d/%d priced (%d unpriced), mtd %d/%d priced, annotation %s",

@@ -3,6 +3,7 @@ package webui
 import (
 	"net/http"
 
+	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/forecast"
 	"github.com/rshade/finfocus/internal/viewmodel"
 )
@@ -36,10 +37,14 @@ type ForecastResponse struct {
 // ForecastDisplay holds the formatted model, budget, and series, in
 // Document.Series order.
 type ForecastDisplay struct {
-	SupportChanges []string                `json:"supportChanges,omitempty"`
-	Model          string                  `json:"model"`
-	Budget         string                  `json:"budget,omitempty"`
-	Series         []ForecastSeriesDisplay `json:"series"`
+	SupportChanges []string `json:"supportChanges,omitempty"`
+	Model          string   `json:"model"`
+	Budget         string   `json:"budget,omitempty"`
+	// Basis and BasisNote are the document's basis and mixed-total sentence,
+	// as the CLI prints them.
+	Basis     string                  `json:"basis,omitempty"`
+	BasisNote string                  `json:"basisNote,omitempty"`
+	Series    []ForecastSeriesDisplay `json:"series"`
 }
 
 // ForecastSeriesDisplay is one series' formatted points.
@@ -94,7 +99,12 @@ func (s *Server) handleForecastQuery(w http.ResponseWriter, r *http.Request) {
 }
 
 func forecastDisplay(doc forecast.Document) ForecastDisplay {
-	display := ForecastDisplay{Model: forecastModelDisplay(doc), Series: make([]ForecastSeriesDisplay, len(doc.Series))}
+	display := ForecastDisplay{
+		Model:     forecastModelDisplay(doc),
+		Basis:     engine.ShownBasis(doc.Basis),
+		BasisNote: doc.BasisNote,
+		Series:    make([]ForecastSeriesDisplay, len(doc.Series)),
+	}
 	for _, change := range doc.SupportChanges {
 		display.SupportChanges = append(display.SupportChanges, change.Display(doc.Currency))
 	}
