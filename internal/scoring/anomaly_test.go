@@ -78,6 +78,28 @@ func TestToProto_AnomalyActionDetail(t *testing.T) {
 		assert.NotContains(t, dims["resource"], rawInstance)
 		assert.Equal(t, "Amazon EC2", dims["service"])
 	})
+
+	for _, mode := range []string{config.ScoringIdentifierPseudonymized, config.ScoringIdentifierOmitted} {
+		t.Run(mode+" free text in the detail is scrubbed", func(t *testing.T) {
+			t.Parallel()
+			ids, err := newIdentifiers(mode)
+			require.NoError(t, err)
+			r := anomalyRecommendation("a3", rawInstance)
+			detail := r.ActionDetail.Anomaly
+			detail.DeviationUnit = "stddev of " + rawInstance
+			detail.DetectionMethod = "model for " + rawInstance
+			detail.AnomalyType = "cost spike for " + rawInstance
+			detail.Metric = rawInstance + " BilledCost"
+
+			got, ok := toProto(r, ids)
+			require.True(t, ok)
+
+			a := got.GetAnomaly()
+			for _, text := range []string{a.GetDeviationUnit(), a.GetDetectionMethod(), a.GetAnomalyType(), a.GetMetric()} {
+				assert.NotContains(t, text, rawInstance)
+			}
+		})
+	}
 }
 
 // TestScore_AllowlistKeepsAnomalyCategoryOnTheRecommendation checks the
@@ -100,4 +122,33 @@ func TestScore_AllowlistKeepsAnomalyCategoryOnTheRecommendation(t *testing.T) {
 	assert.Equal(t, anomalyCategory, input[0].Category)
 	require.NotNil(t, input[0].ActionDetail)
 	assert.NotNil(t, input[0].ActionDetail.Anomaly)
+}
+
+// TestScore_SendsAnomalyCategoryToTheScorer pins acceptance criterion 5 of
+// #2379: the default allowlist, and any allowlist naming "category", send
+// the ANOMALY category to the scorer.
+func TestScore_SendsAnomalyCategoryToTheScorer(t *testing.T) {
+	t.Parallel()
+
+	for name, allowlist := range map[string][]string{
+		"default allowlist":         nil,
+		"allowlist naming category": {"category", "impact"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			scorer := &fakeScorer{}
+			svc := newService(t, scorer, Options{FieldAllowlist: allowlist})
+
+			_, err := svc.Score(
+				context.Background(),
+				[]engine.Recommendation{anomalyRecommendation("a4", "i-4")},
+				false,
+			)
+			require.NoError(t, err)
+
+			sent := scorer.sentRecommendations()
+			require.Len(t, sent, 1)
+			assert.Equal(t, pbc.RecommendationCategory_RECOMMENDATION_CATEGORY_ANOMALY, sent[0].GetCategory())
+		})
+	}
 }

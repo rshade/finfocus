@@ -326,18 +326,19 @@ func setActionDetail(
 	}
 }
 
-// anomalyToProto sends the vendor's anomaly detail. Dimension values go
-// through the scrubber, as Modify configs do, because they are free text that
-// can repeat the resource's raw id or name.
+// anomalyToProto sends the vendor's anomaly detail. Its text fields and
+// dimension values go through the scrubber, as a termination reason and
+// Modify configs do, because they are free text that can repeat the
+// resource's raw id or name.
 func anomalyToProto(a *engine.AnomalyActionDetail, scrub scrubber) *pbc.AnomalyAction {
 	out := &pbc.AnomalyAction{
 		ExpectedCost:    a.ExpectedCost,
 		ObservedCost:    a.ObservedCost,
 		Deviation:       a.Deviation,
-		DeviationUnit:   a.DeviationUnit,
-		DetectionMethod: a.DetectionMethod,
-		AnomalyType:     a.AnomalyType,
-		Metric:          a.Metric,
+		DeviationUnit:   scrub.text(a.DeviationUnit),
+		DetectionMethod: scrub.text(a.DetectionMethod),
+		AnomalyType:     scrub.text(a.AnomalyType),
+		Metric:          scrub.text(a.Metric),
 		Dimensions:      scrub.mapValues(a.Dimensions),
 	}
 	if a.WindowStart != nil {
