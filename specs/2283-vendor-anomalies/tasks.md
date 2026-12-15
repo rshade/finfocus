@@ -124,7 +124,7 @@ JSON for the same input; the view renders both tables from server text.
 
 - [X] T036 [P] Document the `vendor` method, units, precedence, `alsoFlagged`, the outside group, the notes, and the failure behavior in docs/src/content/docs/commands/cost-anomalies.md and docs/src/content/docs/guides/mcp.md; run `make docs-cli` for the regenerated help page
 - [X] T037 [P] Add a short rule to CLAUDE.md (Engine, Recommendations): vendor anomalies come only from `ANOMALY` recommendations with the typed detail, precedence robust-median then vendor then drift, the anomalies fetch never runs the scorer, and `/recs-v5` holds the anomaly detail
-- [ ] T038 Run `make validate`, `make test`, `make lint` (golangci-lint by hand if the pnpm shim stops it), `go test -race ./internal/engine/ ./internal/cli/ ./internal/webui/`, and `make docs-lint`
+- [X] T038 Run `make validate`, `make test`, `make lint` (golangci-lint by hand if the pnpm shim stops it), `go test -race ./internal/engine/ ./internal/cli/ ./internal/webui/`, and `make docs-lint`
 - [X] T039 Compare real-binary `cost anomalies --pulumi-state` output on `../finfocus-demo` (read-only `stack export`) from `origin/main` and from the branch with `FINFOCUS_CACHE_ENABLED=false`, one at a time, and record the result for the PR body
 - [X] T040 Mark the spec Status `Implemented` and reconcile the spec's claims table with the final behavior in specs/2283-vendor-anomalies/spec.md
 
