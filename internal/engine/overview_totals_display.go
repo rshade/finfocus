@@ -227,6 +227,9 @@ func (t *OverviewTotals) Display() OverviewTotalsDisplay {
 		}
 		if d.Actual == overviewTotalUnavailable && d.Projected == overviewTotalUnavailable && !t.livePriced {
 			d.Notes = []string{declinedNote(t.unpriced)}
+			if note := basisFailureNote(t.basisFailures); note != "" {
+				d.Notes = append(d.Notes, note)
+			}
 			return d
 		}
 	}

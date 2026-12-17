@@ -69,15 +69,45 @@ func overviewRowBillable(row OverviewRow, identity ResourceDescriptor) bool {
 	if row.ProjectedError != nil || row.ProjectedPricingFailed || billedIdentity(identity.Properties) == "" {
 		return false
 	}
-	switch row.Status {
+	return overviewStatusBillable(row.Status, row.BaselineProjectedCost, row.ProjectedCost)
+}
+
+// overviewStatusBillable is the status part of the billed rule: an unchanged
+// row, or an update whose list price holds. baseline and projected are the
+// row's list-price amounts.
+func overviewStatusBillable(status ResourceStatus, baseline, projected *ProjectedCostData) bool {
+	switch status {
 	case StatusActive:
 		return true
 	case StatusUpdating:
-		return overviewListPriceHolds(row.BaselineProjectedCost, row.ProjectedCost)
+		return overviewListPriceHolds(baseline, projected)
 	case StatusCreating, StatusDeleting, StatusReplacing:
 		return false
 	default:
 		return false
+	}
+}
+
+// restoreListProjection takes a billed row back to its list price when a
+// status change makes it ineligible for the bill. A preview that lands after
+// enrichment can turn an unchanged row into an update, replacement, create, or
+// delete, and the list amount kept behind the bill is its only price then.
+func restoreListProjection(row *OverviewRow, status ResourceStatus) {
+	if row.listProjected == nil || row.ProjectedCost == nil || row.ProjectedCost.Basis != basisBilled {
+		return
+	}
+	baseline := row.BaselineProjectedCost
+	if baseline != nil && baseline.Basis == basisBilled {
+		baseline = row.listProjected
+	}
+	if overviewStatusBillable(status, baseline, row.listProjected) {
+		return
+	}
+	row.ProjectedCost = row.listProjected
+	row.listProjected = nil
+	if row.BaselineProjectedCost != nil && row.BaselineProjectedCost.Basis == basisBilled {
+		restored := *row.ProjectedCost
+		row.BaselineProjectedCost = &restored
 	}
 }
 

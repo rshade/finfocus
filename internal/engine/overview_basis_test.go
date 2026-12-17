@@ -208,5 +208,75 @@ func TestComputeOverviewResult_NamesBasis(t *testing.T) {
 		}
 	}
 	assert.Contains(t, billedLine, " billed")
+	lines := strings.Split(table.String(), "\n")
+	for i, line := range lines {
+		switch {
+		case strings.HasPrefix(line, "billed"):
+			assert.Equal(t, "Billed under commitment ri-1; the rate may change when it ends.",
+				strings.TrimSpace(lines[i+1]), "the commitment note sits under its row")
+		case strings.HasPrefix(line, "failed"):
+			assert.Equal(t, BilledRateUnavailableNote, strings.TrimSpace(lines[i+1]))
+		}
+	}
 	assert.NotContains(t, listLine, " billed")
+}
+
+func TestOverviewTotals_UnavailableTotalsStillNameBilledFailures(t *testing.T) {
+	t.Parallel()
+
+	plugin := &billedPlugin{
+		skuPricePlugin: newSKUPricePlugin(map[string]float64{"t3.micro": 10}, nil),
+		buckets:        map[string][]proto.ActualCostPoint{"i-active": twoBilledDays(1.2, "")},
+		failActual:     map[string]bool{"i-active": true},
+	}
+	plugin.emptyUnknown = true
+	eng := billedEngine(plugin, config.ProjectedBasisBilled)
+	row := overviewBilledRow("active", "i-active", StatusActive, "unlisted", "")
+	enrichOverviewRow(context.Background(), &row, eng, DateRange{Start: billedDay(13), End: billedNow()})
+	require.NotEmpty(t, row.BasisError)
+
+	result := ComputeOverviewResult([]OverviewRow{row}, 14)
+	display := result.Summary.Display()
+
+	assert.Equal(t, overviewTotalUnavailable, display.Projected)
+	assert.Contains(t, display.Notes, "Billed rate unavailable for 1 resource; list price applies.")
+}
+
+func TestApplyChangesToRows_RepricesBilledRowsThePreviewMakesIneligible(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	plugin := &billedPlugin{
+		skuPricePlugin: newSKUPricePlugin(map[string]float64{"t3.micro": 10}, nil),
+		buckets: map[string][]proto.ActualCostPoint{
+			"i-kept": twoBilledDays(1.2, ""), "i-new": twoBilledDays(1.2, ""),
+			"i-gone": twoBilledDays(1.2, ""), "i-edit": twoBilledDays(1.2, ""),
+		},
+	}
+	eng := billedEngine(plugin, config.ProjectedBasisBilled)
+	dates := DateRange{Start: billedDay(13), End: billedNow()}
+	rows := []OverviewRow{
+		overviewBilledRow("kept", "i-kept", StatusActive, "t3.micro", ""),
+		overviewBilledRow("new", "i-new", StatusActive, "t3.micro", ""),
+		overviewBilledRow("gone", "i-gone", StatusActive, "t3.micro", ""),
+		overviewBilledRow("edit", "i-edit", StatusActive, "t3.micro", ""),
+	}
+	for i := range rows {
+		enrichOverviewRow(ctx, &rows[i], eng, dates)
+		require.Equal(t, basisBilled, rows[i].ProjectedCost.Basis, rows[i].URN)
+	}
+	billedMonthly := rows[0].ProjectedCost.MonthlyCost
+
+	ApplyChangesToRows(rows, map[string]ResourceStatus{
+		"kept": StatusActive, "new": StatusCreating, "gone": StatusDeleting, "edit": StatusUpdating,
+	})
+
+	assert.Equal(t, basisBilled, rows[0].ProjectedCost.Basis, "an unchanged status keeps the bill")
+	assert.InDelta(t, billedMonthly, rows[0].ProjectedCost.MonthlyCost, 1e-9)
+	for _, row := range rows[1:] {
+		assert.Equal(t, basisList, row.ProjectedCost.Basis, row.URN)
+		assert.InDelta(t, 10, row.ProjectedCost.MonthlyCost, 1e-9, row.URN)
+		assert.Nil(t, row.ProjectedCost.BilledWindow, row.URN)
+		assert.Empty(t, row.ProjectedCost.Commitments, row.URN)
+	}
 }

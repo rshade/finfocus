@@ -166,6 +166,11 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 		); err != nil {
 			return fmt.Errorf("writing row: %w", err)
 		}
+		if row.BasisNote != "" {
+			if _, err := fmt.Fprintf(tw, "\t%s\n", row.BasisNote); err != nil {
+				return fmt.Errorf("writing row basis note: %w", err)
+			}
+		}
 	}
 
 	// Summary footer
