@@ -109,6 +109,12 @@ type Projection struct {
 	// BasisNote is the sentence for a mixed total. Both come from the caller.
 	Basis     string `json:"basis,omitempty"`
 	BasisNote string `json:"basisNote,omitempty"`
+	// BaselineBasis and BaselineBasisNote are Basis and BasisNote for a
+	// statistical forecast. That forecast comes from the spend file, so only
+	// its comparison baseline, a growth projection of the priced costs, has a
+	// basis.
+	BaselineBasis     string `json:"baselineBasis,omitempty"`
+	BaselineBasisNote string `json:"baselineBasisNote,omitempty"`
 
 	Model      string  `json:"model,omitempty"`
 	ModelOrder string  `json:"modelOrder,omitempty"`

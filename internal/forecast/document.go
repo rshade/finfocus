@@ -25,6 +25,10 @@ type Document struct {
 	Warnings          []string            `json:"warnings,omitempty"`
 	Basis             string              `json:"basis,omitempty"`
 	BasisNote         string              `json:"basisNote,omitempty"`
+	// BaselineBasis and BaselineBasisNote are the basis of the baseline series
+	// of a statistical forecast, whose own values come from the spend file.
+	BaselineBasis     string `json:"baselineBasis,omitempty"`
+	BaselineBasisNote string `json:"baselineBasisNote,omitempty"`
 }
 
 // InputError marks a forecast setting the caller got wrong. Its message is the
@@ -123,6 +127,9 @@ func NewDocument(projection Projection, series []Series, budget float64) Documen
 		Warnings:   projection.Warnings,
 		Basis:      projection.Basis,
 		BasisNote:  projection.BasisNote,
+
+		BaselineBasis:     projection.BaselineBasis,
+		BaselineBasisNote: projection.BaselineBasisNote,
 	}
 	if projection.Confidence > 0 {
 		confidence := projection.Confidence

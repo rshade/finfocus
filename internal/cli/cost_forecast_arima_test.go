@@ -255,3 +255,31 @@ func TestRunForecast_ArimaExcludeAndStep(t *testing.T) {
 	assert.Equal(t, forecast.SeriesSpend, spend.Name)
 	assert.Len(t, spend.Points, 180, "the spend series is the input, before exclusion")
 }
+
+func TestRunForecast_ArimaScopesTheBasisToTheBaseline(t *testing.T) {
+	t.Parallel()
+	path := writeSpendCSV(t, spendCSV())
+	costs := []engine.CostResult{
+		{ResourceID: "a", ResourceType: "aws:ec2:Instance", Monthly: 1000, Currency: "USD", GrowthType: "none",
+			ProjectedBasis: "billed"},
+		{ResourceID: "b", ResourceType: "aws:ec2:Instance", Monthly: 500, Currency: "USD", GrowthType: "none",
+			ProjectedBasis: "list"},
+	}
+
+	out, err := runArimaForecast(t, costs,
+		"--model", "arima", "--spend-history", path, "--months", "3", "--output", "json")
+	require.NoError(t, err)
+
+	var doc forecastJSON
+	require.NoError(t, json.Unmarshal([]byte(out), &doc))
+	assert.Empty(t, doc.Basis, "the statistical forecast comes from the spend file, not the priced costs")
+	assert.Empty(t, doc.BasisNote)
+	assert.Equal(t, "mixed", doc.BaselineBasis)
+	assert.Equal(t, "Total mixes bases: 1 billed, 1 list price.", doc.BaselineBasisNote)
+
+	plain, err := runArimaForecast(t, costs,
+		"--model", "arima", "--spend-history", path, "--months", "3", "--output", "plain")
+	require.NoError(t, err)
+	assert.Contains(t, plain, "Baseline basis: mixed.")
+	assert.NotContains(t, plain, "\nBasis:")
+}

@@ -150,6 +150,7 @@ func buildForecast(
 	readHistory func() ([]history.CostSnapshot, error),
 ) (forecastBuild, error) {
 	resources, warnings := forecastResources(costs, settings.growthType, settings.rate)
+	forecasted := forecastedCosts(costs)
 	warnings = append(warnings, forecastBasisWarnings(costs)...)
 	if settings.growthType == forecast.GrowthNone && settings.rate != nil {
 		warnings = append(warnings, "growth rate ignored for growth type none")
@@ -186,9 +187,28 @@ func buildForecast(
 	}
 	sort.Strings(warnings)
 	projection.Warnings = warnings
-	projection.Basis = engine.CostsBasis(costs)
-	projection.BasisNote = engine.BasisMixNote(costs)
+	if settings.model == forecast.ModelARIMA {
+		if len(projection.Baseline.Points) > 0 {
+			projection.BaselineBasis = engine.CostsBasis(forecasted)
+			projection.BaselineBasisNote = engine.BasisMixNote(forecasted)
+		}
+	} else {
+		projection.Basis = engine.CostsBasis(forecasted)
+		projection.BasisNote = engine.BasisMixNote(forecasted)
+	}
 	return forecastBuild{projection: projection, history: historySeries, budget: budget}, nil
+}
+
+// forecastedCosts is the costs forecastResources keeps. The basis of a forecast
+// is read from these, never from a result the forecast skipped.
+func forecastedCosts(costs []engine.CostResult) []engine.CostResult {
+	kept := make([]engine.CostResult, 0, len(costs))
+	for _, cost := range costs {
+		if _, skip := forecastSkipReason(cost); !skip {
+			kept = append(kept, cost)
+		}
+	}
+	return kept
 }
 
 // forecastBasisWarnings warns for each cost whose billed rate could not be

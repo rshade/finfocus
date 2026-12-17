@@ -125,6 +125,30 @@ func TestRunForecast_NamesBasisAndBilledWarnings(t *testing.T) {
 	}, doc.Warnings)
 }
 
+func TestRunForecast_BasisCountsOnlyTheCostsItForecasts(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	cmd := forecastTestCmd(t, &buf, "--months", "1", "--output", "json")
+	err := runForecast(cmd, forecastDeps{
+		now:         time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
+		cfg:         &config.Config{},
+		skipPrice:   true,
+		skipHistory: true,
+		costs: []engine.CostResult{
+			{ResourceID: "a", ResourceType: "aws:ec2:Instance", Monthly: 5, Currency: "USD", ProjectedBasis: "billed"},
+			{
+				ResourceID: "noprice", ResourceType: "aws:ec2:Instance", Currency: "USD", ProjectedBasis: "list",
+				Notes: "No cost data available",
+			},
+		},
+	})
+	require.NoError(t, err)
+	var doc forecastJSON
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &doc))
+	assert.Equal(t, "billed", doc.Basis, "a note-only unavailable result is not forecast, so not counted")
+	assert.Empty(t, doc.BasisNote)
+}
+
 func TestRunForecast_HistoryAndBudget(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer

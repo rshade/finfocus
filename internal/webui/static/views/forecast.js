@@ -122,6 +122,8 @@ export function mount(container, { api, stream }) {
     if (doc.display.budget) totals.append(summary('Budget:', doc.display.budget));
     if (doc.display.basis) totals.append(summary('Basis:', doc.display.basis));
     if (doc.display.basisNote) totals.append(el('span', { class: 'totals-note', text: doc.display.basisNote }));
+    if (doc.display.baselineBasis) totals.append(summary('Baseline basis:', doc.display.baselineBasis));
+    if (doc.display.baselineBasisNote) totals.append(el('span', { class: 'totals-note', text: doc.display.baselineBasisNote }));
     totals.hidden = false;
 
     head.replaceChildren(el('th', { scope: 'col', text: 'Month' }),

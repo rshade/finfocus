@@ -535,6 +535,9 @@ type forecastLine struct {
 
 	Basis     string `json:"basis,omitempty"`
 	BasisNote string `json:"basisNote,omitempty"`
+
+	BaselineBasis     string `json:"baselineBasis,omitempty"`
+	BaselineBasisNote string `json:"baselineBasisNote,omitempty"`
 }
 
 func writeForecastNDJSON(cmd *cobra.Command, doc forecast.Document) error {
@@ -550,6 +553,8 @@ func writeForecastNDJSON(cmd *cobra.Command, doc forecast.Document) error {
 		Confidence:        doc.Confidence,
 		Basis:             doc.Basis,
 		BasisNote:         doc.BasisNote,
+		BaselineBasis:     doc.BaselineBasis,
+		BaselineBasisNote: doc.BaselineBasisNote,
 	}
 	if err := enc.Encode(meta); err != nil {
 		return err
@@ -632,6 +637,12 @@ func writeForecastPlain(
 	}
 	if projection.BasisNote != "" {
 		cmd.Println(projection.BasisNote)
+	}
+	if basis := engine.ShownBasis(projection.BaselineBasis); basis != "" {
+		cmd.Printf("Baseline basis: %s.\n", basis)
+	}
+	if projection.BaselineBasisNote != "" {
+		cmd.Println(projection.BaselineBasisNote)
 	}
 	if len(projection.Warnings) > 0 {
 		cmd.Println("Warnings:")

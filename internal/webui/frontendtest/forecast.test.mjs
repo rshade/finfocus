@@ -112,6 +112,22 @@ test('a billed or mixed forecast names its basis and the mixed-total sentence', 
   t.mounted.unmount();
 });
 
+test('a statistical forecast names the basis of its baseline, not of the forecast', async () => {
+  const t = await setup();
+  await t.submit();
+  t.calls[0].resolve({
+    ...growthResponse,
+    baselineBasis: 'billed',
+    display: { ...growthResponse.display, baselineBasis: 'billed', baselineBasisNote: 'Total mixes bases: 1 billed, 2 list price.' },
+  });
+  await flush();
+  const text = t.container.textContent;
+  assert.match(text, /Baseline basis: billed/);
+  assert.match(text, /Total mixes bases: 1 billed, 2 list price\./);
+  assert.doesNotMatch(text, /Basis: billed/);
+  t.mounted.unmount();
+});
+
 test('history toggle off sends noHistory', async () => {
   const t = await setup();
   t.field('forecast-history').checked = false;

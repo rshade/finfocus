@@ -42,9 +42,13 @@ type ForecastDisplay struct {
 	Budget         string   `json:"budget,omitempty"`
 	// Basis and BasisNote are the document's basis and mixed-total sentence,
 	// as the CLI prints them.
-	Basis     string                  `json:"basis,omitempty"`
-	BasisNote string                  `json:"basisNote,omitempty"`
-	Series    []ForecastSeriesDisplay `json:"series"`
+	Basis     string `json:"basis,omitempty"`
+	BasisNote string `json:"basisNote,omitempty"`
+	// BaselineBasis and BaselineBasisNote are the same for a statistical
+	// forecast's baseline series.
+	BaselineBasis     string                  `json:"baselineBasis,omitempty"`
+	BaselineBasisNote string                  `json:"baselineBasisNote,omitempty"`
+	Series            []ForecastSeriesDisplay `json:"series"`
 }
 
 // ForecastSeriesDisplay is one series' formatted points.
@@ -103,7 +107,10 @@ func forecastDisplay(doc forecast.Document) ForecastDisplay {
 		Model:     forecastModelDisplay(doc),
 		Basis:     engine.ShownBasis(doc.Basis),
 		BasisNote: doc.BasisNote,
-		Series:    make([]ForecastSeriesDisplay, len(doc.Series)),
+
+		BaselineBasis:     engine.ShownBasis(doc.BaselineBasis),
+		BaselineBasisNote: doc.BaselineBasisNote,
+		Series:            make([]ForecastSeriesDisplay, len(doc.Series)),
 	}
 	for _, change := range doc.SupportChanges {
 		display.SupportChanges = append(display.SupportChanges, change.Display(doc.Currency))
