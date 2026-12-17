@@ -156,3 +156,4 @@ review.
 | [to-v0.7.13.md](references/to-v0.7.13.md) | Additive; actual-cost provenance; `supported_resources` |
 | [to-v0.8.0.md](references/to-v0.8.0.md) | Connect v2; plain messages; `Register*Handler` |
 | [to-v0.8.1.md](references/to-v0.8.1.md) | Additive; FOCUS 1.5 columns, recommendation impact metrics, anomaly overspend, `PolicySourceService` |
+| [to-v0.8.2.md](references/to-v0.8.2.md) | Additive; impact-only actual costs, estimate `cost_breakdown`, region/billing-mode pre-filters, recommendation history capability, scorer policy context, plugin CLI subcommands |

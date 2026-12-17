@@ -1232,6 +1232,20 @@ Specs 613-623 hold the details. Invariants:
   columns (`allocated_service_name`, `principal_id`, `credential_id`,
   `requester_details` — PII, never print or log by default; consumption
   `pricing_currency`; largest-whole-unit commitment durations).
+- finfocus-spec v0.8.2 is additive: impact-only `ActualCostResult.cost_not_reported`
+  and `ImpactMetric.provenance`, `EstimateCostResponse.cost_breakdown`,
+  `supported_resources` `regions`/`billing_modes` pre-filters,
+  `PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY` (named and skipped in
+  `ConvertCapabilities` because core does not gate on it yet; plugins use
+  `RecommendationHistorySupport`), `ResourceRecommendationInfo.policy_evaluation`
+  (`Any` packing `PolicyEvaluation`) and `ScorerInfo.valid_for`,
+  `RECOMMENDATION_CATEGORY_SUSTAINABILITY`, `pluginsdk.Run` subcommands
+  (`manifest`, `info`, `validate-config`), unified `pluginsdk.Client` service
+  accessors and `RecordIterator`, IaC plan-format helpers, JSON-LD record
+  serializers, and expanded conformance checks (`RPCCorrectness_DryRun`,
+  `BatchCost`, `ResolveResourceTypes`, `GetCarbonEmissions`,
+  `DismissRecommendation`, `GetRecommendationHistory`,
+  `WithManifestSpecVersion`).
 - `SpecVersion` must be `v`-prefixed, or `GetPluginInfo` returns `Internal`.
 - `plugin.manifest.json` is the flat `registry.Manifest`; `plugin validate`
   needs name and version to match the install dir.

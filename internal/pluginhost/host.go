@@ -517,8 +517,9 @@ func ConvertCapabilities(caps []pbc.PluginCapability) []string {
 			pbc.PluginCapability_PLUGIN_CAPABILITY_LIFECYCLE_SOURCE,
 			pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS,
 			pbc.PluginCapability_PLUGIN_CAPABILITY_VULNERABILITY_SOURCE,
-			pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE:
-			// Not a capability core acts on. Lifecycle, license, and vulnerability arrived in v0.8.0; policy source in v0.8.1.
+			pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE,
+			pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY:
+			// Not a capability core acts on. Lifecycle, license, and vulnerability arrived in v0.8.0; policy source in v0.8.1; recommendation history in v0.8.2.
 			continue
 		default:
 			// Unknown capability - skip
