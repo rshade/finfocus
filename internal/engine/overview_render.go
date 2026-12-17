@@ -145,31 +145,8 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 
 	// Rows
 	for _, row := range result.Rows {
-		resource := TruncateOverviewResource(row.ResourceDisplay, colWidthResource)
-		resType := TruncateOverviewResource(row.Type, colWidthType)
-
-		warn := FormatOverviewWarnings(row.Warnings)
-		if showSupport {
-			warn += "\t" + cmp.Or(row.SupportDisplay, "-")
-		}
-		projected := row.ProjectedDisplay
-		if row.SpotDisplay != "" {
-			projected += " " + row.SpotDisplay
-		}
-		if row.BasisTag != "" {
-			projected += " " + row.BasisTag
-		}
-		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			resource, resType, row.StatusDisplay,
-			row.ActualDisplay, projected, row.DeltaDisplay,
-			row.DriftDisplay, row.RecsDisplay, warn,
-		); err != nil {
-			return fmt.Errorf("writing row: %w", err)
-		}
-		if row.BasisNote != "" {
-			if _, err := fmt.Fprintf(tw, "\t%s\n", row.BasisNote); err != nil {
-				return fmt.Errorf("writing row basis note: %w", err)
-			}
+		if err := writeOverviewRow(tw, row, showSupport); err != nil {
+			return err
 		}
 	}
 
@@ -196,6 +173,38 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 	for _, note := range stackCtx.ExpansionNotes {
 		if _, err := fmt.Fprintln(w, "† "+note); err != nil {
 			return fmt.Errorf("writing expansion footnote: %w", err)
+		}
+	}
+	return nil
+}
+
+// writeOverviewRow writes one row, then its basis note on a line of its own so
+// a commitment warning or billed-rate failure stays visible in the table.
+func writeOverviewRow(tw io.Writer, row OverviewRowResult, showSupport bool) error {
+	resource := TruncateOverviewResource(row.ResourceDisplay, colWidthResource)
+	resType := TruncateOverviewResource(row.Type, colWidthType)
+
+	warn := FormatOverviewWarnings(row.Warnings)
+	if showSupport {
+		warn += "\t" + cmp.Or(row.SupportDisplay, "-")
+	}
+	projected := row.ProjectedDisplay
+	if row.SpotDisplay != "" {
+		projected += " " + row.SpotDisplay
+	}
+	if row.BasisTag != "" {
+		projected += " " + row.BasisTag
+	}
+	if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+		resource, resType, row.StatusDisplay,
+		row.ActualDisplay, projected, row.DeltaDisplay,
+		row.DriftDisplay, row.RecsDisplay, warn,
+	); err != nil {
+		return fmt.Errorf("writing row: %w", err)
+	}
+	if row.BasisNote != "" {
+		if _, err := fmt.Fprintf(tw, "\t%s\n", row.BasisNote); err != nil {
+			return fmt.Errorf("writing row basis note: %w", err)
 		}
 	}
 	return nil

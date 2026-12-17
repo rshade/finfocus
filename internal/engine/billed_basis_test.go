@@ -714,6 +714,7 @@ func TestLookupBilledRate_BoundsTheLookup(t *testing.T) {
 
 type cancelingBilledPlugin struct {
 	*billedPlugin
+
 	cancel context.CancelFunc
 }
 
