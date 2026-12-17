@@ -305,6 +305,46 @@ func TestBuildPublication_CarriesProjectedBasis(t *testing.T) {
 	assert.Equal(t, map[string]string{"urn:billed": "billed", "urn:list": "list"}, basisByURN)
 }
 
+func TestBuildPublication_EffectiveBasisIsWhatThePricedRowsHold(t *testing.T) {
+	t.Parallel()
+
+	row := func(urn, basis string) engine.OverviewRow {
+		return engine.OverviewRow{
+			URN: urn, Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 10, Currency: "USD", Basis: basis},
+		}
+	}
+	tests := []struct {
+		name      string
+		rows      []engine.OverviewRow
+		effective string
+		note      string
+	}{
+		{"all billed", []engine.OverviewRow{row("a", "billed"), row("b", "billed")}, "billed", ""},
+		{"billed and list", []engine.OverviewRow{row("a", "billed"), row("b", "list"), row("c", "list")}, "mixed",
+			"Total mixes bases: 1 billed, 2 list price."},
+		{"all list", []engine.OverviewRow{row("a", "list")}, "list", ""},
+		{"billed requested, all fell back to list", []engine.OverviewRow{row("a", "list"), row("b", "list")}, "list", ""},
+		{"no priced row", []engine.OverviewRow{{
+			URN: "z", Type: "aws:s3/bucket:Bucket", Status: engine.StatusActive,
+		}}, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pub, err := writers.BuildPublication(writers.PublicationInput{
+				Org: "o", Project: "p", Stack: "s", StackVersion: 1, GeneratedAt: time.Now().UTC(),
+				FinFocusVersion: version.Version("0.5.11"), UsageProfile: "default", ProjectedBasis: "billed",
+				Period: validUTCRange(), Overview: engine.ComputeOverviewResult(tt.rows, 1),
+			})
+			require.NoError(t, err)
+			assert.Equal(t, "billed", pub.ProjectedBasis, "the requested mode is kept")
+			assert.Equal(t, tt.effective, pub.EffectiveBasis)
+			assert.Equal(t, tt.note, pub.BasisNote)
+		})
+	}
+}
+
 func TestBuildPublicationTotalsUnavailableVsEmptyStack(t *testing.T) {
 	t.Parallel()
 

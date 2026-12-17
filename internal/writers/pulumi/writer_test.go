@@ -87,7 +87,7 @@ func samplePublication(t *testing.T, withTotals bool) writers.Publication {
 			URN:           "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
 			Type:          "aws:ec2/instance:Instance",
 			Status:        engine.StatusActive,
-			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 173.61, Currency: "USD"},
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 173.61, Currency: "USD", Basis: "list"},
 			ActualCost:    &engine.ActualCostData{MTDCost: 1.65, Currency: "USD", Period: period},
 		})
 	}
@@ -99,6 +99,7 @@ func samplePublication(t *testing.T, withTotals bool) writers.Publication {
 		GeneratedAt:     time.Date(2026, 12, 1, 18, 30, 0, 0, time.UTC),
 		FinFocusVersion: version.Version("0.5.11"),
 		UsageProfile:    "default",
+		ProjectedBasis:  "billed",
 		Period:          period,
 		Overview:        engine.ComputeOverviewResult(rows, 1),
 	})
@@ -135,9 +136,10 @@ func TestPulumiWriterDryRunZeroWrites(t *testing.T) {
 		"finfocus:projected": "173.61 USD",
 		"finfocus:mtd":       "1.65 USD as of 2026-12-01",
 		"finfocus:unpriced":  "1",
+		"finfocus:basis":     "list",
 	}, res.Tags)
 	assert.Positive(t, res.AnnotationBytes)
-	require.Len(t, res.Outcomes, 4)
+	require.Len(t, res.Outcomes, 5)
 	for _, o := range res.Outcomes {
 		assert.Equal(t, writers.OutcomeSkipped, o.Status)
 	}
@@ -211,11 +213,69 @@ func TestPulumiWriterUnavailableTotalsAndAbsentDelete(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, res.HasFailures())
 	assert.Equal(t, map[string]string{"finfocus:unpriced": "1"}, res.Tags)
-	require.Len(t, res.Outcomes, 4)
+	require.Len(t, res.Outcomes, 5)
 	assert.Equal(t, writers.OutcomeAlreadyAbsent, res.Outcomes[0].Status)
 	assert.Equal(t, writers.OutcomeAlreadyAbsent, res.Outcomes[1].Status)
 	assert.Equal(t, writers.OutcomeWritten, res.Outcomes[2].Status)
-	assert.Equal(t, writers.OutcomeWritten, res.Outcomes[3].Status)
+	assert.Equal(t, "finfocus:basis", res.Outcomes[3].Target)
+	assert.Equal(t, writers.OutcomeAlreadyAbsent, res.Outcomes[3].Status, "no total, so no basis for it")
+	assert.Equal(t, writers.OutcomeWritten, res.Outcomes[4].Status)
+}
+
+func TestPulumiWriterRemovesTheBasisTagWithTheUnavailableTotal(t *testing.T) {
+	t.Parallel()
+	pub := samplePublication(t, false)
+	var deleted []string
+	fake := &fakeMetadataClient{
+		getStackFn: func(context.Context, pulumicloud.StackRef) (pulumicloud.StackMetadata, error) {
+			return pulumicloud.StackMetadata{
+				Version: 42,
+				Tags:    map[string]string{"finfocus:projected": "10.00 USD", "finfocus:basis": "billed"},
+			}, nil
+		},
+		setTagFn: func(context.Context, pulumicloud.StackRef, string, string, bool) error { return nil },
+		deleteTagFn: func(_ context.Context, _ pulumicloud.StackRef, name string) (bool, error) {
+			deleted = append(deleted, name)
+			return true, nil
+		},
+		upsertAnnotFn: func(context.Context, pulumicloud.StackRef, string, string, int, any) error { return nil },
+	}
+
+	res, err := pulumi.NewWriter(fake).Write(context.Background(), pub, writers.WriteOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"finfocus:projected", "finfocus:basis"}, deleted)
+	assert.Equal(t, writers.OutcomeRemoved, res.Outcomes[3].Status)
+}
+
+func TestPulumiWriterBasisTagAndAnnotationNameRequestedAndEffective(t *testing.T) {
+	t.Parallel()
+	pub := samplePublication(t, true)
+	pub.ProjectedBasis = "billed"
+	pub.EffectiveBasis = "mixed"
+	var saved pulumi.AnnotationDocument
+	tags := map[string]string{}
+	fake := &fakeMetadataClient{
+		getStackFn: func(context.Context, pulumicloud.StackRef) (pulumicloud.StackMetadata, error) {
+			return pulumicloud.StackMetadata{Version: 42}, nil
+		},
+		setTagFn: func(_ context.Context, _ pulumicloud.StackRef, name, value string, _ bool) error {
+			tags[name] = value
+			return nil
+		},
+		upsertAnnotFn: func(_ context.Context, _ pulumicloud.StackRef, _, _ string, _ int, body any) error {
+			doc, ok := body.(pulumi.AnnotationDocument)
+			require.True(t, ok)
+			saved = doc
+			return nil
+		},
+	}
+
+	res, err := pulumi.NewWriter(fake).Write(context.Background(), pub, writers.WriteOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, "mixed", tags["finfocus:basis"])
+	assert.Equal(t, "mixed", res.EffectiveBasis)
+	assert.Equal(t, "billed", saved.ProjectedBasis, "the annotation keeps the requested mode")
+	assert.Equal(t, "mixed", saved.EffectiveBasis)
 }
 
 func TestPulumiWriterPartialFailureAttemptsAllWrites(t *testing.T) {
@@ -240,11 +300,12 @@ func TestPulumiWriterPartialFailureAttemptsAllWrites(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, err, writers.ErrPayloadTooLarge)
 	assert.True(t, res.HasFailures())
-	require.Len(t, res.Outcomes, 4)
+	require.Len(t, res.Outcomes, 5)
 	assert.Equal(t, writers.OutcomeWritten, res.Outcomes[0].Status)
 	assert.Equal(t, writers.OutcomeFailed, res.Outcomes[1].Status)
 	assert.Equal(t, writers.OutcomeWritten, res.Outcomes[2].Status)
-	assert.Equal(t, writers.OutcomeFailed, res.Outcomes[3].Status)
+	assert.Equal(t, writers.OutcomeWritten, res.Outcomes[3].Status)
+	assert.Equal(t, writers.OutcomeFailed, res.Outcomes[4].Status)
 }
 
 func TestPulumiWriterForbiddenMapsDeterministicallyWithoutLeaks(t *testing.T) {
@@ -336,6 +397,7 @@ func TestPulumiWriterHTTPTestRoundTripSchemaAndTagPreservation(t *testing.T) {
 	assert.Equal(t, "173.61 USD", tags["finfocus:projected"])
 	assert.Equal(t, "1.65 USD as of 2026-12-01", tags["finfocus:mtd"])
 	assert.Equal(t, "1", tags["finfocus:unpriced"])
+	assert.Equal(t, "list", tags["finfocus:basis"])
 
 	require.NotNil(t, savedAnnotation)
 	assert.InDelta(t, 1.0, savedAnnotation["schemaVersion"], 1e-9)
@@ -343,6 +405,8 @@ func TestPulumiWriterHTTPTestRoundTripSchemaAndTagPreservation(t *testing.T) {
 	assert.Equal(t, "0.5.11", savedAnnotation["finfocusVersion"])
 	assert.InDelta(t, 42.0, savedAnnotation["stackUpdateVersion"], 1e-9)
 	assert.Equal(t, "default", savedAnnotation["usageProfile"])
+	assert.Equal(t, "billed", savedAnnotation["projectedBasis"])
+	assert.Equal(t, "list", savedAnnotation["effectiveBasis"])
 	assert.InDelta(t, 730.0, savedAnnotation["hoursPerMonth"], 1e-9)
 	assert.Equal(t, "USD", savedAnnotation["currency"])
 	resources, ok := savedAnnotation["resources"].([]any)

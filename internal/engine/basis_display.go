@@ -102,6 +102,27 @@ func basisMixNoteCounts(billed, list int) string {
 	return basisMixSentence("Total", billed, list)
 }
 
+// BasisCountsNote is the mixed-total sentence for counts of billed and
+// list-price amounts. It returns "" when either count is zero.
+func BasisCountsNote(billed, list int) string {
+	return basisMixNoteCounts(billed, list)
+}
+
+// BasisOfCounts names the basis of billed and list-price amounts: list,
+// billed, or mixed. It returns "" when there are none.
+func BasisOfCounts(billed, list int) string {
+	switch {
+	case billed > 0 && list > 0:
+		return basisMixed
+	case billed > 0:
+		return basisBilled
+	case list > 0:
+		return basisList
+	default:
+		return ""
+	}
+}
+
 // BeforeBasisMixNote is BasisMixNote for a before total, which can mix bases
 // when the after total does not: a deleted resource's bill beside a list-priced
 // update. It names the before total so the two notes are not confused.
@@ -140,17 +161,7 @@ const basisMixed = "mixed"
 // mixed. It returns "" when none is labeled. Results with an error are
 // placeholders and are not counted.
 func CostsBasis(costs []CostResult) string {
-	billed, list := countBases(costs)
-	switch {
-	case billed > 0 && list > 0:
-		return basisMixed
-	case billed > 0:
-		return basisBilled
-	case list > 0:
-		return basisList
-	default:
-		return ""
-	}
+	return BasisOfCounts(countBases(costs))
 }
 
 // ShownBasis is the basis a summary line names. List, the default, is not

@@ -1200,6 +1200,11 @@ export function mount(container, ctx) {
   function buildPushDialog() {
     const stackSummary = el('dd', { class: 'push-dialog-stack' });
     const coverageSummary = el('dd', { class: 'push-dialog-coverage' });
+    const basisTerm = el('dt', { text: 'Basis' });
+    const basisSummary = el('dd', { class: 'push-dialog-basis' });
+    const summaryList = el('dl', { class: 'push-dialog-summary' });
+    const summaryItems = [el('dt', { text: 'Stack' }), stackSummary, el('dt', { text: 'Coverage' }), coverageSummary];
+    summaryList.replaceChildren(...summaryItems);
     const items = el('div', { class: 'push-dialog-items' });
     const description = el('p', { id: 'push-dialog-description', class: 'dialog-stack' });
     const errorText = el('p', { class: 'dialog-error', role: 'alert' });
@@ -1213,9 +1218,7 @@ export function mount(container, ctx) {
       el('div', { class: 'push-dialog-content' },
         el('h3', { id: 'push-dialog-title', text: 'Push deployed costs to Pulumi Cloud' }),
         description,
-        el('dl', { class: 'push-dialog-summary' },
-          el('dt', { text: 'Stack' }), stackSummary,
-          el('dt', { text: 'Coverage' }), coverageSummary),
+        summaryList,
         items,
         errorText,
         el('div', { class: 'dialog-actions' }, confirmBtn, cancelBtn)),
@@ -1231,6 +1234,9 @@ export function mount(container, ctx) {
       description.textContent = view.description;
       stackSummary.textContent = pick(display, 'stack') ?? '';
       coverageSummary.textContent = pick(display, 'coverage') ?? '';
+      const basisNote = pick(display, 'basisNote') ?? '';
+      basisSummary.textContent = basisNote;
+      summaryList.replaceChildren(...summaryItems, ...(basisNote ? [basisTerm, basisSummary] : []));
       items.replaceChildren(...outcomeTable(view, result));
     }
 

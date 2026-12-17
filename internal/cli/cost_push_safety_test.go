@@ -324,11 +324,13 @@ func TestCostPushPartialWriteAnd403PermissionErrors(t *testing.T) {
 
 		var res writers.WriteResult
 		require.NoError(t, json.Unmarshal([]byte(stdout), &res))
-		require.Len(t, res.Outcomes, 4)
+		require.Len(t, res.Outcomes, 5)
 		assert.Equal(t, writers.OutcomeWritten, res.Outcomes[0].Status)
 		assert.Equal(t, writers.OutcomeFailed, res.Outcomes[1].Status)
 		assert.Equal(t, writers.OutcomeWritten, res.Outcomes[2].Status)
+		assert.Equal(t, "finfocus:basis", res.Outcomes[3].Target)
 		assert.Equal(t, writers.OutcomeWritten, res.Outcomes[3].Status)
+		assert.Equal(t, writers.OutcomeWritten, res.Outcomes[4].Status)
 	})
 
 	t.Run("403 returns deterministic permission error without leaking body", func(t *testing.T) {

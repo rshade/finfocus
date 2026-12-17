@@ -21,6 +21,10 @@ const (
 	TagMTD = "finfocus:mtd"
 	// TagUnpriced is the stack tag carrying the unpriced projected resource count.
 	TagUnpriced = "finfocus:unpriced"
+	// TagBasis is the stack tag carrying what the projected total holds: list,
+	// billed, or mixed. It is removed with TagProjected when the total is
+	// unavailable.
+	TagBasis = "finfocus:basis"
 	// AnnotationKind is the Pulumi Cloud annotation kind for FinFocus cost documents.
 	AnnotationKind = "finfocus-cost"
 	// AnnotationSource is the Pulumi Cloud annotation source identifier.
@@ -30,7 +34,7 @@ const (
 	// AnnotationSchemaVersion is the JSON schemaVersion inside the finfocus-cost document.
 	AnnotationSchemaVersion = 1
 
-	expectedTagCount = 3
+	expectedTagCount = 4
 )
 
 // AnnotationPeriod represents the UTC month-to-date window inside AnnotationDocument.
@@ -59,6 +63,7 @@ type AnnotationDocument struct {
 	StackUpdateVersion int                     `json:"stackUpdateVersion"`
 	UsageProfile       string                  `json:"usageProfile"`
 	ProjectedBasis     string                  `json:"projectedBasis,omitempty"`
+	EffectiveBasis     string                  `json:"effectiveBasis,omitempty"`
 	HoursPerMonth      int                     `json:"hoursPerMonth"`
 	Currency           string                  `json:"currency"`
 	MTDPeriod          AnnotationPeriod        `json:"mtdPeriod"`
@@ -101,6 +106,8 @@ func (w *Writer) Write(
 		DryRun:            opts.DryRun,
 		UsageProfile:      pub.UsageProfile,
 		ProjectedBasis:    pub.ProjectedBasis,
+		EffectiveBasis:    pub.EffectiveBasis,
+		BasisNote:         pub.BasisNote,
 		Currency:          pub.Currency,
 		AnnotationBytes:   len(rawDoc),
 		ProjectedCoverage: pub.ProjectedCoverage,
@@ -185,6 +192,13 @@ func buildTagSpecs(pub writers.Publication) ([]tagOp, map[string]string) {
 	unpricedVal := strconv.Itoa(pub.ProjectedCoverage.Unpriced)
 	tagsMap[TagUnpriced] = unpricedVal
 	ops = append(ops, tagOp{name: TagUnpriced, value: unpricedVal})
+
+	if pub.ProjectedTotal != nil && pub.EffectiveBasis != "" {
+		tagsMap[TagBasis] = pub.EffectiveBasis
+		ops = append(ops, tagOp{name: TagBasis, value: pub.EffectiveBasis})
+	} else {
+		ops = append(ops, tagOp{name: TagBasis, remove: true})
+	}
 
 	return ops, tagsMap
 }
@@ -310,6 +324,7 @@ func buildAnnotationDocument(pub writers.Publication) AnnotationDocument {
 		StackUpdateVersion: pub.StackVersion,
 		UsageProfile:       pub.UsageProfile,
 		ProjectedBasis:     pub.ProjectedBasis,
+		EffectiveBasis:     pub.EffectiveBasis,
 		HoursPerMonth:      pub.HoursPerMonth,
 		Currency:           pub.Currency,
 		MTDPeriod: AnnotationPeriod{

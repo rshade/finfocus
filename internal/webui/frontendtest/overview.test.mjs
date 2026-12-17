@@ -1317,6 +1317,7 @@ test('push control sits beside Run preview, disables when unavailable, and confi
     ['finfocus-cost', '512 bytes'],
   ]);
   assert.doesNotMatch(dialog.textContent, /skipped/, 'the confirmation never shows the dry-run status');
+  assert.ok(!dialog.querySelector('.push-dialog-basis'), 'a homogeneous total shows no basis row');
 
   assert.equal(dialog.querySelector('#push-dialog-description').textContent,
     'Review what will be published. Nothing is written until you confirm.');
@@ -1405,6 +1406,39 @@ async function openPushDialog() {
   return { t, pushBtn, dialog: t.container.querySelector('.push-dialog') };
 }
 
+
+test('push confirmation shows the server basis sentence for a mixed total and its basis tag', async () => {
+  const t = await setup();
+  t.stream.emit('snapshot', { phases: [], rows: [row('alpha')], ready: true, pushEnabled: true, pushAvailable: true });
+  await flush();
+  t.container.querySelector('.push-button').dispatch('click');
+  const previewReq = t.calls.find((call) => call.path === '/api/overview/push/preview');
+  assert.ok(previewReq);
+  previewReq.resolve({
+    outcomes: [
+      { target: 'finfocus:projected', kind: 'tag', status: 'skipped', value: '25.00 USD' },
+      { target: 'finfocus:basis', kind: 'tag', status: 'skipped', value: 'mixed' },
+    ],
+    display: {
+      stack: 'o/p/s (update version 1, profile default, basis billed (effective mixed), currency USD, dry-run)',
+      coverage: 'projected 3/3 priced (0 unpriced), mtd 3/3 priced, annotation 512 bytes',
+      basisNote: 'Total mixes bases: 1 billed, 2 list price.',
+      outcomes: [
+        { target: 'finfocus:projected', status: 'skipped', detail: '25.00 USD' },
+        { target: 'finfocus:basis', status: 'skipped', detail: 'mixed' },
+      ],
+    },
+  });
+  await flush();
+  const dialog = t.container.querySelector('.push-dialog');
+  assert.deepEqual(dialog.querySelectorAll('dt').map((dt) => dt.textContent), ['Stack', 'Coverage', 'Basis']);
+  assert.equal(dialog.querySelector('.push-dialog-basis').textContent, 'Total mixes bases: 1 billed, 2 list price.');
+  assert.match(dialog.querySelector('.push-dialog-stack').textContent, /basis billed \(effective mixed\)/);
+  assert.deepEqual(bodyRows(dialog.querySelector('.push-items')), [
+    ['finfocus:projected', '25.00 USD'],
+    ['finfocus:basis', 'mixed'],
+  ]);
+});
 test('Escape cannot close the push dialog while a write is in flight', async () => {
   const keydownListeners = () => t.document.listeners.get('keydown')?.size ?? 0;
   const { t, pushBtn, dialog } = await openPushDialog();

@@ -175,14 +175,20 @@ type PublicationInput struct {
 
 // Publication is the complete, whitelisted cost snapshot for one deployed stack.
 type Publication struct {
-	Org               string               `json:"org"`
-	Project           string               `json:"project"`
-	Stack             string               `json:"stack"`
-	StackVersion      int                  `json:"stackUpdateVersion"`
-	GeneratedAt       time.Time            `json:"generatedAt"`
-	FinFocusVersion   version.Version      `json:"finfocusVersion"`
-	UsageProfile      string               `json:"usageProfile"`
-	ProjectedBasis    string               `json:"projectedBasis,omitempty"`
+	Org             string          `json:"org"`
+	Project         string          `json:"project"`
+	Stack           string          `json:"stack"`
+	StackVersion    int             `json:"stackUpdateVersion"`
+	GeneratedAt     time.Time       `json:"generatedAt"`
+	FinFocusVersion version.Version `json:"finfocusVersion"`
+	UsageProfile    string          `json:"usageProfile"`
+	ProjectedBasis  string          `json:"projectedBasis,omitempty"`
+	// EffectiveBasis is what the projected total holds: list, billed, or
+	// mixed. It differs from ProjectedBasis, the requested mode, when rows fell
+	// back to list price. Empty when the total is unavailable.
+	EffectiveBasis string `json:"effectiveBasis,omitempty"`
+	// BasisNote is the mixed-total sentence, empty when the total is homogeneous.
+	BasisNote         string               `json:"basisNote,omitempty"`
 	HoursPerMonth     int                  `json:"hoursPerMonth"`
 	Currency          string               `json:"currency"`
 	Period            engine.DateRange     `json:"mtdPeriod"`
@@ -236,6 +242,8 @@ type WriteResult struct {
 	DryRun            bool                 `json:"dryRun"`
 	UsageProfile      string               `json:"usageProfile,omitempty"`
 	ProjectedBasis    string               `json:"projectedBasis,omitempty"`
+	EffectiveBasis    string               `json:"effectiveBasis,omitempty"`
+	BasisNote         string               `json:"basisNote,omitempty"`
 	Currency          string               `json:"currency"`
 	AnnotationBytes   int                  `json:"annotationBytes"`
 	ProjectedCoverage engine.TotalCoverage `json:"projectedCoverage"`

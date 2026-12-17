@@ -53,6 +53,7 @@ func BuildPublication(input PublicationInput) (Publication, error) {
 		return resources[i].Type < resources[j].Type
 	})
 
+	effective, note := effectiveBasis(resources, projTotal)
 	return Publication{
 		Org:               input.Org,
 		Project:           input.Project,
@@ -62,6 +63,8 @@ func BuildPublication(input PublicationInput) (Publication, error) {
 		FinFocusVersion:   input.FinFocusVersion,
 		UsageProfile:      input.UsageProfile,
 		ProjectedBasis:    input.ProjectedBasis,
+		EffectiveBasis:    effective,
+		BasisNote:         note,
 		HoursPerMonth:     engine.HoursPerMonth,
 		Currency:          input.Overview.Summary.Currency,
 		Period:            period,
@@ -131,4 +134,25 @@ func mtdCostValue(row engine.OverviewRowResult) CostValue {
 		return NewPricedCost(*row.ActualMTD)
 	}
 	return NoCostData()
+}
+
+// effectiveBasis names what a projected total holds, from the priced rows that
+// make it up: an unlabeled amount is list price. It is empty when the total is
+// unavailable, like the projected tag it describes.
+func effectiveBasis(resources []ResourceEntry, total *float64) (string, string) {
+	if total == nil {
+		return "", ""
+	}
+	billed, list := 0, 0
+	for _, entry := range resources {
+		if entry.Projected.Kind != CostValuePriced {
+			continue
+		}
+		if entry.ProjectedBasis == "billed" {
+			billed++
+		} else {
+			list++
+		}
+	}
+	return engine.BasisOfCounts(billed, list), engine.BasisCountsNote(billed, list)
 }
