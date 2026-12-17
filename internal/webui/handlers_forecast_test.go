@@ -15,6 +15,7 @@ import (
 
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/forecast"
+	"github.com/rshade/finfocus/internal/support"
 )
 
 func forecastFixture() forecast.Document {
@@ -236,4 +237,51 @@ func TestForecastQuery_RejectsBadRequests(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, formResp.Body.Close()) })
 	assert.Equal(t, http.StatusUnsupportedMediaType, formResp.StatusCode)
+}
+
+func TestForecastQuery_SupportChangesDisplay(t *testing.T) {
+	t.Parallel()
+	delta := 30.0
+	s := newForecastServer(t, func(context.Context, ForecastQuery) (forecast.Document, error) {
+		doc := forecastFixture()
+		doc.SupportChanges = []support.Change{
+			{
+				ResourceID: "db",
+				Start:      time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
+				Phase:      "SUPPORT_PHASE_EXTENDED",
+				Delta:      &delta,
+			},
+			{
+				ResourceID: "cache",
+				Start:      time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC),
+				Phase:      "SUPPORT_PHASE_END_OF_LIFE",
+			},
+		}
+		return doc, nil
+	})
+
+	resp := overviewRequest(t, s, http.MethodPost, "/api/forecast/query", `{"months":1}`)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var body ForecastResponse
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+
+	assert.Equal(t, []string{
+		"Support change: db — extended 2027-01-01 (+30.00 USD/month)",
+		"Support change: cache — end of life 2027-02-01 (price change unknown)",
+	}, body.Display.SupportChanges)
+	require.Len(t, body.Document.SupportChanges, 2)
+}
+
+func TestForecastQuery_NoSupportChangesOmitsField(t *testing.T) {
+	t.Parallel()
+	s := newForecastServer(t, func(context.Context, ForecastQuery) (forecast.Document, error) {
+		return forecastFixture(), nil
+	})
+	resp := overviewRequest(t, s, http.MethodPost, "/api/forecast/query", `{"months":1}`)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var raw struct {
+		Display map[string]json.RawMessage `json:"display"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&raw))
+	assert.NotContains(t, raw.Display, "supportChanges")
 }

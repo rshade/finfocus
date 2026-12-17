@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 	"github.com/rshade/finfocus/internal/engine"
@@ -630,4 +631,55 @@ func TestGoldenSupportColumn(t *testing.T) {
 		},
 	)
 	testGolden(t, "overview_support", model.renderListView())
+}
+
+func supportTransitionLifecycle(start time.Time, standard, extended float64) *support.Lifecycle {
+	ts := timestamppb.New(start)
+	return support.FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+		Phases: []*pbc.SupportPhaseWindow{
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: ts, MonthlyCost: &standard},
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, Start: ts, MonthlyCost: &extended},
+		},
+	})
+}
+
+func TestGolden_DetailView_SupportTransition(t *testing.T) {
+	t.Parallel()
+	// The date is far ahead so the label stays the same whenever the test runs.
+	start := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+	model := newGoldenModel(t, []engine.OverviewRow{{
+		URN:    "urn:pulumi:prod::myapp::fixture:db/instance:Instance::db",
+		Type:   "fixture:db/instance:Instance",
+		Status: engine.StatusActive,
+		ProjectedCost: &engine.ProjectedCostData{
+			MonthlyCost:      100,
+			Currency:         "EUR",
+			SupportLifecycle: supportTransitionLifecycle(start, 100, 130),
+		},
+	}})
+	model.height = 40
+
+	testGolden(t, "overview_detail_support_transition", model.renderDetailViewForDay(goldenDayOfMonth))
+}
+
+func TestListViewFooterNamesUpcomingSupportTransition(t *testing.T) {
+	t.Parallel()
+	rows := func(start time.Time) []engine.OverviewRow {
+		return []engine.OverviewRow{{
+			URN:    "urn:fixture::db",
+			Type:   "fixture:db",
+			Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{
+				MonthlyCost:      100,
+				Currency:         "EUR",
+				SupportLifecycle: supportTransitionLifecycle(start, 100, 130),
+			},
+		}}
+	}
+	soon := newListModel(t, rows(time.Now().UTC().AddDate(0, 0, 14))).renderListView()
+	assert.Contains(t, soon, "1 resource enters extended within 90 days: +30.00 EUR/month")
+
+	later := newListModel(t, rows(time.Now().UTC().AddDate(0, 0, 200))).renderListView()
+	assert.NotContains(t, later, "within 90 days")
 }
