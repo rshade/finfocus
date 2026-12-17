@@ -159,11 +159,8 @@ func lookupBilledRate(
 	ctx context.Context, lookup actualCostLookup, resource ResourceDescriptor, now time.Time,
 ) (*billedRate, *ErrorDetail) {
 	from, today := billedWindowFor(now)
-	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, defaultQueryTimeout)
-		defer cancel()
-	}
+	ctx, cancel := context.WithTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
 	result, err := lookup.GetActualCostWithOptionsAndErrors(ctx, ActualCostRequest{
 		Resources:               []ResourceDescriptor{resource},
 		From:                    from,
@@ -176,8 +173,11 @@ func lookupBilledRate(
 	}
 	// A plugin's bill stands even when another plugin failed, as in
 	// cost actual; the failure matters only when no bill was found.
-	created, _ := ExtractCreatedTimestamp(resource)
-	eligible := billedEligibleFrom(from, created)
+	eligible := from
+	if !IsExternalResource(resource) {
+		created, _ := ExtractCreatedTimestamp(resource)
+		eligible = billedEligibleFrom(from, created)
+	}
 	for i := range result.Results {
 		rate, ok := billedRateFromObservations(result.Results[i].DailyObservations, eligible, today)
 		if ok {
@@ -421,6 +421,9 @@ func (e *Engine) applyDiffBasis(
 			after[i] = listCost(after[i])
 		case billedNone:
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return selection.errors, nil
 }

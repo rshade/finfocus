@@ -241,3 +241,34 @@ func TestRenderProjectedDiff_NoChangesPathPrintsBasisErrors(t *testing.T) {
 	assert.Contains(t, table.String(), "throttled")
 	assert.NotContains(t, table.String(), "ERRORS\n")
 }
+
+func TestSameBasisProvenance(t *testing.T) {
+	t.Parallel()
+
+	window := func(days int) *BilledWindow { return &BilledWindow{Days: days} }
+	commitment := func(id string) []BilledCommitment { return []BilledCommitment{{ID: id}} }
+	billed := func(w *BilledWindow, c []BilledCommitment) *CostResult {
+		return &CostResult{ProjectedBasis: basisBilled, BilledWindow: w, Commitments: c}
+	}
+
+	tests := []struct {
+		name          string
+		before, after *CostResult
+		want          bool
+	}{
+		{"identical billed provenance", billed(window(2), commitment("a")), billed(window(2), commitment("a")), true},
+		{"both billed with different windows", billed(window(2), nil), billed(window(5), nil), false},
+		{
+			"both billed with different commitments",
+			billed(window(2), commitment("a")), billed(window(2), commitment("b")), false,
+		},
+		{"billed before and list after", billed(window(2), nil), &CostResult{ProjectedBasis: basisList}, false},
+		{"no after side", billed(window(2), nil), nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, sameBasisProvenance(tt.before, tt.after))
+		})
+	}
+}

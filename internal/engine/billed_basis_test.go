@@ -700,15 +700,70 @@ func TestLookupBilledRate_BoundsTheLookup(t *testing.T) {
 		assert.WithinDuration(t, time.Now().Add(defaultQueryTimeout), lookup.deadline, 5*time.Second)
 	})
 
-	t.Run("the caller's deadline is kept", func(t *testing.T) {
+	t.Run("a later caller deadline is capped at the default query timeout", func(t *testing.T) {
 		t.Parallel()
-		want := time.Now().Add(time.Hour)
+		ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(time.Hour))
+		defer cancel()
+		lookup := &deadlineLookup{}
+		_, failure := lookupBilledRate(ctx, lookup, resource, billedNow())
+		require.Nil(t, failure)
+		assert.WithinDuration(t, time.Now().Add(defaultQueryTimeout), lookup.deadline, 5*time.Second)
+	})
+
+	t.Run("an earlier caller deadline is kept", func(t *testing.T) {
+		t.Parallel()
+		want := time.Now().Add(time.Second)
 		ctx, cancel := context.WithDeadline(context.Background(), want)
 		defer cancel()
 		lookup := &deadlineLookup{}
 		_, failure := lookupBilledRate(ctx, lookup, resource, billedNow())
 		require.Nil(t, failure)
 		assert.True(t, lookup.deadline.Equal(want))
+	})
+}
+
+type windowLookup struct {
+	results []CostResult
+	request ActualCostRequest
+}
+
+func (l *windowLookup) GetActualCostWithOptionsAndErrors(
+	_ context.Context, request ActualCostRequest,
+) (*CostResultWithErrors, error) {
+	l.request = request
+	return &CostResultWithErrors{Results: l.results}, nil
+}
+
+func TestLookupBilledRate_EligibleWindow(t *testing.T) {
+	t.Parallel()
+
+	buckets := []DailyObservation{
+		{Timestamp: billedDay(3), Cost: 2, Currency: "USD"},
+		{Timestamp: billedDay(2), Cost: 1.2, Currency: "USD"},
+	}
+	midDay := billedDay(3).Add(10 * time.Hour)
+	lookupFor := func(properties map[string]any) (*billedRate, *windowLookup) {
+		lookup := &windowLookup{results: []CostResult{{DailyObservations: buckets, Adapter: "billing"}}}
+		rate, failure := lookupBilledRate(context.Background(), lookup,
+			ResourceDescriptor{Type: "aws:ec2/instance:Instance", ID: "web", Properties: properties}, billedNow())
+		require.Nil(t, failure)
+		return rate, lookup
+	}
+
+	t.Run("a resource created mid-day does not count its partial first day", func(t *testing.T) {
+		t.Parallel()
+		rate, _ := lookupFor(map[string]any{PropertyPulumiCreated: midDay.Format(time.RFC3339)})
+		assert.Nil(t, rate, "one complete day is below the minimum")
+	})
+
+	t.Run("an imported resource keeps the whole window", func(t *testing.T) {
+		t.Parallel()
+		rate, _ := lookupFor(map[string]any{
+			PropertyPulumiCreated:  midDay.Format(time.RFC3339),
+			PropertyPulumiExternal: "true",
+		})
+		require.NotNil(t, rate, "the creation time of an imported resource is its import time")
+		assert.Equal(t, "billing", rate.adapter)
 	})
 }
 
@@ -771,6 +826,7 @@ func TestGetProjectedCostDiff_BilledReplacementWithSameID(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, diff.Entries, 1)
 		assert.Equal(t, basisBilled, diff.Entries[0].After.ProjectedBasis)
+		assert.Equal(t, "billing", diff.Entries[0].After.Adapter, "a billed amount names the plugin that billed it")
 	})
 }
 

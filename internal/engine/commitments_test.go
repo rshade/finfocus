@@ -208,3 +208,25 @@ func TestCommitmentEnds_SkipsPluginsThatDoNotServeThem(t *testing.T) {
 	assert.Empty(t, eng.commitmentEnds(context.Background()))
 	assert.Empty(t, conn.requests)
 }
+
+func TestGetProjectedCostDiff_CanceledDuringCommitmentLookup(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	conn := &commitmentConn{err: status.Error(codes.Canceled, "caller went away")}
+	conn.onCall = cancel
+	plugin := &billedPlugin{
+		skuPricePlugin: newSKUPricePlugin(map[string]float64{"t3.micro": 10}, nil),
+		buckets:        map[string][]proto.ActualCostPoint{"i-sp": twoBilledDays(1, "sp-1")},
+	}
+	eng := New([]*pluginhost.Client{commitmentClient(plugin, conn)}, nil).
+		WithProjectedBasis(config.ProjectedBasisBilled)
+	eng.clock = billedNow
+
+	_, err := eng.GetProjectedCostDiff(ctx, []ResourceDescriptor{
+		billedResource("sp", DiffOperationSame, "t3.micro", "", "i-sp", ""),
+	})
+
+	require.ErrorIs(t, err, context.Canceled)
+}

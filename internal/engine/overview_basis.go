@@ -32,6 +32,9 @@ func applyOverviewBasis(ctx context.Context, row *OverviewRow, eng overviewEnric
 	if !ok || source.ProjectedBasis() != config.ProjectedBasisBilled || !overviewRowBillable(*row, identity) {
 		return
 	}
+	if row.External {
+		identity.Properties = withExternalMark(identity.Properties)
+	}
 	rate, failure := lookupBilledRate(ctx, eng, identity, source.now())
 	if failure != nil {
 		row.BasisError = failure.Error.Error()
@@ -64,6 +67,17 @@ func applyOverviewBasis(ctx context.Context, row *OverviewRow, eng overviewEnric
 	}
 }
 
+// withExternalMark copies properties and marks the resource imported, so the
+// billed lookup does not read its import time as a creation time.
+func withExternalMark(properties map[string]any) map[string]any {
+	marked := cloneProperties(properties)
+	if marked == nil {
+		marked = map[string]any{}
+	}
+	marked[PropertyPulumiExternal] = true
+	return marked
+}
+
 // overviewRowBillable applies the billed rule to an Overview row.
 func overviewRowBillable(row OverviewRow, identity ResourceDescriptor) bool {
 	if row.ProjectedError != nil || row.ProjectedPricingFailed || billedIdentity(identity.Properties) == "" {
@@ -92,12 +106,15 @@ func overviewStatusBillable(status ResourceStatus, baseline, projected *Projecte
 // status change makes it ineligible for the bill. A preview that lands after
 // enrichment can turn an unchanged row into an update, replacement, create, or
 // delete, and the list amount kept behind the bill is its only price then.
+// A row no plugin list-priced has none to restore and becomes unpriced. An
+// unchanged row that a preview turns into an update has no repriced after
+// side, so its list price holds and it keeps the bill.
 func restoreListProjection(row *OverviewRow, status ResourceStatus) {
-	if row.listProjected == nil || row.ProjectedCost == nil || row.ProjectedCost.Basis != basisBilled {
+	if row.ProjectedCost == nil || row.ProjectedCost.Basis != basisBilled {
 		return
 	}
 	baseline := row.BaselineProjectedCost
-	if baseline != nil && baseline.Basis == basisBilled {
+	if baseline == nil || baseline.Basis == basisBilled {
 		baseline = row.listProjected
 	}
 	if overviewStatusBillable(status, baseline, row.listProjected) {
@@ -106,8 +123,11 @@ func restoreListProjection(row *OverviewRow, status ResourceStatus) {
 	row.ProjectedCost = row.listProjected
 	row.listProjected = nil
 	if row.BaselineProjectedCost != nil && row.BaselineProjectedCost.Basis == basisBilled {
-		restored := *row.ProjectedCost
-		row.BaselineProjectedCost = &restored
+		row.BaselineProjectedCost = nil
+		if row.ProjectedCost != nil {
+			restored := *row.ProjectedCost
+			row.BaselineProjectedCost = &restored
+		}
 	}
 }
 

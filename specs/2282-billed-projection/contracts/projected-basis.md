@@ -23,7 +23,11 @@ no rate and no label.
 The 14 whole UTC days before today. A UTC day is complete only when the
 plugin marks none of its buckets estimated: one estimated bucket drops every
 bucket of that day, and the day a resource was created on is dropped unless
-it was created at UTC midnight (`billedEligibleFrom`). Buckets dated today or
+it was created at UTC midnight (`billedEligibleFrom`). An imported resource
+keeps the whole window, because its `pulumi:created` is the import time. The
+creation time is read from `pulumi:created`, which deployed-state and Overview
+rows carry and a preview step does not, so a price-stable update or delete
+taken from a plan counts its partial first day. Buckets dated today or
 later do not count. At least 2 distinct complete days in one currency. The
 rate is the mean day times 730 / 24.
 

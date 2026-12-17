@@ -8,6 +8,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -219,6 +220,18 @@ func TestComputeOverviewResult_NamesBasis(t *testing.T) {
 		}
 	}
 	assert.NotContains(t, listLine, " billed")
+
+	statusColumn := strings.Index(lines[0], "STATUS")
+	require.Positive(t, statusColumn)
+	for _, line := range lines {
+		for _, prefix := range []string{"billed", "failed", "new"} {
+			if strings.HasPrefix(line, prefix) {
+				assert.Positive(t, statusColumn, prefix)
+				assert.Equal(t, byte(' '), line[statusColumn-1], "%s: STATUS stays aligned past a note", prefix)
+				assert.NotEqual(t, byte(' '), line[statusColumn], "%s: STATUS stays aligned past a note", prefix)
+			}
+		}
+	}
 }
 
 func TestOverviewTotals_UnavailableTotalsStillNameBilledFailures(t *testing.T) {
@@ -271,12 +284,119 @@ func TestApplyChangesToRows_RepricesBilledRowsThePreviewMakesIneligible(t *testi
 		"kept": StatusActive, "new": StatusCreating, "gone": StatusDeleting, "edit": StatusUpdating,
 	})
 
-	assert.Equal(t, basisBilled, rows[0].ProjectedCost.Basis, "an unchanged status keeps the bill")
-	assert.InDelta(t, billedMonthly, rows[0].ProjectedCost.MonthlyCost, 1e-9)
-	for _, row := range rows[1:] {
+	for _, row := range []OverviewRow{rows[0], rows[3]} {
+		assert.Equal(t, basisBilled, row.ProjectedCost.Basis, "%s keeps the bill: nothing reprices it", row.URN)
+		assert.InDelta(t, billedMonthly, row.ProjectedCost.MonthlyCost, 1e-9, row.URN)
+	}
+	for _, row := range rows[1:3] {
 		assert.Equal(t, basisList, row.ProjectedCost.Basis, row.URN)
 		assert.InDelta(t, 10, row.ProjectedCost.MonthlyCost, 1e-9, row.URN)
 		assert.Nil(t, row.ProjectedCost.BilledWindow, row.URN)
 		assert.Empty(t, row.ProjectedCost.Commitments, row.URN)
 	}
+}
+
+func TestApplyChangesToRows_PreviewOnBilledEdgeRows(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	dates := DateRange{Start: billedDay(13), End: billedNow()}
+	newPlugin := func() *billedPlugin {
+		return &billedPlugin{
+			skuPricePlugin: newSKUPricePlugin(map[string]float64{"t3.micro": 10}, nil),
+			buckets:        map[string][]proto.ActualCostPoint{"i-1": twoBilledDays(1.2, "")},
+		}
+	}
+
+	t.Run("a row no plugin list-priced loses its bill when the preview makes it ineligible", func(t *testing.T) {
+		t.Parallel()
+		plugin := newPlugin()
+		plugin.emptyUnknown = true
+		eng := billedEngine(plugin, config.ProjectedBasisBilled)
+		rows := []OverviewRow{
+			overviewBilledRow("create", "i-1", StatusActive, "unlisted", ""),
+			overviewBilledRow("edit", "i-1", StatusActive, "unlisted", ""),
+			overviewBilledRow("same", "i-1", StatusActive, "unlisted", ""),
+		}
+		for i := range rows {
+			enrichOverviewRow(ctx, &rows[i], eng, dates)
+			require.Equal(t, basisBilled, rows[i].ProjectedCost.Basis, rows[i].URN)
+		}
+
+		ApplyChangesToRows(rows, map[string]ResourceStatus{
+			"create": StatusCreating, "edit": StatusUpdating, "same": StatusActive,
+		})
+
+		assert.Nil(t, rows[0].ProjectedCost, "a created row has no price to restore")
+		assert.Nil(t, rows[1].ProjectedCost, "an update needs two list prices to take the bill")
+		require.NotNil(t, rows[2].ProjectedCost)
+		assert.Equal(t, basisBilled, rows[2].ProjectedCost.Basis)
+	})
+
+	t.Run("a billed update that becomes a replacement drops both billed amounts", func(t *testing.T) {
+		t.Parallel()
+		eng := billedEngine(newPlugin(), config.ProjectedBasisBilled)
+		row := overviewBilledRow("web", "i-1", StatusUpdating, "t3.micro", "t3.micro")
+		enrichOverviewRow(ctx, &row, eng, dates)
+		require.Equal(t, basisBilled, row.ProjectedCost.Basis)
+		require.NotNil(t, row.BaselineProjectedCost)
+		require.Equal(t, basisBilled, row.BaselineProjectedCost.Basis)
+		rows := []OverviewRow{row}
+
+		ApplyChangesToRows(rows, map[string]ResourceStatus{"web": StatusReplacing})
+
+		require.NotNil(t, rows[0].ProjectedCost)
+		assert.Equal(t, basisList, rows[0].ProjectedCost.Basis)
+		assert.InDelta(t, 10, rows[0].ProjectedCost.MonthlyCost, 1e-9)
+		require.NotNil(t, rows[0].BaselineProjectedCost)
+		assert.Equal(t, basisList, rows[0].BaselineProjectedCost.Basis)
+		assert.Nil(t, rows[0].BaselineProjectedCost.BilledWindow)
+	})
+
+	t.Run("an imported row keeps its bill when the import time falls inside the window", func(t *testing.T) {
+		t.Parallel()
+		eng := billedEngine(newPlugin(), config.ProjectedBasisBilled)
+		row := overviewBilledRow("web", "i-1", StatusActive, "t3.micro", "")
+		imported := billedDay(2).Add(10 * time.Hour)
+		row.CreatedAt = &imported
+		row.External = true
+		enrichOverviewRow(ctx, &row, eng, dates)
+		require.NotNil(t, row.ProjectedCost)
+		assert.Equal(t, basisBilled, row.ProjectedCost.Basis)
+	})
+}
+
+func TestRenderOverviewAsTable_NoteDoesNotShiftLaterColumns(t *testing.T) {
+	t.Parallel()
+
+	row := func(name, resourceType, note string) OverviewRowResult {
+		return OverviewRowResult{
+			URN: name, ResourceDisplay: name, Type: resourceType, StatusDisplay: "active",
+			ActualDisplay: "$1.00", ProjectedDisplay: "$2.00", DeltaDisplay: "-", DriftDisplay: "-",
+			RecsDisplay: "-", Warnings: nil, BasisNote: note,
+		}
+	}
+	result := OverviewResult{Rows: []OverviewRowResult{
+		row("a", "aws:ec2/instance:Instance", "Billed under commitment ri-1."),
+		row("b", "aws:s3/bucket:Bucket", BilledRateUnavailableNote),
+		row("c", "aws:ec2/instance:Instance", ""),
+	}}
+
+	var table bytes.Buffer
+	require.NoError(t, RenderOverviewAsTable(&table, result, StackContext{}))
+
+	lines := strings.Split(table.String(), "\n")
+	statusColumn := strings.Index(lines[0], "STATUS")
+	require.Positive(t, statusColumn)
+	rows := 0
+	for _, line := range lines[2:] {
+		if len(line) < 2 || line[0] < 'a' || line[0] > 'c' || line[1] != ' ' {
+			continue
+		}
+		rows++
+		assert.Equal(t, "active", line[statusColumn:statusColumn+len("active")], line)
+	}
+	assert.Equal(t, 3, rows)
+	assert.Contains(t, table.String(), "\n  Billed under commitment ri-1.\n")
+	assert.Contains(t, table.String(), "\n  "+BilledRateUnavailableNote+"\n")
 }

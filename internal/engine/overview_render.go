@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -116,7 +117,8 @@ func formatWithCommas(amount float64) string {
 // All row values and totals are read from the pre-computed OverviewResult;
 // this function performs formatting only.
 func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackContext) error {
-	tw := tabwriter.NewWriter(w, 0, 0, tabwriterPadding, ' ', 0)
+	var table bytes.Buffer
+	tw := tabwriter.NewWriter(&table, 0, 0, tabwriterPadding, ' ', 0)
 
 	projectedHeader := "PROJECTED"
 	projectedSep := "---------"
@@ -157,6 +159,9 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 
 	if err := tw.Flush(); err != nil {
 		return fmt.Errorf("flushing table: %w", err)
+	}
+	if err := writeTableWithRowNotes(w, table.String(), result.Rows); err != nil {
+		return err
 	}
 
 	// State-only footnote written after flush so tabwriter alignment does not affect it.
@@ -202,8 +207,27 @@ func writeOverviewRow(tw io.Writer, row OverviewRowResult, showSupport bool) err
 	); err != nil {
 		return fmt.Errorf("writing row: %w", err)
 	}
-	if row.BasisNote != "" {
-		if _, err := fmt.Fprintf(tw, "\t%s\n", row.BasisNote); err != nil {
+	return nil
+}
+
+// overviewRowsStart is the line the first row sits on: the header and the
+// separator come first.
+const overviewRowsStart = 2
+
+// writeTableWithRowNotes writes the aligned table, adding each row's basis
+// note on a line of its own under the row. The notes go in after the table is
+// aligned: a line with fewer cells ends a tabwriter column block and would
+// shift the columns of the rows after it.
+func writeTableWithRowNotes(w io.Writer, table string, rows []OverviewRowResult) error {
+	for i, line := range strings.SplitAfter(table, "\n") {
+		if _, err := io.WriteString(w, line); err != nil {
+			return fmt.Errorf("writing table: %w", err)
+		}
+		index := i - overviewRowsStart
+		if index < 0 || index >= len(rows) || rows[index].BasisNote == "" {
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "  %s\n", rows[index].BasisNote); err != nil {
 			return fmt.Errorf("writing row basis note: %w", err)
 		}
 	}
