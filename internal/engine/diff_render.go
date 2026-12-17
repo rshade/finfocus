@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"reflect"
 	"strconv"
 	"text/tabwriter"
 )
@@ -70,13 +71,19 @@ func renderDiffTable(w io.Writer, diff *DiffResult, showBreakdown bool) error {
 		if _, err := io.WriteString(w, summary); err != nil {
 			return err
 		}
-		return writeDiffErrors(w, displayedDiffErrors(diff))
+		if err := writeDiffErrors(w, displayedDiffErrors(diff)); err != nil {
+			return err
+		}
+		return writeBasisErrors(w, diff.BasisErrors)
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, defaultTabPadding, ' ', 0)
 	fmt.Fprintf(tw, "Profile: %s\n", displayedProfile(diff.Profile))
 	fmt.Fprintf(tw, "Basis: %s\n", BasisChoiceDisplay(diff.Basis))
 	fmt.Fprintln(tw, "COST DIFF")
 	fmt.Fprintf(tw, "Before\t%.2f %s\n", diff.Summary.TotalBefore, diff.Summary.Currency)
+	if note := BeforeBasisMixNote(diff.BeforeCosts()); note != "" {
+		fmt.Fprintf(tw, "\t%s\n", note)
+	}
 	fmt.Fprintf(tw, "After\t%.2f %s\n", diff.Summary.TotalAfter, diff.Summary.Currency)
 	fmt.Fprintf(tw, "Change\t%+.2f %s\n", diff.Summary.TotalDelta, diff.Summary.Currency)
 	if note := BasisMixNote(diff.AfterCosts()); note != "" {
@@ -285,6 +292,13 @@ type projectedDiffResource struct {
 	BeforeSustainability map[string]SustainabilityMetric `json:"beforeSustainability,omitempty"`
 	DeltaMonthly         float64                         `json:"deltaMonthly"`
 	PricingSpec          *PricingSpecView                `json:"pricing_spec,omitempty"`
+	// BeforeBasis, BeforeBilledWindow, and BeforeCommitments describe the
+	// before side's own pricing. The embedded fields describe the after side,
+	// which for a delete is a synthetic zero that has no basis. They are
+	// absent when both sides took the same basis, window, and commitments.
+	BeforeBasis        string             `json:"beforeBasis,omitempty"`
+	BeforeBilledWindow *BilledWindow      `json:"beforeBilledWindow,omitempty"`
+	BeforeCommitments  []BilledCommitment `json:"beforeCommitments,omitempty"`
 }
 
 type projectedStackDocument struct {
@@ -307,10 +321,12 @@ type projectedDiffDocument struct {
 	EmptyPlan bool                    `json:"emptyPlan,omitempty"`
 	Profile   string                  `json:"profile"`
 	// Basis is the basis choice. Each resource names the basis it took.
-	Basis       string          `json:"basis"`
-	BasisNote   string          `json:"basisNote,omitempty"`
-	Errors      []diffErrorJSON `json:"errors,omitempty"`
-	BasisErrors []diffErrorJSON `json:"basisErrors,omitempty"`
+	Basis     string `json:"basis"`
+	BasisNote string `json:"basisNote,omitempty"`
+	// BeforeBasisNote is BasisNote for the before total (diff.totalBefore).
+	BeforeBasisNote string          `json:"beforeBasisNote,omitempty"`
+	Errors          []diffErrorJSON `json:"errors,omitempty"`
+	BasisErrors     []diffErrorJSON `json:"basisErrors,omitempty"`
 }
 
 type diffErrorJSON struct {
@@ -325,16 +341,17 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 	aggregated := AggregateResults(after)
 	aggregated.Summary.TotalMonthly = diff.Summary.TotalAfter
 	doc := projectedDiffDocument{
-		Summary:     aggregated.Summary,
-		Resources:   make([]projectedDiffResource, 0, len(diff.Entries)),
-		Diff:        diff.Summary,
-		SpotDiff:    ComputeSpotExposureChange(diff),
-		EmptyPlan:   diff.EmptyPlan,
-		Profile:     displayedProfile(diff.Profile),
-		Basis:       displayedBasis(diff.Basis),
-		BasisNote:   BasisMixNote(after),
-		Errors:      diffErrorsJSON(diff.Errors),
-		BasisErrors: diffErrorsJSON(diff.BasisErrors),
+		Summary:         aggregated.Summary,
+		Resources:       make([]projectedDiffResource, 0, len(diff.Entries)),
+		Diff:            diff.Summary,
+		SpotDiff:        ComputeSpotExposureChange(diff),
+		EmptyPlan:       diff.EmptyPlan,
+		Profile:         displayedProfile(diff.Profile),
+		Basis:           displayedBasis(diff.Basis),
+		BasisNote:       BasisMixNote(after),
+		BeforeBasisNote: BeforeBasisMixNote(diff.BeforeCosts()),
+		Errors:          diffErrorsJSON(diff.Errors),
+		BasisErrors:     diffErrorsJSON(diff.BasisErrors),
 	}
 	if diff.IncludeStack {
 		doc.Stack = &projectedStackDocument{
@@ -366,6 +383,11 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 		if entry.After != nil {
 			resource.CostResult = *entry.After
 		}
+		if entry.Before != nil && !sameBasisProvenance(entry.Before, entry.After) {
+			resource.BeforeBasis = entry.Before.ProjectedBasis
+			resource.BeforeBilledWindow = entry.Before.BilledWindow
+			resource.BeforeCommitments = entry.Before.Commitments
+		}
 		resource.PricingSpec = entry.PricingSpec
 		doc.Resources = append(doc.Resources, resource)
 	}
@@ -373,6 +395,18 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 	encoder := json.NewEncoder(w)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(payload)
+}
+
+// sameBasisProvenance reports whether two sides carry the same basis, billed
+// window, and commitments, so the before-side fields would only repeat the
+// after side's.
+func sameBasisProvenance(before, after *CostResult) bool {
+	if after == nil {
+		return false
+	}
+	return before.ProjectedBasis == after.ProjectedBasis &&
+		reflect.DeepEqual(before.BilledWindow, after.BilledWindow) &&
+		reflect.DeepEqual(before.Commitments, after.Commitments)
 }
 
 func diffErrorsJSON(errs []ErrorDetail) []diffErrorJSON {

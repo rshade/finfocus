@@ -101,6 +101,21 @@ func (d *DiffResult) AfterCosts() []CostResult {
 	return out
 }
 
+// BeforeCosts returns the before-change cost of every entry. A create
+// contributes a synthetic zero with no basis, so it adds nothing to a mix.
+func (d *DiffResult) BeforeCosts() []CostResult {
+	if d == nil {
+		return nil
+	}
+	out := make([]CostResult, 0, len(d.Entries))
+	for i := range d.Entries {
+		if d.Entries[i].Before != nil {
+			out = append(out, *d.Entries[i].Before)
+		}
+	}
+	return out
+}
+
 // ListAfterCosts is AfterCosts at list price: a billed entry contributes its
 // list result, which keeps its error when no plugin priced it. Cost history
 // reads these, so a billed projection never changes what history stores.

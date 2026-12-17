@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -145,4 +146,98 @@ func TestRenderProjectedDiff_NamesBasis(t *testing.T) {
 		}
 	}
 	assert.Equal(t, map[string]string{"kept": basisBilled, "gone": basisList, "new": basisList}, bases)
+}
+
+func billedDeleteAndListUpdate(t *testing.T) *DiffResult {
+	t.Helper()
+	plugin := &billedPlugin{
+		skuPricePlugin: newSKUPricePlugin(map[string]float64{"t3.micro": 10, "m5.large": 40}, nil),
+		buckets:        map[string][]proto.ActualCostPoint{"i-gone": twoBilledDays(1.2, "ri-1")},
+	}
+	diff, err := billedEngine(plugin, config.ProjectedBasisBilled).GetProjectedCostDiff(
+		context.Background(), []ResourceDescriptor{
+			billedResource("gone", DiffOperationDelete, "", "t3.micro", "", "i-gone"),
+			billedResource("resized", DiffOperationUpdate, "m5.large", "t3.micro", "i-resized", "i-resized"),
+		})
+	require.NoError(t, err)
+	return diff
+}
+
+func TestRenderProjectedDiff_BeforeTotalNamesItsOwnMix(t *testing.T) {
+	t.Parallel()
+
+	diff := billedDeleteAndListUpdate(t)
+	require.Empty(t, BasisMixNote(diff.AfterCosts()), "the after side holds only a list price and a synthetic zero")
+
+	var table bytes.Buffer
+	require.NoError(t, RenderProjectedDiff(&table, OutputTable, diff, false))
+	assert.Contains(t, table.String(), "Before total mixes bases: 1 billed, 1 list price.")
+	assert.NotContains(t, table.String(), "\tTotal mixes bases")
+
+	var doc bytes.Buffer
+	require.NoError(t, RenderProjectedDiff(&doc, OutputJSON, diff, false))
+	var parsed struct {
+		Finfocus struct {
+			BasisNote       string `json:"basisNote"`
+			BeforeBasisNote string `json:"beforeBasisNote"`
+		} `json:"finfocus"`
+	}
+	require.NoError(t, json.Unmarshal(doc.Bytes(), &parsed))
+	assert.Equal(t, "Before total mixes bases: 1 billed, 1 list price.", parsed.Finfocus.BeforeBasisNote)
+	assert.Empty(t, parsed.Finfocus.BasisNote)
+}
+
+func TestRenderProjectedDiff_DeleteKeepsItsBeforeSideBasis(t *testing.T) {
+	t.Parallel()
+
+	var doc bytes.Buffer
+	require.NoError(t, RenderProjectedDiff(&doc, OutputJSON, billedDeleteAndListUpdate(t), false))
+	var parsed struct {
+		Finfocus struct {
+			Resources []struct {
+				ResourceID         string             `json:"resourceId"`
+				Operation          string             `json:"operation"`
+				Basis              string             `json:"basis"`
+				BeforeBasis        string             `json:"beforeBasis"`
+				BeforeBilledWindow *BilledWindow      `json:"beforeBilledWindow"`
+				BeforeCommitments  []BilledCommitment `json:"beforeCommitments"`
+				BilledWindow       *BilledWindow      `json:"billedWindow"`
+				Commitments        []BilledCommitment `json:"commitments"`
+			} `json:"resources"`
+		} `json:"finfocus"`
+	}
+	require.NoError(t, json.Unmarshal(doc.Bytes(), &parsed))
+	for _, resource := range parsed.Finfocus.Resources {
+		if resource.Operation != DiffOperationDelete {
+			assert.Empty(t, resource.BeforeBasis, "equal sides repeat nothing: %s", resource.ResourceID)
+			continue
+		}
+		assert.Empty(t, resource.Basis, "the synthetic zero after side has no basis")
+		assert.Nil(t, resource.BilledWindow)
+		assert.Equal(t, basisBilled, resource.BeforeBasis)
+		require.NotNil(t, resource.BeforeBilledWindow)
+		assert.Equal(t, 2, resource.BeforeBilledWindow.Days)
+		require.Len(t, resource.BeforeCommitments, 1)
+		assert.Equal(t, "ri-1", resource.BeforeCommitments[0].ID)
+	}
+}
+
+func TestRenderProjectedDiff_NoChangesPathPrintsBasisErrors(t *testing.T) {
+	t.Parallel()
+
+	diff := &DiffResult{
+		IncludeStack: true, EmptyPlan: true,
+		Summary: DiffSummary{StackComplete: true, StackTotal: 12, StackCurrency: "USD", StackResources: 1},
+		BasisErrors: []ErrorDetail{{
+			ResourceType: "aws:ec2/instance:Instance", ResourceID: "web",
+			Error: errors.New("billed rate unavailable, kept list price: throttled"),
+		}},
+	}
+
+	var table bytes.Buffer
+	require.NoError(t, RenderProjectedDiff(&table, OutputTable, diff, false))
+	assert.Contains(t, table.String(), "No changes. Projected monthly cost is zero.")
+	assert.Contains(t, table.String(), "BILLED RATE NOTES")
+	assert.Contains(t, table.String(), "throttled")
+	assert.NotContains(t, table.String(), "ERRORS\n")
 }

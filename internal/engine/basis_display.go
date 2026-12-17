@@ -99,19 +99,25 @@ func basisMixNote(bases []string) string {
 }
 
 func basisMixNoteCounts(billed, list int) string {
+	return basisMixSentence("Total", billed, list)
+}
+
+// BeforeBasisMixNote is BasisMixNote for a before total, which can mix bases
+// when the after total does not: a deleted resource's bill beside a list-priced
+// update. It names the before total so the two notes are not confused.
+func BeforeBasisMixNote(costs []CostResult) string {
+	billed, list := countBases(costs)
+	return basisMixSentence("Before total", billed, list)
+}
+
+func basisMixSentence(subject string, billed, list int) string {
 	if billed == 0 || list == 0 {
 		return ""
 	}
-	return fmt.Sprintf("Total mixes bases: %d billed, %d list price.", billed, list)
+	return fmt.Sprintf("%s mixes bases: %d billed, %d list price.", subject, billed, list)
 }
 
-// basisMixed is CostsBasis for costs taken from both bases.
-const basisMixed = "mixed"
-
-// CostsBasis names the basis of a set of projected costs: list, billed, or
-// mixed. It returns "" when none is labeled. Results with an error are
-// placeholders and are not counted.
-func CostsBasis(costs []CostResult) string {
+func countBases(costs []CostResult) (int, int) {
 	billed, list := 0, 0
 	for i := range costs {
 		if costs[i].Error != nil {
@@ -124,6 +130,17 @@ func CostsBasis(costs []CostResult) string {
 			list++
 		}
 	}
+	return billed, list
+}
+
+// basisMixed is CostsBasis for costs taken from both bases.
+const basisMixed = "mixed"
+
+// CostsBasis names the basis of a set of projected costs: list, billed, or
+// mixed. It returns "" when none is labeled. Results with an error are
+// placeholders and are not counted.
+func CostsBasis(costs []CostResult) string {
+	billed, list := countBases(costs)
 	switch {
 	case billed > 0 && list > 0:
 		return basisMixed
