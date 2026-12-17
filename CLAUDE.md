@@ -770,8 +770,10 @@ General:
 - `finfocus logs` is a one-shot snapshot through `internal/weblog` and opens no
   logging session. A positive `--tail` uses `weblog.TailDecode` so a 500 MB
   file stays within 5 seconds (#2020).
-- `cost anomalies` (`specs/1923-cost-anomalies/`) adds no rule: it lists rows
-  with `CostDrift` through `engine.SelectAnomalies`.
+- `cost anomalies` (`specs/1923-cost-anomalies/`) adds no drift rule: it lists
+  rows with `CostDrift` through `engine.SelectAnomalies`. Vendor anomalies
+  (`specs/2283-vendor-anomalies/`) come from the plugins through
+  `fetchAnomalyRecommendations`, shared with the web Anomalies view.
   `validateInfrastructureInputs` exempts `overview` and `anomalies` by name; a
   new command on that pipeline needs the same exemption.
 - `cost cluster` exit codes: gRPC `InvalidArgument` is the user's input (exit
@@ -1054,6 +1056,17 @@ Recommendations:
   plugin error text. Only the caller's context aborts the query.
 - Scoring (`internal/scoring`, off by default) pseudonymizes identifiers, only
   warns on failure, and never dismisses or hides anything.
+- Vendor anomalies (`specs/2283-vendor-anomalies/`) come only from `ANOMALY`
+  recommendations carrying the typed `AnomalyActionDetail` with a window start
+  and both costs; the rest are counted, never guessed. Precedence per URN is
+  robust-median, then vendor, then drift, and losers ride in `alsoFlagged`.
+  `fetchAnomalyRecommendations` asks only about the URNs of the filtered rows
+  (one filter rule) and never runs the scorer or the dismissed merge. It
+  locates once against the whole inventory (the snapshot, or every Terraform
+  descriptor); `SelectAnomalies` never locates, since filtered rows can make
+  a shared cloud id look unique. Credential-like dimension keys are dropped
+  where the detail enters the engine (`shownDimensions`), so CLI JSON equals
+  the web body. `/recs-v5` holds the anomaly detail; a v4 entry lacks it.
 - Recommendation locations (`specs/2282-implement-recommendations/`):
   `engine.LocateRecommendations` is the one rule (a URN match, then a cloud ID
   that exactly one row has; a deleting row gets the URN and no location).
@@ -1061,7 +1074,7 @@ Recommendations:
   `completeRecommendations` (the dismissed merge, then
   `stackload.(*Snapshot).LocateRecommendations`), with a nil snapshot for
   Terraform input. `urn` and `location` are not cached and not in
-  `dismissed.json`, so `/recs-v4` is unchanged. A locator error is a warning.
+  `dismissed.json`, so locating needed no key bump. A locator error is a warning.
   The web "Declared at" text comes from `viewmodel.DeclaredAtDisplay` (shared
   with Overview) and `static/declared-at.js`.
 

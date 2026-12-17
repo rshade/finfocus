@@ -732,6 +732,8 @@ type RecommendationActionDetail struct {
 	Kubernetes *KubernetesActionDetail
 	// Modify holds detail for generic modification recommendations.
 	Modify *ModifyActionDetail
+	// Anomaly holds the detail of a cost anomaly the plugin's vendor detected.
+	Anomaly *AnomalyActionDetail
 }
 
 // RightsizeActionDetail contains details for rightsizing recommendations.
@@ -783,6 +785,24 @@ type ModifyActionDetail struct {
 	ModificationType  string
 	CurrentConfig     map[string]string
 	RecommendedConfig map[string]string
+}
+
+// AnomalyActionDetail is a cost anomaly a vendor detected, carried on an
+// ANOMALY recommendation. Every number is the vendor's. A nil pointer means the
+// plugin sent no value; a reported zero stays a value. WindowEnd is nil while
+// the anomaly is ongoing.
+type AnomalyActionDetail struct {
+	WindowStart     *time.Time
+	WindowEnd       *time.Time
+	DetectedAt      *time.Time
+	ExpectedCost    *float64
+	ObservedCost    *float64
+	Deviation       *float64
+	DeviationUnit   string
+	DetectionMethod string
+	AnomalyType     string
+	Metric          string
+	Dimensions      map[string]string
 }
 
 // RecommendationResource describes the resource a recommendation applies to.
@@ -1991,9 +2011,38 @@ func convertRecommendationActionDetail(rec *pbc.Recommendation) *RecommendationA
 			CurrentConfig:     d.Modify.GetCurrentConfig(),
 			RecommendedConfig: d.Modify.GetRecommendedConfig(),
 		}}
+	case *pbc.Recommendation_Anomaly:
+		return &RecommendationActionDetail{Anomaly: convertAnomalyAction(d.Anomaly)}
 	default:
 		return nil
 	}
+}
+
+// convertAnomalyAction copies the vendor's anomaly detail, keeping which
+// optional values were sent.
+func convertAnomalyAction(a *pbc.AnomalyAction) *AnomalyActionDetail {
+	return &AnomalyActionDetail{
+		WindowStart:     optionalTime(a.GetWindowStart()),
+		WindowEnd:       optionalTime(a.GetWindowEnd()),
+		DetectedAt:      optionalTime(a.GetDetectedAt()),
+		ExpectedCost:    a.ExpectedCost,
+		ObservedCost:    a.ObservedCost,
+		Deviation:       a.Deviation,
+		DeviationUnit:   a.GetDeviationUnit(),
+		DetectionMethod: a.GetDetectionMethod(),
+		AnomalyType:     a.GetAnomalyType(),
+		Metric:          a.GetMetric(),
+		Dimensions:      a.GetDimensions(),
+	}
+}
+
+// optionalTime returns the timestamp as a UTC time, or nil when it is unset.
+func optionalTime(ts *timestamppb.Timestamp) *time.Time {
+	if ts == nil {
+		return nil
+	}
+	t := ts.AsTime().UTC()
+	return &t
 }
 
 func (c *clientAdapter) GetRecommendations(

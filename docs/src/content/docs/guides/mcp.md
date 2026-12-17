@@ -434,20 +434,32 @@ tools map to built-in tools as follows:
 | `validate_plugin` / `health_check`   | `finfocus-plugin-validate`                                                        |
 | `get_recommendations`                | `finfocus-cost-recommendations`                                                   |
 | `track_budget`                       | `budgets` in `finfocus-overview` JSON, or `finfocus-cost-projected` with `exit-on-threshold` |
-| `detect_anomalies`                   | `finfocus-cost-anomalies` (`method: drift` rows, or `method: robust-median` day-spike rows when a stored daily series qualifies)               |
+| `detect_anomalies`                   | `finfocus-cost-anomalies` (`method: drift` rows, `method: robust-median` day-spike rows when a stored daily series qualifies, or `method: vendor` rows a plugin reports) |
 | `forecast_costs`                     | `finfocus-cost-forecast`                                                          |
 
 `finfocus-cost-anomalies` returns the same rows as the command. A `method`
-value is either `drift` (the overview's monthly run-rate comparison) or
+value is `drift` (the overview's monthly run-rate comparison),
 `robust-median` (the resource's most recent complete UTC day against the median of
-its own earlier days). The statistical method needs at least 14 earlier daily
-points in one currency, excludes the observation day from the median, and
-emits a row when the absolute robust z-score, `0.6745 * (observed - median) /
-MAD`, reaches 3.5. Severity stays `warning`, and neither the 14-day minimum nor
+its own earlier days), or `vendor` (an anomaly a plugin reports).
+
+The statistical method needs at least 14 earlier daily points in one
+currency. The median leaves out the observation day. A row is emitted when
+the absolute modified z-score, `0.6745 * (observed - median) / MAD`, reaches
+3.5. Severity stays `warning`, and neither the 14-day minimum nor
 the 3.5 cutoff is a config key. A flat series (MAD of 0) emits no statistical
 row, so the drift row remains: that hole is documented rather than covered by a
 second threshold. Missing days are gaps, never zeros, and currencies are never
 pooled into one median.
+
+A `vendor` row is an anomaly a plugin's vendor detected, read from an
+`ANOMALY` recommendation with its typed detail. Its `baseline` and `observed`
+are the vendor's expected and observed totals over the vendor's window, and the
+vendor's own deviation is under `vendor` in its own unit, never money. Each
+resource gets one row, in this order of preference: `robust-median`, the
+strongest vendor anomaly, `drift`. Vendor anomalies that weren't listed stay in
+`alsoFlagged`, and those without a resource in the stack are in
+`outsideStack`. When a plugin's recommendations call fails, the tool still
+returns FinFocus's own rows with `vendor.unavailable` set.
 
 ## Documentation from Context7
 

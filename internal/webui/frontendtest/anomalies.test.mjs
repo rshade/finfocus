@@ -138,6 +138,22 @@ test('anomalies failure shows an alert and does not keep the old table as curren
   t.mounted.unmount();
 });
 
+test('anomalies failure also clears the outside-stack table', async () => {
+  for (const status of [500, 503]) {
+    const t = await setup();
+    t.calls[0].resolve({ ...page([]), outsideStack: [outside()] });
+    await flush();
+    assert.equal(t.container.querySelectorAll('.table-wrap')[1].hidden, false);
+    t.stream.emit('ready', {});
+    t.calls[1].reject(Object.assign(new Error('overview anomalies unavailable'), { status }));
+    await flush();
+    const outsideWrap = t.container.querySelectorAll('.table-wrap')[1];
+    assert.equal(outsideWrap.hidden, true, `a ${status} hides the outside table`);
+    assert.equal(outsideWrap.querySelectorAll('caption').length, 0, `a ${status} drops the outside rows`);
+    t.mounted.unmount();
+  }
+});
+
 test('anomalies refresh on ready and on a ready snapshot only', async () => {
   const t = await setup();
   t.calls[0].resolve(page([]));
@@ -195,4 +211,74 @@ test('anomalies view builds nodes from text only and formats nothing itself', as
   const source = await readFile(viewURL, 'utf8');
   assert.doesNotMatch(source, /innerHTML|insertAdjacentHTML|outerHTML/);
   assert.doesNotMatch(source, /toFixed|toLocale|Intl\.|Math\.|parseFloat|Number\(/);
+});
+
+const vendorAnomaly = (overrides = {}) => anomaly({
+  resource: 'urn::db', type: 'aws:rds/instance:Instance', method: 'vendor', source: 'flexera',
+  display: { baseline: '$40.00', observed: '$120.00', deviation: '+$80.00', drift: 'n/a', period: 'Dec 1, 2026 – ongoing', method: 'vendor (flexera)' },
+  ...overrides,
+});
+const outside = (overrides = {}) => anomaly({
+  resource: '', type: '', method: 'vendor', source: 'flexera', scope: 'outside-stack',
+  display: { baseline: '$900.00', observed: '$1,500.00', deviation: '+$600.00', drift: '+66.7%', period: 'Dec 5 – Dec 7, 2026', scope: 'account=1 service=EC2' },
+  ...overrides,
+});
+
+test('anomalies method column appears only when the server says so', async () => {
+  const t = await setup();
+  t.calls[0].resolve({ ...page([anomaly({ display: { ...anomaly().display, method: 'drift' } }), vendorAnomaly()]), showMethod: true });
+  await flush();
+  const main = t.container.querySelectorAll('table')[0];
+  assert.deepEqual(main.querySelectorAll('th').map(h => h.textContent),
+    ['Resource', 'Type', 'Method', 'Period', 'Baseline', 'Observed', 'Deviation', 'Drift %', 'Currency']);
+  const rows = main.querySelectorAll('tbody')[0].querySelectorAll('tr');
+  assert.deepEqual(cells(rows[1]), ['urn::db', 'aws:rds/instance:Instance', 'vendor (flexera)', 'Dec 1, 2026 – ongoing', '$40.00', '$120.00', '+$80.00', 'n/a', 'USD']);
+  assert.equal(cells(rows[0])[2], 'drift');
+
+  t.stream.emit('ready', {});
+  t.calls[1].resolve(page([anomaly()]));
+  await flush();
+  assert.deepEqual(t.container.querySelectorAll('table')[0].querySelectorAll('th').map(h => h.textContent),
+    ['Resource', 'Type', 'Period', 'Baseline', 'Observed', 'Deviation', 'Drift %', 'Currency'], 'the column goes away again');
+  t.mounted.unmount();
+});
+
+test('anomalies outside the stack get their own captioned table', async () => {
+  const t = await setup();
+  t.calls[0].resolve({ ...page([]), outsideStack: [outside(), outside({ resource: 'i-elsewhere', display: { ...outside().display, scope: 'i-elsewhere' } })] });
+  await flush();
+  const tables = t.container.querySelectorAll('table');
+  assert.equal(tables.length, 2);
+  const second = tables[1];
+  assert.equal(second.querySelector('caption').textContent, 'Vendor anomalies outside this stack');
+  assert.deepEqual(second.querySelectorAll('th').map(h => h.textContent),
+    ['Scope', 'Source', 'Period', 'Baseline', 'Observed', 'Deviation', 'Drift %', 'Currency']);
+  assert.ok(second.querySelectorAll('th').every(h => h.attrs.scope === 'col'));
+  const rows = second.querySelectorAll('tbody')[0].querySelectorAll('tr');
+  assert.deepEqual(cells(rows[0]), ['account=1 service=EC2', 'flexera', 'Dec 5 – Dec 7, 2026', '$900.00', '$1,500.00', '+$600.00', '+66.7%', 'USD']);
+  assert.equal(cells(rows[1])[0], 'i-elsewhere');
+  const wraps = t.container.querySelectorAll('.table-wrap');
+  assert.equal(wraps[0].hidden, true, 'the empty stack table stays hidden');
+  assert.equal(wraps[1].hidden, false);
+  assert.equal(wraps[1].attrs.tabindex, '0');
+  assert.match(t.container.textContent, /No anomalies found \(0 of 10 resources\)/);
+  t.mounted.unmount();
+});
+
+test('anomalies outside table is hidden when there is none', async () => {
+  const t = await setup();
+  t.calls[0].resolve(page([anomaly()]));
+  await flush();
+  assert.equal(t.container.querySelectorAll('.table-wrap')[1].hidden, true);
+  t.mounted.unmount();
+});
+
+test('anomalies status line is the server text, notes included', async () => {
+  const t = await setup();
+  const line = '1 of 10 resources. Skipped 1 vendor anomaly without anomaly detail.';
+  t.calls[0].resolve({ ...page([anomaly()]), status: line, notes: ['Skipped 1 vendor anomaly without anomaly detail.'] });
+  await flush();
+  const status = t.container.querySelectorAll('p').find(p => p.attrs.role === 'status');
+  assert.equal(status.textContent, line);
+  t.mounted.unmount();
 });

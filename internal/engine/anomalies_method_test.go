@@ -77,7 +77,7 @@ func TestSelectAnomaliesRobustMedian_QualifyingRowHasMethod(t *testing.T) {
 	// No drift at all: the row exists only because the daily series qualifies.
 	row := OverviewRow{URN: "urn:spike", Type: "aws:ec2/instance:Instance"}
 
-	report := SelectAnomalies([]OverviewRow{row}, series)
+	report := SelectAnomalies([]OverviewRow{row}, series, nil)
 
 	require.Len(t, report.Anomalies, 1)
 	anomaly := report.Anomalies[0]
@@ -116,7 +116,7 @@ func TestSelectAnomaliesRobustMedian_AtAndOverTheCutoff(t *testing.T) {
 			t.Parallel()
 			baseline := methodBaseline(medianFixture + boundary*(1+tt.offset))
 			series := dailyAmounts("urn:edge", "USD", baseline)
-			report := SelectAnomalies([]OverviewRow{{URN: "urn:edge"}}, series)
+			report := SelectAnomalies([]OverviewRow{{URN: "urn:edge"}}, series, nil)
 			got := make([]string, 0, len(report.Anomalies))
 			for _, a := range report.Anomalies {
 				got = append(got, a.Resource)
@@ -165,7 +165,7 @@ func TestSelectAnomaliesRobustMedian_MinimumHistory(t *testing.T) {
 			t.Parallel()
 			rows := []OverviewRow{driftAnomalyRow("urn:short", 50)}
 			series := build(tt.offsets)
-			report := SelectAnomalies(rows, series)
+			report := SelectAnomalies(rows, series, nil)
 			require.Len(t, report.Anomalies, 1)
 			assert.Equal(t, tt.wantMethod, report.Anomalies[0].Method)
 		})
@@ -189,7 +189,7 @@ func TestSelectAnomaliesRobustMedian_GapCountsNotZero(t *testing.T) {
 	baseline[16] = 200 // deviation 117.5, z = 0.6745 * 117.5 / 17.5 ~= 4.53
 	series := dailyAmounts("urn:gap", "USD", baseline)
 
-	report := SelectAnomalies([]OverviewRow{{URN: "urn:gap"}}, series)
+	report := SelectAnomalies([]OverviewRow{{URN: "urn:gap"}}, series, nil)
 	require.Len(t, report.Anomalies, 1)
 	anomaly := report.Anomalies[0]
 	assert.Equal(t, AnomalyMethodRobustMedian, anomaly.Method)
@@ -215,7 +215,7 @@ func TestSelectAnomaliesRobustMedian_GapFallsUnderTheMinimum(t *testing.T) {
 	amounts[14] = 500
 	series := dailyAmounts("urn:shortgap", "USD", amounts)
 
-	report := SelectAnomalies([]OverviewRow{{URN: "urn:shortgap"}}, series)
+	report := SelectAnomalies([]OverviewRow{{URN: "urn:shortgap"}}, series, nil)
 	assert.Empty(t, report.Anomalies)
 }
 
@@ -249,7 +249,7 @@ func TestSelectAnomaliesRobustMedian_ZeroMADStaysSilent(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			report := SelectAnomalies(tt.rows, series)
+			report := SelectAnomalies(tt.rows, series, nil)
 			if tt.wantMethod == "" {
 				assert.Empty(t, report.Anomalies)
 				return
@@ -275,7 +275,7 @@ func TestSelectAnomaliesRobustMedian_PricingFailureIsNotScored(t *testing.T) {
 		ProjectedPricingFailed: true,
 	}
 
-	report := SelectAnomalies([]OverviewRow{row}, series)
+	report := SelectAnomalies([]OverviewRow{row}, series, nil)
 
 	assert.Empty(t, report.Anomalies, "a row the engines never priced is no statistical anomaly")
 	assert.Equal(t, 1, report.Considered)
@@ -301,7 +301,7 @@ func TestSelectAnomaliesRobustMedian_ZeroMedianOmitsPercentDrift(t *testing.T) {
 	amounts[15] = 100 // deviation 100, z = 0.6745 * 100 / 10 = 6.745
 	series := dailyAmounts("urn:zeromedian", "USD", amounts)
 
-	report := SelectAnomalies([]OverviewRow{{URN: "urn:zeromedian"}}, series)
+	report := SelectAnomalies([]OverviewRow{{URN: "urn:zeromedian"}}, series, nil)
 	require.Len(t, report.Anomalies, 1)
 	anomaly := report.Anomalies[0]
 	assert.Equal(t, AnomalyMethodRobustMedian, anomaly.Method)
@@ -326,7 +326,7 @@ func TestRenderAnomaliesRobustMedianFields(t *testing.T) {
 			{URN: "urn:render", Type: "aws:ec2/instance:Instance"},
 			driftAnomalyRow("urn:still", 50),
 		}
-		report := SelectAnomalies(rows, series)
+		report := SelectAnomalies(rows, series, nil)
 		require.Len(t, report.Anomalies, 2)
 
 		text := anomalyJSON(t, report)
@@ -360,7 +360,7 @@ func TestRenderAnomaliesRobustMedianFields(t *testing.T) {
 		t.Parallel()
 		observed := medianFixture + 137.5
 		series := dailyAmounts("urn:nd", "USD", methodBaseline(observed))
-		report := SelectAnomalies([]OverviewRow{{URN: "urn:nd"}}, series)
+		report := SelectAnomalies([]OverviewRow{{URN: "urn:nd"}}, series, nil)
 
 		var buf strings.Builder
 		require.NoError(t, RenderAnomaliesAsNDJSON(&buf, report))
@@ -401,7 +401,7 @@ func TestSelectAnomaliesRobustMedian_TwoCurrenciesStaySeparate(t *testing.T) {
 	series = append(series, dailyAmounts("urn:two", "EUR", eurAmounts)...)
 	series = append(series, dailyAmounts("urn:two", "USD", usdAmounts)...)
 
-	report := SelectAnomalies([]OverviewRow{{URN: "urn:two"}}, series)
+	report := SelectAnomalies([]OverviewRow{{URN: "urn:two"}}, series, nil)
 	require.Len(t, report.Anomalies, 1, "not one row per currency")
 	anomaly := report.Anomalies[0]
 	assert.Equal(t, "USD", anomaly.Currency, "the larger absolute deviation wins")
@@ -421,7 +421,7 @@ func TestSelectAnomaliesRobustMedian_NegativeSpike(t *testing.T) {
 
 	observed := medianFixture - 87.5 // |z| = 0.6745 * 87.5 / 17.5 ~= 3.37 -> under
 	series := dailyAmounts("urn:under", "USD", methodBaseline(observed))
-	report := SelectAnomalies([]OverviewRow{{URN: "urn:under"}}, series)
+	report := SelectAnomalies([]OverviewRow{{URN: "urn:under"}}, series, nil)
 	assert.Empty(t, report.Anomalies)
 }
 
@@ -432,7 +432,7 @@ func TestSelectAnomaliesRobustMedian_ReplacesDriftRowWithoutSecondRow(t *testing
 	series := dailyAmounts("urn:both", "USD", methodBaseline(observed))
 	rows := []OverviewRow{driftAnomalyRow("urn:both", 50)}
 
-	report := SelectAnomalies(rows, series)
+	report := SelectAnomalies(rows, series, nil)
 
 	require.Len(t, report.Anomalies, 1)
 	anomaly := report.Anomalies[0]
@@ -449,7 +449,7 @@ func TestSelectAnomaliesRobustMedian_KeepsDriftRowWhenSeriesFallsShort(t *testin
 	delete(amounts, 13) // thirteen earlier points
 	series := dailyAmounts("urn:fallback", "USD", amounts)
 
-	report := SelectAnomalies([]OverviewRow{driftAnomalyRow("urn:fallback", 50)}, series)
+	report := SelectAnomalies([]OverviewRow{driftAnomalyRow("urn:fallback", 50)}, series, nil)
 	require.Len(t, report.Anomalies, 1)
 	assert.Equal(t, AnomalyMethodDrift, report.Anomalies[0].Method)
 }
@@ -464,7 +464,7 @@ func TestSelectAnomaliesRobustMedian_SecondRowNeverAppears(t *testing.T) {
 		driftAnomalyRow("urn:one-row", 80), // duplicated URN edge
 	}
 
-	report := SelectAnomalies(rows, series)
+	report := SelectAnomalies(rows, series, nil)
 	require.Len(t, report.Anomalies, 1)
 	assert.Equal(t, AnomalyMethodRobustMedian, report.Anomalies[0].Method)
 	assert.Equal(t, 2, report.Considered, "the considered count is unchanged by the method")
@@ -480,8 +480,8 @@ func TestSelectAnomalies_EqualInputsGiveEqualOutput(t *testing.T) {
 	observed := medianFixture + 137.5
 	series := dailyAmounts("urn:a", "USD", methodBaseline(observed))
 
-	first := SelectAnomalies(rows, series)
-	second := SelectAnomalies(rows, series)
+	first := SelectAnomalies(rows, series, nil)
+	second := SelectAnomalies(rows, series, nil)
 	require.Len(t, first.Anomalies, len(second.Anomalies))
 	for i := range first.Anomalies {
 		assert.Equal(t, first.Anomalies[i].Resource, second.Anomalies[i].Resource)
@@ -496,8 +496,8 @@ func TestSelectAnomalies_EmptySeriesMatchesDriftOutput(t *testing.T) {
 		driftAnomalyRow("urn:drift", 50),
 		{URN: "urn:plain"},
 	}
-	withSeries := SelectAnomalies(rows, []history.DailyPoint{})
-	withoutSeries := SelectAnomalies(rows, []history.DailyPoint{})
+	withSeries := SelectAnomalies(rows, []history.DailyPoint{}, nil)
+	withoutSeries := SelectAnomalies(rows, []history.DailyPoint{}, nil)
 	require.Len(t, withoutSeries.Anomalies, 1)
 	require.Len(t, withSeries.Anomalies, len(withoutSeries.Anomalies))
 	assert.Equal(t, AnomalyMethodDrift, withSeries.Anomalies[0].Method)

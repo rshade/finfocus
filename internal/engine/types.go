@@ -285,6 +285,53 @@ type RecommendationActionDetail struct {
 
 	// Modify holds detail for generic modification recommendations.
 	Modify *ModifyActionDetail `json:"modify,omitempty"`
+
+	// Anomaly holds a cost anomaly the plugin's vendor detected.
+	Anomaly *AnomalyActionDetail `json:"anomaly,omitempty"`
+}
+
+// AnomalyActionDetail is a cost anomaly a vendor detected, as an ANOMALY
+// recommendation carries it. Every number is the vendor's, and amounts use the
+// recommendation's impact currency. A nil pointer means the plugin sent no
+// value; a reported zero is a value. WindowEnd is nil while the anomaly is
+// ongoing.
+type AnomalyActionDetail struct {
+	// WindowStart is the start of the anomalous period (inclusive).
+	WindowStart *time.Time `json:"windowStart,omitempty"`
+
+	// WindowEnd is the end of the anomalous period (exclusive).
+	WindowEnd *time.Time `json:"windowEnd,omitempty"`
+
+	// DetectedAt is when the vendor detected the anomaly.
+	DetectedAt *time.Time `json:"detectedAt,omitempty"`
+
+	// ExpectedCost is the cost the vendor expected over the window.
+	ExpectedCost *float64 `json:"expectedCost,omitempty"`
+
+	// ObservedCost is the cost observed over the window.
+	ObservedCost *float64 `json:"observedCost,omitempty"`
+
+	// Deviation is the vendor's deviation value, in DeviationUnit. It is not
+	// a currency amount.
+	Deviation *float64 `json:"deviation,omitempty"`
+
+	// DeviationUnit is the unit of Deviation (e.g., "stddev", "percent").
+	DeviationUnit string `json:"deviationUnit,omitempty"`
+
+	// DetectionMethod is the vendor's detection method (e.g., "ai_model").
+	DetectionMethod string `json:"detectionMethod,omitempty"`
+
+	// AnomalyType is the vendor's anomaly type (e.g., "cost spike").
+	AnomalyType string `json:"anomalyType,omitempty"`
+
+	// Metric is the cost metric the vendor evaluated (e.g., "BilledCost").
+	Metric string `json:"metric,omitempty"`
+
+	// Dimensions are the billing dimensions (account, region, service, ...)
+	// that scope an anomaly not tied to one resource, without credential-like
+	// or "__" keys (shownDimensions). A plain map on purpose: the web
+	// redaction applies the same key rule to it, so it must not be data-keyed.
+	Dimensions map[string]string `json:"dimensions,omitempty"`
 }
 
 // RightsizeActionDetail contains details for rightsizing recommendations.

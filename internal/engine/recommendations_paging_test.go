@@ -441,7 +441,7 @@ func TestGetRecommendationsForResources_CachedEntryWithErrorsIsBypassed(t *testi
 
 	excluded := loadExcludedRecommendationIDs(ctx, eng.dismissalStore)
 	key := eng.recommendationsCacheKey(resources, excluded, false)
-	require.True(t, strings.HasSuffix(key, "/recs-v4"))
+	require.True(t, strings.HasSuffix(key, "/recs-v5"))
 	stale, err := json.Marshal(RecommendationsResult{
 		Currency:        "USD",
 		Recommendations: []Recommendation{{ID: "stale"}},
@@ -458,7 +458,9 @@ func TestGetRecommendationsForResources_CachedEntryWithErrorsIsBypassed(t *testi
 	assert.Equal(t, 3, plugin.calls())
 }
 
-func TestGetRecommendationsForResources_IgnoresLegacyRecsV3CacheEntry(t *testing.T) {
+// A /recs-v4 entry can hold ANOMALY recommendations stored before their
+// anomaly detail was kept, so reading it would hide vendor anomalies.
+func TestGetRecommendationsForResources_IgnoresLegacyRecsV4CacheEntry(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -471,8 +473,8 @@ func TestGetRecommendationsForResources_IgnoresLegacyRecsV3CacheEntry(t *testing
 
 	excluded := loadExcludedRecommendationIDs(ctx, eng.dismissalStore)
 	key := eng.recommendationsCacheKey(resources, excluded, false)
-	require.True(t, strings.HasSuffix(key, "/recs-v4"))
-	legacyKey := strings.TrimSuffix(key, "/recs-v4") + "/recs-v3"
+	require.True(t, strings.HasSuffix(key, "/recs-v5"))
+	legacyKey := strings.TrimSuffix(key, "/recs-v5") + "/recs-v4"
 	legacy, err := json.Marshal(RecommendationsResult{
 		Currency:        "USD",
 		Recommendations: []Recommendation{{ID: "rec-1"}},
@@ -488,5 +490,5 @@ func TestGetRecommendationsForResources_IgnoresLegacyRecsV3CacheEntry(t *testing
 
 	cached, err := store.Get(key)
 	require.NoError(t, err)
-	require.NotNil(t, cached, "the fresh result is stored under the /recs-v4 key")
+	require.NotNil(t, cached, "the fresh result is stored under the /recs-v5 key")
 }

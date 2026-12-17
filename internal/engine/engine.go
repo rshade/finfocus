@@ -3770,9 +3770,40 @@ func convertProtoActionDetail(d *proto.RecommendationActionDetail) *Recommendati
 			CurrentConfig:     d.Modify.CurrentConfig,
 			RecommendedConfig: d.Modify.RecommendedConfig,
 		}}
+	case d.Anomaly != nil:
+		return &RecommendationActionDetail{Anomaly: &AnomalyActionDetail{
+			WindowStart:     d.Anomaly.WindowStart,
+			WindowEnd:       d.Anomaly.WindowEnd,
+			DetectedAt:      d.Anomaly.DetectedAt,
+			ExpectedCost:    d.Anomaly.ExpectedCost,
+			ObservedCost:    d.Anomaly.ObservedCost,
+			Deviation:       d.Anomaly.Deviation,
+			DeviationUnit:   d.Anomaly.DeviationUnit,
+			DetectionMethod: d.Anomaly.DetectionMethod,
+			AnomalyType:     d.Anomaly.AnomalyType,
+			Metric:          d.Anomaly.Metric,
+			Dimensions:      shownDimensions(d.Anomaly.Dimensions),
+		}}
 	default:
 		return nil
 	}
+}
+
+// shownDimensions copies a plugin's anomaly dimensions without the
+// credential-like and "__" keys (IsHiddenPropertyKey), so no output, CLI or
+// web, prints them. Nil when nothing is left.
+func shownDimensions(dimensions map[string]string) map[string]string {
+	var shown map[string]string
+	for key, value := range dimensions {
+		if IsHiddenPropertyKey(key) {
+			continue
+		}
+		if shown == nil {
+			shown = make(map[string]string, len(dimensions))
+		}
+		shown[key] = value
+	}
+	return shown
 }
 
 // specifiedEnum returns "" for proto enum names that denote the UNSPECIFIED value.
@@ -4005,8 +4036,9 @@ func (e *Engine) recommendationsCacheKey(
 // before targets carried attributes, which can lack recommendations a plugin
 // finds only through them. /recs-v4 retires answers given while targets could
 // carry Pulumi's unknown placeholder as a tag, which a plugin could read as an
-// id or ARN.
-const recommendationsCacheFormat = "/recs-v4"
+// id or ARN. /recs-v5 retires entries that held ANOMALY recommendations
+// without their anomaly detail, which cost anomalies would count as skipped.
+const recommendationsCacheFormat = "/recs-v5"
 
 // recommendationTarget is a plugin together with the resources routed to it.
 type recommendationTarget struct {

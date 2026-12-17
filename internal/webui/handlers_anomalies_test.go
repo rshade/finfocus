@@ -57,7 +57,7 @@ func TestAnomaliesMatchSharedFunctionOverSessionRows(t *testing.T) {
 	var got AnomalyPage
 	require.NoError(t, json.NewDecoder(response.Body).Decode(&got))
 
-	want := engine.SelectAnomalies(rows, nil)
+	want := engine.SelectAnomalies(rows, nil, nil)
 	assert.Equal(t, want.Considered, got.Considered)
 	assert.Equal(t, "1 of 3 resources", got.Summary)
 	require.Len(t, got.Anomalies, len(want.Anomalies))
@@ -65,7 +65,7 @@ func TestAnomaliesMatchSharedFunctionOverSessionRows(t *testing.T) {
 	assert.Equal(t, "urn::drifting", got.Anomalies[0].Resource)
 	assert.InDelta(t, want.Anomalies[0].Baseline, got.Anomalies[0].Baseline, 1e-9)
 	assert.InDelta(t, want.Anomalies[0].PercentDrift, got.Anomalies[0].PercentDrift, 1e-9)
-	assert.Equal(t, viewmodel.BuildAnomalyDisplay(want.Anomalies[0]), got.Anomalies[0].Display)
+	assert.Equal(t, viewmodel.BuildAnomalyDisplay(want.Anomalies[0], false), got.Anomalies[0].Display)
 	assert.Equal(t, "$1,080.00", got.Anomalies[0].Display.Observed)
 	assert.Equal(t, "Oct 1 – Oct 11, 2026", got.Anomalies[0].Display.Period)
 }
@@ -159,7 +159,7 @@ func TestAnomaliesHandlerScoresDailySeries(t *testing.T) {
 	var got AnomalyPage
 	require.NoError(t, json.NewDecoder(response.Body).Decode(&got))
 
-	want := engine.SelectAnomalies(rows, series)
+	want := engine.SelectAnomalies(rows, series, nil)
 	assert.Equal(t, want.Considered, got.Considered)
 	require.Len(t, got.Anomalies, len(want.Anomalies))
 	require.Len(t, got.Anomalies, 2, "one row per resource, no second row")
@@ -167,7 +167,7 @@ func TestAnomaliesHandlerScoresDailySeries(t *testing.T) {
 		assert.Equal(t, want.Anomalies[i].Resource, got.Anomalies[i].Resource)
 		assert.Equal(t, want.Anomalies[i].Method, got.Anomalies[i].Method)
 		assert.Equal(t, want.Anomalies[i].Currency, got.Anomalies[i].Currency)
-		display := viewmodel.BuildAnomalyDisplay(want.Anomalies[i])
+		display := viewmodel.BuildAnomalyDisplay(want.Anomalies[i], false)
 		assert.Equal(t, display, got.Anomalies[i].Display)
 	}
 	assert.Equal(t, "robust-median", got.Anomalies[1].Method, "a qualifying day spike reports its own method")
