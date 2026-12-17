@@ -764,9 +764,28 @@ button:disabled {
   font-weight: 600;
 }
 
+.totals-content {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.totals-content > p {
+  margin: 0;
+}
+
 .totals-note {
   flex-basis: 100%;
   color: var(--fg-muted);
+  overflow-wrap: break-word;
+}
+
+.unpriced-link {
+  flex-basis: 100%;
+  margin: 0;
+  overflow-wrap: break-word;
 }
 
 .pager {
@@ -1872,7 +1891,14 @@ circle.history-plot {
 
 .unpriced-link a,
 .unpriced-back a {
-  color: var(--accent);
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.unpriced-link a:hover,
+.unpriced-back a:hover {
+  color: var(--accent-hover);
 }
 
 @media (max-width: 48rem) {

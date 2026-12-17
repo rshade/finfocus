@@ -34,7 +34,13 @@ class Node {
   removeEventListener(name, fn) { this.listeners.get(name)?.delete(fn); }
   dispatch(name, options = {}) { for (const fn of this.listeners.get(name) ?? []) fn({ target: this, preventDefault() {}, ...options }); }
   get isConnected() { return this === this.document || Boolean(this.parent?.isConnected); }
-  focus() { if (this.isConnected) this.document.activeElement = this; }
+  get isVisible() { for (let node = this; node; node = node.parent) { if (node.hidden) return false; } return true; }
+  focus() {
+    if (this.isConnected && this.isVisible && this.document.activeElement !== this) {
+      this.document.activeElement = this;
+      this.document.dispatch('focusin', { target: this });
+    }
+  }
   closest(tag) { return this.tagName === tag ? this : this.parent?.closest(tag); }
   showModal() { this.open = true; }
   close() { this.open = false; this.dispatch('close'); }
@@ -50,7 +56,7 @@ class Node {
 }
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 const flush = () => new Promise((resolve) => setImmediate(resolve));
-async function setup({ routeModules = {} } = {}) {
+async function setup({ routeModules = {}, ctxExtra = {} } = {}) {
   const document = new Node('document'); document.document = document;
   document.createElement = (tag) => new Node(tag, document);
   const view = document.createElement('div'); view.id = 'view';
@@ -95,7 +101,7 @@ async function setup({ routeModules = {} } = {}) {
     get(path, options) { const pending = deferred(); calls.push({ path, options, ...pending }); return pending.promise; },
   };
   const container = document.createElement('div'); document.append(container);
-  const mounted = overview.namespace.mount(container, { stream, api });
+  const mounted = overview.namespace.mount(container, { stream, api, ...ctxExtra });
   return { document, container, stream, calls, mounted, timers, app, context, location, window, view };
 }
 const row = (urn, extra = {}) => ({ urn, type: 'aws:ec2:Instance', resourceDisplay: urn,
@@ -1556,13 +1562,80 @@ test('resource detail lists why a resource is not priced as text', async () => {
   declined.mounted.unmount();
 });
 
-test('the unpriced link shows the server text and only when something is unpriced', async () => {
+test('the unpriced link shows the server text inside the totals bar above the table and only when something is unpriced', async () => {
   const view = await setup();
   view.calls[0].resolve(page([row('alpha')], { totals: { unpricedLink: '40 of 52 resources priced, see unpriced' } })); await flush();
-  const link = view.container.querySelector('.unpriced-link');
+  const totalsBar = view.container.querySelector('.totals-bar');
+  const link = totalsBar.querySelector('.unpriced-link');
+  assert.ok(link !== null, 'unpriced link renders inside the totals bar');
+  assert.equal(link.hidden, false);
   assert.equal(link.textContent, '40 of 52 resources priced, see unpriced');
   assert.equal(link.querySelector('a').attrs.href, '#/unpriced');
+
+  const section = view.container.querySelector('.overview-view');
+  const tableWrap = view.container.querySelector('.table-wrap');
+  assert.ok(section.children.indexOf(totalsBar) < section.children.indexOf(tableWrap), 'totals bar precedes the table');
+
+  view.calls[0] && view.stream.emit('ready', { totals: {} });
+  await flush();
+  assert.equal(link.hidden, true);
+  assert.equal(link.textContent, '');
   view.mounted.unmount();
+});
+
+test('updating totals preserves the unpriced link element and keyboard focus on it', async () => {
+  const view = await setup();
+  view.calls[0].resolve(page([row('alpha')], { totals: { unpricedLink: '40 of 52 resources priced, see unpriced' } })); await flush();
+  const anchor = view.container.querySelector('.totals-bar').querySelector('.unpriced-link').querySelector('a');
+  anchor.focus();
+  assert.equal(view.document.activeElement, anchor);
+
+  view.stream.emit('ready', { totals: { unpricedLink: '41 of 52 resources priced, see unpriced' } });
+  await flush();
+  const after = view.container.querySelector('.totals-bar').querySelector('.unpriced-link').querySelector('a');
+  assert.equal(after, anchor, 'updating totals keeps the same anchor node');
+  assert.equal(anchor.textContent, '41 of 52 resources priced, see unpriced');
+  assert.equal(view.document.activeElement, anchor, 'focus stays on the unpriced link across re-renders');
+  view.mounted.unmount();
+});
+
+test('returning from unpriced focuses the unpriced link when ready or once totals arrive, without stealing moved focus', async () => {
+  const plain = await setup();
+  plain.calls[0].resolve(page([row('alpha')], { totals: { unpricedLink: '40 of 52 resources priced, see unpriced' } })); await flush();
+  assert.equal(plain.mounted.focusTarget(), null, 'focusTarget is null unless returning from unpriced');
+  plain.mounted.unmount();
+
+  const immediate = await setup({ ctxExtra: { returnTo: 'unpriced' } });
+  immediate.calls[0].resolve(page([row('alpha')], { totals: { unpricedLink: '40 of 52 resources priced, see unpriced' } })); await flush();
+  const immediateAnchor = immediate.container.querySelector('.unpriced-link').querySelector('a');
+  assert.equal(immediate.mounted.focusTarget(), immediateAnchor);
+  immediate.mounted.unmount();
+
+  const deferredView = await setup({ ctxExtra: { returnTo: 'unpriced' } });
+  assert.equal(deferredView.mounted.focusTarget(), null);
+  deferredView.container.querySelector('h2').focus();
+  deferredView.calls[0].resolve(page([row('alpha')], { totals: { unpricedLink: '40 of 52 resources priced, see unpriced' } })); await flush();
+  assert.equal(deferredView.document.activeElement, deferredView.container.querySelector('.unpriced-link').querySelector('a'));
+  deferredView.mounted.unmount();
+
+  const movedFocus = await setup({ ctxExtra: { returnTo: 'unpriced' } });
+  assert.equal(movedFocus.mounted.focusTarget(), null);
+  movedFocus.container.querySelector('h2').focus();
+  const filter = movedFocus.container.querySelector('.filter-input');
+  filter.focus();
+  movedFocus.calls[0].resolve(page([row('alpha')], { totals: { unpricedLink: '40 of 52 resources priced, see unpriced' } })); await flush();
+  assert.equal(movedFocus.document.activeElement, filter);
+  movedFocus.mounted.unmount();
+
+  const noneUnpriced = await setup({ ctxExtra: { returnTo: 'unpriced' } });
+  const heading = noneUnpriced.container.querySelector('h2');
+  assert.equal(noneUnpriced.mounted.focusTarget(), null);
+  heading.focus();
+  noneUnpriced.stream.emit('ready', { totals: {} });
+  await flush();
+  noneUnpriced.calls.at(-1).resolve(page([row('alpha')], { totals: { unpricedLink: '1 of 2 resources priced, see unpriced' } })); await flush();
+  assert.equal(noneUnpriced.document.activeElement, heading, 'a ready view with no unpriced link clears deferred focus');
+  noneUnpriced.mounted.unmount();
 });
 
 test('the optional Support column displays the server phase and transition', async () => {
