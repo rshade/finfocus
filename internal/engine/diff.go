@@ -58,7 +58,10 @@ func (e *Engine) GetProjectedCostDiff(
 	after := costsByResource(plan.afterAt, afterCosts, len(resources))
 	pricingErrs := slices.Concat(afterErrs, beforeErrs)
 	listAfter := slices.Clone(after)
-	basisErrs := e.applyDiffBasis(ctx, resources, plan.ops, before, after, pricingErrs)
+	basisErrs, err := e.applyDiffBasis(ctx, resources, plan.ops, before, after, pricingErrs)
+	if err != nil {
+		return nil, err
+	}
 	result := assembleDiff(resources, plan.ops, before, after, listAfter, pricingErrs)
 	result.BasisErrors = basisErrs
 	result.Profile = config.UsageProfileLabel(e.usageProfile)

@@ -64,6 +64,15 @@ type ResourceDescriptor struct {
 	// whole inventory. A descriptor that has them keeps them through filtering,
 	// and pricing uses them instead of resolving against the slice it is handed.
 	Resolved *ResolvedRefs `json:"-"`
+	// Replacement is set when CollapseReplacements folded a replace's steps
+	// into one update, so the diff can tell a replacement from an update.
+	Replacement bool `json:"-"`
+}
+
+// isReplacement reports whether the descriptor is a replacement: a collapsed
+// pair of steps, or a single replace step.
+func (r ResourceDescriptor) isReplacement() bool {
+	return r.Replacement || isReplacementOperation(r.Operation)
 }
 
 // Validate checks that the ResourceDescriptor has valid fields and returns an error if validation fails.

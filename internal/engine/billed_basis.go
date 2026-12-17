@@ -81,20 +81,40 @@ func billedWindowFor(now time.Time) (time.Time, time.Time) {
 	return today.AddDate(0, 0, -billedWindowDays), today
 }
 
+// billedEligibleFrom is the first UTC day a resource's bill may count. A
+// resource created after midnight has a partial first day, which would
+// understate a month's run rate; one created at midnight keeps its first day.
+func billedEligibleFrom(from, created time.Time) time.Time {
+	created = created.UTC()
+	if created.IsZero() || !created.After(from) {
+		return from
+	}
+	day := created.Truncate(hoursPerDay * time.Hour)
+	if created.After(day) {
+		return day.AddDate(0, 0, 1)
+	}
+	return day
+}
+
 // billedRateFromObservations computes a billed rate from plugin day buckets.
-// Buckets the plugin marked estimated, and buckets outside [from, today), do
-// not count. Buckets on one day add up. It needs minBilledDays distinct days
-// in one currency; otherwise ok is false.
+// A UTC day is complete only when the plugin marked none of its buckets
+// estimated (the plugin's per-day provenance is the completeness signal), so
+// one estimated bucket drops every bucket of that day. Days outside
+// [from, today) do not count. Buckets on one complete day add up. It needs
+// minBilledDays distinct days in one currency; otherwise ok is false.
 func billedRateFromObservations(observations []DailyObservation, from, today time.Time) (billedRate, bool) {
 	daily := make(map[time.Time]float64)
 	currency := ""
 	var ids []string
+	incomplete := make(map[time.Time]bool)
 	for _, observation := range observations {
 		if observation.Estimated {
-			continue
+			incomplete[observation.Timestamp.UTC().Truncate(hoursPerDay*time.Hour)] = true
 		}
+	}
+	for _, observation := range observations {
 		day := observation.Timestamp.UTC().Truncate(hoursPerDay * time.Hour)
-		if day.Before(from) || !day.Before(today) {
+		if observation.Estimated || incomplete[day] || day.Before(from) || !day.Before(today) {
 			continue
 		}
 		bucketCurrency := observation.Currency
@@ -139,6 +159,11 @@ func lookupBilledRate(
 	ctx context.Context, lookup actualCostLookup, resource ResourceDescriptor, now time.Time,
 ) (*billedRate, *ErrorDetail) {
 	from, today := billedWindowFor(now)
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, defaultQueryTimeout)
+		defer cancel()
+	}
 	result, err := lookup.GetActualCostWithOptionsAndErrors(ctx, ActualCostRequest{
 		Resources:               []ResourceDescriptor{resource},
 		From:                    from,
@@ -151,8 +176,10 @@ func lookupBilledRate(
 	}
 	// A plugin's bill stands even when another plugin failed, as in
 	// cost actual; the failure matters only when no bill was found.
+	created, _ := ExtractCreatedTimestamp(resource)
+	eligible := billedEligibleFrom(from, created)
 	for i := range result.Results {
-		rate, ok := billedRateFromObservations(result.Results[i].DailyObservations, from, today)
+		rate, ok := billedRateFromObservations(result.Results[i].DailyObservations, eligible, today)
 		if ok {
 			rate.adapter = result.Results[i].Adapter
 			return &rate, nil
@@ -201,8 +228,8 @@ const (
 )
 
 // diffBilledSide applies the billed rule to one diff row. A create never has
-// a bill. A replacement keeps list price: its forward side names no deployed
-// cloud id, or a different one. An update takes the bill only when both list
+// a bill. A replacement keeps list price whatever ids it names: the new
+// resource is a new shape that the old bill does not describe. An update takes the bill only when both list
 // prices exist, have no error, and are equal, because the discount may not
 // apply to a new shape. An unchanged row can take the bill without a list
 // price.
@@ -213,6 +240,9 @@ func diffBilledSide(op string, resource ResourceDescriptor, before, after *CostR
 			return billedBoth
 		}
 	case DiffOperationUpdate:
+		if resource.isReplacement() {
+			return billedNone
+		}
 		forward := billedIdentity(resource.Properties)
 		if forward != "" && forward == billedIdentity(resource.OldProperties) && listPriceHolds(before, after) {
 			return billedBoth
@@ -255,6 +285,7 @@ func billedCost(
 		out.OnDemandEquivalentMonthly = nil
 		out.SpotSavingsPercent = nil
 	}
+	out.Adapter = rate.adapter
 	out.Currency = rate.currency
 	out.Monthly = rate.monthly
 	out.Hourly = rate.monthly / hoursPerMonth
@@ -341,7 +372,8 @@ func lookupBilledRates(
 // the engine projects billed, replaces eligible sides with the billed rate.
 // before and after are indexed like resources and are replaced with copies.
 // A failed billed lookup keeps the list price and is returned, never added to
-// the pricing errors.
+// the pricing errors. A canceled or expired caller context is the caller's
+// error, not a billed-lookup failure.
 //
 // A row whose list-price lookup failed keeps that failure and its list basis:
 // Overview cannot tell a failed lookup from one with no price either, and both
@@ -349,12 +381,15 @@ func lookupBilledRates(
 func (e *Engine) applyDiffBasis(
 	ctx context.Context, resources []ResourceDescriptor, ops []string, before, after []*CostResult,
 	pricingErrs []ErrorDetail,
-) []ErrorDetail {
+) ([]ErrorDetail, error) {
 	var selection billedSelection
 	var candidates []billedCandidate
 	if e.ProjectedBasis() == config.ProjectedBasisBilled {
 		candidates = diffBilledCandidates(resources, ops, before, after, pricingErrs)
 		selection = lookupBilledRates(ctx, e, candidates, e.getWorkerCount(len(candidates)), e.now())
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 	}
 	sides := make(map[int]billedSide, len(candidates))
 	for _, candidate := range candidates {
@@ -387,7 +422,7 @@ func (e *Engine) applyDiffBasis(
 		case billedNone:
 		}
 	}
-	return selection.errors
+	return selection.errors, nil
 }
 
 // diffBilledCandidates lists the diff rows whose bill a billed projection may

@@ -85,6 +85,25 @@ func TestBilledRateFromObservations(t *testing.T) {
 			ok: false,
 		},
 		{
+			name: "a date with an estimated bucket is incomplete in full",
+			obs: []DailyObservation{
+				{Timestamp: billedDay(4), Cost: 1},
+				{Timestamp: billedDay(4).Add(time.Hour), Cost: 50, Estimated: true},
+				{Timestamp: billedDay(3), Cost: 4},
+				{Timestamp: billedDay(2), Cost: 4},
+			},
+			ok: true, monthly: 4.0 * 730 / 24, days: 2,
+		},
+		{
+			name: "one complete date beside an incomplete one is not enough",
+			obs: []DailyObservation{
+				{Timestamp: billedDay(2), Cost: 1},
+				{Timestamp: billedDay(2).Add(time.Hour), Cost: 1, Estimated: true},
+				{Timestamp: billedDay(1), Cost: 4},
+			},
+			ok: false,
+		},
+		{
 			name: "a billed zero is a bill",
 			obs: []DailyObservation{
 				{Timestamp: billedDay(2), Cost: 0},
@@ -107,6 +126,11 @@ func TestBilledRateFromObservations(t *testing.T) {
 			assert.Equal(t, tt.commitments, rate.commitmentIDs)
 		})
 	}
+}
+
+func replacementOf(resource ResourceDescriptor) ResourceDescriptor {
+	resource.Replacement = true
+	return resource
 }
 
 func TestDiffBilledSide(t *testing.T) {
@@ -154,6 +178,8 @@ func TestDiffBilledSide(t *testing.T) {
 		},
 		{"update whose list price failed", DiffOperationUpdate, withIDs("update", "i-1", "i-1"),
 			priced(10), &CostResult{Notes: "ERROR: down"}, billedNone},
+		{"replacement with the same id stays list", DiffOperationUpdate,
+			replacementOf(withIDs("update", "i-1", "i-1")), priced(10), priced(10), billedNone},
 		{"replacement has no forward id", DiffOperationUpdate,
 			withIDs("update", "", "i-1"), priced(10), priced(10), billedNone},
 		{"replacement with a new id", DiffOperationUpdate,
@@ -613,4 +639,159 @@ func TestListAfterCosts_BilledEntryWithNoListResult(t *testing.T) {
 	require.Len(t, history, 1)
 	require.NotNil(t, history[0].Error, "history never records the bill in place of a missing list price")
 	assert.Equal(t, ErrCodeNoCostData, history[0].Error.Code)
+}
+
+func TestBilledEligibleFrom(t *testing.T) {
+	t.Parallel()
+
+	from, _ := billedWindowFor(billedNow())
+	tests := []struct {
+		name    string
+		created time.Time
+		want    time.Time
+	}{
+		{"no creation time", time.Time{}, from},
+		{"created before the window", from.AddDate(0, 0, -3), from},
+		{"created at UTC midnight keeps that day", billedDay(4), billedDay(4)},
+		{"created mid-day drops the clipped day", billedDay(4).Add(9 * time.Hour), billedDay(3)},
+		{"created in a non-UTC zone is read in UTC",
+			time.Date(2026, 12, 9, 20, 0, 0, 0, time.FixedZone("west", -8*3600)), billedDay(3)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, billedEligibleFrom(from, tt.created))
+		})
+	}
+}
+
+func TestBilledCost_TakesTheBillingAdapter(t *testing.T) {
+	t.Parallel()
+
+	list := &CostResult{Adapter: "list-plugin", Monthly: 10, Currency: "USD"}
+	rate := billedRate{monthly: 5, currency: "USD", adapter: "billing-plugin"}
+
+	out := billedCost(list, ResourceDescriptor{Type: "aws:ec2/instance:Instance", ID: "web"}, rate, nil)
+
+	assert.Equal(t, "billing-plugin", out.Adapter)
+	assert.Equal(t, "list-plugin", list.Adapter, "the list result is not changed")
+}
+
+type deadlineLookup struct{ deadline time.Time }
+
+func (l *deadlineLookup) GetActualCostWithOptionsAndErrors(
+	ctx context.Context, _ ActualCostRequest,
+) (*CostResultWithErrors, error) {
+	l.deadline, _ = ctx.Deadline()
+	return &CostResultWithErrors{}, nil
+}
+
+func TestLookupBilledRate_BoundsTheLookup(t *testing.T) {
+	t.Parallel()
+
+	resource := ResourceDescriptor{Type: "aws:ec2/instance:Instance", ID: "web"}
+
+	t.Run("a context with no deadline gets the default query timeout", func(t *testing.T) {
+		t.Parallel()
+		lookup := &deadlineLookup{}
+		_, failure := lookupBilledRate(context.Background(), lookup, resource, billedNow())
+		require.Nil(t, failure)
+		require.False(t, lookup.deadline.IsZero())
+		assert.WithinDuration(t, time.Now().Add(defaultQueryTimeout), lookup.deadline, 5*time.Second)
+	})
+
+	t.Run("the caller's deadline is kept", func(t *testing.T) {
+		t.Parallel()
+		want := time.Now().Add(time.Hour)
+		ctx, cancel := context.WithDeadline(context.Background(), want)
+		defer cancel()
+		lookup := &deadlineLookup{}
+		_, failure := lookupBilledRate(ctx, lookup, resource, billedNow())
+		require.Nil(t, failure)
+		assert.True(t, lookup.deadline.Equal(want))
+	})
+}
+
+type cancelingBilledPlugin struct {
+	*billedPlugin
+	cancel context.CancelFunc
+}
+
+func (p *cancelingBilledPlugin) GetActualCost(
+	ctx context.Context, in *proto.GetActualCostRequest, opts ...grpc.CallOption,
+) (*proto.GetActualCostResponse, error) {
+	p.cancel()
+	return p.billedPlugin.GetActualCost(ctx, in, opts...)
+}
+
+func TestGetProjectedCostDiff_BilledReplacementWithSameID(t *testing.T) {
+	t.Parallel()
+
+	prices := map[string]float64{"t3.micro": 10}
+	newPlugin := func() *billedPlugin {
+		return &billedPlugin{
+			skuPricePlugin: newSKUPricePlugin(prices, nil),
+			buckets:        map[string][]proto.ActualCostPoint{"i-1": twoBilledDays(1.2, "")},
+		}
+	}
+
+	t.Run("a collapsed replacement keeps list price even with an equal cloud id", func(t *testing.T) {
+		t.Parallel()
+		plugin := newPlugin()
+		created := billedResource("web", opCreateReplacement, "t3.micro", "t3.micro", "i-1", "i-1")
+		removed := billedResource("web", opDeleteReplaced, "", "t3.micro", "", "i-1")
+		diff, err := billedEngine(plugin, config.ProjectedBasisBilled).
+			GetProjectedCostDiff(context.Background(), []ResourceDescriptor{created, removed})
+		require.NoError(t, err)
+		require.Len(t, diff.Entries, 1)
+		assert.Equal(t, basisList, diff.Entries[0].After.ProjectedBasis)
+		assert.Equal(t, basisList, diff.Entries[0].Before.ProjectedBasis)
+		assert.Zero(t, plugin.billedWindowCalls())
+	})
+
+	t.Run("a single replace step keeps list price", func(t *testing.T) {
+		t.Parallel()
+		plugin := newPlugin()
+		step := billedResource("web", opReplace, "t3.micro", "t3.micro", "i-1", "i-1")
+		diff, err := billedEngine(plugin, config.ProjectedBasisBilled).
+			GetProjectedCostDiff(context.Background(), []ResourceDescriptor{step})
+		require.NoError(t, err)
+		require.Len(t, diff.Entries, 1)
+		assert.Equal(t, basisList, diff.Entries[0].After.ProjectedBasis)
+		assert.Zero(t, plugin.billedWindowCalls())
+	})
+
+	t.Run("an ordinary update with the same id still reads the bill", func(t *testing.T) {
+		t.Parallel()
+		plugin := newPlugin()
+		step := billedResource("web", DiffOperationUpdate, "t3.micro", "t3.micro", "i-1", "i-1")
+		diff, err := billedEngine(plugin, config.ProjectedBasisBilled).
+			GetProjectedCostDiff(context.Background(), []ResourceDescriptor{step})
+		require.NoError(t, err)
+		require.Len(t, diff.Entries, 1)
+		assert.Equal(t, basisBilled, diff.Entries[0].After.ProjectedBasis)
+	})
+}
+
+func TestGetProjectedCostDiff_BilledLookupCanceledByCaller(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	plugin := &cancelingBilledPlugin{
+		billedPlugin: &billedPlugin{
+			skuPricePlugin: newSKUPricePlugin(map[string]float64{"t3.micro": 10}, nil),
+			buckets:        map[string][]proto.ActualCostPoint{"i-1": twoBilledDays(1.2, "")},
+		},
+		cancel: cancel,
+	}
+	eng := New([]*pluginhost.Client{{Name: "billing", API: plugin}}, nil).
+		WithProjectedBasis(config.ProjectedBasisBilled)
+	eng.clock = billedNow
+
+	_, err := eng.GetProjectedCostDiff(ctx, []ResourceDescriptor{
+		billedResource("web", DiffOperationSame, "t3.micro", "", "i-1", ""),
+	})
+
+	require.ErrorIs(t, err, context.Canceled)
 }
