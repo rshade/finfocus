@@ -178,12 +178,13 @@ not a month, and its period reads `ongoing` while that window is open. For
 one resource the view lists the `robust-median` row first, then the strongest
 vendor anomaly, then `drift`. The table then gains
 a **Method** column after **Type** (`vendor (<source>)`, or `+vendor` on a row
-with vendor anomalies in `alsoFlagged`), and vendor anomalies without a
-resource in the stack appear in a second table, **Vendor anomalies outside
-this stack**, whose **Scope** column names the plugin's resource id or the
-anomaly's dimensions. The status line adds a sentence when vendor anomalies
-are unavailable or were skipped. Without vendor anomalies the view is
-unchanged.
+with vendor anomalies in `alsoFlagged`, which explains itself on focus, hover,
+or click), and vendor anomalies without a resource in the stack appear in a
+separate **Vendor anomalies outside this stack** section, whose **Scope**
+column names the plugin's resource id or the anomaly's dimensions. Notes
+explaining unavailable or skipped vendor anomalies appear in a polite status
+list below the count rather than as an error alert. Without vendor anomalies
+the view is unchanged.
 
 ### Forecast controls
 
