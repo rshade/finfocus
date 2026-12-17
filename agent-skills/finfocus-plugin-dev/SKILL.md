@@ -170,6 +170,21 @@ These rules apply to any plan or spec for this plugin, whatever tool wrote it
   RPC or documented rule, open an issue in `rshade/finfocus-spec` rather than
   inventing a tag or an encoding in the plugin.
 
+### OpenSpec projects
+
+If the plugin plans changes with OpenSpec, `openspec/config.yaml` is what
+reaches the agent: `context:` goes into every artifact's prompt and
+`rules.<artifact>:` into that artifact's prompt only. Start from the template
+in `references/openspec-config.md`, which turns the rules above and the
+finfocus-spec contract into per-artifact rules.
+
+- Quote every rule. An unquoted entry with a colon followed by a space parses
+  as a YAML mapping, and OpenSpec drops that artifact's whole rule list.
+- Keep `context:` to facts an agent cannot read from the code, and leave
+  version numbers out: `go.mod` has them.
+- Nothing validates a custom rule. Back each one with a test or script that
+  fails without it, and run `openspec validate --all --strict` in CI.
+
 ## Naming conformance
 
 A plugin has one name: its install name, the `<name>` in
