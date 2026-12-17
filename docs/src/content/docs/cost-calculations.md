@@ -72,9 +72,8 @@ hold:
   the same cloud identifier and the same list price on both sides. A
   deleted resource's before side also qualifies.
 - A plugin returns at least 2 complete billed days in the 14 whole UTC days
-  before today. A day is complete only when the plugin marks none of its
-  buckets estimated, so one estimated bucket drops that whole day. Today
-  doesn't count, and neither does the day a resource was created in, unless
+  before today. One estimated bucket makes its whole day incomplete. Today
+  doesn't count, and neither does the day a resource was created in unless
   it was created at midnight UTC, because that day is partial.
 - Those days share one currency.
 
@@ -101,8 +100,8 @@ A failed bill lookup keeps list price, lists the failure under billed rate
 notes (`basisErrors` in JSON), and doesn't change the exit code. The
 Overview totals count those resources, and `cost forecast` lists each one
 under its warnings. A statistical forecast (`--model arima`) comes from
-your spend file, so its basis appears as `baselineBasis` and
-`baselineBasisNote` for the baseline series, not as `basis`. Overview
+your spend file. Its basis applies to the baseline series only, so it appears
+as `baselineBasis` and `baselineBasisNote`, not as `basis`. Overview
 drift compares month-to-date spend with the projected amount the row shows,
 so under the billed basis it measures change against the recent bill.
 `cost anomalies` always uses list price, and so do estimates and cost

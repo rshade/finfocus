@@ -57,7 +57,7 @@ tags outside these four names:
 | `finfocus:basis` | `list`, `billed`, or `mixed` | `mixed` | Removed with `finfocus:projected` (404 treated as no-op) |
 
 `finfocus:basis` says what `finfocus:projected` holds. A billed or mixed total
-uses the same amount format as a list total, so a reader that sees only tags,
+uses the same amount format as a list total, so a reader that has only tags,
 such as the Pulumi Cloud console, relies on this tag to tell them apart.
 `mixed` means the total adds billed and list-price resources, and `list` after
 `--basis billed` means every resource fell back to list price. Tags are
@@ -124,8 +124,8 @@ When it's on:
   **Run preview**.
 - Clicking it calls `POST /api/overview/push/preview` and opens a confirmation
   dialog. The dialog lists the exact tags, the annotation byte size, and the
-  coverage counts before anything is written. Its stack line names the basis
-  you asked for and, when the total differs, the effective one, such as
+  coverage counts before anything is written. The stack line shows the basis
+  you requested, plus the effective basis when the total differs, such as
   `basis billed (effective mixed)`. A mixed total adds a Basis line with the
   count of billed and list-price resources.
 - After you confirm, a table under the toolbar lists each tag and the
