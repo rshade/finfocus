@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.16](https://github.com/rshade/finfocus/compare/kubernetes-v0.1.15...kubernetes-v0.1.16) (2026-12-17)
+
+
+### Dependencies
+
+* bump finfocus-spec to v0.8.1 ([#2531](https://github.com/rshade/finfocus/issues/2531)) ([2760458](https://github.com/rshade/finfocus/commit/2760458cc5bb974c83943749ce680d4c30369282))
+* bump finfocus-spec to v0.8.2 ([#2541](https://github.com/rshade/finfocus/issues/2541)) ([9f2194f](https://github.com/rshade/finfocus/commit/9f2194fdd15c3cd84118a87f5fb604295802ff3b))
+* update go dependencies ([#2488](https://github.com/rshade/finfocus/issues/2488)) ([a3bebe2](https://github.com/rshade/finfocus/commit/a3bebe2d31ef8424e47ff0cb306dbe48c3a3b68b))
+* update go dependencies ([#2493](https://github.com/rshade/finfocus/issues/2493)) ([e895b6f](https://github.com/rshade/finfocus/commit/e895b6f2ef07023e1ce0726642ecbe62f116b60a))
+
 ## [0.1.15](https://github.com/rshade/finfocus/compare/kubernetes-v0.1.14...kubernetes-v0.1.15) (2026-12-07)
 
 
