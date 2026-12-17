@@ -40,7 +40,8 @@ type commitmentIndex struct {
 
 // commitmentEnds returns each commitment's end date by contract commitment id,
 // from every plugin that serves contract commitments, for commitments whose
-// period overlaps the warning horizon. A plugin that fails is logged and
+// period overlaps the span from the start of the billed window to the end of
+// the warning horizon, so one that expired while the bill was read is named. A plugin that fails is logged and
 // skipped: a missing end date is shown as none, never guessed. The answer is
 // kept for the engine's life unless a read failed in a way a later call may
 // not (a canceled context, Unavailable, DeadlineExceeded); then it is asked
@@ -50,6 +51,7 @@ func (e *Engine) commitmentEnds(ctx context.Context) map[string]time.Time {
 	e.commitments.mu.Lock()
 	defer e.commitments.mu.Unlock()
 	now := e.now()
+	windowStart, _ := billedWindowFor(now)
 	if e.commitments.loaded || now.Before(e.commitments.retryAt) {
 		return e.commitments.ends
 	}
@@ -60,13 +62,13 @@ func (e *Engine) commitmentEnds(ctx context.Context) map[string]time.Time {
 			!client.AdvertisesCapability(pbc.PluginCapability_PLUGIN_CAPABILITY_CONTRACT_COMMITMENTS) {
 			continue
 		}
-		if !readPluginCommitments(ctx, client, now, ends) {
+		if !readPluginCommitments(ctx, client, windowStart, now, ends) {
 			settled = false
 		}
 	}
 	e.commitments.loaded = settled
 	if !settled {
-		e.commitments.retryAt = now.Add(commitmentRetryDelay)
+		e.commitments.retryAt = e.now().Add(commitmentRetryDelay)
 	}
 	e.commitments.ends = ends
 	return ends
@@ -75,11 +77,11 @@ func (e *Engine) commitmentEnds(ctx context.Context) map[string]time.Time {
 // readPluginCommitments adds one plugin's end dates to ends. It reports false
 // when the read failed in a way a later call may not.
 func readPluginCommitments(
-	ctx context.Context, client *pluginhost.Client, now time.Time, ends map[string]time.Time,
+	ctx context.Context, client *pluginhost.Client, windowStart, now time.Time, ends map[string]time.Time,
 ) bool {
 	service := pbc.NewSupplementalDatasetServiceClient(client.Conn)
 	request := &pbc.GetContractCommitmentsRequest{
-		Start:    timestamppb.New(now),
+		Start:    timestamppb.New(windowStart),
 		End:      timestamppb.New(now.Add(commitmentWarningHorizon)),
 		PageSize: commitmentPageSize,
 	}

@@ -32,6 +32,7 @@ type commitmentConn struct {
 	pages    []*pbc.GetContractCommitmentsResponse
 	err      error
 	requests []*pbc.GetContractCommitmentsRequest
+	onCall   func()
 }
 
 func (c *commitmentConn) Invoke(_ context.Context, method string, args, reply any, _ ...grpc.CallOption) error {
@@ -45,6 +46,9 @@ func (c *commitmentConn) Invoke(_ context.Context, method string, args, reply an
 		return errors.New("unexpected request type")
 	}
 	c.requests = append(c.requests, gproto.CloneOf(request))
+	if c.onCall != nil {
+		c.onCall()
+	}
 	if c.err != nil {
 		return c.err
 	}
@@ -128,7 +132,9 @@ func TestGetProjectedCostDiff_CommitmentEnds(t *testing.T) {
 
 	require.Len(t, conn.requests, 2, "pages are read once per engine")
 	assert.Equal(t, "page-2", conn.requests[1].GetPageToken())
-	assert.Equal(t, billedNow(), conn.requests[0].GetStart().AsTime())
+	windowStart, _ := billedWindowFor(billedNow())
+	assert.Equal(t, windowStart, conn.requests[0].GetStart().AsTime(),
+		"a commitment that expired inside the billed window is still named")
 	assert.Equal(t, billedNow().Add(commitmentWarningHorizon), conn.requests[0].GetEnd().AsTime())
 }
 
@@ -166,6 +172,28 @@ func TestCommitmentEnds_RetriesAFailureThatMayPass(t *testing.T) {
 			assert.Len(t, conn.requests, 2, "a long-lived engine asks again later")
 		})
 	}
+}
+
+func TestCommitmentEnds_RetryDelayStartsAfterTheFailedScan(t *testing.T) {
+	t.Parallel()
+
+	conn := &commitmentConn{err: status.Error(codes.DeadlineExceeded, "slow")}
+	plugin := &billedPlugin{skuPricePlugin: newSKUPricePlugin(nil, nil)}
+	eng := New([]*pluginhost.Client{commitmentClient(plugin, conn)}, nil)
+	now := billedNow()
+	eng.clock = func() time.Time { return now }
+	scan := 2 * commitmentRetryDelay
+	conn.onCall = func() { now = now.Add(scan) }
+
+	assert.Empty(t, eng.commitmentEnds(context.Background()))
+	require.Len(t, conn.requests, 1)
+
+	assert.Empty(t, eng.commitmentEnds(context.Background()))
+	assert.Len(t, conn.requests, 1, "the delay is counted from when the scan ended")
+
+	now = now.Add(commitmentRetryDelay)
+	assert.Empty(t, eng.commitmentEnds(context.Background()))
+	assert.Len(t, conn.requests, 2)
 }
 
 func TestCommitmentEnds_SkipsPluginsThatDoNotServeThem(t *testing.T) {
