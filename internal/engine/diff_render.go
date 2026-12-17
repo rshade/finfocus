@@ -77,28 +77,7 @@ func renderDiffTable(w io.Writer, diff *DiffResult, showBreakdown bool) error {
 		return writeBasisErrors(w, diff.BasisErrors)
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, defaultTabPadding, ' ', 0)
-	fmt.Fprintf(tw, "Profile: %s\n", displayedProfile(diff.Profile))
-	fmt.Fprintf(tw, "Basis: %s\n", BasisChoiceDisplay(diff.Basis))
-	fmt.Fprintln(tw, "COST DIFF")
-	fmt.Fprintf(tw, "Before\t%.2f %s\n", diff.Summary.TotalBefore, diff.Summary.Currency)
-	if note := BeforeBasisMixNote(diff.BeforeCosts()); note != "" {
-		fmt.Fprintf(tw, "\t%s\n", note)
-	}
-	fmt.Fprintf(tw, "After\t%.2f %s\n", diff.Summary.TotalAfter, diff.Summary.Currency)
-	fmt.Fprintf(tw, "Change\t%+.2f %s\n", diff.Summary.TotalDelta, diff.Summary.Currency)
-	if note := BasisMixNote(diff.AfterCosts()); note != "" {
-		fmt.Fprintf(tw, "\t%s\n", note)
-	}
-	if spot := SpotExposureFromCosts(diff.AfterCosts()); spot != nil {
-		fmt.Fprintf(tw, "%s\t%s\n", SpotExposureLabel, spot.Display)
-	}
-	if change := ComputeSpotExposureChange(diff); change != nil {
-		fmt.Fprintf(tw, "%s\t%s\n", SpotChangeLabel, change.Display)
-	}
-	fmt.Fprintf(tw, "Resources\t%d (%d create, %d update, %d delete, %d unchanged)\n",
-		len(diff.Entries), diff.Summary.Creates, diff.Summary.Updates,
-		diff.Summary.Deletes, diff.Summary.Unchanged)
-	fmt.Fprintln(tw)
+	writeDiffSummary(tw, diff)
 	header := "OP\tRESOURCE\tBEFORE\tAFTER\tCHANGE\tCURRENCY"
 	if support.present {
 		header += "\tSUPPORT"
@@ -137,6 +116,34 @@ func renderDiffTable(w io.Writer, diff *DiffResult, showBreakdown bool) error {
 		return err
 	}
 	return writeBasisErrors(w, diff.BasisErrors)
+}
+
+// writeDiffSummary writes the totals block above the diff table: the profile,
+// the basis, the before and after totals with their basis notes, spot
+// exposure, and the resource counts.
+func writeDiffSummary(tw io.Writer, diff *DiffResult) {
+	fmt.Fprintf(tw, "Profile: %s\n", displayedProfile(diff.Profile))
+	fmt.Fprintf(tw, "Basis: %s\n", BasisChoiceDisplay(diff.Basis))
+	fmt.Fprintln(tw, "COST DIFF")
+	fmt.Fprintf(tw, "Before\t%.2f %s\n", diff.Summary.TotalBefore, diff.Summary.Currency)
+	if note := BeforeBasisMixNote(diff.BeforeCosts()); note != "" {
+		fmt.Fprintf(tw, "\t%s\n", note)
+	}
+	fmt.Fprintf(tw, "After\t%.2f %s\n", diff.Summary.TotalAfter, diff.Summary.Currency)
+	fmt.Fprintf(tw, "Change\t%+.2f %s\n", diff.Summary.TotalDelta, diff.Summary.Currency)
+	if note := BasisMixNote(diff.AfterCosts()); note != "" {
+		fmt.Fprintf(tw, "\t%s\n", note)
+	}
+	if spot := SpotExposureFromCosts(diff.AfterCosts()); spot != nil {
+		fmt.Fprintf(tw, "%s\t%s\n", SpotExposureLabel, spot.Display)
+	}
+	if change := ComputeSpotExposureChange(diff); change != nil {
+		fmt.Fprintf(tw, "%s\t%s\n", SpotChangeLabel, change.Display)
+	}
+	fmt.Fprintf(tw, "Resources\t%d (%d create, %d update, %d delete, %d unchanged)\n",
+		len(diff.Entries), diff.Summary.Creates, diff.Summary.Updates,
+		diff.Summary.Deletes, diff.Summary.Unchanged)
+	fmt.Fprintln(tw)
 }
 
 // writeBasisErrors lists failed billed-rate lookups. Each row kept its list
