@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/forecast"
 	"github.com/rshade/finfocus/internal/history"
+	"github.com/rshade/finfocus/internal/support"
 )
 
 func TestCostForecastCmd_Name(t *testing.T) {
@@ -252,4 +254,61 @@ func forecastTestCmd(t *testing.T, buf *bytes.Buffer, args ...string) *cobra.Com
 	cmd.SetContext(t.Context())
 	require.NoError(t, cmd.ParseFlags(args))
 	return cmd
+}
+
+func supportChangeCosts(t *testing.T) []engine.CostResult {
+	t.Helper()
+	var lifecycle support.Lifecycle
+	require.NoError(t, lifecycle.UnmarshalJSON([]byte(
+		`{"phases":[{"phase":"SUPPORT_PHASE_STANDARD","end":"2026-02-01T00:00:00Z","monthlyCost":100},`+
+			`{"phase":"SUPPORT_PHASE_EXTENDED","start":"2026-02-01T00:00:00Z","monthlyCost":130}]}`,
+	)))
+	return []engine.CostResult{
+		{ResourceID: "db", ResourceType: "fixture:DB", Monthly: 100, Currency: "EUR", SupportLifecycle: &lifecycle},
+	}
+}
+
+func TestRunForecast_SupportChangesNDJSONAndPlain(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	run := func(output string) string {
+		var buf bytes.Buffer
+		cmd := forecastTestCmd(t, &buf, "--months", "3", "--output", output, "--no-history", "--no-color")
+		require.NoError(t, runForecast(cmd, forecastDeps{
+			now:         now,
+			cfg:         &config.Config{},
+			skipPrice:   true,
+			skipHistory: true,
+			costs:       supportChangeCosts(t),
+		}))
+		return buf.String()
+	}
+
+	const want = "Support change: db — extended 2026-02-01 (+30.00 EUR/month)"
+	assert.Contains(t, run("plain"), want)
+
+	var found bool
+	for _, line := range strings.Split(strings.TrimSpace(run("ndjson")), "\n") {
+		var entry struct {
+			Kind    string `json:"kind"`
+			Message string `json:"message"`
+			Time    string `json:"time"`
+			Change  *struct {
+				ResourceID string   `json:"resourceId"`
+				Delta      *float64 `json:"deltaMonthly"`
+			} `json:"change"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(line), &entry))
+		if entry.Kind != "support change" {
+			continue
+		}
+		found = true
+		assert.Equal(t, want, entry.Message)
+		assert.Equal(t, "2026-02-01T00:00:00Z", entry.Time)
+		require.NotNil(t, entry.Change)
+		assert.Equal(t, "db", entry.Change.ResourceID)
+		require.NotNil(t, entry.Change.Delta)
+		assert.InDelta(t, 30, *entry.Change.Delta, 1e-9)
+	}
+	assert.True(t, found, "no support change line in NDJSON output")
 }

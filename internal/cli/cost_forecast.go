@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rshade/finfocus/internal/support"
+
 	"github.com/spf13/cobra"
 
 	"github.com/rshade/finfocus/internal/config"
@@ -415,12 +417,13 @@ func forecastResources(
 			resourceRate = nil
 		}
 		resources = append(resources, forecast.Resource{
-			ID:         cost.ResourceID,
-			Provider:   resourcetype.ExtractProvider(cost.ResourceType),
-			Monthly:    cost.Monthly,
-			Currency:   cost.Currency,
-			GrowthType: kind,
-			GrowthRate: resourceRate,
+			ID:               cost.ResourceID,
+			Provider:         resourcetype.ExtractProvider(cost.ResourceType),
+			Monthly:          cost.Monthly,
+			Currency:         cost.Currency,
+			GrowthType:       kind,
+			SupportLifecycle: cost.SupportLifecycle,
+			GrowthRate:       resourceRate,
 		})
 	}
 	return resources, warnings
@@ -514,14 +517,16 @@ func writeUnchangedForecast(cmd *cobra.Command, format string, months int) error
 }
 
 type forecastLine struct {
-	Kind     string     `json:"kind"`
-	Series   string     `json:"series,omitempty"`
-	Time     *time.Time `json:"time,omitempty"`
-	Value    *float64   `json:"value,omitempty"`
-	Currency string     `json:"currency,omitempty"`
-	Months   int        `json:"months,omitempty"`
-	Budget   *float64   `json:"budget,omitempty"`
-	Message  string     `json:"message,omitempty"`
+	SupportLifecycles []forecast.ResourceLifecycle `json:"supportLifecycles,omitempty"`
+	Change            *support.Change              `json:"change,omitempty"`
+	Kind              string                       `json:"kind"`
+	Series            string                       `json:"series,omitempty"`
+	Time              *time.Time                   `json:"time,omitempty"`
+	Value             *float64                     `json:"value,omitempty"`
+	Currency          string                       `json:"currency,omitempty"`
+	Months            int                          `json:"months,omitempty"`
+	Budget            *float64                     `json:"budget,omitempty"`
+	Message           string                       `json:"message,omitempty"`
 
 	Model      string   `json:"model,omitempty"`
 	ModelOrder string   `json:"modelOrder,omitempty"`
@@ -531,8 +536,14 @@ type forecastLine struct {
 func writeForecastNDJSON(cmd *cobra.Command, doc forecast.Document) error {
 	enc := json.NewEncoder(cmd.OutOrStdout())
 	meta := forecastLine{
-		Kind: "meta", Currency: doc.Currency, Months: doc.Months, Budget: doc.Budget,
-		Model: doc.Model, ModelOrder: doc.ModelOrder, Confidence: doc.Confidence,
+		SupportLifecycles: doc.SupportLifecycles,
+		Kind:              "meta",
+		Currency:          doc.Currency,
+		Months:            doc.Months,
+		Budget:            doc.Budget,
+		Model:             doc.Model,
+		ModelOrder:        doc.ModelOrder,
+		Confidence:        doc.Confidence,
 	}
 	if err := enc.Encode(meta); err != nil {
 		return err
@@ -545,6 +556,13 @@ func writeForecastNDJSON(cmd *cobra.Command, doc forecast.Document) error {
 			if err := enc.Encode(line); err != nil {
 				return err
 			}
+		}
+	}
+	for _, c := range doc.SupportChanges {
+		if err := enc.Encode(
+			forecastLine{Kind: "support change", Change: &c, Time: &c.Start, Message: c.Display(doc.Currency)},
+		); err != nil {
+			return err
 		}
 	}
 	for _, warning := range doc.Warnings {
@@ -599,6 +617,9 @@ func writeForecastPlain(
 			cmd.Printf("Spend history: %d points, %s – %s.\n", len(spend),
 				spend[0].Time.Format("2006-01-02"), spend[len(spend)-1].Time.Format("2006-01-02"))
 		}
+	}
+	for _, c := range projection.SupportChanges {
+		cmd.Println(c.Display(projection.Currency))
 	}
 	if len(projection.Warnings) > 0 {
 		cmd.Println("Warnings:")

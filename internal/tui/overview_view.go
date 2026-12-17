@@ -6,6 +6,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/rshade/finfocus/internal/support"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -130,6 +132,14 @@ func (m OverviewModel) renderListView() string {
 	// Table
 	sections = append(sections, m.table.View())
 
+	var changes support.Summary
+	now := time.Now()
+	for _, row := range m.allRows {
+		if row.SupportDisplay != "" && row.Source.CountsProjected() {
+			changes.Add(row.ProjectedCost.SupportLifecycle, row.ProjectedCost.Currency, now)
+		}
+	}
+	sections = append(sections, changes.Notes()...)
 	// Pagination footer
 	if m.paginationEnabled {
 		sections = append(sections, m.renderPaginationFooter())
@@ -364,6 +374,11 @@ func renderDetailProjectedCost(content *strings.Builder, row engine.OverviewRowR
 	content.WriteString(LabelStyle.Render("  Total: "))
 	content.WriteString(ValueStyle.Render(engine.FormatOverviewCurrency(row.ProjectedCost.MonthlyCost)))
 	content.WriteString("\n")
+	if row.SupportDisplay != "" {
+		content.WriteString(LabelStyle.Render("  Support: "))
+		content.WriteString(ValueStyle.Render(row.SupportDisplay))
+		content.WriteString("\n")
+	}
 	if row.SpotDisplay != "" {
 		content.WriteString(LabelStyle.Render("  Pricing: "))
 		content.WriteString(SpotStyle.Render(row.SpotDisplay))

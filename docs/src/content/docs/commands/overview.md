@@ -394,6 +394,18 @@ budget enforcement in CI/CD.
 The web dashboard has no scope selection: it shows every configured scope
 under Budget health.
 
+## Support lifecycle
+
+When a pricing plugin supplies a support calendar, the Support column in
+the terminal and web dashboard shows the current phase and the next dated
+change. The footer groups resources with transitions in the next 90 days by
+destination phase and currency. An unknown price is identified separately.
+The projected-cost table also shows this information on the planned resources.
+
+The projected JSON resource includes `supportLifecycle`. In overview JSON
+it appears under `resources[].projectedCost.supportLifecycle`. Each window's
+`monthlyCost` is the whole-resource monthly price in that resource's currency.
+
 ## Output formats
 
 ### Table (default)

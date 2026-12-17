@@ -221,3 +221,12 @@ test('a 503 after the session is already ready retries once at once', async () =
   assert.equal(t.calls.length, 3);
   t.mounted.unmount();
 });
+
+test('forecast shows support changes separately from growth and warnings', async () => {
+  const t = await setup();
+  await t.submit({});
+  const text = 'Support change: db — extended 2027-01-01 (+30.00 EUR/month)';
+  t.calls[0].resolve({ ...growthResponse, display: { ...growthResponse.display, supportChanges: [text] } });
+  await flush();
+  assert.ok(t.container.textContent.includes(text));
+});

@@ -146,11 +146,7 @@ func (d Drivers) excludes(cadence Cadence, when time.Time) bool {
 func (d Drivers) Apply(p *Projection) []string {
 	series := []*Series{&p.Forecast, &p.Lower, &p.Upper}
 	for _, step := range d.Steps {
-		forEachPoint(series, func(_ *Series, point *Point) {
-			if !point.Time.Before(step.Month) {
-				point.Value += step.Amount
-			}
-		})
+		step.apply(series)
 	}
 	var notes []string
 	if note := d.applyCap(p, series); note != "" {
@@ -160,6 +156,14 @@ func (d Drivers) Apply(p *Projection) []string {
 		notes = append(notes, note)
 	}
 	return notes
+}
+
+func (step Step) apply(series []*Series) {
+	forEachPoint(series, func(_ *Series, p *Point) {
+		if !p.Time.Before(step.Month) {
+			p.Value += step.Amount
+		}
+	})
 }
 
 // applyCap limits every point to GrowthCap times month 0 of the forecast.

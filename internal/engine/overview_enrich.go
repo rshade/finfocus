@@ -349,6 +349,7 @@ func enrichProjectedCost(
 			MonthlyCost:          costResult.Monthly,
 			Currency:             costResult.Currency,
 			PricingCategory:      costResult.PricingCategory,
+			SupportLifecycle:     costResult.SupportLifecycle,
 			SpotInterruptionRisk: costResult.SpotInterruptionRisk,
 
 			OnDemandEquivalentMonthly: costResult.OnDemandEquivalentMonthly,

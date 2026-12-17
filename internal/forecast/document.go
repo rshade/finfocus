@@ -6,19 +6,23 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/rshade/finfocus/internal/support"
 )
 
 // Document is the forecast as `cost forecast --output json` prints it and as
 // the web dashboard receives it.
 type Document struct {
-	Currency   string   `json:"currency"`
-	Months     int      `json:"months"`
-	Model      string   `json:"model,omitempty"`
-	ModelOrder string   `json:"modelOrder,omitempty"`
-	Confidence *float64 `json:"confidence,omitempty"`
-	Budget     *float64 `json:"budget,omitempty"`
-	Series     []Series `json:"series"`
-	Warnings   []string `json:"warnings,omitempty"`
+	SupportChanges    []support.Change    `json:"supportChanges,omitempty"`
+	SupportLifecycles []ResourceLifecycle `json:"supportLifecycles,omitempty"`
+	Currency          string              `json:"currency"`
+	Months            int                 `json:"months"`
+	Model             string              `json:"model,omitempty"`
+	ModelOrder        string              `json:"modelOrder,omitempty"`
+	Confidence        *float64            `json:"confidence,omitempty"`
+	Budget            *float64            `json:"budget,omitempty"`
+	Series            []Series            `json:"series"`
+	Warnings          []string            `json:"warnings,omitempty"`
 }
 
 // InputError marks a forecast setting the caller got wrong. Its message is the
@@ -108,6 +112,7 @@ func SeriesList(projection Projection, history Series) []Series {
 // omitted.
 func NewDocument(projection Projection, series []Series, budget float64) Document {
 	doc := Document{
+		SupportChanges: projection.SupportChanges, SupportLifecycles: projection.SupportLifecycles,
 		Currency:   projection.Currency,
 		Months:     projection.Months,
 		Model:      projection.Model,

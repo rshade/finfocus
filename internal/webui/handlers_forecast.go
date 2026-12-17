@@ -36,9 +36,10 @@ type ForecastResponse struct {
 // ForecastDisplay holds the formatted model, budget, and series, in
 // Document.Series order.
 type ForecastDisplay struct {
-	Model  string                  `json:"model"`
-	Budget string                  `json:"budget,omitempty"`
-	Series []ForecastSeriesDisplay `json:"series"`
+	SupportChanges []string                `json:"supportChanges,omitempty"`
+	Model          string                  `json:"model"`
+	Budget         string                  `json:"budget,omitempty"`
+	Series         []ForecastSeriesDisplay `json:"series"`
 }
 
 // ForecastSeriesDisplay is one series' formatted points.
@@ -94,6 +95,9 @@ func (s *Server) handleForecastQuery(w http.ResponseWriter, r *http.Request) {
 
 func forecastDisplay(doc forecast.Document) ForecastDisplay {
 	display := ForecastDisplay{Model: forecastModelDisplay(doc), Series: make([]ForecastSeriesDisplay, len(doc.Series))}
+	for _, change := range doc.SupportChanges {
+		display.SupportChanges = append(display.SupportChanges, change.Display(doc.Currency))
+	}
 	if doc.Budget != nil {
 		display.Budget = viewmodel.FormatMoney(*doc.Budget, doc.Currency)
 	}

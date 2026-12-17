@@ -9,6 +9,7 @@ import (
 
 	"github.com/rshade/finfocus/internal/sourcepos"
 	"github.com/rshade/finfocus/internal/spec"
+	"github.com/rshade/finfocus/internal/support"
 )
 
 // Validation constants for ResourceDescriptor.
@@ -590,6 +591,7 @@ const (
 
 // CostResult contains the calculated cost information for a single resource.
 type CostResult struct {
+	SupportLifecycle *support.Lifecycle `json:"supportLifecycle,omitempty"`
 	// HistoryImport reports incomplete opted-in identity imports.
 	HistoryImport  *HistoryImportStatus            `json:"historyImport,omitempty"`
 	ResourceType   string                          `json:"resourceType"`

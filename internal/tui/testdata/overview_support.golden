@@ -1,0 +1,14 @@
+ Resource   Type       Status        Actual        Projected     Delta         Drift%    Recs       Warn     Support  
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ db         fixture:…  ✓ active      -             $130.00       -             -         -          -        extended 
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+Sort: Cost | Press 's' to cycle, '/' to filter, 'q' to quit                                                           
+[w] web dashboard · finfocus --web                                                                                    

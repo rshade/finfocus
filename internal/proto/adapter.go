@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rshade/finfocus/internal/support"
+
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -519,14 +521,15 @@ type StructuredError struct {
 // CostResult represents the calculated cost information for a single resource.
 // It includes monthly and hourly costs, currency, and detailed cost breakdowns.
 type CostResult struct {
-	Currency        string
-	MonthlyCost     float64
-	HourlyCost      float64
-	Notes           string
-	CostBreakdown   map[string]float64
-	Sustainability  map[string]SustainabilityMetric
-	StructuredError *StructuredError `json:"structuredError,omitempty"`
-	ExpiresAt       *time.Time
+	SupportLifecycle *support.Lifecycle
+	Currency         string
+	MonthlyCost      float64
+	HourlyCost       float64
+	Notes            string
+	CostBreakdown    map[string]float64
+	Sustainability   map[string]SustainabilityMetric
+	StructuredError  *StructuredError `json:"structuredError,omitempty"`
+	ExpiresAt        *time.Time
 	// GrowthType is the plugin-reported model: "none", "linear", "exponential",
 	// or empty when the plugin left it unset. Empty matches none. The monthly
 	// cost is the current price; cost forecast applies the model.
@@ -1146,10 +1149,11 @@ func MapBatchProjectedResults(resp *pbc.BatchCostResponse) []BatchMappedResult {
 // result. GrowthType is the plugin hint. The monthly cost stays the current price.
 func mapProjectedProto(resp *pbc.GetProjectedCostResponse) *CostResult {
 	result := &CostResult{
-		Currency:    resp.GetCurrency(),
-		MonthlyCost: resp.GetCostPerMonth(),
-		HourlyCost:  resp.GetUnitPrice(),
-		Notes:       resp.GetBillingDetail(),
+		SupportLifecycle: support.FromProto(resp.GetSupportLifecycle()),
+		Currency:         resp.GetCurrency(),
+		MonthlyCost:      resp.GetCostPerMonth(),
+		HourlyCost:       resp.GetUnitPrice(),
+		Notes:            resp.GetBillingDetail(),
 		CostBreakdown: map[string]float64{
 			"unit_price": resp.GetUnitPrice(),
 		},

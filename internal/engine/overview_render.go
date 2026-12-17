@@ -1,11 +1,13 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -123,12 +125,20 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 		projectedSep = "----------"
 	}
 
+	supportHeader, supportSep := "", ""
+	showSupport := slices.ContainsFunc(
+		result.Rows,
+		func(row OverviewRowResult) bool { return row.SupportDisplay != "" },
+	)
+	if showSupport {
+		supportHeader, supportSep = "\tSUPPORT", "\t-------"
+	}
 	// Header
-	header := "RESOURCE\tTYPE\tSTATUS\tACTUAL(MTD)\t" + projectedHeader + "\tDELTA\tDRIFT%\tRECS\tWARN\n"
+	header := "RESOURCE\tTYPE\tSTATUS\tACTUAL(MTD)\t" + projectedHeader + "\tDELTA\tDRIFT%\tRECS\tWARN" + supportHeader + "\n"
 	if _, err := fmt.Fprint(tw, header); err != nil {
 		return fmt.Errorf("writing header: %w", err)
 	}
-	sep := "--------\t----\t------\t-----------\t" + projectedSep + "\t-----\t------\t----\t----\n"
+	sep := "--------\t----\t------\t-----------\t" + projectedSep + "\t-----\t------\t----\t----" + supportSep + "\n"
 	if _, err := fmt.Fprint(tw, sep); err != nil {
 		return fmt.Errorf("writing separator: %w", err)
 	}
@@ -139,6 +149,9 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 		resType := TruncateOverviewResource(row.Type, colWidthType)
 
 		warn := FormatOverviewWarnings(row.Warnings)
+		if showSupport {
+			warn += "\t" + cmp.Or(row.SupportDisplay, "-")
+		}
 		projected := row.ProjectedDisplay
 		if row.SpotDisplay != "" {
 			projected += " " + row.SpotDisplay
@@ -295,6 +308,7 @@ type OverviewMetadata struct {
 // "-" marks a value the table leaves empty; "ERR" marks a value whose cost
 // lookup failed.
 type OverviewRowDisplay struct {
+	Support   string `json:"support,omitempty"`
 	Projected string `json:"projected"`
 	Actual    string `json:"actual"`
 	Delta     string `json:"delta"`
@@ -379,6 +393,7 @@ func BuildOverviewJSONOutput(
 				Actual:    row.ActualDisplay,
 				Delta:     row.DeltaDisplay,
 				Status:    row.StatusDisplay,
+				Support:   row.SupportDisplay,
 			},
 		}
 	}

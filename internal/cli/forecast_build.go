@@ -213,7 +213,7 @@ func statisticalForecast(
 	}
 	notes = append(notes, projection.Warnings...)
 	if len(baseline.Forecast.Points) > 0 {
-		projection.Baseline = forecast.Series{Name: forecast.SeriesBaseline, Points: baseline.Forecast.Points}
+		projection.WithSupportBaseline(baseline)
 	}
 	return projection, notes, nil
 }

@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/rshade/finfocus/internal/support"
 
 	"github.com/rshade/finfocus/internal/sourcepos"
 )
@@ -46,6 +49,8 @@ type OverviewRowResult struct {
 	DriftDisplay     string `json:"driftDisplay"`     // signed percent with optional warning icon, or "-"
 	RecsDisplay      string `json:"recsDisplay"`      // "N", "N(-M)", or "-"
 
+	SupportDisplay string `json:"supportDisplay,omitempty"`
+
 	// SpotDisplay is "SPOT · risk 0.12" or "SPOT · risk unknown" for a row
 	// priced as spot, else empty. Every renderer reads this one field.
 	SpotDisplay string `json:"spotDisplay,omitempty"`
@@ -84,11 +89,12 @@ type OverviewRowResult struct {
 // are the settled totals form for the web payloads (T014a).
 // Computed once by ComputeOverviewResult and shared by every renderer.
 type OverviewTotals struct {
-	TotalActual    float64 `json:"totalActual"`
-	TotalProjected float64 `json:"totalProjected"`
-	TotalDelta     float64 `json:"totalDelta"`
-	TotalSavings   float64 `json:"totalSavings"`
-	Currency       string  `json:"currency"`
+	SupportNotes   []string `json:"-"`
+	TotalActual    float64  `json:"totalActual"`
+	TotalProjected float64  `json:"totalProjected"`
+	TotalDelta     float64  `json:"totalDelta"`
+	TotalSavings   float64  `json:"totalSavings"`
+	Currency       string   `json:"currency"`
 	// Errors collects per-row errors for the JSON errors array.
 	Errors []OverviewRowError `json:"errors,omitempty"`
 	// MixedCurrencies is set when rows carry different non-empty currencies.
@@ -122,21 +128,35 @@ type OverviewResult struct {
 // aggregate summary. Renderers consume the result without recomputing.
 // The caller's rows are not modified.
 func ComputeOverviewResult(rows []OverviewRow, dayOfMonth int) OverviewResult {
+	at := time.Now()
 	rows = slices.Clone(rows)
 	PopulateComputedDeltas(rows, dayOfMonth)
 
 	results := make([]OverviewRowResult, len(rows))
 	for i := range rows {
-		results[i] = ComputeOverviewRowResult(rows[i])
+		results[i] = computeOverviewRowAt(rows[i], at)
 	}
 
-	return OverviewResult{Rows: results, Summary: summarizeOverviewRows(rows)}
+	summary := summarizeOverviewRows(rows)
+	var changes support.Summary
+	for i := range rows {
+		if rows[i].CountsProjected() && rows[i].Status != StatusDeleting {
+			p := rows[i].ProjectedCost
+			changes.Add(p.SupportLifecycle, p.Currency, at)
+		}
+	}
+	summary.SupportNotes = changes.Notes()
+	return OverviewResult{Rows: results, Summary: summary}
 }
 
 // ComputeOverviewRowResult computes display-ready values for a single row.
 // It reads the pre-computed ComputedDelta: PopulateComputedDeltas (or
 // ComputeOverviewResult) must run first so deltas match across renderers.
 func ComputeOverviewRowResult(row OverviewRow) OverviewRowResult {
+	return computeOverviewRowAt(row, time.Now())
+}
+
+func computeOverviewRowAt(row OverviewRow, at time.Time) OverviewRowResult {
 	res := OverviewRowResult{
 		URN:                   row.URN,
 		Type:                  row.Type,
@@ -172,6 +192,9 @@ func ComputeOverviewRowResult(row OverviewRow) OverviewRowResult {
 	if row.ProjectedCost != nil {
 		monthly := row.ProjectedCost.MonthlyCost
 		res.Projected = &monthly
+		if !res.ProjectedFailed && row.Status != StatusDeleting {
+			res.SupportDisplay = row.ProjectedCost.SupportLifecycle.Display(at, row.ProjectedCost.Currency)
+		}
 	}
 	if row.CostDrift != nil {
 		pct := row.CostDrift.PercentDrift

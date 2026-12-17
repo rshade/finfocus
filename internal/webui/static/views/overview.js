@@ -403,8 +403,9 @@ export function mount(container, ctx) {
       return;
     }
     const t = state.totals;
+    const noteNodes = (Array.isArray(t.notes) ? t.notes : []).map(note => el('span', { class: 'totals-note', text: String(note) }));
     if (t.mixedCurrencies) {
-      totalsBar.replaceChildren(el('p', { role: 'status', text: t.unavailableReason }));
+      totalsBar.replaceChildren(el('p', { role: 'status', text: t.unavailableReason }), ...noteNodes);
       totalsBar.hidden = false;
       return;
     }
@@ -418,7 +419,6 @@ export function mount(container, ctx) {
       ['Potential savings', display('totalSavings')],
       ['Spot exposure', pick(pick(t, 'spot'), 'display')],
     ];
-    const notes = pick(t, 'notes');
     totalsBar.replaceChildren(
       ...parts
         .filter(([, value]) => value !== undefined)
@@ -427,7 +427,7 @@ export function mount(container, ctx) {
             el('span', { class: 'totals-label', text: `${label}: ` }),
             el('span', { class: 'totals-value', text: String(value) })),
         ),
-      ...(Array.isArray(notes) ? notes : []).map((note) => el('span', { class: 'totals-note', text: String(note) })),
+      ...noteNodes,
     );
     totalsBar.hidden = false;
   }
@@ -503,12 +503,17 @@ export function mount(container, ctx) {
       el('td', { class: 'col-num', text: pick(row, 'recsDisplay') ?? '' }),
       el('td', { class: 'col-warn', text: warnText(row) }),
     );
+    if (headerRow.children.length > COLUMNS.length) tr.append(el('td', { class: 'col-support', text: pick(row, 'supportDisplay') ?? '-' }));
     if (pick(row, 'hasError')) tr.classList.add('row-error');
     return tr;
   }
 
   function renderTable() {
     const focus = captureRowFocus();
+    const hasSupport = state.pageRows.some(row => row.supportDisplay);
+    const supportHeader = headerRow.children[COLUMNS.length];
+    if (hasSupport && !supportHeader) headerRow.append(el('th', { scope: 'col', text: 'Support' }));
+    if (!hasSupport && supportHeader) headerRow.replaceChildren(...Array.from(headerRow.children).slice(0, COLUMNS.length));
     table.setAttribute('aria-busy', String(state.loading && state.pageRows.length === 0));
     if (state.pageRows.length === 0) {
       const message = state.loading

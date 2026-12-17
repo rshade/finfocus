@@ -4610,7 +4610,7 @@ const projectedGrowthCacheSuffix = "/growth-v1"
 
 // projectedPricingCacheSuffix versions cached projected results for
 // PricingCategory and SpotInterruptionRisk.
-const projectedPricingCacheSuffix = "/pricing-v1"
+const projectedPricingCacheSuffix = "/pricing-v2" // v2 also preserves the optional support lifecycle.
 
 // ProjectedResourceCacheKey returns the projected-cost cache key for one resource.
 // Callers that seed the cache, including overview, must use this key. It includes

@@ -58,7 +58,8 @@ func NoChangesStackSummary(diff *DiffResult) (string, bool) {
 }
 
 func renderDiffTable(w io.Writer, diff *DiffResult, showBreakdown bool) error {
-	if summary, ok := NoChangesStackSummary(diff); ok {
+	support := diffSupportTable(diff)
+	if summary, ok := NoChangesStackSummary(diff); ok && !support.present {
 		if _, err := io.WriteString(w, summary); err != nil {
 			return err
 		}
@@ -80,16 +81,20 @@ func renderDiffTable(w io.Writer, diff *DiffResult, showBreakdown bool) error {
 		len(diff.Entries), diff.Summary.Creates, diff.Summary.Updates,
 		diff.Summary.Deletes, diff.Summary.Unchanged)
 	fmt.Fprintln(tw)
-	fmt.Fprintln(tw, "OP\tRESOURCE\tBEFORE\tAFTER\tCHANGE\tCURRENCY")
+	header := "OP\tRESOURCE\tBEFORE\tAFTER\tCHANGE\tCURRENCY"
+	if support.present {
+		header += "\tSUPPORT"
+	}
+	fmt.Fprintln(tw, header)
 	for i := range diff.Entries {
-		writeDiffRow(tw, &diff.Entries[i], showBreakdown)
+		writeDiffRow(tw, &diff.Entries[i], showBreakdown, &support)
 	}
 	if diff.IncludeStack && diff.Summary.StackComplete {
 		if len(diff.StackUnchanged) > 0 {
 			fmt.Fprintln(tw, "\nUNCHANGED RESOURCES (not in the plan total)")
-			fmt.Fprintln(tw, "OP\tRESOURCE\tBEFORE\tAFTER\tCHANGE\tCURRENCY")
+			fmt.Fprintln(tw, header)
 			for i := range diff.StackUnchanged {
-				writeDiffRow(tw, &diff.StackUnchanged[i], showBreakdown)
+				writeDiffRow(tw, &diff.StackUnchanged[i], showBreakdown, &support)
 			}
 		}
 		fmt.Fprintf(
@@ -102,6 +107,9 @@ func renderDiffTable(w io.Writer, diff *DiffResult, showBreakdown bool) error {
 			diff.Summary.StackResources,
 			formatDiffMonthly(diff.Summary.TotalAfter, diff.Summary.Currency),
 		)
+	}
+	for _, note := range support.summary.Notes() {
+		fmt.Fprintln(tw, note)
 	}
 	renderSustainabilitySummary(context.Background(), tw, AggregateResults(diff.AfterCosts()))
 	if err := tw.Flush(); err != nil {
@@ -128,14 +136,18 @@ func formatDiffMonthly(amount float64, currency string) string {
 	return fmt.Sprintf("%.2f %s/mo", amount, currency)
 }
 
-func writeDiffRow(w io.Writer, entry *DiffEntry, showBreakdown bool) {
-	fmt.Fprintf(w, "%s\t%s\t%.2f\t%.2f\t%+.2f\t%s\n",
+func writeDiffRow(w io.Writer, entry *DiffEntry, showBreakdown bool, support *supportTable) {
+	suffix := ""
+	if support.present {
+		suffix = "\t" + support.cell(entry.After, entry.supportCurrency())
+	}
+	fmt.Fprintf(w, "%s\t%s\t%.2f\t%.2f\t%+.2f\t%s%s\n",
 		diffOpSymbol(entry.Operation),
 		formatResourceName(entry.ResourceType, entry.ResourceID),
 		monthlyOf(entry.Before),
 		monthlyOf(entry.After),
 		entry.DeltaMonthly,
-		entry.Currency,
+		entry.Currency, suffix,
 	)
 	if note := diffRowNote(entry); note != "" {
 		fmt.Fprintf(w, "\t%s\n", note)
