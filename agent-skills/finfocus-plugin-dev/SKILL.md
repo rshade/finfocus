@@ -9,7 +9,8 @@ description: >
   Triggers on: "implement GetProjectedCost", "add a resource type to my
   plugin", "plugin Supports", "finfocus plugin", "pluginsdk", "finfocus-spec
   SDK", "test my plugin locally", "plugin pricing logic", "plugin
-  expires_at", or any task inside a FinFocus plugin repo. For SDK version
+  expires_at", "plan a plugin change", or any task inside a FinFocus
+  plugin repo. For SDK version
   bumps use the finfocus-plugin-upgrade skill instead.
 ---
 <!-- Copyright 2025-2026 Richard Shade. Licensed under Apache-2.0. -->
@@ -136,6 +137,38 @@ optional `SupportsProvider` interface.
 6. `make lint` before finishing.
 
 More in `references/testing.md` and `references/core-contract.md`.
+
+## Planning and verification
+
+These rules apply to any plan or spec for this plugin, whatever tool wrote it
+(OpenSpec, Spec Kit, a `TASKS.md`, or none).
+
+- **No stubs.** Do not merge a handler that returns a hardcoded or simulated
+  result where real logic belongs. A resource the plugin cannot price gets
+  `pluginsdk.NotSupportedError` or `pluginsdk.NoDataError`, never `$0`, which
+  core reads as a real price. An RPC the plugin does not serve at all stays
+  out of the `GetPluginInfo` capabilities and returns `codes.Unimplemented`;
+  an advertised capability that returns `Unimplemented` fails conformance.
+- **No TODO comments** in committed code. Track unfinished work in an issue.
+- **Test first, against real behavior.** Use testify `require` and `assert`
+  in table-driven tests. Mock only external systems such as the provider API,
+  never the pricing logic.
+- **Use real inputs as fixtures.** Record genuine `pulumi preview --json`
+  output and real API responses. A hand-written fixture with invented
+  property names passes while the real input fails.
+- **A check must be able to fail.** Every task names a command that fails
+  while the task is undone. Break the code once to watch a new check fail,
+  then restore it.
+- **Done means the checks pass.** Run `make build`, `make test`, `make lint`
+  and `make security` before calling a change finished, and do not lower a
+  coverage gate to get there. A summary that says "all tests pass" is not the
+  result: the command output is.
+- **Write specs only for behavior that exists.** Each requirement names the
+  tests that prove it. A requirement no test exercises is an assertion, not a
+  spec.
+- **Protocol changes go to finfocus-spec.** If the change needs a new field,
+  RPC or documented rule, open an issue in `rshade/finfocus-spec` rather than
+  inventing a tag or an encoding in the plugin.
 
 ## Naming conformance
 
