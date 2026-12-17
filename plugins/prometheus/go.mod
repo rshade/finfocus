@@ -6,7 +6,7 @@ require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/common v0.74.0
 	github.com/rs/zerolog v1.35.1
-	github.com/rshade/finfocus-spec v0.8.1
+	github.com/rshade/finfocus-spec v0.8.2
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/grpc v1.85.1
 	google.golang.org/protobuf v1.36.12

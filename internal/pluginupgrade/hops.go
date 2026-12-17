@@ -232,6 +232,33 @@ var hops = []Hop{
 		},
 		Guide: "to-v0.8.1.md",
 	},
+	{
+		To:      "v0.8.2",
+		Summary: "Additive release; impact-only actual costs, estimate cost_breakdown, region/billing-mode pre-filters, recommendation history capability, scorer policy context, plugin CLI subcommands",
+		Manual: []string{
+			"Plugins that declare explicit Capabilities and run Standard conformance: the suite now tests DryRun, " +
+				"DismissRecommendation, BatchCost, ResolveResourceTypes, GetCarbonEmissions, and GetRecommendationHistory, " +
+				"and requires Unimplemented for unlisted DRY_RUN, DISMISS_RECOMMENDATIONS, HISTORICAL_CARBON, and " +
+				"RECOMMENDATION_HISTORY capabilities; plugins serving GetRecommendationHistory should implement " +
+				"pluginsdk.RecommendationHistorySupport (or advertise PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY " +
+				"explicitly) because RecommendationHistoryProvider alone does not infer it",
+			"Plugins that return ActualCostResult with impact_metrics or cost_not_reported: ValidateActualCostResponse " +
+				"and conformance (RPCCorrectness_GetActualCostProvenance) now enforce ValidateActualCostImpact " +
+				"(cost_not_reported=true requires zero cost and non-empty impact_metrics; every metric must be non-nil " +
+				"with a valid provenance)",
+			"Scorer plugins running RunScorerConformance: ValidateScoreRecommendationsRequest and conformance now " +
+				"validate ResourceRecommendationInfo.policy_evaluation (wrong Any type_url or invalid PolicyEvaluation " +
+				"outcomes must return InvalidArgument), and ValidateScoreRecommendationsResponse rejects negative or " +
+				"invalid ScorerInfo.valid_for durations",
+			"Optional: EstimateCostResponse.cost_breakdown (pluginsdk.WithEstimateCostBreakdown), supported_resources " +
+				"regions/billing_modes pre-filters (WithSupportedRegions, WithSupportedBillingModes), " +
+				"RECOMMENDATION_CATEGORY_SUSTAINABILITY, pluginsdk.WithManifestSpecVersion conformance check, " +
+				"pluginsdk.Run subcommands (manifest, info, validate-config), unified pluginsdk.Client service accessors " +
+				"and page iterators, IaC plan format helpers, and JSON-LD record serializers are opt-in; do not adopt " +
+				"them as part of a routine SDK upgrade",
+		},
+		Guide: "to-v0.8.2.md",
+	},
 }
 
 // Hops returns a copy of the hop table, oldest first, with guide URLs set.
