@@ -1407,6 +1407,15 @@ dd.declared-at-note {
   color: var(--fg-muted);
 }
 
+.forecast-support-panel h3 {
+  margin-bottom: 0.25rem;
+}
+
+.forecast-support-changes {
+  margin: 0.25rem 0 0.75rem;
+  padding-left: 1.25rem;
+}
+
 @media (max-width: 40rem) {
   .forecast-toolbar .filter-label,
   .forecast-arima .filter-label {

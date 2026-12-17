@@ -541,12 +541,20 @@ export function mount(container, ctx) {
     return tr;
   }
 
-  function renderTable() {
-    const focus = captureRowFocus();
+  // Returns true when the Support header was added or removed, so every row
+  // must be rendered again to keep its cells under the right headers.
+  function syncSupportColumn() {
     const hasSupport = state.pageRows.some(row => row.supportDisplay);
     const supportHeader = headerRow.children[COLUMNS.length];
     if (hasSupport && !supportHeader) headerRow.append(el('th', { scope: 'col', text: 'Support' }));
-    if (!hasSupport && supportHeader) headerRow.replaceChildren(...Array.from(headerRow.children).slice(0, COLUMNS.length));
+    else if (!hasSupport && supportHeader) headerRow.replaceChildren(...Array.from(headerRow.children).slice(0, COLUMNS.length));
+    else return false;
+    return true;
+  }
+
+  function renderTable() {
+    const focus = captureRowFocus();
+    syncSupportColumn();
     table.setAttribute('aria-busy', String(state.loading && state.pageRows.length === 0));
     if (state.pageRows.length === 0) {
       const message = state.loading
@@ -964,6 +972,7 @@ export function mount(container, ctx) {
           ['Actual MTD', pick(row, 'actualDisplay')],
           ['Projected', priceUnavailable(row) ? 'Price unavailable' : pick(row, 'projectedDisplay')],
           ['Pricing', pick(row, 'spotDisplay')],
+          ['Support', pick(row, 'supportDisplay')],
           ['Delta', pick(row, 'deltaDisplay')],
           ['Drift', pick(row, 'driftDisplay')],
         ]
@@ -1393,7 +1402,8 @@ export function mount(container, ctx) {
     if (index >= 0) {
       state.pageRows[index] = row;
       const existing = tbody.querySelector(`tr[data-urn="${CSS.escape(urn)}"]`);
-      if (existing) {
+      if (syncSupportColumn()) renderTable();
+      else if (existing) {
         const focus = captureRowFocus();
         existing.replaceWith(renderRow(row));
         restoreRowFocus(focus);

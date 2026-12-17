@@ -67,16 +67,20 @@ export function mount(container, { api, stream }) {
     el('caption', { text: 'Projected monthly cost' }), el('thead', {}, head), body);
   const wrap = el('div', { class: 'table-wrap', tabindex: '0', 'aria-label': 'Scrollable forecast months' }, table); wrap.hidden = true;
   const inputs = el('ul', { class: 'forecast-inputs', 'aria-label': 'Forecast inputs' }); inputs.hidden = true;
+  const supportList = el('ul', { class: 'forecast-support-changes' });
+  const supportPanel = el('section', { class: 'forecast-support-panel', 'aria-labelledby': 'forecast-support-title' },
+    el('h3', { id: 'forecast-support-title', text: 'Support changes' }), supportList);
+  supportPanel.hidden = true;
   const warnings = el('ul', { class: 'forecast-warnings' });
   const warningsPanel = el('section', { class: 'forecast-warnings-panel', 'aria-label': 'Warnings' }, el('h3', { text: 'Warnings' }), warnings);
   warningsPanel.hidden = true;
-  container.append(heading, intro, form, error, status, totals, wrap, inputs, warningsPanel);
+  container.append(heading, intro, form, error, status, totals, supportPanel, wrap, inputs, warningsPanel);
 
   model.addEventListener('change', () => { arima.hidden = model.value !== 'arima'; });
 
   function clearResults() {
-    totals.hidden = true; wrap.hidden = true; inputs.hidden = true; warningsPanel.hidden = true;
-    totals.replaceChildren(); head.replaceChildren(); body.replaceChildren(); inputs.replaceChildren(); warnings.replaceChildren();
+    totals.hidden = true; wrap.hidden = true; inputs.hidden = true; warningsPanel.hidden = true; supportPanel.hidden = true;
+    totals.replaceChildren(); head.replaceChildren(); body.replaceChildren(); inputs.replaceChildren(); warnings.replaceChildren(); supportList.replaceChildren();
   }
 
   async function buildQuery() {
@@ -130,8 +134,10 @@ export function mount(container, { api, stream }) {
       const what = s.display.name === 'history' ? `History: ${s.raw.points.length} snapshots` : `Spend history: ${s.raw.points.length} points`;
       inputs.append(el('li', { text: `${what}, ${span(s.raw.points)}` }));
     }
-    for (const change of doc.display.supportChanges ?? []) inputs.append(el('li', { text: change }));
     inputs.hidden = inputs.children.length === 0;
+
+    supportList.replaceChildren(...(doc.display.supportChanges ?? []).map(text => el('li', { text })));
+    supportPanel.hidden = supportList.children.length === 0;
 
     warnings.replaceChildren(...(doc.warnings ?? []).map(text => el('li', { text })));
     warningsPanel.hidden = !doc.warnings?.length;
