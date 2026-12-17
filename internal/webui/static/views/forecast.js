@@ -130,6 +130,7 @@ export function mount(container, { api, stream }) {
       const what = s.display.name === 'history' ? `History: ${s.raw.points.length} snapshots` : `Spend history: ${s.raw.points.length} points`;
       inputs.append(el('li', { text: `${what}, ${span(s.raw.points)}` }));
     }
+    for (const change of doc.display.supportChanges ?? []) inputs.append(el('li', { text: change }));
     inputs.hidden = inputs.children.length === 0;
 
     warnings.replaceChildren(...(doc.warnings ?? []).map(text => el('li', { text })));

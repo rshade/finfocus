@@ -272,6 +272,7 @@ func totalsPayload(t engine.OverviewTotals, ready bool) OverviewTotalsPayload {
 		return OverviewTotalsPayload{
 			OverviewTotals:    t,
 			UnavailableReason: "Totals unavailable: resources use different currencies.",
+			Notes:             t.SupportNotes,
 		}
 	}
 	if !ready {

@@ -230,6 +230,7 @@ func (t *OverviewTotals) Display() OverviewTotalsDisplay {
 			return d
 		}
 	}
+	d.Notes = append(d.Notes, t.SupportNotes...)
 	d.Notes = appendCoverageNote(d.Notes, "Actual MTD", t.ActualCoverage)
 	d.Notes = appendCoverageNote(d.Notes, "Projected", t.ProjectedCoverage)
 	return d

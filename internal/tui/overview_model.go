@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"charm.land/lipgloss/v2"
+
 	"charm.land/bubbles/v2/table"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -276,23 +278,21 @@ func (m OverviewModel) WebRequested() bool {
 	return m.webRequested
 }
 
-// resourceColumnWidth returns the computed width for the Resource column.
-func (m *OverviewModel) resourceColumnWidth() int {
-	resourceWidth, _ := m.variableColumnWidths()
-	return resourceWidth
-}
-
-// typeColumnWidth returns the computed width for the Type column.
-func (m *OverviewModel) typeColumnWidth() int {
-	_, typeWidth := m.variableColumnWidths()
-	return typeWidth
-}
-
-// variableColumnWidths calculates widths for Resource and Type using the
-// available table width budget after fixed columns and cell padding.
-func (m *OverviewModel) variableColumnWidths() (int, int) {
+// overviewColumnWidths reserves the optional Support cell and its padding
+// before Resource and Type share the remaining terminal width.
+func (m *OverviewModel) overviewColumnWidths() (int, int, int) {
 	available := m.width - borderPadding - tablePaddingForColumns(overviewColumnCount) -
 		fixedOverviewColumnsTotal - m.spotColumnExtra()
+	supportWidth := m.supportColumnWidth(available)
+	if supportWidth > 0 {
+		available -= supportWidth + defaultCellPadding
+	}
+	resourceWidth, typeWidth := m.variableColumnWidths(available)
+	return resourceWidth, typeWidth, supportWidth
+}
+
+// variableColumnWidths divides the remaining content space between Resource and Type.
+func (m *OverviewModel) variableColumnWidths(available int) (int, int) {
 	if available <= 0 {
 		return minCompactColWidth, minCompactColWidth
 	}
@@ -903,7 +903,7 @@ func (m *OverviewModel) entryResourceName(entry overviewDisplayEntry) string {
 // expansion marker (▸/▾) to cluster rows and the ↳ indent to child rows.
 func (m *OverviewModel) overviewTableRow(entry overviewDisplayEntry, resourceWidth int) table.Row {
 	row := entry.row
-	return table.Row{
+	cells := table.Row{
 		engine.TruncateOverviewResource(m.entryResourceName(entry), resourceWidth),
 		row.Type,
 		row.StatusDisplay,
@@ -914,6 +914,7 @@ func (m *OverviewModel) overviewTableRow(entry overviewDisplayEntry, resourceWid
 		row.RecsDisplay,
 		formatOverviewWarnCell(row.Warnings),
 	}
+	return cells
 }
 
 // spotListSuffix marks a spot row in the Projected cell. The list shows the
@@ -940,14 +941,37 @@ func (m *OverviewModel) spotColumnExtra() int {
 	return 0
 }
 
+const (
+	supportTitle    = "Support"
+	maxSupportWidth = 40
+)
+
+// supportColumnWidth leaves room for the resource identity columns. When
+// the header cannot fit, the resource detail still shows the complete label.
+func (m *OverviewModel) supportColumnWidth(available int) int {
+	budget := min(maxSupportWidth, available-defaultCellPadding-len(columnTitleResource)-len(columnTitleType))
+	if budget < len(supportTitle) {
+		return 0
+	}
+	width := 0
+	for i := range m.allRows {
+		if label := m.allRows[i].SupportDisplay; label != "" {
+			width = max(width, len(supportTitle), lipgloss.Width(label))
+			if width >= budget {
+				return budget
+			}
+		}
+	}
+	return width
+}
+
 // buildOverviewTable creates a new table model with current configuration.
 func (m *OverviewModel) buildOverviewTable() table.Model {
 	projectedHeader := "Projected"
 	if m.isStateOnly && !m.previewLoaded {
 		projectedHeader = "Projected*"
 	}
-	resourceWidth := m.resourceColumnWidth()
-	typeWidth := m.typeColumnWidth()
+	resourceWidth, typeWidth, supportWidth := m.overviewColumnWidths()
 	columns := []table.Column{
 		{Title: columnTitleResource, Width: resourceWidth},
 		{Title: columnTitleType, Width: typeWidth},
@@ -960,6 +984,9 @@ func (m *OverviewModel) buildOverviewTable() table.Model {
 		{Title: "Warn", Width: colWidthWarn},
 	}
 
+	if supportWidth > 0 {
+		columns = append(columns, table.Column{Title: supportTitle, Width: supportWidth})
+	}
 	entries := m.displayEntries()
 	rows := make([]table.Row, len(entries))
 	m.displayToRows = make([]int, len(entries))
@@ -967,6 +994,13 @@ func (m *OverviewModel) buildOverviewTable() table.Model {
 	for i, entry := range entries {
 		m.displayToRows[i] = entry.rowsIdx
 		rows[i] = m.overviewTableRow(entry, resourceWidth)
+		if supportWidth > 0 {
+			cell := entry.row.SupportDisplay
+			if cell == "" {
+				cell = "-"
+			}
+			rows[i] = append(rows[i], cell)
+		}
 	}
 
 	availableHeight := max(m.height-summaryHeight-1-m.sourceWarningRows(), minHeight)

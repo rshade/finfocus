@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rshade/finfocus/internal/support"
+
 	"github.com/rshade/finfocus-spec/sdk/go/pricing"
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 
@@ -72,12 +74,13 @@ var (
 
 // Resource is one priced resource to project.
 type Resource struct {
-	ID         string
-	Provider   string
-	Monthly    float64
-	Currency   string
-	GrowthType string
-	GrowthRate *float64
+	SupportLifecycle *support.Lifecycle
+	ID               string
+	Provider         string
+	Monthly          float64
+	Currency         string
+	GrowthType       string
+	GrowthRate       *float64
 }
 
 // Point is the cost at one UTC month start.
@@ -95,11 +98,13 @@ type Series struct {
 // Projection is the forecast for a set of resources, or for spend history
 // when Model is ModelARIMA. The statistical fields are empty for growth.
 type Projection struct {
-	Currency   string   `json:"currency"`
-	Months     int      `json:"months"`
-	Forecast   Series   `json:"forecast"`
-	ByProvider []Series `json:"byProvider,omitempty"`
-	Warnings   []string `json:"warnings,omitempty"`
+	SupportChanges    []support.Change    `json:"supportChanges,omitempty"`
+	SupportLifecycles []ResourceLifecycle `json:"supportLifecycles,omitempty"`
+	Currency          string              `json:"currency"`
+	Months            int                 `json:"months"`
+	Forecast          Series              `json:"forecast"`
+	ByProvider        []Series            `json:"byProvider,omitempty"`
+	Warnings          []string            `json:"warnings,omitempty"`
 
 	Model      string  `json:"model,omitempty"`
 	ModelOrder string  `json:"modelOrder,omitempty"`
@@ -130,9 +135,22 @@ func Project(resources []Resource, months int, start time.Time) (Projection, err
 	totals := make([]float64, points)
 	byProvider := map[string][]float64{}
 	var warnings []string
+	var records []ResourceLifecycle
+	var changes []support.Change
 	for _, resource := range priced {
 		values, resourceWarnings := projectResource(resource, points)
 		warnings = append(warnings, resourceWarnings...)
+		if resource.SupportLifecycle != nil {
+			records = append(
+				records,
+				ResourceLifecycle{ResourceID: resource.ID, SupportLifecycle: resource.SupportLifecycle},
+			)
+			events, adjusted := resource.supportSeries(resource.ID, start, stamp(origin, values))
+			changes = append(changes, events...)
+			for i, p := range adjusted {
+				values[i] = p.Value
+			}
+		}
 		provider := providerName(resource.Provider)
 		series := byProvider[provider]
 		if series == nil {
@@ -146,7 +164,9 @@ func Project(resources []Resource, months int, start time.Time) (Projection, err
 	}
 	sort.Strings(warnings)
 
+	orderSupport(changes, records)
 	out := Projection{
+		SupportChanges: changes, SupportLifecycles: records,
 		Currency: currency,
 		Months:   months,
 		Forecast: Series{Name: SeriesForecast, Points: stamp(origin, totals)},

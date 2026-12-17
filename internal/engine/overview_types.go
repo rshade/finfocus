@@ -7,6 +7,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/rshade/finfocus/internal/support"
+
 	"github.com/rshade/finfocus/internal/sourcepos"
 )
 
@@ -211,9 +213,10 @@ func (a *ActualCostData) Validate() error {
 
 // ProjectedCostData holds projected monthly cost information for a resource.
 type ProjectedCostData struct {
-	MonthlyCost float64            `json:"monthlyCost"`
-	Currency    string             `json:"currency"`
-	Breakdown   map[string]float64 `json:"breakdown,omitempty" datakey:"true"`
+	SupportLifecycle *support.Lifecycle `json:"supportLifecycle,omitempty"`
+	MonthlyCost      float64            `json:"monthlyCost"`
+	Currency         string             `json:"currency"`
+	Breakdown        map[string]float64 `json:"breakdown,omitempty"        datakey:"true"`
 	// PricingCategory and SpotInterruptionRisk are the plugin's values from
 	// CostResult, with the same meaning. OverviewRowResult.SpotDisplay is the
 	// label every renderer shows.

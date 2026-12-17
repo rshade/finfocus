@@ -434,6 +434,11 @@ func renderResourceDetails(w io.Writer, aggregated *AggregatedResults, opts Cost
 	fmt.Fprintf(w, "RESOURCE DETAILS\n")
 	fmt.Fprintf(w, "================\n")
 	headers, separators := projectedDetailHeaders(opts.Trends != nil)
+	support := newSupportTable(aggregated.Resources)
+	if support.present {
+		headers = append(headers, "Support")
+		separators = append(separators, "-------")
+	}
 	fmt.Fprintln(w, strings.Join(headers, "\t"))
 	fmt.Fprintln(w, strings.Join(separators, "\t"))
 
@@ -446,10 +451,16 @@ func renderResourceDetails(w io.Writer, aggregated *AggregatedResults, opts Cost
 		notes := formatResourceNotes(result)
 		recs := FormatRecommendationCount(len(result.Recommendations))
 		columns := projectedDetailColumns(result, resource, notes, recs, opts)
+		if support.present {
+			columns = append(columns, support.cell(&result, firstCurrency(&result)))
+		}
 		fmt.Fprintln(w, strings.Join(columns, "\t"))
 		if opts.ShowBreakdown {
 			writeBreakdownSubrows(w, result.Breakdown, len(columns), monthlyCostColumn)
 		}
+	}
+	for _, note := range support.summary.Notes() {
+		fmt.Fprintln(w, note)
 	}
 }
 

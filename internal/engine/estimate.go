@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/rshade/finfocus/internal/support"
+
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -330,11 +332,12 @@ func estimateResponseToCostResult(resp *pbc.EstimateCostResponse, resource *Reso
 	hourly := monthly / hoursPerMonth
 
 	result := &CostResult{
-		ResourceType: resource.Type,
-		ResourceID:   resource.ID,
-		Currency:     currency,
-		Monthly:      monthly,
-		Hourly:       hourly,
+		ResourceType:     resource.Type,
+		ResourceID:       resource.ID,
+		Currency:         currency,
+		Monthly:          monthly,
+		SupportLifecycle: support.FromProto(resp.GetSupportLifecycle()),
+		Hourly:           hourly,
 
 		PricingCategory:      PricingCategory(proto.PricingCategoryLabel(resp.GetPricingCategory())),
 		SpotInterruptionRisk: proto.SpotRisk(resp.GetPricingCategory(), resp.GetSpotInterruptionRiskScore()),

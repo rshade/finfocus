@@ -678,6 +678,11 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
+.overview-table td.col-support {
+  min-width: 12rem;
+  white-space: normal;
+}
+
 .col-warn {
   color: var(--warn);
 }

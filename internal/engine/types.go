@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/rshade/finfocus/internal/sourcepos"
+	"github.com/rshade/finfocus/internal/support"
 	"github.com/rshade/finfocus/internal/spec"
 )
 
@@ -543,6 +544,7 @@ const (
 
 // CostResult contains the calculated cost information for a single resource.
 type CostResult struct {
+	SupportLifecycle *support.Lifecycle `json:"supportLifecycle,omitempty"`
 	// HistoryImport reports incomplete opted-in identity imports.
 	HistoryImport  *HistoryImportStatus            `json:"historyImport,omitempty"`
 	ResourceType   string                          `json:"resourceType"`
