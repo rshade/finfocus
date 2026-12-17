@@ -94,3 +94,30 @@ func TestFinfocusPluginDevSkillArchive(t *testing.T) {
 	}
 	assert.Len(t, packedFiles, len(sources), "the archive holds exactly SKILL.md and references/")
 }
+
+// TestFinfocusPluginDevSkillPlanningCitesLiveCommands keeps the planning
+// guidance tied to the scaffold: it names the four checks that define done,
+// and every make target it cites exists in the generated Makefile.
+func TestFinfocusPluginDevSkillPlanningCitesLiveCommands(t *testing.T) {
+	t.Parallel()
+
+	skill := readPluginDevSkill(t, "SKILL.md")
+	start := strings.Index(skill, "## Planning and verification")
+	require.GreaterOrEqual(t, start, 0, "the skill has no Planning and verification section")
+	section := skill[start:]
+	if end := strings.Index(section[1:], "\n## "); end >= 0 {
+		section = section[:end+1]
+	}
+
+	for _, target := range []string{"build", "test", "lint", "security"} {
+		assert.Contains(t, section, "`make "+target+"`")
+	}
+
+	cited := regexp.MustCompile("`make ([a-z-]+)`").FindAllStringSubmatch(section, -1)
+	require.NotEmpty(t, cited)
+	makefile := renderMakefile("example", false)
+	for _, match := range cited {
+		assert.Regexp(t, "(?m)^"+regexp.QuoteMeta(match[1])+":", makefile,
+			"make %s is cited by the skill but the scaffold Makefile has no such target", match[1])
+	}
+}
