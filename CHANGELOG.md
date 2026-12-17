@@ -5,6 +5,53 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.16](https://github.com/rshade/finfocus/compare/v0.5.15...v0.5.16) (2026-12-17)
+
+
+### Added
+
+* **anomalies:** show plugin-reported anomalies in cost anomalies ([#2537](https://github.com/rshade/finfocus/issues/2537)) ([1c0f098](https://github.com/rshade/finfocus/commit/1c0f0983ef140fb3fbd6ef2f5a20624cdd2ce59c)), refs [#2379](https://github.com/rshade/finfocus/issues/2379)
+* **engine:** include before-side sustainability in projected diff JSON ([#2516](https://github.com/rshade/finfocus/issues/2516)) ([136983e](https://github.com/rshade/finfocus/commit/136983e53048fbf9d2d667e00ad574513b544d2c))
+* **engine:** project an unchanged resource from its bill, not list price ([#2539](https://github.com/rshade/finfocus/issues/2539)) ([0286923](https://github.com/rshade/finfocus/commit/02869233d7e7087a6a651adca1b2fca3d6e4ed49))
+* **ingest:** keep cloud id and ARN on Pulumi plan rows ([#2528](https://github.com/rshade/finfocus/issues/2528)) ([5e55af8](https://github.com/rshade/finfocus/commit/5e55af858b6a5dd4d374906b32b182f0fe5060b2))
+* **lifecycle:** show support-lifecycle price jumps ([#2540](https://github.com/rshade/finfocus/issues/2540)) ([6529a54](https://github.com/rshade/finfocus/commit/6529a54648302a1432bb5516f59e43283e5af5eb))
+* **overview:** say why a resource has no projected price ([#2532](https://github.com/rshade/finfocus/issues/2532)) ([e370940](https://github.com/rshade/finfocus/commit/e370940d90b444f381503f1e184737e7eb3afc06)), refs [#2453](https://github.com/rshade/finfocus/issues/2453)
+* **recommendations:** locate recommendations and ship an implement playbook ([#2530](https://github.com/rshade/finfocus/issues/2530)) ([158e670](https://github.com/rshade/finfocus/commit/158e6707c079203dd7acca00684e0de82140b02b))
+* **tui:** align TUI and web UI colours with the FinFocus brand palette ([#2504](https://github.com/rshade/finfocus/issues/2504)) ([30c158e](https://github.com/rshade/finfocus/commit/30c158e33359117418aee1bc53a18e8c9ce6c4dc))
+* **webui:** group the Overview budget health panel by scope kind ([#2524](https://github.com/rshade/finfocus/issues/2524)) ([ddfb4d8](https://github.com/rshade/finfocus/commit/ddfb4d83ed1d6287142ae14fdbac7f900c49c954))
+* **webui:** make the unpriced link easier to find and return to ([#2542](https://github.com/rshade/finfocus/issues/2542)) ([4953e75](https://github.com/rshade/finfocus/commit/4953e756b61fd4aad60bde8b8ca59fe884bc786a)), refs [#2533](https://github.com/rshade/finfocus/issues/2533)
+* **webui:** name the active stack once, in the selected tab ([#2515](https://github.com/rshade/finfocus/issues/2515)) ([77c8557](https://github.com/rshade/finfocus/commit/77c8557da599a30bc7a7da0225ba92b1af819c04))
+* **webui:** polish the vendor anomalies layout in the Anomalies view ([#2546](https://github.com/rshade/finfocus/issues/2546)) ([cddf31d](https://github.com/rshade/finfocus/commit/cddf31d12c5cfeed8f4f0c9f22257b591a071b00)), refs [#2538](https://github.com/rshade/finfocus/issues/2538)
+* **webui:** show support transitions in detail and their own forecast section ([#2544](https://github.com/rshade/finfocus/issues/2544)) ([33b6a73](https://github.com/rshade/finfocus/commit/33b6a739ab31bede4e25d43bc86ba2f4b6408576))
+
+
+### Fixed
+
+* **budgets:** ask plugins for budget status ([#2499](https://github.com/rshade/finfocus/issues/2499)) ([94dd1cd](https://github.com/rshade/finfocus/commit/94dd1cd20d0a65735502c26e42202af4397e9fee))
+* **engine:** read aws-native list tags in budgets, filters and history ([#2525](https://github.com/rshade/finfocus/issues/2525)) ([e790001](https://github.com/rshade/finfocus/commit/e790001c9b3f73814d1ae158c8382c19105b8384))
+* **overview:** keep unpriced reasons complete and consistent ([#2534](https://github.com/rshade/finfocus/issues/2534)) ([658a93d](https://github.com/rshade/finfocus/commit/658a93d3201fe89a5365ee22b1836c7f3e160bdb))
+* **recommendations:** drop Pulumi's unknown placeholder from target tags ([#2500](https://github.com/rshade/finfocus/issues/2500)) ([6da9157](https://github.com/rshade/finfocus/commit/6da9157f7ebb12d8e17ddd03ec91b9f5860f815d))
+* **webui:** wait for stack data before failing a forecast ([#2518](https://github.com/rshade/finfocus/issues/2518)) ([73cfbe5](https://github.com/rshade/finfocus/commit/73cfbe559c6996738bba210f5e73107ae1f448ad))
+
+
+### Dependencies
+
+* bump finfocus-spec to v0.8.1 ([#2531](https://github.com/rshade/finfocus/issues/2531)) ([2760458](https://github.com/rshade/finfocus/commit/2760458cc5bb974c83943749ce680d4c30369282))
+* bump finfocus-spec to v0.8.2 ([#2541](https://github.com/rshade/finfocus/issues/2541)) ([9f2194f](https://github.com/rshade/finfocus/commit/9f2194fdd15c3cd84118a87f5fb604295802ff3b))
+* update go dependencies ([#2488](https://github.com/rshade/finfocus/issues/2488)) ([a3bebe2](https://github.com/rshade/finfocus/commit/a3bebe2d31ef8424e47ff0cb306dbe48c3a3b68b))
+* update go dependencies ([#2493](https://github.com/rshade/finfocus/issues/2493)) ([e895b6f](https://github.com/rshade/finfocus/commit/e895b6f2ef07023e1ce0726642ecbe62f116b60a))
+* update module github.com/bits-and-blooms/bitset to v1.30.0 ([#2495](https://github.com/rshade/finfocus/issues/2495)) ([594b78e](https://github.com/rshade/finfocus/commit/594b78e65f0720672799b2e442d62a248369c767))
+
+
+### Documentation
+
+* **carbon:** record the carbon plugin's purpose and gaps ([#2514](https://github.com/rshade/finfocus/issues/2514)) ([8bcbfaf](https://github.com/rshade/finfocus/commit/8bcbfaf90e974a13e9c60ef50b523262b28f12c4))
+* **mcp:** list all 25 tools and add setup for more MCP clients ([#2517](https://github.com/rshade/finfocus/issues/2517)) ([8285fb1](https://github.com/rshade/finfocus/commit/8285fb160c2a1049a69ce7c149fd3c5406455072))
+* **mcp:** map forecast_costs to cost forecast and correct the confirmation note ([#2523](https://github.com/rshade/finfocus/issues/2523)) ([4e4dcca](https://github.com/rshade/finfocus/commit/4e4dccaf5988049c9ee25c1cb45741b87ef2d2f7))
+* **roadmap:** replace cost-policy linting with policy results next to cost ([#2507](https://github.com/rshade/finfocus/issues/2507)) ([f8e9938](https://github.com/rshade/finfocus/commit/f8e99381e1d72d62efaca7ab11a323cbe704ee52))
+* **skills:** add an OpenSpec config template to finfocus-plugin-dev ([#2545](https://github.com/rshade/finfocus/issues/2545)) ([d764751](https://github.com/rshade/finfocus/commit/d7647516f611d9cfb97e1a8d36ac3eacbf0d6a83))
+* **skills:** add planning and verification rules to finfocus-plugin-dev ([#2543](https://github.com/rshade/finfocus/issues/2543)) ([13947b4](https://github.com/rshade/finfocus/commit/13947b43b077e9823456cd325c5568ec32b520cf))
+
 ## [0.5.15](https://github.com/rshade/finfocus/compare/v0.5.14...v0.5.15) (2026-12-09)
 
 
