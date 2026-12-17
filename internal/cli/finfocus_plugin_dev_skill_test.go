@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
 	"github.com/rshade/finfocus/internal/conformance"
 )
@@ -120,4 +121,35 @@ func TestFinfocusPluginDevSkillPlanningCitesLiveCommands(t *testing.T) {
 		assert.Regexp(t, "(?m)^"+regexp.QuoteMeta(match[1])+":", makefile,
 			"make %s is cited by the skill but the scaffold Makefile has no such target", match[1])
 	}
+}
+
+// TestFinfocusPluginDevSkillOpenSpecTemplateParses keeps the openspec/config.yaml
+// template usable: OpenSpec drops an artifact's whole rule list when an entry
+// is not a string, which is what an unquoted "Tested by: ..." entry becomes.
+func TestFinfocusPluginDevSkillOpenSpecTemplateParses(t *testing.T) {
+	t.Parallel()
+
+	assert.Contains(t, readPluginDevSkill(t, "SKILL.md"), "references/openspec-config.md")
+
+	doc := readPluginDevSkill(t, "references/openspec-config.md")
+	block := regexp.MustCompile("(?s)```yaml\n(.*?)```").FindStringSubmatch(doc)
+	require.NotNil(t, block, "the template has no yaml block")
+
+	var cfg struct {
+		Schema     string              `yaml:"schema"`
+		Rules      map[string][]string `yaml:"rules"`
+		Operations map[string]struct {
+			Guidance []string `yaml:"guidance"`
+		} `yaml:"operations"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(block[1]), &cfg), "every rule and guidance entry must be a string")
+	assert.Equal(t, "spec-driven", cfg.Schema)
+	for _, artifact := range []string{"proposal", "specs", "design", "tasks"} {
+		assert.NotEmpty(t, cfg.Rules[artifact], "rules.%s is empty", artifact)
+	}
+	for _, op := range []string{"apply", "archive"} {
+		assert.NotEmpty(t, cfg.Operations[op].Guidance, "operations.%s.guidance is empty", op)
+	}
+	assert.Contains(t, strings.Join(cfg.Rules["specs"], "\n"), "Tested by: TestA, TestB")
+	assert.Contains(t, strings.Join(cfg.Rules["tasks"], "\n"), "make security")
 }
