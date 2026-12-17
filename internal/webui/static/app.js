@@ -913,6 +913,7 @@ async function switchStack(name, version) {
 }
 
 let activeView = null;
+let currentRoute = null;
 let routeVersion = 0;
 let focusGains = 0;
 document.addEventListener('focusin', () => {
@@ -934,6 +935,18 @@ function focusHeading(focusGainsAtStart) {
     heading.setAttribute('tabindex', '-1');
     heading.focus();
   }
+}
+
+function focusRoute(focusGainsAtStart, mounted) {
+  if (focusGains !== focusGainsAtStart || stackTabHasFocus()) return;
+  if (viewContainer.querySelector('dialog[open]')) return;
+  const target = mounted?.focusTarget?.() ?? null;
+  if (target) {
+    target.scrollIntoView?.({ block: 'center' });
+    target.focus();
+    return;
+  }
+  focusHeading(focusGainsAtStart);
 }
 
 // showViewError announces through the persistent #view-announcer region, which
@@ -966,6 +979,9 @@ async function renderRoute() {
   updateNav(PARENT_ROUTES[name] ?? name);
   if (!stackState.multi) updateSingleStack();
   announcer.textContent = '';
+
+  const fromRoute = currentRoute;
+  currentRoute = stackState.held ? null : { stack: route.stack, view: name };
 
   if (activeView && typeof activeView.unmount === 'function') {
     try {
@@ -1017,7 +1033,12 @@ async function renderRoute() {
     viewContainer.replaceChildren(routeContainer);
   }
   try {
-    const mounted = (await mod.mount(routeContainer, ctx)) ?? null;
+    const returnTo =
+      fromRoute?.view === 'unpriced' && fromRoute.stack === route.stack && name === 'overview'
+        ? 'unpriced'
+        : null;
+    const routeCtx = returnTo ? { ...ctx, returnTo } : ctx;
+    const mounted = (await mod.mount(routeContainer, routeCtx)) ?? null;
     if (version !== routeVersion) {
       mounted?.unmount?.();
       return;
@@ -1030,7 +1051,7 @@ async function renderRoute() {
     return;
   }
 
-  focusHeading(focusGainsAtStart);
+  focusRoute(focusGainsAtStart, activeView);
 }
 
 readStackList();

@@ -173,6 +173,9 @@ export function mount(container, ctx) {
   let queryTimer = null;
   let budgetVersion = 0;
   let budgetScopesOpen = false;
+  let pendingUnpricedFocus = false;
+  let unpricedHref = '';
+  let unpricedText = '';
 
   const state = {
     phases: new Map(), // phase number -> { name, status }
@@ -309,10 +312,12 @@ export function mount(container, ctx) {
   );
   const tableWrap = el('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Scrollable resource cost table' }, table);
 
-  const totalsBar = el('p', { class: 'totals-bar' });
-  totalsBar.hidden = true;
-  const unpricedLink = el('p', { class: 'unpriced-link' });
+  const totalsContent = el('div', { class: 'totals-content' });
+  const unpricedAnchor = el('a', { class: 'unpriced-anchor' });
+  const unpricedLink = el('p', { class: 'unpriced-link' }, unpricedAnchor);
   unpricedLink.hidden = true;
+  const totalsBar = el('div', { class: 'totals-bar' }, totalsContent, unpricedLink);
+  totalsBar.hidden = true;
 
   const prevButton = el('button', { type: 'button', class: 'pager-button', text: 'Previous' });
   const nextButton = el('button', { type: 'button', class: 'pager-button', text: 'Next' });
@@ -351,7 +356,6 @@ export function mount(container, ctx) {
       tableWrap,
       pager,
       budgetFooter,
-      unpricedLink,
       detailPanel,
       passphraseDialog.dialog,
       pushDialog.dialog,
@@ -388,48 +392,77 @@ export function mount(container, ctx) {
     const text = pick(state.totals, 'unpricedLink');
     unpricedLink.hidden = !text;
     if (!text) {
-      unpricedLink.replaceChildren();
+      if (unpricedText !== '') {
+        unpricedText = '';
+        unpricedAnchor.textContent = '';
+      }
+      if (unpricedHref !== '') {
+        unpricedHref = '';
+        unpricedAnchor.removeAttribute('href');
+      }
+      if (state.ready) pendingUnpricedFocus = false;
       return;
     }
     const hash = globalThis.location?.hash ?? '';
     const href = hash.startsWith('#/s/') ? hash.replace(/[^/]*$/, 'unpriced') : '#/unpriced';
-    unpricedLink.replaceChildren(el('a', { href, text: String(text) }));
+    const label = String(text);
+    if (unpricedHref !== href) {
+      unpricedHref = href;
+      unpricedAnchor.setAttribute('href', href);
+    }
+    if (unpricedText !== label) {
+      unpricedText = label;
+      unpricedAnchor.textContent = label;
+    }
+    if (pendingUnpricedFocus) {
+      pendingUnpricedFocus = false;
+      const active = document.activeElement;
+      const untouched = active === heading || active === document.body || active === null;
+      if (untouched && !passphraseDialog.isOpen && !pushDialog.isOpen && unpricedAnchor.isConnected) {
+        unpricedAnchor.scrollIntoView?.({ block: 'center' });
+        unpricedAnchor.focus();
+      }
+    }
   }
 
   function renderTotals() {
-    renderUnpricedLink();
     if (!state.totals) {
+      totalsContent.replaceChildren();
+      totalsContent.hidden = true;
       totalsBar.hidden = true;
+      renderUnpricedLink();
       return;
     }
     const t = state.totals;
     const noteNodes = (Array.isArray(t.notes) ? t.notes : []).map(note => el('span', { class: 'totals-note', text: String(note) }));
     if (t.mixedCurrencies) {
-      totalsBar.replaceChildren(el('p', { role: 'status', text: t.unavailableReason }), ...noteNodes);
-      totalsBar.hidden = false;
-      return;
-    }
-    const display = (key) => pick(t, `${key}Display`);
-    // Values are server-computed and serialized; rendered verbatim, no
-    // rounding or reformatting (FR-011b).
-    const parts = [
-      ['Total actual MTD', display('totalActual')],
-      ['Projected', display('totalProjected')],
-      ['Delta', display('totalDelta')],
-      ['Potential savings', display('totalSavings')],
-      ['Spot exposure', pick(pick(t, 'spot'), 'display')],
-    ];
-    totalsBar.replaceChildren(
-      ...parts
+      totalsContent.replaceChildren(el('p', { role: 'status', text: t.unavailableReason }), ...noteNodes);
+      totalsContent.hidden = false;
+    } else {
+      const display = (key) => pick(t, `${key}Display`);
+      // Values are server-computed and serialized; rendered verbatim, no
+      // rounding or reformatting (FR-011b).
+      const parts = [
+        ['Total actual MTD', display('totalActual')],
+        ['Projected', display('totalProjected')],
+        ['Delta', display('totalDelta')],
+        ['Potential savings', display('totalSavings')],
+        ['Spot exposure', pick(pick(t, 'spot'), 'display')],
+      ];
+      const items = parts
         .filter(([, value]) => value !== undefined)
         .map(([label, value]) =>
           el('span', { class: 'totals-item' },
             el('span', { class: 'totals-label', text: `${label}: ` }),
             el('span', { class: 'totals-value', text: String(value) })),
-        ),
-      ...noteNodes,
-    );
-    totalsBar.hidden = false;
+        );
+      totalsContent.replaceChildren(...items, ...noteNodes);
+      totalsContent.hidden = items.length === 0 && noteNodes.length === 0;
+    }
+    // Reveal totalsBar before renderUnpricedLink() may focus unpricedAnchor.
+    unpricedLink.hidden = !pick(t, 'unpricedLink');
+    totalsBar.hidden = totalsContent.hidden && unpricedLink.hidden;
+    renderUnpricedLink();
   }
 
   function warnText(row) {
@@ -1568,6 +1601,15 @@ export function mount(container, ctx) {
   }
   unsubs.push(() => document.removeEventListener('keydown', onEscape));
 
+  function onFocusIn(event) {
+    if (!pendingUnpricedFocus) return;
+    if (event.target !== heading && event.target !== unpricedAnchor) {
+      pendingUnpricedFocus = false;
+    }
+  }
+  document.addEventListener('focusin', onFocusIn);
+  unsubs.push(() => document.removeEventListener('focusin', onFocusIn));
+
   renderPhases();
   renderTable();
   renderPager();
@@ -1591,7 +1633,17 @@ export function mount(container, ctx) {
   }
 
   return {
+    focusTarget() {
+      if (ctx.returnTo !== 'unpriced') return null;
+      if (!unpricedLink.hidden && unpricedAnchor.isConnected) {
+        pendingUnpricedFocus = false;
+        return unpricedAnchor;
+      }
+      if (!state.ready) pendingUnpricedFocus = true;
+      return null;
+    },
     unmount() {
+      pendingUnpricedFocus = false;
       for (const unsub of unsubs) unsub();
       clearTimeout(filterTimer);
       clearTimeout(queryTimer);

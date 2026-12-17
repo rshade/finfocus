@@ -1690,3 +1690,132 @@ func mustText(t *testing.T, page playwright.Page, selector string) string {
 	require.NoError(t, err)
 	return text
 }
+
+//nolint:paralleltest // Browser and performance acceptance run sequentially for deterministic timing.
+func TestWebUIUnpricedLinkAndReturn(t *testing.T) {
+	f := newWebFixture(t)
+	browser := webBrowser(t)
+
+	steps := make([]map[string]any, 0, 15)
+	for i := 1; i <= 15; i++ {
+		steps = append(steps, map[string]any{
+			"op":  "create",
+			"urn": fmt.Sprintf("urn:pulumi:dev::test::aws:ec2/instance:Instance::web-%02d", i),
+			"newState": map[string]any{
+				"type":   "aws:ec2/instance:Instance",
+				"inputs": map[string]any{"instanceType": "t3.micro", "region": "us-east-1"},
+			},
+		})
+	}
+	data, err := json.Marshal(map[string]any{"steps": steps})
+	require.NoError(t, err)
+	plan := filepath.Join(t.TempDir(), "unpriced-15.json")
+	require.NoError(t, os.WriteFile(plan, data, 0o600))
+
+	s := f.start(t, plan, false, "WEB_NO_PLUGINS=true", "WEB_BUDGET=100")
+
+	for _, scheme := range []*playwright.ColorScheme{playwright.ColorSchemeLight, playwright.ColorSchemeDark} {
+		t.Run(string(*scheme), func(t *testing.T) {
+			page := webPage(t, browser, s, scheme)
+			for _, vp := range []struct {
+				name          string
+				width, height int
+			}{
+				{name: "desktop", width: 1280, height: 800},
+				{name: "narrow", width: 375, height: 667},
+			} {
+				t.Run(vp.name, func(t *testing.T) {
+					require.NoError(t, page.SetViewportSize(vp.width, vp.height))
+					_, navErr := page.Evaluate(`() => { if (location.hash !== '#/overview') location.hash = '#/overview'; }`)
+					require.NoError(t, navErr)
+					webWait(
+						t,
+						page,
+						`() => document.querySelector('.phase-checklist')?.hidden === true && `+
+							`document.querySelector('.totals-bar .unpriced-link a') !== null && `+
+							`document.querySelectorAll('.overview-table tbody tr').length > 0`,
+					)
+
+					pos, evalErr := page.Evaluate(`() => {
+						const link = document.querySelector('.totals-bar .unpriced-link a').getBoundingClientRect();
+						const table = document.querySelector('.table-wrap').getBoundingClientRect();
+						return {
+							linkBottom: link.bottom,
+							tableTop: table.top,
+							overflowX: document.documentElement.scrollWidth > window.innerWidth,
+						};
+					}`)
+					require.NoError(t, evalErr)
+					posMap := pos.(map[string]any)
+					assert.LessOrEqual(t, posMap["linkBottom"].(float64), posMap["tableTop"].(float64),
+						"unpriced link must sit in the totals bar above the table")
+					assert.Equal(t, false, posMap["overflowX"], "overview must not overflow horizontally")
+
+					issues, contrastErr := page.Evaluate(webContrastScript)
+					require.NoError(t, contrastErr)
+					assert.Empty(t, issues, "overview contrast")
+
+					webTab(t, page, ".totals-bar .unpriced-link a")
+					require.NoError(t, page.Keyboard().Press("Enter"))
+					webWait(
+						t,
+						page,
+						`() => location.hash === '#/unpriced' && `+
+							`document.querySelectorAll('.unpriced-table tbody tr').length === 15`,
+					)
+					currentNav, navCheckErr := page.Evaluate(
+						`() => document.querySelector('.app-header a[data-route="overview"]')?.getAttribute('aria-current')`,
+					)
+					require.NoError(t, navCheckErr)
+					assert.Equal(t, "page", currentNav, "Overview nav link stays current on #/unpriced")
+
+					overflowUnpriced, ovErr := page.Evaluate(
+						`() => document.documentElement.scrollWidth > window.innerWidth`,
+					)
+					require.NoError(t, ovErr)
+					assert.Equal(t, false, overflowUnpriced, "unpriced page must not overflow horizontally")
+
+					issues, contrastErr = page.Evaluate(webContrastScript)
+					require.NoError(t, contrastErr)
+					assert.Empty(t, issues, "unpriced page contrast")
+
+					assertReturnedToUnpricedLink := func(via string) {
+						webWait(
+							t,
+							page,
+							`() => location.hash === '#/overview' && `+
+								`document.querySelectorAll('.overview-table tbody tr').length > 0 && `+
+								`document.activeElement?.matches('.totals-bar .unpriced-link a')`,
+						)
+						inView, viewErr := page.Evaluate(`() => {
+							const r = document.querySelector('.totals-bar .unpriced-link a').getBoundingClientRect();
+							return r.top >= 0 && r.bottom <= window.innerHeight;
+						}`)
+						require.NoError(t, viewErr)
+						assert.Equal(t, true, inView, "returning via %s leaves unpriced link visible in viewport", via)
+					}
+
+					webTab(t, page, ".unpriced-back a")
+					require.NoError(t, page.Keyboard().Press("Enter"))
+					assertReturnedToUnpricedLink("Back to Overview")
+
+					issues, contrastErr = page.Evaluate(webContrastScript)
+					require.NoError(t, contrastErr)
+					assert.Empty(t, issues, "focused unpriced link contrast after Back to Overview")
+
+					require.NoError(t, page.Keyboard().Press("Enter"))
+					webWait(
+						t,
+						page,
+						`() => location.hash === '#/unpriced' && `+
+							`document.querySelector('#view h2')?.textContent === 'Unpriced resources' && `+
+							`document.querySelectorAll('.unpriced-table tbody tr').length === 15`,
+					)
+					_, backErr := page.GoBack()
+					require.NoError(t, backErr)
+					assertReturnedToUnpricedLink("browser back")
+				})
+			}
+		})
+	}
+}

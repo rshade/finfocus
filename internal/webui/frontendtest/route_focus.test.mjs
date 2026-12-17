@@ -110,9 +110,9 @@ async function setup({ stacks } = {}) {
         ['mount', 'probeLogs'],
         function () {
           this.setExport('probeLogs', () => {});
-          this.setExport('mount', () => {
+          this.setExport('mount', (_container, ctx) => {
             const pending = deferred();
-            mounts.push(pending);
+            mounts.push({ ...pending, ctx });
             return pending.promise;
           });
         },
@@ -282,4 +282,140 @@ test('a view that fails after a stack switch announces through the persistent re
   const section = t.replaced.at(-1);
   assert.equal(section.attrs.role, undefined, 'the section carries no live-region role, or the error is read twice');
   assert.equal(t.heading.focusCount, 1);
+});
+
+test('returning from unpriced passes returnTo and focuses the returned target instead of the heading', async () => {
+  const t = await setup();
+  t.mounts[0].resolve();
+  await flush();
+  t.location.hash = '#/unpriced';
+  t.hashchange();
+  await flush();
+  t.mounts[1].resolve();
+  await flush();
+
+  t.heading.focusCount = 0;
+  const target = {
+    focusCount: 0,
+    scrollCalls: [],
+    scrollIntoView(opts) { this.scrollCalls.push(opts); },
+    focus() { this.focusCount += 1; t.focusTo(this); },
+  };
+  t.location.hash = '#/overview';
+  t.hashchange();
+  await flush();
+  assert.equal(t.mounts[2].ctx.returnTo, 'unpriced');
+  t.mounts[2].resolve({ focusTarget: () => target });
+  await flush();
+  assert.equal(target.focusCount, 1);
+  assert.equal(target.scrollCalls.length, 1);
+  assert.equal(target.scrollCalls[0].block, 'center');
+  assert.equal(t.heading.focusCount, 0);
+  assert.equal(t.document.activeElement, target);
+});
+
+test('navigating to overview from another view does not pass returnTo and focuses the heading', async () => {
+  const t = await setup();
+  t.mounts[0].resolve();
+  await flush();
+  t.location.hash = '#/cost';
+  t.hashchange();
+  await flush();
+  t.mounts[1].resolve();
+  await flush();
+
+  t.heading.focusCount = 0;
+  t.location.hash = '#/overview';
+  t.hashchange();
+  await flush();
+  assert.equal(t.mounts[2].ctx.returnTo, undefined);
+  t.mounts[2].resolve();
+  await flush();
+  assert.equal(t.heading.focusCount, 1);
+});
+
+test('returning from unpriced does not call focusTarget or steal focus if the user moved focus during mount', async () => {
+  const t = await setup();
+  t.mounts[0].resolve();
+  await flush();
+  t.location.hash = '#/unpriced';
+  t.hashchange();
+  await flush();
+  t.mounts[1].resolve();
+  await flush();
+
+  t.heading.focusCount = 0;
+  let focusTargetCalls = 0;
+  const target = { focus() { t.focusTo(this); } };
+  t.location.hash = '#/overview';
+  t.hashchange();
+  await flush();
+  t.focusTo(t.navLink);
+  t.mounts[2].resolve({ focusTarget: () => { focusTargetCalls += 1; return target; } });
+  await flush();
+  assert.equal(focusTargetCalls, 0);
+  assert.equal(t.heading.focusCount, 0);
+  assert.equal(t.document.activeElement, t.navLink);
+});
+
+test('multi-stack return from unpriced passes returnTo only for the same stack', async () => {
+  const t = await setup({ stacks: 'a,b' });
+  await flush();
+  t.mounts[0].resolve();
+  await flush();
+
+  t.location.hash = '#/s/a/unpriced';
+  t.hashchange();
+  await flush();
+  t.mounts[1].resolve();
+  await flush();
+
+  t.location.hash = '#/s/a/overview';
+  t.hashchange();
+  await flush();
+  assert.equal(t.mounts[2].ctx.returnTo, 'unpriced');
+  const target = {
+    focusCount: 0,
+    scrollIntoView() {},
+    focus() { this.focusCount += 1; t.focusTo(this); },
+  };
+  t.mounts[2].resolve({ focusTarget: () => target });
+  await flush();
+  assert.equal(target.focusCount, 1);
+
+  t.location.hash = '#/s/a/unpriced';
+  t.hashchange();
+  await flush();
+  t.mounts[3].resolve();
+  await flush();
+
+  t.location.hash = '#/s/b/overview';
+  t.hashchange();
+  await flush();
+  assert.equal(t.mounts[4].ctx.returnTo, undefined);
+  t.mounts[4].resolve();
+  await flush();
+});
+
+test('returning from unpriced before its mount settles still passes returnTo', async () => {
+  const t = await setup();
+  t.mounts[0].resolve();
+  await flush();
+  t.location.hash = '#/unpriced';
+  t.hashchange();
+  await flush();
+
+  t.location.hash = '#/overview';
+  t.hashchange();
+  await flush();
+  assert.equal(t.mounts[2].ctx.returnTo, 'unpriced');
+  t.mounts[1].resolve();
+  const target = {
+    focusCount: 0,
+    scrollIntoView() {},
+    focus() { this.focusCount += 1; t.focusTo(this); },
+  };
+  t.mounts[2].resolve({ focusTarget: () => target });
+  await flush();
+  assert.equal(target.focusCount, 1);
 });
