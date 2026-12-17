@@ -1,0 +1,16 @@
+{
+  "currency": "EUR",
+  "costPerMonth": 100,
+  "supportLifecycle": {
+    "product": "fixture-db",
+    "version": "14.2",
+    "currentPhase": "SUPPORT_PHASE_STANDARD",
+    "asOf": "2026-12-01T00:00:00Z",
+    "phases": [
+      {"phase":"SUPPORT_PHASE_STANDARD","end":"2027-01-01T00:00:00Z","monthlyCost":100},
+      {"phase":"SUPPORT_PHASE_EXTENDED","start":"2027-01-01T00:00:00Z","monthlyCost":130},
+      {"phase":"SUPPORT_PHASE_EXTENDED","start":"2027-02-14T00:00:00Z","monthlyCost":160},
+      {"phase":"SUPPORT_PHASE_END_OF_LIFE","start":"2027-03-01T00:00:00Z"}
+    ]
+  }
+}

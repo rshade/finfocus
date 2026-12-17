@@ -1564,3 +1564,24 @@ test('the unpriced link shows the server text and only when something is unprice
   assert.equal(link.querySelector('a').attrs.href, '#/unpriced');
   view.mounted.unmount();
 });
+
+test('the optional Support column displays the server phase and transition', async () => {
+  const t = await setup();
+  const text = 'standard → extended 2027-01-01 (+30.00 EUR/month)';
+  t.calls[0].resolve(page([row('alpha', { supportDisplay: text }), row('beta')]));
+  await flush();
+  assert.equal(t.container.querySelector('thead').querySelectorAll('th').at(-1).textContent, 'Support');
+  const rows = t.container.querySelector('tbody').querySelectorAll('tr');
+  assert.equal(rows[0].children.at(-1).textContent, text);
+  assert.equal(rows[1].children.at(-1).textContent, '-');
+  t.mounted.unmount();
+});
+
+test('mixed-currency totals keep currency-specific lifecycle notes visible', async () => {
+  const t = await setup();
+  const notes = ['1 resource enters extended within 90 days: +30.00 EUR/month', '1 resource enters extended within 90 days: +10.00 USD/month'];
+  t.calls[0].resolve(page([], { totals: { mixedCurrencies: true, unavailableReason: 'Totals unavailable', notes } }));
+  await flush();
+  assert.deepEqual(t.container.querySelectorAll('.totals-note').map(node => node.textContent), notes);
+  t.mounted.unmount();
+});

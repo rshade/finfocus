@@ -416,7 +416,8 @@ func TestOverviewModel_ResourceColumnWidth(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			model, _ := NewOverviewModel(ctx, rows, 1, nil, nil)
 			model.width = tt.width
-			assert.Equal(t, tt.expected, model.resourceColumnWidth())
+			resourceWidth, _, _ := model.overviewColumnWidths()
+			assert.Equal(t, tt.expected, resourceWidth)
 		})
 	}
 }
@@ -461,7 +462,8 @@ func TestOverviewModel_TypeColumnWidth(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			model, _ := NewOverviewModel(ctx, rows, 1, nil, nil)
 			model.width = tt.width
-			assert.Equal(t, tt.expected, model.typeColumnWidth())
+			_, typeWidth, _ := model.overviewColumnWidths()
+			assert.Equal(t, tt.expected, typeWidth)
 		})
 	}
 }
@@ -705,7 +707,8 @@ func TestOverviewModel_BuildOverviewTable_PrioritizesLongType(t *testing.T) {
 	model.width = 160
 
 	// With this width budget and row data, the full type should fit without truncation.
-	assert.Equal(t, utf8.RuneCountInString(row.Type), model.typeColumnWidth())
+	_, typeWidth, _ := model.overviewColumnWidths()
+	assert.Equal(t, utf8.RuneCountInString(row.Type), typeWidth)
 
 	view := model.buildOverviewTable().View()
 	assert.Contains(t, view, row.Type)
@@ -1607,4 +1610,36 @@ func TestOverviewModel_WebKeyIgnoredWhenTyping(t *testing.T) {
 		assert.False(t, model.WebRequested())
 		assert.Equal(t, ViewStateDetail, model.state)
 	})
+}
+
+func TestOverviewSupportColumnFitsTerminal(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name        string
+		width       int
+		showSupport bool
+	}{
+		{"narrow", 100, false}, {"compact", 120, true}, {"wide", 180, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			model := newListModel(
+				t,
+				[]engine.OverviewRow{{URN: "urn:fixture::db", Type: "fixture:db", Status: engine.StatusActive}},
+			)
+			model.width = tc.width
+			// The row result is the renderer input. The long label includes a date and a price change.
+			model.allRows[0].SupportDisplay = "standard → extended 2027-01-01 (+30.00 EUR/month)"
+			model.rows[0].SupportDisplay = model.allRows[0].SupportDisplay
+			model.rebuildTable()
+			assert.LessOrEqual(t, model.table.Width(), model.width-borderPadding)
+			columns := model.table.Columns()
+			if tc.showSupport {
+				assert.Equal(t, "Support", columns[len(columns)-1].Title)
+				assert.GreaterOrEqual(t, columns[len(columns)-1].Width, len("Support"))
+			} else {
+				assert.Len(t, columns, overviewColumnCount)
+			}
+		})
+	}
 }

@@ -220,3 +220,15 @@ func TestOverviewPushParityAndRedaction(t *testing.T) {
 	require.NoError(t, json.NewDecoder(execResp.Body).Decode(&execRes))
 	assert.Equal(t, makeResult(false), execRes)
 }
+
+func TestMixedCurrencyTotalsKeepSupportNotes(t *testing.T) {
+	t.Parallel()
+	notes := []string{
+		"1 resource enters extended within 90 days: +30.00 EUR/month",
+		"1 resource enters extended within 90 days: +10.00 USD/month",
+	}
+	result := totalsPayload(engine.OverviewTotals{MixedCurrencies: true, SupportNotes: notes}, true)
+	assert.NotEmpty(t, result.UnavailableReason)
+	assert.Equal(t, notes, result.Notes)
+	assert.Empty(t, result.TotalProjectedDisplay)
+}

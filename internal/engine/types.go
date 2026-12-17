@@ -8,8 +8,8 @@ import (
 	"unicode"
 
 	"github.com/rshade/finfocus/internal/sourcepos"
-	"github.com/rshade/finfocus/internal/support"
 	"github.com/rshade/finfocus/internal/spec"
+	"github.com/rshade/finfocus/internal/support"
 )
 
 // Validation constants for ResourceDescriptor.

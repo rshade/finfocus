@@ -11,7 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/support"
 )
 
 // goldenDayOfMonth is the fixed day used for all golden file tests so that
@@ -611,4 +613,21 @@ func TestGolden_DetailView_PricingFailed(t *testing.T) {
 	model.height = 40
 
 	testGolden(t, "overview_detail_pricing_failed", model.renderDetailViewForDay(goldenDayOfMonth))
+}
+
+func TestGoldenSupportColumn(t *testing.T) {
+	t.Parallel()
+	l := support.FromProto(&pbc.SupportLifecycle{CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED})
+	model := newListModel(
+		t,
+		[]engine.OverviewRow{
+			{
+				URN:           "urn:fixture::db",
+				Type:          "fixture:db",
+				Status:        engine.StatusActive,
+				ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 130, Currency: "EUR", SupportLifecycle: l},
+			},
+		},
+	)
+	testGolden(t, "overview_support", model.renderListView())
 }
