@@ -64,6 +64,16 @@ func applyProjectionSettings(cmd *cobra.Command, eng *engine.Engine, cfg *config
 	return applyProjectedBasis(cmd, eng, cfg)
 }
 
+// validateProjectionSettings rejects an unsupported usage profile or projected
+// basis before any work starts.
+func validateProjectionSettings(cmd *cobra.Command, cfg *config.Config) error {
+	if _, err := resolveUsageProfile(cmd, cfg); err != nil {
+		return err
+	}
+	_, err := resolveProjectedBasis(cmd, cfg)
+	return err
+}
+
 // applyProjectedBasis sets the resolved basis on an engine.
 func applyProjectedBasis(cmd *cobra.Command, eng *engine.Engine, cfg *config.Config) error {
 	if eng == nil {

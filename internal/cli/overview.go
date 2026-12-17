@@ -214,10 +214,7 @@ func executeOverview(cmd *cobra.Command, params overviewParams) error {
 	if params.cfg == nil {
 		params.cfg = config.New()
 	}
-	if _, err := resolveUsageProfile(cmd, usageProfileSource(params.cfg)); err != nil {
-		return toValidationError(ctx, err)
-	}
-	if _, err := resolveProjectedBasis(cmd, usageProfileSource(params.cfg)); err != nil {
+	if err := validateProjectionSettings(cmd, usageProfileSource(params.cfg)); err != nil {
 		return toValidationError(ctx, err)
 	}
 
