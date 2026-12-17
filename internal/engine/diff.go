@@ -331,6 +331,14 @@ func assembleDiff(
 		entry := buildDiffEntry(resource, ops[i], before[i], after[i])
 		if isBilled(after[i]) {
 			entry.listAfter = listCost(listAfter[i])
+			if entry.listAfter == nil {
+				entry.listAfter = &CostResult{
+					ResourceType:   resource.Type,
+					ResourceID:     resource.ID,
+					ProjectedBasis: basisList,
+					Error:          &StructuredError{Code: ErrCodeNoCostData},
+				}
+			}
 		}
 		result.Entries = append(result.Entries, entry)
 		addDiffSummary(&result.Summary, entry)

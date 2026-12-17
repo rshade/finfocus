@@ -574,3 +574,43 @@ func TestBilledCommitments(t *testing.T) {
 	assert.False(t, got[2].EndsSoon)
 	assert.Nil(t, billedCommitments(nil, nil, billedNow()))
 }
+
+func TestDiffBilledCandidates_MissingListResult(t *testing.T) {
+	t.Parallel()
+
+	resource := billedResource("kept", DiffOperationSame, "t3.micro", "", "i-kept", "")
+	ops := []string{DiffOperationSame}
+	failed := []ErrorDetail{{ResourceType: resource.Type, ResourceID: resource.ID, Error: errors.New("plugin down")}}
+	empty := []ErrorDetail{{ResourceType: resource.Type, ResourceID: resource.ID, Error: ErrNoCostData}}
+
+	assert.Empty(
+		t,
+		diffBilledCandidates([]ResourceDescriptor{resource}, ops, []*CostResult{nil}, []*CostResult{nil}, failed),
+		"a side whose pricing call failed without a result keeps its failure",
+	)
+	assert.Len(
+		t,
+		diffBilledCandidates([]ResourceDescriptor{resource}, ops, []*CostResult{nil}, []*CostResult{nil}, empty),
+		1,
+		"an empty plugin answer is not a failure",
+	)
+}
+
+func TestListAfterCosts_BilledEntryWithNoListResult(t *testing.T) {
+	t.Parallel()
+
+	resource := billedResource("kept", DiffOperationSame, "t3.micro", "", "i-kept", "")
+	billed := &CostResult{
+		ResourceType:   resource.Type,
+		ResourceID:     resource.ID,
+		Monthly:        36.5,
+		ProjectedBasis: basisBilled,
+	}
+	diff := assembleDiff([]ResourceDescriptor{resource}, []string{DiffOperationSame},
+		[]*CostResult{billed}, []*CostResult{billed}, []*CostResult{nil}, nil)
+
+	history := diff.ListAfterCosts()
+	require.Len(t, history, 1)
+	require.NotNil(t, history[0].Error, "history never records the bill in place of a missing list price")
+	assert.Equal(t, ErrCodeNoCostData, history[0].Error.Code)
+}

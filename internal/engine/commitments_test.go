@@ -154,11 +154,16 @@ func TestCommitmentEnds_RetriesAFailureThatMayPass(t *testing.T) {
 			conn := &commitmentConn{err: status.Error(code, "try later")}
 			plugin := &billedPlugin{skuPricePlugin: newSKUPricePlugin(nil, nil)}
 			eng := New([]*pluginhost.Client{commitmentClient(plugin, conn)}, nil)
-			eng.clock = billedNow
+			now := billedNow()
+			eng.clock = func() time.Time { return now }
 
 			assert.Empty(t, eng.commitmentEnds(context.Background()))
 			assert.Empty(t, eng.commitmentEnds(context.Background()))
-			assert.Len(t, conn.requests, 2, "a long-lived engine asks again")
+			assert.Len(t, conn.requests, 1, "rows in one run do not each ask again")
+
+			now = now.Add(commitmentRetryDelay)
+			assert.Empty(t, eng.commitmentEnds(context.Background()))
+			assert.Len(t, conn.requests, 2, "a long-lived engine asks again later")
 		})
 	}
 }

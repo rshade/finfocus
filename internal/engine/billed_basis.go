@@ -399,15 +399,18 @@ func diffBilledCandidates(
 	var candidates []billedCandidate
 	for i, resource := range resources {
 		errs := errsByResource[resourceKey{resource.Type, resource.ID}]
-		if listPriceFailed(before[i], errs) || listPriceFailed(after[i], errs) {
-			continue
-		}
 		switch side := diffBilledSide(ops[i], resource, before[i], after[i]); side {
 		case billedBoth:
+			if listPriceFailed(after[i], errs) || (before[i] != nil && listPriceFailed(before[i], errs)) {
+				continue
+			}
 			candidates = append(candidates, billedCandidate{
 				index: i, side: side, identity: identityDescriptor(resource, resource.Properties), list: after[i],
 			})
 		case billedBefore:
+			if listPriceFailed(before[i], errs) {
+				continue
+			}
 			candidates = append(candidates, billedCandidate{
 				index: i, side: side, identity: identityDescriptor(resource, deleteBaseline(resource)), list: before[i],
 			})
@@ -465,15 +468,16 @@ func errorsByResource(errs []ErrorDetail) map[resourceKey][]ErrorDetail {
 
 // listPriceFailed is the one rule for a list price whose lookup failed, shared
 // by the projected comparison and Overview: an error other than NO_COST_DATA,
-// or a NO_COST_DATA placeholder left by a plugin call that failed. errs are the
-// resource's own pricing errors. A priced result never failed, even when a
-// fallback plugin errored before another priced it, and an empty plugin answer
-// (ErrNoCostData) is not a failure.
+// or a NO_COST_DATA placeholder or missing result left by a plugin call that
+// failed. cost is a side that was priced; errs are the resource's own pricing
+// errors. A priced result never failed, even when a fallback plugin errored
+// before another priced it, and an empty plugin answer (ErrNoCostData) is not
+// a failure.
 func listPriceFailed(cost *CostResult, errs []ErrorDetail) bool {
 	if listLookupFailed(cost) {
 		return true
 	}
-	return cost != nil && costResultHasError(*cost) && firstPluginFailure(errs) != nil
+	return (cost == nil || costResultHasError(*cost)) && firstPluginFailure(errs) != nil
 }
 
 // listLookupFailed reports a list price whose lookup failed. NO_COST_DATA is

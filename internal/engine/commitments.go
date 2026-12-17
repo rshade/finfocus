@@ -23,6 +23,8 @@ const (
 	commitmentPageCap = 100
 	// commitmentCallTimeout bounds each GetContractCommitments call.
 	commitmentCallTimeout = 10 * time.Second
+	// commitmentRetryDelay is how long a read that may pass later is held back.
+	commitmentRetryDelay = time.Minute
 )
 
 // commitmentIndex holds the commitment end dates plugins returned, read once
@@ -30,7 +32,10 @@ const (
 type commitmentIndex struct {
 	mu     sync.Mutex
 	loaded bool
-	ends   map[string]time.Time
+	// retryAt holds back a retry after a read that may pass later, so one
+	// Overview run does not rescan, and wait out timeouts, for every row.
+	retryAt time.Time
+	ends    map[string]time.Time
 }
 
 // commitmentEnds returns each commitment's end date by contract commitment id,
@@ -38,15 +43,16 @@ type commitmentIndex struct {
 // period overlaps the warning horizon. A plugin that fails is logged and
 // skipped: a missing end date is shown as none, never guessed. The answer is
 // kept for the engine's life unless a read failed in a way a later call may
-// not (a canceled context, Unavailable, DeadlineExceeded), so a long-lived
-// web engine is not left without end dates by one bad moment.
+// not (a canceled context, Unavailable, DeadlineExceeded); then it is asked
+// again after commitmentRetryDelay, so a long-lived web engine is not left
+// without end dates by one bad moment.
 func (e *Engine) commitmentEnds(ctx context.Context) map[string]time.Time {
 	e.commitments.mu.Lock()
 	defer e.commitments.mu.Unlock()
-	if e.commitments.loaded {
+	now := e.now()
+	if e.commitments.loaded || now.Before(e.commitments.retryAt) {
 		return e.commitments.ends
 	}
-	now := e.now()
 	ends := make(map[string]time.Time)
 	settled := true
 	for _, client := range e.clients {
@@ -59,6 +65,9 @@ func (e *Engine) commitmentEnds(ctx context.Context) map[string]time.Time {
 		}
 	}
 	e.commitments.loaded = settled
+	if !settled {
+		e.commitments.retryAt = now.Add(commitmentRetryDelay)
+	}
 	e.commitments.ends = ends
 	return ends
 }
