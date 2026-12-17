@@ -282,4 +282,34 @@ func TestRunForecast_ArimaScopesTheBasisToTheBaseline(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, plain, "Baseline basis: mixed.")
 	assert.NotContains(t, plain, "\nBasis:")
+
+	ndjson, err := runArimaForecast(t, costs,
+		"--model", "arima", "--spend-history", path, "--months", "3", "--output", "ndjson")
+	require.NoError(t, err)
+	meta, _, _ := strings.Cut(ndjson, "\n")
+	assert.Contains(t, meta, `"baselineBasis":"mixed"`)
+	assert.Contains(t, meta, `"baselineBasisNote":"Total mixes bases: 1 billed, 1 list price."`)
+}
+
+func TestRunForecast_ArimaWithoutABaselineNamesNoBaselineBasis(t *testing.T) {
+	t.Parallel()
+	path := writeSpendCSV(t, spendCSV())
+	costs := []engine.CostResult{
+		{ResourceID: "a", ResourceType: "aws:ec2:Instance", Monthly: 1000, Currency: "USD", GrowthType: "none",
+			ProjectedBasis: "billed"},
+		{ResourceID: "b", ResourceType: "aws:ec2:Instance", Monthly: 500, Currency: "EUR", GrowthType: "none",
+			ProjectedBasis: "list"},
+	}
+
+	out, err := runArimaForecast(t, costs,
+		"--model", "arima", "--spend-history", path, "--months", "3", "--output", "json")
+	require.NoError(t, err)
+
+	var doc forecastJSON
+	require.NoError(t, json.Unmarshal([]byte(out), &doc))
+	assert.Empty(t, doc.BaselineBasis, "mixed currencies project no baseline series to label")
+	assert.Empty(t, doc.BaselineBasisNote)
+	for _, series := range doc.Series {
+		assert.NotEqual(t, "baseline", series.Name)
+	}
 }
