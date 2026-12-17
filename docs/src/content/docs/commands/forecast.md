@@ -57,6 +57,18 @@ as USD, so it doesn't join a total in another currency. Two currencies fail
 the command. A plugin error is left out of the total and listed. A global
 budget in a different currency is left off the chart, and the output says so.
 
+## Support changes
+
+A pricing plugin can report the support calendar for a product version.
+A dated transition appears in the timeline with its resource ID and the
+difference between the monthly prices of the two adjacent phases. A change
+partway through a month appears in the value at the next UTC month start.
+Growth and support charges are calculated separately. If either price is
+unknown or the windows have a gap, the transition has no monetary adjustment.
+
+The JSON document includes `supportChanges` and the original plugin calendars
+in `supportLifecycles` when available. An explicit zero is a known price.
+
 ## Statistical forecast
 
 `--model arima` forecasts from past spend instead of from the plan's growth
