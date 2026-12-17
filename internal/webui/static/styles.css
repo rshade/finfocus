@@ -1539,14 +1539,209 @@ dd.declared-at-note {
   }
 }
 
+.anomalies-status-group {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.anomalies-status {
+  margin: 0;
+}
+
+.anomalies-notes {
+  margin: 0.45rem 0 0;
+  padding: 0.5rem 0.75rem;
+  list-style: none;
+  border-left: 3px solid var(--border);
+  background: var(--bg-subtle);
+  border-radius: 0 6px 6px 0;
+  color: var(--fg-muted);
+  font-size: 0.9rem;
+}
+
+.anomalies-note + .anomalies-note {
+  margin-top: 0.25rem;
+}
+
+.anomalies-outside {
+  margin-top: 1rem;
+}
+
+.anomalies-wrap:not([hidden]) + .anomalies-outside {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.anomalies-outside-heading {
+  margin: 0 0 0.25rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.anomalies-section-note {
+  margin: 0 0 0.65rem;
+  color: var(--fg-muted);
+  font-size: 0.9rem;
+}
+
+.anomalies-table th,
+.anomalies-table td {
+  padding: 0.5rem 0.6rem;
+}
+
+.anomalies-table td {
+  vertical-align: top;
+}
+
+.anomalies-table caption:not(.visually-hidden) {
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+  font-weight: 700;
+  color: var(--fg);
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
 .anomalies-table .col-resource {
   white-space: normal;
   overflow-wrap: anywhere;
   text-overflow: clip;
 }
 
+.anomalies-table .col-type {
+  min-width: 10rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.anomalies-table .col-scope {
+  white-space: normal;
+}
+
+.anomalies-table .anomaly-scope {
+  display: block;
+  min-width: 12rem;
+  max-width: 24rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.anomalies-table .col-source,
+.anomalies-table .col-method,
+.anomalies-table .col-period {
+  white-space: nowrap;
+}
+
 .anomalies-table .col-num {
   text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.anomalies-table tbody tr.anomaly-row-vendor td:first-child {
+  box-shadow: inset 3px 0 0 var(--spot-border);
+}
+
+.anomaly-method-badge {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--spot-border);
+  border-radius: 999px;
+  background: var(--spot-bg);
+  color: var(--spot);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.anomaly-method-source {
+  color: var(--fg-muted);
+  font-size: 0.9rem;
+}
+
+.anomaly-also-wrap {
+  display: inline-block;
+  position: relative;
+  margin-left: 0.35rem;
+}
+
+.anomaly-also-vendor {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-inset);
+  color: var(--fg);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: help;
+}
+
+.anomaly-also-vendor:hover {
+  background: var(--row-hover);
+  border-color: var(--accent);
+}
+
+.anomaly-tooltip {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  background: var(--bg-subtle);
+  color: var(--fg);
+}
+
+.anomaly-tooltip[data-open="true"] {
+  position: fixed;
+  width: auto;
+  max-width: min(18rem, calc(100vw - 1rem));
+  height: auto;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  z-index: 40;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  color: var(--fg);
+  font-size: 0.85rem;
+  font-weight: 400;
+  line-height: 1.35;
+  box-shadow: 0 4px 12px var(--shadow);
+}
+
+.anomaly-tooltip[data-open="true"]::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+
+.anomaly-ongoing-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--warn);
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.anomaly-ongoing-badge::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 /* --- Projected basis tag ------------------------------------------------------ */
