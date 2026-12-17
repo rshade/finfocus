@@ -228,5 +228,19 @@ test('forecast shows support changes separately from growth and warnings', async
   const text = 'Support change: db — extended 2027-01-01 (+30.00 EUR/month)';
   t.calls[0].resolve({ ...growthResponse, display: { ...growthResponse.display, supportChanges: [text] } });
   await flush();
-  assert.ok(t.container.textContent.includes(text));
+  const panel = t.container.querySelector('.forecast-support-panel');
+  assert.equal(panel.hidden, false);
+  assert.equal(panel.attrs['aria-labelledby'], 'forecast-support-title');
+  assert.equal(panel.querySelector('h3').textContent, 'Support changes');
+  assert.deepEqual(panel.querySelectorAll('li').map(li => li.textContent), [text]);
+  assert.ok(!t.container.querySelector('.forecast-inputs').textContent.includes(text), 'support changes are not listed as inputs');
+  const order = t.container.children;
+  assert.ok(order.indexOf(panel) < order.indexOf(t.container.querySelector('.table-wrap')), 'support changes precede the month table');
+
+  await t.submit({});
+  assert.equal(panel.hidden, true, 'a new run clears the previous support changes');
+  t.calls[1].resolve(growthResponse);
+  await flush();
+  assert.equal(panel.hidden, true, 'a forecast without support changes keeps the section hidden');
+  t.mounted.unmount();
 });

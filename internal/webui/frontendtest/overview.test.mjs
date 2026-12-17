@@ -1658,3 +1658,36 @@ test('mixed-currency totals keep currency-specific lifecycle notes visible', asy
   assert.deepEqual(t.container.querySelectorAll('.totals-note').map(node => node.textContent), notes);
   t.mounted.unmount();
 });
+
+test('a streamed row that first carries support text adds the Support column at once', async () => {
+  const t = await setup();
+  t.calls[0].resolve(page([row('alpha'), row('beta')]));
+  await flush();
+  assert.equal(t.container.querySelector('thead').querySelectorAll('th').length, 9);
+  const text = 'standard → extended 2027-01-01 (+30.00 EUR/month)';
+  t.stream.emit('row', row('beta', { supportDisplay: text }));
+  assert.equal(t.container.querySelector('thead').querySelectorAll('th').at(-1).textContent, 'Support');
+  const rows = t.container.querySelector('tbody').querySelectorAll('tr');
+  assert.deepEqual(rows.map((tr) => tr.children.length), [10, 10], 'every row gets a cell under the new header');
+  assert.equal(rows[1].children.at(-1).textContent, text);
+  t.mounted.unmount();
+});
+
+test('resource detail lists the support transition after pricing and omits it when absent', async () => {
+  const t = await setup();
+  const text = 'standard → extended 2027-01-01 (+30.00 EUR/month)';
+  t.calls[0].resolve(page([row('urn:a', { supportDisplay: text }), row('urn:b')]));
+  await flush();
+  const detailTerms = () => t.container.querySelector('.detail-panel').querySelector('.detail-list').children;
+  t.container.querySelectorAll('.resource-link')[0].dispatch('click');
+  t.calls.at(-1).resolve({ row: row('urn:a', { supportDisplay: text }) }); await flush();
+  const terms = detailTerms();
+  const index = terms.findIndex((node) => node.tagName === 'dt' && node.textContent === 'Support');
+  assert.ok(index > terms.findIndex((node) => node.tagName === 'dt' && node.textContent === 'Projected'));
+  assert.equal(terms[index + 1].textContent, text);
+
+  t.container.querySelectorAll('.resource-link')[1].dispatch('click');
+  t.calls.at(-1).resolve({ row: row('urn:b') }); await flush();
+  assert.ok(!detailTerms().some((node) => node.tagName === 'dt' && node.textContent === 'Support'));
+  t.mounted.unmount();
+});
