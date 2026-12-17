@@ -154,7 +154,8 @@ one shows the agent are in [references/hook.md](references/hook.md). The
 When `finfocus cost push` has been run on a Pulumi Cloud stack, deployed-state
 cost metadata is stored directly on the stack:
 
-- **Stack tags**: `finfocus:projected`, `finfocus:mtd`, and `finfocus:unpriced`.
+- **Stack tags**: `finfocus:projected`, `finfocus:mtd`, `finfocus:unpriced`, and
+  `finfocus:basis`.
 - **Stack annotation**: kind `finfocus-cost` with source `finfocus`. Because
   Pulumi Cloud annotations cannot be listed, read it directly by kind and source:
 

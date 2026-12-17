@@ -16,9 +16,11 @@ const (
 // the dashboard's confirmation dialog and status line print these strings and
 // format nothing themselves.
 type ResultDisplay struct {
-	Stack    string           `json:"stack"`
-	Coverage string           `json:"coverage"`
-	Outcomes []OutcomeDisplay `json:"outcomes"`
+	Stack    string `json:"stack"`
+	Coverage string `json:"coverage"`
+	// BasisNote is the mixed-total sentence, empty for a homogeneous total.
+	BasisNote string           `json:"basisNote,omitempty"`
+	Outcomes  []OutcomeDisplay `json:"outcomes"`
 }
 
 // OutcomeDisplay is one item's outcome as text. Detail is the tag value or the
@@ -45,17 +47,25 @@ func (r WriteResult) Display() ResultDisplay {
 			Detail: outcomeDetail(o),
 		})
 	}
+	basis := ""
+	if r.ProjectedBasis != "" {
+		basis = ", basis " + r.ProjectedBasis
+		if r.EffectiveBasis != "" && r.EffectiveBasis != r.ProjectedBasis {
+			basis += " (effective " + r.EffectiveBasis + ")"
+		}
+	}
 	return ResultDisplay{
 		Stack: fmt.Sprintf(
-			"%s (update version %d, profile %s, currency %s, %s)",
-			r.Stack, r.StackVersion, r.UsageProfile, r.Currency, mode,
+			"%s (update version %d, profile %s%s, currency %s, %s)",
+			r.Stack, r.StackVersion, r.UsageProfile, basis, r.Currency, mode,
 		),
 		Coverage: fmt.Sprintf(
 			"projected %d/%d priced (%d unpriced), mtd %d/%d priced, annotation %s",
 			projected.Priced, projected.Priced+projected.Unpriced, projected.Unpriced,
 			actual.Priced, actual.Priced+actual.Unpriced, byteSize(r.AnnotationBytes),
 		),
-		Outcomes: outcomes,
+		BasisNote: r.BasisNote,
+		Outcomes:  outcomes,
 	}
 }
 

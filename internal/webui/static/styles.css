@@ -1549,6 +1549,15 @@ dd.declared-at-note {
   text-align: right;
 }
 
+/* --- Projected basis tag ------------------------------------------------------ */
+
+.basis-tag {
+  margin-left: 0.25rem;
+  color: var(--fg-muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
 /* --- Spot pricing tag --------------------------------------------------------- */
 
 .spot-badge {

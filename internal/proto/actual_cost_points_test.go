@@ -105,3 +105,44 @@ func TestActualCostObservations_SkipsABucketStampedOnAnotherDayThanItsPeriod(t *
 	require.Len(t, points, 1, "a timestamp outside the stated period would put the amount on the wrong day")
 	assert.InDelta(t, 4, points[0].Cost, 0)
 }
+
+func TestActualCostObservations_KeepEachBucketsProvenanceAndCommitments(t *testing.T) {
+	t.Parallel()
+
+	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	points := actualCostObservations([]*pbc.ActualCostResult{
+		{
+			Timestamp:  timestamppb.New(day),
+			Cost:       1,
+			Provenance: pbc.CostProvenance_COST_PROVENANCE_BILLED,
+			FocusRecord: &pbc.FocusCostRecord{
+				CommitmentDiscountId: "arn:aws:savingsplans::1:savingsplan/sp-1",
+				ContractApplied: `{"Elements":[{"ContractId":"c-1","ContractCommitmentId":"cc-1"},` +
+					`{"ContractId":"c-1","ContractCommitmentId":"arn:aws:savingsplans::1:savingsplan/sp-1"}]}`,
+			},
+		},
+		{
+			Timestamp:   timestamppb.New(day.Add(24 * time.Hour)),
+			Cost:        2,
+			Provenance:  pbc.CostProvenance_COST_PROVENANCE_ESTIMATED,
+			FocusRecord: &pbc.FocusCostRecord{ContractApplied: "cc-bare"},
+		},
+		{Timestamp: timestamppb.New(day.Add(48 * time.Hour)), Cost: 3},
+	})
+
+	require.Len(t, points, 3)
+	assert.Equal(t, pbc.CostProvenance_COST_PROVENANCE_BILLED, points[0].Provenance)
+	assert.Equal(t, []string{"arn:aws:savingsplans::1:savingsplan/sp-1", "cc-1"}, points[0].CommitmentIDs)
+	assert.Equal(t, pbc.CostProvenance_COST_PROVENANCE_ESTIMATED, points[1].Provenance)
+	assert.Equal(t, []string{"cc-bare"}, points[1].CommitmentIDs, "a bare id is still a commitment id")
+	assert.Equal(t, pbc.CostProvenance_COST_PROVENANCE_UNSPECIFIED, points[2].Provenance)
+	assert.Nil(t, points[2].CommitmentIDs)
+}
+
+func TestBucketCommitmentIDs_IgnoresMalformedContractApplied(t *testing.T) {
+	t.Parallel()
+
+	assert.Nil(t, bucketCommitmentIDs(&pbc.FocusCostRecord{ContractApplied: `{"Elements":`}))
+	assert.Nil(t, bucketCommitmentIDs(&pbc.FocusCostRecord{ContractApplied: `{"Elements":[{"ContractId":"c"}]}`}))
+	assert.Nil(t, bucketCommitmentIDs(nil))
+}

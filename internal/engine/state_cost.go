@@ -16,6 +16,13 @@ const (
 	PropertyPulumiExternal = "pulumi:external"
 	// PropertyPulumiCloudID is the cloud-provider resource id used for actual cost lookup.
 	PropertyPulumiCloudID = "pulumi:cloudId"
+	// PropertyPulumiARN is the resource's own output ARN, kept on plan rows.
+	PropertyPulumiARN = "pulumi:arn"
+
+	// propertyTerraformCloudID and propertyTerraformARN are the Terraform
+	// counterparts, set by ingest's Terraform mapping.
+	propertyTerraformCloudID = "terraform:cloudId"
+	propertyTerraformARN     = "terraform:arn"
 	// PropertyPulumiURN is the Pulumi URN preserved for correlation.
 	PropertyPulumiURN = "pulumi:urn"
 )

@@ -683,3 +683,52 @@ func TestListViewFooterNamesUpcomingSupportTransition(t *testing.T) {
 	later := newListModel(t, rows(time.Now().UTC().AddDate(0, 0, 200))).renderListView()
 	assert.NotContains(t, later, "within 90 days")
 }
+
+// TestGolden_DetailView_BilledCommitment verifies the detail view for a billed
+// projection: the basis line with its window and the commitment warning.
+func TestGolden_DetailView_BilledCommitment(t *testing.T) {
+	t.Parallel()
+
+	ends := time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)
+	rows := []engine.OverviewRow{
+		{
+			URN:    "urn:pulumi:prod::myapp::aws:ec2/instance:Instance::web-server",
+			Type:   "aws:ec2/instance:Instance",
+			Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{
+				MonthlyCost: 36.50,
+				Currency:    "USD",
+				Basis:       "billed",
+				BilledWindow: &engine.BilledWindow{
+					From: time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC),
+					To:   time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC),
+					Days: 2,
+				},
+				Commitments: []engine.BilledCommitment{{ID: "sp-1", EndsAt: &ends, EndsSoon: true}},
+			},
+		},
+	}
+
+	model := newGoldenModel(t, rows)
+	output := model.renderDetailViewForDay(goldenDayOfMonth)
+	testGolden(t, "detail_billed_commitment", output)
+}
+
+// TestGolden_DetailView_BilledRateUnavailableNoPrice verifies a row with no
+// projected price whose bill could not be read still says why.
+func TestGolden_DetailView_BilledRateUnavailableNoPrice(t *testing.T) {
+	t.Parallel()
+
+	rows := []engine.OverviewRow{
+		{
+			URN:        "urn:pulumi:prod::myapp::aws:ec2/instance:Instance::web-server",
+			Type:       "aws:ec2/instance:Instance",
+			Status:     engine.StatusActive,
+			BasisError: "billed rate unavailable, kept list price: cost explorer throttled",
+		},
+	}
+
+	model := newGoldenModel(t, rows)
+	output := model.renderDetailViewForDay(goldenDayOfMonth)
+	testGolden(t, "detail_billed_rate_unavailable_no_price", output)
+}

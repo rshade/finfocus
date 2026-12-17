@@ -47,14 +47,22 @@ finfocus cost push --stack prod --profile prod --output json
 ### Stack Tags
 
 FinFocus writes each tag individually (`POST`/`PATCH` per tag) and never touches
-tags outside these three names:
+tags outside these four names:
 
 | Tag Name | Value Format | Example | When Total Is `n/a` |
 | --- | --- | --- | --- |
 | `finfocus:projected` | `<amount:.2f> <CUR>` | `173.61 USD` | Removed (404 treated as no-op) |
 | `finfocus:mtd` | `<amount:.2f> <CUR> as of <YYYY-MM-DD>` (UTC) | `1.65 USD as of 2026-12-01` | Removed (404 treated as no-op) |
 | `finfocus:unpriced` | `<int>` (`ProjectedCoverage.Unpriced`) | `35` | Always set (`0` on empty/all-priced stacks) |
+| `finfocus:basis` | `list`, `billed`, or `mixed` | `mixed` | Removed with `finfocus:projected` (404 treated as no-op) |
 
+`finfocus:basis` says what `finfocus:projected` holds. A billed or mixed total
+uses the same amount format as a list total, so a reader that has only tags,
+such as the Pulumi Cloud console, relies on this tag to tell them apart.
+`mixed` means the total adds billed and list-price resources, and `list` after
+`--basis billed` means every resource fell back to list price. Tags are
+written before the annotation, so if the annotation write fails, the tags
+still describe the new total.
 If a stack's `Pulumi.<stack>.yaml` defines `pulumi:tags` with the same key
 names, the next `pulumi up` overwrites those tag values.
 
@@ -75,8 +83,16 @@ pulumi api -X GET "/api/stacks/<org>/<project>/<stack>/annotations/finfocus-cost
 The annotation lists every deployed resource (excluding synthetic
 `ExpansionSourceLive` split rows) by Pulumi URN, type, status, projected cost,
 and month-to-date cost, along with UTC timestamps, `finfocusVersion`,
-`stackUpdateVersion`, `usageProfile`, `hoursPerMonth`, `currency`, `mtdPeriod`,
-`totals`, and `coverage`. Error message text, cloud provider `resourceId`
+`stackUpdateVersion`, `usageProfile`, `projectedBasis`, `effectiveBasis`,
+`hoursPerMonth`, `currency`, `mtdPeriod`, `totals`, and `coverage`.
+`projectedBasis` is the mode you asked for with `--basis` or
+`cost.projected.basis`, and `effectiveBasis` (`list`, `billed`, or `mixed`)
+is what the projected total contains. They differ when resources fall back to
+list price. Each priced resource also includes its own `projectedBasis`,
+`list` or `billed`. With `--basis billed`, the top-level value can be
+`billed` while a resource that has fewer than two complete billed days keeps
+`list`, so read each resource's `projectedBasis` rather than assuming the
+top-level one applies to every row. Error message text, cloud provider `resourceId`
 values, resource properties, property diffs, recommendations, warnings, source
 locations, and credentials are never published.
 
@@ -108,7 +124,10 @@ When it's on:
   **Run preview**.
 - Clicking it calls `POST /api/overview/push/preview` and opens a confirmation
   dialog. The dialog lists the exact tags, the annotation byte size, and the
-  coverage counts before anything is written.
+  coverage counts before anything is written. The stack line shows the basis
+  you requested, plus the effective basis when the total differs, such as
+  `basis billed (effective mixed)`. A mixed total adds a Basis line with the
+  count of billed and list-price resources.
 - After you confirm, a table under the toolbar lists each tag and the
   annotation with its result: `written`, `removed`, `already_absent`, or
   `failed`, with the reason. **Dismiss** clears it. If a write fails, the

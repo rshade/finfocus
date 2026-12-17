@@ -57,6 +57,56 @@ the plugin returns. It doesn't invent a development discount. Measured
 commands (`cost actual`, `cost history collect`, and a historical cluster
 window) don't send the hint. Projected JSON names it as `finfocus.profile`.
 
+### Projected basis
+
+A projected amount comes from list price unless you choose the billed basis
+with `--basis billed` or `cost.projected.basis`. `cost projected`,
+`cost forecast`, `overview`, `cost push`, and `finfocus --web` accept it.
+The billed basis reads one bill per qualifying resource, so it stays off by
+default.
+
+With the billed basis, a resource takes its billed rate when all of these
+hold:
+
+- It already exists and the plan leaves it unchanged, or the update keeps
+  the same cloud identifier and the same list price on both sides. A
+  deleted resource's before side also qualifies.
+- A plugin returns at least 2 complete billed days in the 14 whole UTC days
+  before today. One estimated bucket makes its whole day incomplete. Today
+  doesn't count, and neither does the day a resource was created in unless
+  it was created at midnight UTC, because that day is partial.
+- Those days share one currency.
+
+The rate is the mean of those days, scaled to a 730-hour month. A new
+resource, a replacement, and an update whose list price changes keep list
+price, because the bill can't say whether a discount applies to the new
+configuration. A replacement keeps list price even when the new resource has
+the same cloud identifier. A resource that no plugin can list-price still takes its billed
+rate.
+
+In JSON, each projected row includes `basis` (`list` or `billed`), and a
+billed row adds `billedWindow` and any `commitments` the bill reported. A
+row whose before side took a different basis than its after side, such as a
+deleted resource, adds `beforeBasis`, `beforeBilledWindow`, and
+`beforeCommitments` for the before side. `cost projected` names a mixed
+before total in `beforeBasisNote`, apart from the after total's `basisNote`.
+Table and terminal output tag a billed amount `billed`, print its commitment
+note under the row, and the detail view shows its window. When a total adds both bases, its note says so.
+When a billed rate depends on a commitment, the row says the rate may
+change when the commitment ends, and it warns when the plugin reports an
+end date within 90 days.
+
+A failed bill lookup keeps list price, lists the failure under billed rate
+notes (`basisErrors` in JSON), and doesn't change the exit code. The
+Overview totals count those resources, and `cost forecast` lists each one
+under its warnings. A statistical forecast (`--model arima`) comes from
+your spend file. Its basis applies to the baseline series only, so it appears
+as `baselineBasis` and `baselineBasisNote`, not as `basis`. Overview
+drift compares month-to-date spend with the projected amount the row shows,
+so under the billed basis it measures change against the recent bill.
+`cost anomalies` always uses list price, and so do estimates and cost
+history. Budgets compare against the amounts the table shows.
+
 ### Resource Classification
 
 Resources are classified by type and provider:

@@ -30,7 +30,7 @@ func baselineRegionUnestablished(row OverviewRow) bool {
 func regionSourceChanged(diffs []PropertyDiff) bool {
 	for _, diff := range diffs {
 		switch diff.Key {
-		case "region", "availabilityZone", "arn", "pulumi:arn", "terraform:arn":
+		case "region", "availabilityZone", "arn", PropertyPulumiARN, propertyTerraformARN:
 			return true
 		}
 	}
@@ -41,7 +41,7 @@ func establishedAWSRegion(props map[string]any) bool {
 	if usableRegionText(props["region"]) != "" || usableRegionText(props["availabilityZone"]) != "" {
 		return true
 	}
-	for _, key := range []string{"arn", "pulumi:arn", "terraform:arn"} {
+	for _, key := range []string{"arn", PropertyPulumiARN, propertyTerraformARN} {
 		if awsutil.RegionFromARN(usableRegionText(props[key])) != "" {
 			return true
 		}

@@ -160,6 +160,7 @@ for existing state without running a plan.`,
 	cmd.Flags().BoolVar(&params.stateOnly, "state-only", false,
 		"skip pulumi preview (faster, but won't detect pending changes); mutually exclusive with --pulumi-json")
 	cmd.Flags().String("profile", "", usageProfileFlagHelp)
+	addProjectedBasisFlag(cmd)
 	cmd.MarkFlagsMutuallyExclusive("state-only", "pulumi-json")
 	addAccessibilityFlags(cmd)
 	cmd.Flags().Lookup("color").Usage = "style the plain table when stdout is not a terminal; same switch as --force-color"
@@ -213,7 +214,7 @@ func executeOverview(cmd *cobra.Command, params overviewParams) error {
 	if params.cfg == nil {
 		params.cfg = config.New()
 	}
-	if _, err := resolveUsageProfile(cmd, usageProfileSource(params.cfg)); err != nil {
+	if err := validateProjectionSettings(cmd, usageProfileSource(params.cfg)); err != nil {
 		return toValidationError(ctx, err)
 	}
 
@@ -366,7 +367,7 @@ func finalizeOverviewOutput(
 	overrides := applyOverviewBudgetFlags(cmd, params)
 	spend := overviewBudgetSpend(result.Rows)
 	if overviewUsesTerraform(params) {
-		recordTerraformProjection(ctx, cmd, spend.Results)
+		recordTerraformProjection(ctx, cmd, engine.OverviewListCosts(result.Rows))
 	}
 	renderBudget := params.output == outputFormatTable
 	if budgetErr := evaluateBudgetStatusWithRender(cmd, spend, renderBudget, overrides); budgetErr != nil {
@@ -1138,8 +1139,7 @@ func overviewInitAndEnrich(
 	pipe.OnPassphraseRequired = func() { p.Send(tui.OverviewPassphraseRequiredMsg{}) }
 	pipe.OnReady = func(result OverviewPipelineResult) {
 		if overviewUsesTerraform(params) {
-			costResults, _ := overviewRowsToBudgetInputs(result.Rows)
-			recordTerraformProjection(enrichCtx, cmd, costResults)
+			recordTerraformProjection(enrichCtx, cmd, engine.OverviewListCosts(result.Rows))
 		}
 	}
 

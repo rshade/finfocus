@@ -285,3 +285,15 @@ func TestForecastQuery_NoSupportChangesOmitsField(t *testing.T) {
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&raw))
 	assert.NotContains(t, raw.Display, "supportChanges")
 }
+
+func TestForecastDisplay_ScopesBasisToTheBaseline(t *testing.T) {
+	t.Parallel()
+
+	display := forecastDisplay(forecast.Document{
+		Basis: "list", BaselineBasis: "mixed", BaselineBasisNote: "Total mixes bases: 1 billed, 1 list price.",
+	})
+
+	assert.Empty(t, display.Basis, "list is the default and is not named")
+	assert.Equal(t, "mixed", display.BaselineBasis)
+	assert.Equal(t, "Total mixes bases: 1 billed, 1 list price.", display.BaselineBasisNote)
+}

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -116,7 +117,8 @@ func formatWithCommas(amount float64) string {
 // All row values and totals are read from the pre-computed OverviewResult;
 // this function performs formatting only.
 func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackContext) error {
-	tw := tabwriter.NewWriter(w, 0, 0, tabwriterPadding, ' ', 0)
+	var table bytes.Buffer
+	tw := tabwriter.NewWriter(&table, 0, 0, tabwriterPadding, ' ', 0)
 
 	projectedHeader := "PROJECTED"
 	projectedSep := "---------"
@@ -145,23 +147,8 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 
 	// Rows
 	for _, row := range result.Rows {
-		resource := TruncateOverviewResource(row.ResourceDisplay, colWidthResource)
-		resType := TruncateOverviewResource(row.Type, colWidthType)
-
-		warn := FormatOverviewWarnings(row.Warnings)
-		if showSupport {
-			warn += "\t" + cmp.Or(row.SupportDisplay, "-")
-		}
-		projected := row.ProjectedDisplay
-		if row.SpotDisplay != "" {
-			projected += " " + row.SpotDisplay
-		}
-		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			resource, resType, row.StatusDisplay,
-			row.ActualDisplay, projected, row.DeltaDisplay,
-			row.DriftDisplay, row.RecsDisplay, warn,
-		); err != nil {
-			return fmt.Errorf("writing row: %w", err)
+		if err := writeOverviewRow(tw, row, showSupport); err != nil {
+			return err
 		}
 	}
 
@@ -172,6 +159,9 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 
 	if err := tw.Flush(); err != nil {
 		return fmt.Errorf("flushing table: %w", err)
+	}
+	if err := writeTableWithRowNotes(w, table.String(), result.Rows); err != nil {
+		return err
 	}
 
 	// State-only footnote written after flush so tabwriter alignment does not affect it.
@@ -188,6 +178,57 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 	for _, note := range stackCtx.ExpansionNotes {
 		if _, err := fmt.Fprintln(w, "† "+note); err != nil {
 			return fmt.Errorf("writing expansion footnote: %w", err)
+		}
+	}
+	return nil
+}
+
+// writeOverviewRow writes one row, then its basis note on a line of its own so
+// a commitment warning or billed-rate failure stays visible in the table.
+func writeOverviewRow(tw io.Writer, row OverviewRowResult, showSupport bool) error {
+	resource := TruncateOverviewResource(row.ResourceDisplay, colWidthResource)
+	resType := TruncateOverviewResource(row.Type, colWidthType)
+
+	warn := FormatOverviewWarnings(row.Warnings)
+	if showSupport {
+		warn += "\t" + cmp.Or(row.SupportDisplay, "-")
+	}
+	projected := row.ProjectedDisplay
+	if row.SpotDisplay != "" {
+		projected += " " + row.SpotDisplay
+	}
+	if row.BasisTag != "" {
+		projected += " " + row.BasisTag
+	}
+	if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+		resource, resType, row.StatusDisplay,
+		row.ActualDisplay, projected, row.DeltaDisplay,
+		row.DriftDisplay, row.RecsDisplay, warn,
+	); err != nil {
+		return fmt.Errorf("writing row: %w", err)
+	}
+	return nil
+}
+
+// overviewRowsStart is the line the first row sits on: the header and the
+// separator come first.
+const overviewRowsStart = 2
+
+// writeTableWithRowNotes writes the aligned table, adding each row's basis
+// note on a line of its own under the row. The notes go in after the table is
+// aligned: a line with fewer cells ends a tabwriter column block and would
+// shift the columns of the rows after it.
+func writeTableWithRowNotes(w io.Writer, table string, rows []OverviewRowResult) error {
+	for i, line := range strings.SplitAfter(table, "\n") {
+		if _, err := io.WriteString(w, line); err != nil {
+			return fmt.Errorf("writing table: %w", err)
+		}
+		index := i - overviewRowsStart
+		if index < 0 || index >= len(rows) || rows[index].BasisNote == "" {
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "  %s\n", rows[index].BasisNote); err != nil {
+			return fmt.Errorf("writing row basis note: %w", err)
 		}
 	}
 	return nil
@@ -313,6 +354,9 @@ type OverviewRowDisplay struct {
 	Actual    string `json:"actual"`
 	Delta     string `json:"delta"`
 	Status    string `json:"status"`
+	// Basis and BasisNote are OverviewRowResult.BasisDisplay and BasisNote.
+	Basis     string `json:"basis,omitempty"`
+	BasisNote string `json:"basisNote,omitempty"`
 }
 
 // OverviewSummaryDisplay carries the footer strings of the overview table,
@@ -394,6 +438,8 @@ func BuildOverviewJSONOutput(
 				Delta:     row.DeltaDisplay,
 				Status:    row.StatusDisplay,
 				Support:   row.SupportDisplay,
+				Basis:     row.BasisDisplay,
+				BasisNote: row.BasisNote,
 			},
 		}
 	}

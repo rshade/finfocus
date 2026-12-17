@@ -54,6 +54,15 @@ type OverviewRowResult struct {
 	// SpotDisplay is "SPOT · risk 0.12" or "SPOT · risk unknown" for a row
 	// priced as spot, else empty. Every renderer reads this one field.
 	SpotDisplay string `json:"spotDisplay,omitempty"`
+	// BasisDisplay is engine.BasisDisplay for the projected amount: "list" or
+	// "billed · <window>". Empty when the row has no projected amount.
+	BasisDisplay string `json:"basisDisplay,omitempty"`
+	// BasisNote is the commitment note of a billed amount, or the sentence for
+	// a billed rate that could not be read. Empty otherwise.
+	BasisNote string `json:"basisNote,omitempty"`
+	// BasisTag is BilledTag for a billed amount, the mark a table shows after
+	// it. Empty for list price.
+	BasisTag string `json:"basisTag,omitempty"`
 
 	// Metadata.
 	ActiveRecs    int  `json:"activeRecs"`
@@ -115,6 +124,19 @@ type OverviewTotals struct {
 	livePriced bool
 	// unpriced lists the rows ProjectedCoverage counts as unpriced.
 	unpriced []UnpricedResource
+	// billedRows and listRows count TotalProjected's amounts by basis.
+	billedRows, listRows int
+	// basisFailures counts rows whose billed rate could not be read.
+	basisFailures int
+}
+
+func (s *OverviewTotals) countBasis(basis string) {
+	switch basis {
+	case basisBilled:
+		s.billedRows++
+	case basisList:
+		s.listRows++
+	}
 }
 
 // OverviewResult holds all pre-computed display values for the overview.
@@ -218,6 +240,14 @@ func (r *OverviewRowResult) computeDisplayStrings() {
 	if r.ProjectedCost != nil && !r.ProjectedFailed {
 		r.SpotDisplay = SpotDisplay(
 			r.ProjectedCost.PricingCategory, r.ProjectedCost.SpotInterruptionRisk, r.ProjectedCost.SpotSavingsPercent)
+		r.BasisDisplay = BasisDisplay(r.ProjectedCost.Basis, r.ProjectedCost.BilledWindow)
+		r.BasisNote = CommitmentNote(r.ProjectedCost.Commitments)
+		if r.ProjectedCost.Basis == basisBilled {
+			r.BasisTag = BilledTag
+		}
+	}
+	if r.Source.BasisError != "" {
+		r.BasisNote = BilledRateUnavailableNote
 	}
 
 	r.DeltaDisplay = "-"
@@ -347,6 +377,9 @@ func (s *OverviewTotals) accumulateRow(row *OverviewRow, savings *SavingsGrouper
 	if row.ExpansionSource == ExpansionSourceLive {
 		return nil
 	}
+	if row.BasisError != "" {
+		s.basisFailures++
+	}
 	if row.ActualCost != nil && !row.ActualLookupFailed() {
 		s.TotalActual += row.ActualCost.MTDCost
 		if err := checkCurrency(&s.Currency, row.ActualCost.Currency); err != nil {
@@ -354,6 +387,7 @@ func (s *OverviewTotals) accumulateRow(row *OverviewRow, savings *SavingsGrouper
 		}
 	}
 	if row.CountsProjected() {
+		s.countBasis(row.ProjectedCost.Basis)
 		s.TotalProjected += row.ProjectedCost.MonthlyCost
 		if err := checkCurrency(&s.Currency, row.ProjectedCost.Currency); err != nil {
 			return err

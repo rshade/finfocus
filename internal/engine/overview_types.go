@@ -226,6 +226,11 @@ type ProjectedCostData struct {
 	// on-demand price and the savings computed from it (see CostResult).
 	OnDemandEquivalentMonthly *float64 `json:"onDemandEquivalentMonthlyCost,omitempty"`
 	SpotSavingsPercent        *float64 `json:"spotSavingsPercent,omitempty"`
+	// Basis, BilledWindow, and Commitments say what MonthlyCost was taken
+	// from, as on a projected CostResult. Basis is "list" or "billed".
+	Basis        string             `json:"basis,omitempty"`
+	BilledWindow *BilledWindow      `json:"billedWindow,omitempty"`
+	Commitments  []BilledCommitment `json:"commitments,omitempty"`
 }
 
 // Validate checks that the ProjectedCostData fields are consistent.
@@ -373,6 +378,12 @@ type OverviewRow struct {
 	// marks: the failed call, and the plugins that declined before it.
 	PricingFailure  *PluginFailure `json:"-"`
 	FailureDeclines []string       `json:"-"`
+	// BasisError is a failed billed-rate lookup. The row keeps its list price,
+	// or stays unpriced when it had none, and is not marked failed.
+	BasisError string `json:"basisError,omitempty"`
+	// listProjected is the list-price ProjectedCost behind a billed one, nil
+	// when no plugin priced the row. Read it through ListProjectedCost.
+	listProjected *ProjectedCostData
 	// Warnings lists overview conditions in derivation order: drift, error, new.
 	// estimate and stale are not derived yet.
 	Warnings      []OverviewWarning `json:"warnings,omitempty"`
@@ -423,6 +434,17 @@ func (r *OverviewRow) ProjectedLookupFailed() bool {
 // toward the projected total, coverage, spot share and budgets.
 func (r *OverviewRow) CountsProjected() bool {
 	return r.ProjectedCost != nil && !r.ProjectedLookupFailed() && r.ExpansionSource != ExpansionSourceLive
+}
+
+// ListProjectedCost is the row's projected cost at list price: the shown
+// amount of a list row, the list amount kept behind a billed one, or nil when
+// no plugin priced it. Cost history reads it; everything else reads the
+// shown ProjectedCost.
+func (r *OverviewRow) ListProjectedCost() *ProjectedCostData {
+	if r.ProjectedCost != nil && r.ProjectedCost.Basis == basisBilled {
+		return r.listProjected
+	}
+	return r.ProjectedCost
 }
 
 // Validate checks that the OverviewRow fields are well-formed. It validates

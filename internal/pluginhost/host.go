@@ -464,6 +464,9 @@ const (
 	CapabilityAllocation = "allocation"
 	// CapabilityBudgets is the normalized capability name of a plugin that serves GetBudgets.
 	CapabilityBudgets = "budgets"
+	// CapabilityContractCommitments is the normalized capability name of a
+	// plugin that serves SupplementalDatasetService.GetContractCommitments.
+	CapabilityContractCommitments = "contract_commitments"
 )
 
 // ConvertCapabilities converts proto PluginCapability enums to string slice.
@@ -510,8 +513,9 @@ func ConvertCapabilities(caps []pbc.PluginCapability) []string {
 			result = append(result, CapabilityAllocation)
 		case pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_SCORING:
 			result = append(result, CapabilityRecommendationScoring)
+		case pbc.PluginCapability_PLUGIN_CAPABILITY_CONTRACT_COMMITMENTS:
+			result = append(result, CapabilityContractCommitments)
 		case pbc.PluginCapability_PLUGIN_CAPABILITY_UNSPECIFIED,
-			pbc.PluginCapability_PLUGIN_CAPABILITY_CONTRACT_COMMITMENTS,
 			pbc.PluginCapability_PLUGIN_CAPABILITY_INVOICE_DATA,
 			pbc.PluginCapability_PLUGIN_CAPABILITY_COST_PARSE,
 			pbc.PluginCapability_PLUGIN_CAPABILITY_LIFECYCLE_SOURCE,

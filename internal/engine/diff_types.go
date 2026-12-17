@@ -29,6 +29,9 @@ type DiffEntry struct {
 	// plan resource's references resolve differently there. After stays
 	// plan-scoped for the plan totals and budgets.
 	stackAfter *CostResult
+	// listAfter is After at list price, set only when After is billed. Cost
+	// history records list prices whatever the basis.
+	listAfter *CostResult
 }
 
 // DiffSummary is the plan-level before, after, and delta totals.
@@ -69,8 +72,15 @@ type DiffResult struct {
 	// StackErrors holds pricing failures of state-origin resources. Errors keeps
 	// plan resources only, as in v0.5.2; the stack output reports these.
 	StackErrors []ErrorDetail
+	// BasisErrors are failed billed-rate lookups. Each of those rows kept its
+	// list price, so they are notes, not pricing errors: they never mark a
+	// row as failed or change the exit code.
+	BasisErrors []ErrorDetail
 	// Profile is the resolved usage profile for this diff. "default" is no preference.
 	Profile string
+	// Basis is the projected basis this diff was priced with, list or billed.
+	// Each entry's own basis says which one it took.
+	Basis string
 	// EmptyPlan is set by the caller when the plan held nothing to price, so a
 	// $0 total is not mistaken for an estimate.
 	EmptyPlan bool
@@ -86,6 +96,41 @@ func (d *DiffResult) AfterCosts() []CostResult {
 	for i := range d.Entries {
 		if d.Entries[i].After != nil {
 			out = append(out, *d.Entries[i].After)
+		}
+	}
+	return out
+}
+
+// BeforeCosts returns the before-change cost of every entry. A create
+// contributes a synthetic zero with no basis, so it adds nothing to a mix.
+func (d *DiffResult) BeforeCosts() []CostResult {
+	if d == nil {
+		return nil
+	}
+	out := make([]CostResult, 0, len(d.Entries))
+	for i := range d.Entries {
+		if d.Entries[i].Before != nil {
+			out = append(out, *d.Entries[i].Before)
+		}
+	}
+	return out
+}
+
+// ListAfterCosts is AfterCosts at list price: a billed entry contributes its
+// list result, which keeps its error when no plugin priced it. Cost history
+// reads these, so a billed projection never changes what history stores.
+func (d *DiffResult) ListAfterCosts() []CostResult {
+	if d == nil {
+		return nil
+	}
+	out := make([]CostResult, 0, len(d.Entries))
+	for i := range d.Entries {
+		cost := d.Entries[i].After
+		if d.Entries[i].listAfter != nil {
+			cost = d.Entries[i].listAfter
+		}
+		if cost != nil {
+			out = append(out, *cost)
 		}
 	}
 	return out

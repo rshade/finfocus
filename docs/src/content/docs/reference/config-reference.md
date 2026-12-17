@@ -337,6 +337,26 @@ error. `default` is the same as no preference. `--profile` and `FINFOCUS_PROFILE
 run and don't rewrite the file. `cost actual` and `cost history collect`
 accept the flag so a bad value fails early, and they don't send the hint.
 
+#### `cost.projected.basis`
+
+Sets the source of a projected monthly amount: `list` (the default) or
+`billed`. With `billed`, an existing resource that the plan leaves unchanged
+takes its rate from its own bill instead of list price. See
+[Projected basis](../cost-calculations.md#projected-basis) for which
+resources qualify. `cost projected`, `cost forecast`, `overview`,
+`cost push`, and `finfocus --web` read it, and their `--basis` flag
+overrides it for one run. Other commands always use list price. Any other
+value is a configuration error: `config validate` reports it, and every
+`cost` command exits 2 until you fix it.
+
+```json
+{
+  "cost": {
+    "projected": { "basis": "billed" }
+  }
+}
+```
+
 #### Hierarchical Budget Configuration
 
 The `cost.budgets` section supports hierarchical scoping with `global`, `providers`, `tags`, and `types` sections.

@@ -40,7 +40,10 @@ func TestCostPushDryRunZeroWrites(t *testing.T) {
 				pulumicloud.StackRef{Org: "myorg", Project: "myproj", Stack: "dev"}, nil
 		},
 		gatherState: func(context.Context, *cobra.Command, overviewParams, engine.DateRange) (costPushGatherResult, error) {
-			return costPushGatherResult{rows: sampleDeployedRows(period), usageProfile: "default"}, nil
+			return costPushGatherResult{
+				rows:   sampleDeployedRows(period),
+				labels: publicationLabels{usageProfile: "default", projectedBasis: "list"},
+			}, nil
 		},
 	}
 
@@ -113,7 +116,10 @@ func TestCostPushPartialPricingAndFailuresSucceed(t *testing.T) {
 				pulumicloud.StackRef{Org: "myorg", Project: "myproj", Stack: "dev"}, nil
 		},
 		gatherState: func(context.Context, *cobra.Command, overviewParams, engine.DateRange) (costPushGatherResult, error) {
-			return costPushGatherResult{rows: rows, usageProfile: "default"}, nil
+			return costPushGatherResult{
+				rows:   rows,
+				labels: publicationLabels{usageProfile: "default", projectedBasis: "list"},
+			}, nil
 		},
 	}
 
@@ -178,7 +184,10 @@ func TestCostPushOverviewAndCurrencyFailuresAbortZeroWrites(t *testing.T) {
 					pulumicloud.StackRef{Org: "myorg", Project: "myproj", Stack: "dev"}, nil
 			},
 			gatherState: func(context.Context, *cobra.Command, overviewParams, engine.DateRange) (costPushGatherResult, error) {
-				return costPushGatherResult{rows: rows, usageProfile: "default"}, nil
+				return costPushGatherResult{
+					rows:   rows,
+					labels: publicationLabels{usageProfile: "default", projectedBasis: "list"},
+				}, nil
 			},
 		}
 		code, _, stderr := runCostPushForTest(t, []string{"cost", "push"}, deps)
@@ -208,7 +217,10 @@ func TestCostPushVersionDriftAndInFlightDeploymentAbortZeroWrites(t *testing.T) 
 				cloud.mu.Lock()
 				cloud.stackVersion = 43
 				cloud.mu.Unlock()
-				return costPushGatherResult{rows: sampleDeployedRows(period), usageProfile: "default"}, nil
+				return costPushGatherResult{
+					rows:   sampleDeployedRows(period),
+					labels: publicationLabels{usageProfile: "default", projectedBasis: "list"},
+				}, nil
 			},
 		}
 
@@ -260,7 +272,10 @@ func TestCostPushUnavailableTotalsTagRemovalAnd404NoOp(t *testing.T) {
 				pulumicloud.StackRef{Org: "myorg", Project: "myproj", Stack: "dev"}, nil
 		},
 		gatherState: func(context.Context, *cobra.Command, overviewParams, engine.DateRange) (costPushGatherResult, error) {
-			return costPushGatherResult{rows: rows, usageProfile: "default"}, nil
+			return costPushGatherResult{
+				rows:   rows,
+				labels: publicationLabels{usageProfile: "default", projectedBasis: "list"},
+			}, nil
 		},
 	}
 
@@ -295,7 +310,10 @@ func TestCostPushPartialWriteAnd403PermissionErrors(t *testing.T) {
 					pulumicloud.StackRef{Org: "myorg", Project: "myproj", Stack: "dev"}, nil
 			},
 			gatherState: func(context.Context, *cobra.Command, overviewParams, engine.DateRange) (costPushGatherResult, error) {
-				return costPushGatherResult{rows: sampleDeployedRows(period), usageProfile: "default"}, nil
+				return costPushGatherResult{
+					rows:   sampleDeployedRows(period),
+					labels: publicationLabels{usageProfile: "default", projectedBasis: "list"},
+				}, nil
 			},
 		}
 
@@ -306,11 +324,13 @@ func TestCostPushPartialWriteAnd403PermissionErrors(t *testing.T) {
 
 		var res writers.WriteResult
 		require.NoError(t, json.Unmarshal([]byte(stdout), &res))
-		require.Len(t, res.Outcomes, 4)
+		require.Len(t, res.Outcomes, 5)
 		assert.Equal(t, writers.OutcomeWritten, res.Outcomes[0].Status)
 		assert.Equal(t, writers.OutcomeFailed, res.Outcomes[1].Status)
 		assert.Equal(t, writers.OutcomeWritten, res.Outcomes[2].Status)
+		assert.Equal(t, "finfocus:basis", res.Outcomes[3].Target)
 		assert.Equal(t, writers.OutcomeWritten, res.Outcomes[3].Status)
+		assert.Equal(t, writers.OutcomeWritten, res.Outcomes[4].Status)
 	})
 
 	t.Run("403 returns deterministic permission error without leaking body", func(t *testing.T) {
@@ -329,7 +349,10 @@ func TestCostPushPartialWriteAnd403PermissionErrors(t *testing.T) {
 					pulumicloud.StackRef{Org: "myorg", Project: "myproj", Stack: "dev"}, nil
 			},
 			gatherState: func(context.Context, *cobra.Command, overviewParams, engine.DateRange) (costPushGatherResult, error) {
-				return costPushGatherResult{rows: sampleDeployedRows(period), usageProfile: "default"}, nil
+				return costPushGatherResult{
+					rows:   sampleDeployedRows(period),
+					labels: publicationLabels{usageProfile: "default", projectedBasis: "list"},
+				}, nil
 			},
 		}
 
@@ -380,7 +403,10 @@ func TestCostPushEmptyDestroyedStackPublishesZeroUSD(t *testing.T) {
 				pulumicloud.StackRef{Org: "myorg", Project: "myproj", Stack: "dev"}, nil
 		},
 		gatherState: func(context.Context, *cobra.Command, overviewParams, engine.DateRange) (costPushGatherResult, error) {
-			return costPushGatherResult{rows: rows, usageProfile: "default"}, nil
+			return costPushGatherResult{
+				rows:   rows,
+				labels: publicationLabels{usageProfile: "default", projectedBasis: "list"},
+			}, nil
 		},
 	}
 

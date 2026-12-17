@@ -210,6 +210,33 @@ test('the detail panel shows the SPOT tag for a spot row', async () => {
   t.mounted.unmount();
 });
 
+test('a billed row shows the server basis tag and a list row shows none', async () => {
+  const t = await setup();
+  t.calls[0].resolve(page([row('alpha', { basisTag: 'billed' }), row('beta')])); await flush();
+  assert.equal(t.container.querySelector('tr[data-urn="alpha"]').querySelectorAll('.basis-tag').length, 1);
+  assert.equal(t.container.querySelector('tr[data-urn="alpha"]').querySelector('.basis-tag').textContent, 'billed');
+  assert.equal(t.container.querySelector('tr[data-urn="beta"]').querySelectorAll('.basis-tag').length, 0);
+  t.mounted.unmount();
+});
+
+test('the detail panel shows the server basis label and note', async () => {
+  const t = await setup();
+  t.calls[0].resolve(page([row('alpha')])); await flush();
+  t.container.querySelector('.resource-link').dispatch('click');
+  t.calls.at(-1).resolve(row('alpha', {
+    displayName: 'Alpha',
+    basisDisplay: 'billed · 2026-11-30 to 2026-12-13 (14 days)',
+    basisNote: 'Billed under commitment ri-1; the rate may change when it ends.',
+  })); await flush();
+  const list = t.container.querySelector('.detail-panel').querySelector('.detail-list');
+  const terms = list.querySelectorAll('dt').map((dt) => dt.textContent);
+  assert.ok(terms.includes('Basis'), 'Basis term is listed');
+  assert.ok(terms.includes('Basis note'), 'Basis note term is listed');
+  assert.match(list.textContent, /billed · 2026-11-30 to 2026-12-13 \(14 days\)/);
+  assert.match(list.textContent, /Billed under commitment ri-1/);
+  t.mounted.unmount();
+});
+
 test('server-formatted totals render verbatim without browser currency formatting', async () => {
   const t = await setup();
   t.calls[0].resolve(page([row('alpha')], { totals: { totalActual: 12.345, totalActualDisplay: '$12.35', totalProjectedDisplay: '$25.00', totalDeltaDisplay: '+$12.65', totalSavingsDisplay: '$2.00', currency: 'USD' } }));
@@ -1290,6 +1317,7 @@ test('push control sits beside Run preview, disables when unavailable, and confi
     ['finfocus-cost', '512 bytes'],
   ]);
   assert.doesNotMatch(dialog.textContent, /skipped/, 'the confirmation never shows the dry-run status');
+  assert.ok(!dialog.querySelector('.push-dialog-basis'), 'a homogeneous total shows no basis row');
 
   assert.equal(dialog.querySelector('#push-dialog-description').textContent,
     'Review what will be published. Nothing is written until you confirm.');
@@ -1378,6 +1406,39 @@ async function openPushDialog() {
   return { t, pushBtn, dialog: t.container.querySelector('.push-dialog') };
 }
 
+
+test('push confirmation shows the server basis sentence for a mixed total and its basis tag', async () => {
+  const t = await setup();
+  t.stream.emit('snapshot', { phases: [], rows: [row('alpha')], ready: true, pushEnabled: true, pushAvailable: true });
+  await flush();
+  t.container.querySelector('.push-button').dispatch('click');
+  const previewReq = t.calls.find((call) => call.path === '/api/overview/push/preview');
+  assert.ok(previewReq);
+  previewReq.resolve({
+    outcomes: [
+      { target: 'finfocus:projected', kind: 'tag', status: 'skipped', value: '25.00 USD' },
+      { target: 'finfocus:basis', kind: 'tag', status: 'skipped', value: 'mixed' },
+    ],
+    display: {
+      stack: 'o/p/s (update version 1, profile default, basis billed (effective mixed), currency USD, dry-run)',
+      coverage: 'projected 3/3 priced (0 unpriced), mtd 3/3 priced, annotation 512 bytes',
+      basisNote: 'Total mixes bases: 1 billed, 2 list price.',
+      outcomes: [
+        { target: 'finfocus:projected', status: 'skipped', detail: '25.00 USD' },
+        { target: 'finfocus:basis', status: 'skipped', detail: 'mixed' },
+      ],
+    },
+  });
+  await flush();
+  const dialog = t.container.querySelector('.push-dialog');
+  assert.deepEqual(dialog.querySelectorAll('dt').map((dt) => dt.textContent), ['Stack', 'Coverage', 'Basis']);
+  assert.equal(dialog.querySelector('.push-dialog-basis').textContent, 'Total mixes bases: 1 billed, 2 list price.');
+  assert.match(dialog.querySelector('.push-dialog-stack').textContent, /basis billed \(effective mixed\)/);
+  assert.deepEqual(bodyRows(dialog.querySelector('.push-items')), [
+    ['finfocus:projected', '25.00 USD'],
+    ['finfocus:basis', 'mixed'],
+  ]);
+});
 test('Escape cannot close the push dialog while a write is in flight', async () => {
   const keydownListeners = () => t.document.listeners.get('keydown')?.size ?? 0;
   const { t, pushBtn, dialog } = await openPushDialog();

@@ -135,6 +135,10 @@ func TestProjectedStackTotalUsesFullInventoryReferences(t *testing.T) {
 		"the per-resource stack costs must carry the full-inventory prices the stack total uses")
 	assert.InDelta(t, stackSum(showSames), stackSum(defaultPreview), 1e-9,
 		"a forecast must not depend on whether the preview lists unchanged resources")
+	for _, cost := range defaultPreview.StackAfterCosts() {
+		assert.Equal(t, basisList, cost.ProjectedBasis,
+			"a cost repriced against the full inventory is still list price, or a forecast total misreads its basis")
+	}
 }
 
 // failingStackRepricePlugin prices the node pool by its plan-scoped references

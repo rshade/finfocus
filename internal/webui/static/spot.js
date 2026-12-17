@@ -6,3 +6,9 @@ import { el } from './app.js';
 export function spotBadge(text) {
   return text ? [' ', el('span', { class: 'spot-badge', text })] : [];
 }
+
+// The server marks a billed projected amount ("billed"). An unmarked amount is list price.
+// Returns child nodes, empty for no mark, with the same leading space as spotBadge.
+export function basisTag(text) {
+  return text ? [' ', el('span', { class: 'basis-tag', text })] : [];
+}

@@ -1,4 +1,5 @@
 {
+  "basis": "list",
   "currency": "EUR",
   "months": 3,
   "series": [

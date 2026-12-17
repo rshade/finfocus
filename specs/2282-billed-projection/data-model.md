@@ -14,15 +14,20 @@ descriptors.
 
 `OldProperties` stays nil when the step has no old inputs and no prior id.
 
-## Projected basis (later slice)
+## Projected basis
 
-| Field | Values | Notes |
+| Field | Go | Notes |
 | --- | --- | --- |
-| Basis | `list`, `billed` | One per projected row. Default `list`. |
-| Billed window | dates | Present only when basis is `billed`. |
-| Monthly amount | money | Billed rows scale complete days to 730 hours. |
-| Commitment note | text | Present when billed rows carry a commitment id. |
-| Expiry warning | text | Present when an end date falls inside 90 days. |
+| Basis | `CostResult.ProjectedBasis`, `ProjectedCostData.Basis` | `list` or `billed`. One per projected row. Default `list`. |
+| Billed window | `BilledWindow{From, To, Days}` | First and last complete billed day, and the day count. Billed rows only. |
+| Monthly amount | `Monthly`, `MonthlyCost` | Billed rows scale the mean complete day to 730 hours. |
+| Commitments | `[]BilledCommitment{ID, EndsAt, EndsSoon}` | Billed rows whose buckets name a commitment. `EndsAt` only when a plugin returned it. |
+| Basis error | `DiffResult.BasisErrors`, `OverviewRow.BasisError` | A failed bill lookup. Not a pricing error. |
+| Day provenance | `DailyObservation.Estimated`, `CommitmentIDs` | Per bucket, from `ActualCostResult.provenance` and the FOCUS record. |
+
+The basis fields are set on copies of the list result. The projected cache
+keeps list price. The `daily_observations` cache filter moved to v2 because
+cached observations now carry provenance and commitment ids.
 
 A row leaves `list` only when the basis choice is `billed`, the row is
 eligible, and at least two complete billed days exist. Eligible means

@@ -272,6 +272,9 @@ func ApplyChangesToRows(rows []OverviewRow, statusByURN map[string]ResourceStatu
 	}
 	for i := range rows {
 		if status, ok := statusByURN[rows[i].URN]; ok {
+			if status != rows[i].Status {
+				restoreListProjection(&rows[i], status)
+			}
 			rows[i].Status = status
 			deriveWarnings(&rows[i])
 		}

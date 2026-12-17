@@ -115,6 +115,7 @@ uses the same currency. A missing history file does not fail the command.`,
 	cmd.Flags().String("output", forecastOutputPlain, "Output format: plain, json, or ndjson")
 	cmd.Flags().Bool("plain", false, "Force the ASCII chart")
 	cmd.Flags().Bool("no-color", false, "Disable ANSI colors on the chart")
+	addProjectedBasisFlag(cmd)
 	return cmd
 }
 
@@ -359,8 +360,8 @@ func forecastCosts(
 		cfg,
 	)
 	defer cacheCleanup()
-	if profileErr := applyUsageProfile(cmd, eng, cfg); profileErr != nil {
-		return nil, toValidationError(ctx, profileErr)
+	if settingsErr := applyProjectionSettings(cmd, eng, cfg); settingsErr != nil {
+		return nil, toValidationError(ctx, settingsErr)
 	}
 	eng = eng.WithJobs(jobs)
 	resources = prepareForecastResources(
@@ -531,6 +532,12 @@ type forecastLine struct {
 	Model      string   `json:"model,omitempty"`
 	ModelOrder string   `json:"modelOrder,omitempty"`
 	Confidence *float64 `json:"confidence,omitempty"`
+
+	Basis     string `json:"basis,omitempty"`
+	BasisNote string `json:"basisNote,omitempty"`
+
+	BaselineBasis     string `json:"baselineBasis,omitempty"`
+	BaselineBasisNote string `json:"baselineBasisNote,omitempty"`
 }
 
 func writeForecastNDJSON(cmd *cobra.Command, doc forecast.Document) error {
@@ -544,6 +551,10 @@ func writeForecastNDJSON(cmd *cobra.Command, doc forecast.Document) error {
 		Model:             doc.Model,
 		ModelOrder:        doc.ModelOrder,
 		Confidence:        doc.Confidence,
+		Basis:             doc.Basis,
+		BasisNote:         doc.BasisNote,
+		BaselineBasis:     doc.BaselineBasis,
+		BaselineBasisNote: doc.BaselineBasisNote,
 	}
 	if err := enc.Encode(meta); err != nil {
 		return err
@@ -620,6 +631,18 @@ func writeForecastPlain(
 	}
 	for _, c := range projection.SupportChanges {
 		cmd.Println(c.Display(projection.Currency))
+	}
+	if basis := engine.ShownBasis(projection.Basis); basis != "" {
+		cmd.Printf("Basis: %s.\n", basis)
+	}
+	if projection.BasisNote != "" {
+		cmd.Println(projection.BasisNote)
+	}
+	if basis := engine.ShownBasis(projection.BaselineBasis); basis != "" {
+		cmd.Printf("Baseline basis: %s.\n", basis)
+	}
+	if projection.BaselineBasisNote != "" {
+		cmd.Println(projection.BaselineBasisNote)
 	}
 	if len(projection.Warnings) > 0 {
 		cmd.Println("Warnings:")

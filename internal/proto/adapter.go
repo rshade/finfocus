@@ -587,6 +587,11 @@ type ActualCostPoint struct {
 	Timestamp time.Time
 	Cost      float64
 	Currency  string
+	// Provenance is this bucket's own ActualCostResult.provenance. A response
+	// can mix billed days with an estimate for today.
+	Provenance pbc.CostProvenance
+	// CommitmentIDs are the commitments the bucket names (bucketCommitmentIDs).
+	CommitmentIDs []string
 }
 
 // ActualCostResult represents the calculated actual cost data retrieved from cloud providers.
@@ -1780,9 +1785,11 @@ func actualCostObservations(pbcResults []*pbc.ActualCostResult) []ActualCostPoin
 			continue
 		}
 		points = append(points, ActualCostPoint{
-			Timestamp: timestamp,
-			Cost:      result.GetCost(),
-			Currency:  pointCurrency(result),
+			Timestamp:     timestamp,
+			Cost:          result.GetCost(),
+			Currency:      pointCurrency(result),
+			Provenance:    pluginsdk.ActualCostProvenance(result),
+			CommitmentIDs: bucketCommitmentIDs(result.GetFocusRecord()),
 		})
 	}
 	if len(points) == 0 {

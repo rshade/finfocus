@@ -58,3 +58,26 @@ func TestWriteResultDisplay(t *testing.T) {
 	res.DryRun = false
 	assert.Contains(t, res.Display().Stack, "currency USD, live)")
 }
+
+func TestWriteResultDisplay_NamesTheRequestedAndEffectiveBasis(t *testing.T) {
+	t.Parallel()
+
+	res := writers.WriteResult{
+		Stack: "o/p/s", StackVersion: 3, UsageProfile: "default", Currency: "USD",
+		ProjectedBasis: "billed", EffectiveBasis: "billed",
+	}
+	assert.Equal(t, "o/p/s (update version 3, profile default, basis billed, currency USD, live)",
+		res.Display().Stack, "a homogeneous billed total keeps the billed label")
+	assert.Empty(t, res.Display().BasisNote)
+
+	res.EffectiveBasis = "mixed"
+	res.BasisNote = "Total mixes bases: 1 billed, 2 list price."
+	display := res.Display()
+	assert.Equal(t, "o/p/s (update version 3, profile default, basis billed (effective mixed), currency USD, live)",
+		display.Stack)
+	assert.Equal(t, "Total mixes bases: 1 billed, 2 list price.", display.BasisNote)
+
+	res.EffectiveBasis = "list"
+	res.BasisNote = ""
+	assert.Contains(t, res.Display().Stack, "basis billed (effective list)")
+}

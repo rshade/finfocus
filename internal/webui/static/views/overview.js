@@ -14,7 +14,7 @@
 import { el, mergeRunStatus } from '../app.js';
 import { declaredAtRow } from '../declared-at.js';
 import { appendResourceHistory } from '../history.js';
-import { spotBadge } from '../spot.js';
+import { basisTag, spotBadge } from '../spot.js';
 
 // Sort cycle matches viewmodel.SortField order (cost, name, type, delta) and
 // the wire names used by the contract examples ({"sort":"cost"}).
@@ -481,7 +481,7 @@ export function mount(container, ctx) {
 
   function projectedCell(row) {
     if (!priceUnavailable(row)) {
-      return el('td', { class: 'col-num' }, pick(row, 'projectedDisplay') ?? '', spotBadge(pick(row, 'spotDisplay')));
+      return el('td', { class: 'col-num' }, pick(row, 'projectedDisplay') ?? '', spotBadge(pick(row, 'spotDisplay')), basisTag(pick(row, 'basisTag')));
     }
     return el('td', { class: 'col-num price-unavailable', title: 'No price is available for this resource' },
       el('span', { 'aria-hidden': 'true', text: PRICE_UNAVAILABLE }),
@@ -973,6 +973,8 @@ export function mount(container, ctx) {
           ['Projected', priceUnavailable(row) ? 'Price unavailable' : pick(row, 'projectedDisplay')],
           ['Pricing', pick(row, 'spotDisplay')],
           ['Support', pick(row, 'supportDisplay')],
+          ['Basis', pick(row, 'basisDisplay')],
+          ['Basis note', pick(row, 'basisNote')],
           ['Delta', pick(row, 'deltaDisplay')],
           ['Drift', pick(row, 'driftDisplay')],
         ]
@@ -1198,6 +1200,11 @@ export function mount(container, ctx) {
   function buildPushDialog() {
     const stackSummary = el('dd', { class: 'push-dialog-stack' });
     const coverageSummary = el('dd', { class: 'push-dialog-coverage' });
+    const basisTerm = el('dt', { text: 'Basis' });
+    const basisSummary = el('dd', { class: 'push-dialog-basis' });
+    const summaryList = el('dl', { class: 'push-dialog-summary' });
+    const summaryItems = [el('dt', { text: 'Stack' }), stackSummary, el('dt', { text: 'Coverage' }), coverageSummary];
+    summaryList.replaceChildren(...summaryItems);
     const items = el('div', { class: 'push-dialog-items' });
     const description = el('p', { id: 'push-dialog-description', class: 'dialog-stack' });
     const errorText = el('p', { class: 'dialog-error', role: 'alert' });
@@ -1211,9 +1218,7 @@ export function mount(container, ctx) {
       el('div', { class: 'push-dialog-content' },
         el('h3', { id: 'push-dialog-title', text: 'Push deployed costs to Pulumi Cloud' }),
         description,
-        el('dl', { class: 'push-dialog-summary' },
-          el('dt', { text: 'Stack' }), stackSummary,
-          el('dt', { text: 'Coverage' }), coverageSummary),
+        summaryList,
         items,
         errorText,
         el('div', { class: 'dialog-actions' }, confirmBtn, cancelBtn)),
@@ -1229,6 +1234,9 @@ export function mount(container, ctx) {
       description.textContent = view.description;
       stackSummary.textContent = pick(display, 'stack') ?? '';
       coverageSummary.textContent = pick(display, 'coverage') ?? '';
+      const basisNote = pick(display, 'basisNote') ?? '';
+      basisSummary.textContent = basisNote;
+      summaryList.replaceChildren(...summaryItems, ...(basisNote ? [basisTerm, basisSummary] : []));
       items.replaceChildren(...outcomeTable(view, result));
     }
 

@@ -1,6 +1,7 @@
 package pulumi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,10 @@ const (
 	TagMTD = "finfocus:mtd"
 	// TagUnpriced is the stack tag carrying the unpriced projected resource count.
 	TagUnpriced = "finfocus:unpriced"
+	// TagBasis is the stack tag carrying what the projected total holds: list,
+	// billed, or mixed. It is removed with TagProjected when the total is
+	// unavailable.
+	TagBasis = "finfocus:basis"
 	// AnnotationKind is the Pulumi Cloud annotation kind for FinFocus cost documents.
 	AnnotationKind = "finfocus-cost"
 	// AnnotationSource is the Pulumi Cloud annotation source identifier.
@@ -30,7 +35,7 @@ const (
 	// AnnotationSchemaVersion is the JSON schemaVersion inside the finfocus-cost document.
 	AnnotationSchemaVersion = 1
 
-	expectedTagCount = 3
+	expectedTagCount = 4
 )
 
 // AnnotationPeriod represents the UTC month-to-date window inside AnnotationDocument.
@@ -58,6 +63,8 @@ type AnnotationDocument struct {
 	FinFocusVersion    version.Version         `json:"finfocusVersion"`
 	StackUpdateVersion int                     `json:"stackUpdateVersion"`
 	UsageProfile       string                  `json:"usageProfile"`
+	ProjectedBasis     string                  `json:"projectedBasis,omitempty"`
+	EffectiveBasis     string                  `json:"effectiveBasis,omitempty"`
 	HoursPerMonth      int                     `json:"hoursPerMonth"`
 	Currency           string                  `json:"currency"`
 	MTDPeriod          AnnotationPeriod        `json:"mtdPeriod"`
@@ -99,6 +106,9 @@ func (w *Writer) Write(
 		StackVersion:      pub.StackVersion,
 		DryRun:            opts.DryRun,
 		UsageProfile:      pub.UsageProfile,
+		ProjectedBasis:    pub.ProjectedBasis,
+		EffectiveBasis:    pub.EffectiveBasis,
+		BasisNote:         pub.BasisNote,
 		Currency:          pub.Currency,
 		AnnotationBytes:   len(rawDoc),
 		ProjectedCoverage: pub.ProjectedCoverage,
@@ -153,7 +163,14 @@ type tagOp struct {
 	name   string
 	value  string
 	remove bool
+	// reason says why a removal is planned; a dry run reports it.
+	reason string
 }
+
+const (
+	removeReasonUnavailable = "dry-run: earlier tag would be removed if present (total unavailable)"
+	removeReasonNoPriced    = "dry-run: earlier tag would be removed if present (no priced resource to name)"
+)
 
 func buildTagSpecs(pub writers.Publication) ([]tagOp, map[string]string) {
 	tagsMap := make(map[string]string, expectedTagCount)
@@ -184,6 +201,16 @@ func buildTagSpecs(pub writers.Publication) ([]tagOp, map[string]string) {
 	tagsMap[TagUnpriced] = unpricedVal
 	ops = append(ops, tagOp{name: TagUnpriced, value: unpricedVal})
 
+	switch {
+	case pub.ProjectedTotal == nil:
+		ops = append(ops, tagOp{name: TagBasis, remove: true, reason: removeReasonUnavailable})
+	case pub.EffectiveBasis == "":
+		ops = append(ops, tagOp{name: TagBasis, remove: true, reason: removeReasonNoPriced})
+	default:
+		tagsMap[TagBasis] = pub.EffectiveBasis
+		ops = append(ops, tagOp{name: TagBasis, value: pub.EffectiveBasis})
+	}
+
 	return ops, tagsMap
 }
 
@@ -195,7 +222,7 @@ func buildDryRunOutcomes(ops []tagOp, annotationBytes int) []writers.WriteOutcom
 				Target: op.name,
 				Kind:   writers.OutcomeKindTag,
 				Status: writers.OutcomeSkipped,
-				Reason: "dry-run: earlier tag would be removed if present (total unavailable)",
+				Reason: cmp.Or(op.reason, removeReasonUnavailable),
 			})
 			continue
 		}
@@ -307,6 +334,8 @@ func buildAnnotationDocument(pub writers.Publication) AnnotationDocument {
 		FinFocusVersion:    pub.FinFocusVersion,
 		StackUpdateVersion: pub.StackVersion,
 		UsageProfile:       pub.UsageProfile,
+		ProjectedBasis:     pub.ProjectedBasis,
+		EffectiveBasis:     pub.EffectiveBasis,
 		HoursPerMonth:      pub.HoursPerMonth,
 		Currency:           pub.Currency,
 		MTDPeriod: AnnotationPeriod{

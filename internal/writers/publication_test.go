@@ -269,6 +269,87 @@ func TestBuildPublication_FailedLookupMarksOnlyItsBasis(t *testing.T) {
 	assert.InDelta(t, *pub.MTDTotal, mtdSum, 1e-9)
 }
 
+func TestBuildPublication_CarriesProjectedBasis(t *testing.T) {
+	t.Parallel()
+
+	rows := []engine.OverviewRow{
+		{
+			URN: "urn:billed", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 40, Currency: "USD", Basis: "billed"},
+		},
+		{
+			URN: "urn:list", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 5, Currency: "USD", Basis: "list"},
+		},
+	}
+
+	pub, err := writers.BuildPublication(writers.PublicationInput{
+		Org:             "o",
+		Project:         "p",
+		Stack:           "s",
+		StackVersion:    3,
+		GeneratedAt:     time.Now().UTC(),
+		FinFocusVersion: version.Version("0.5.11"),
+		UsageProfile:    "default",
+		ProjectedBasis:  "billed",
+		Period:          validUTCRange(),
+		Overview:        engine.ComputeOverviewResult(rows, 1),
+	})
+	require.NoError(t, err)
+
+	assert.Equal(t, "billed", pub.ProjectedBasis)
+	basisByURN := map[string]string{}
+	for _, r := range pub.Resources {
+		basisByURN[r.URN] = r.ProjectedBasis
+	}
+	assert.Equal(t, map[string]string{"urn:billed": "billed", "urn:list": "list"}, basisByURN)
+}
+
+func TestBuildPublication_EffectiveBasisIsWhatThePricedRowsHold(t *testing.T) {
+	t.Parallel()
+
+	row := func(urn, basis string) engine.OverviewRow {
+		return engine.OverviewRow{
+			URN: urn, Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 10, Currency: "USD", Basis: basis},
+		}
+	}
+	tests := []struct {
+		name      string
+		rows      []engine.OverviewRow
+		effective string
+		note      string
+	}{
+		{"all billed", []engine.OverviewRow{row("a", "billed"), row("b", "billed")}, "billed", ""},
+		{"billed and list", []engine.OverviewRow{row("a", "billed"), row("b", "list"), row("c", "list")}, "mixed",
+			"Total mixes bases: 1 billed, 2 list price."},
+		{"all list", []engine.OverviewRow{row("a", "list")}, "list", ""},
+		{
+			"billed requested, all fell back to list",
+			[]engine.OverviewRow{row("a", "list"), row("b", "list")}, "list", "",
+		},
+		{"an unlabeled amount counts as list price", []engine.OverviewRow{row("a", ""), row("b", "billed")}, "mixed",
+			"Total mixes bases: 1 billed, 1 list price."},
+		{"no priced row", []engine.OverviewRow{{
+			URN: "z", Type: "aws:s3/bucket:Bucket", Status: engine.StatusActive,
+		}}, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pub, err := writers.BuildPublication(writers.PublicationInput{
+				Org: "o", Project: "p", Stack: "s", StackVersion: 1, GeneratedAt: time.Now().UTC(),
+				FinFocusVersion: version.Version("0.5.11"), UsageProfile: "default", ProjectedBasis: "billed",
+				Period: validUTCRange(), Overview: engine.ComputeOverviewResult(tt.rows, 1),
+			})
+			require.NoError(t, err)
+			assert.Equal(t, "billed", pub.ProjectedBasis, "the requested mode is kept")
+			assert.Equal(t, tt.effective, pub.EffectiveBasis)
+			assert.Equal(t, tt.note, pub.BasisNote)
+		})
+	}
+}
+
 func TestBuildPublicationTotalsUnavailableVsEmptyStack(t *testing.T) {
 	t.Parallel()
 

@@ -47,7 +47,7 @@ func enableTestPush(data *webData, cloud *fakePulumiCloudServer, now time.Time) 
 		session:      esc.Session{Backend: cloud.server.URL, Token: "SECRET-TOKEN", Org: "myorg"},
 		ref:          pulumicloud.StackRef{Org: "myorg", Project: "myproj", Stack: "dev"},
 		stackVersion: 42,
-		usageProfile: "default",
+		labels:       publicationLabels{usageProfile: "default", projectedBasis: "list"},
 	}
 	return reports
 }
@@ -249,7 +249,10 @@ func TestWebPushParityWithCLICostPush(t *testing.T) {
 		gatherState: func(
 			_ context.Context, _ *cobra.Command, _ overviewParams, period engine.DateRange,
 		) (costPushGatherResult, error) {
-			return costPushGatherResult{rows: price(period), usageProfile: "default"}, nil
+			return costPushGatherResult{
+				rows:   price(period),
+				labels: publicationLabels{usageProfile: "default", projectedBasis: "list"},
+			}, nil
 		},
 	}
 	code, stdout, stderr := runCostPushForTest(t, []string{"cost", "push", "--output", "json"}, deps)

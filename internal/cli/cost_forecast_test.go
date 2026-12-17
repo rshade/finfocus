@@ -90,6 +90,65 @@ func TestRunForecast_JSONProjectsEachResource(t *testing.T) {
 	assert.Contains(t, doc.Warnings[0], "bad")
 }
 
+func TestRunForecast_NamesBasisAndBilledWarnings(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)
+	ends := now.AddDate(0, 0, 30)
+	var buf bytes.Buffer
+	cmd := forecastTestCmd(t, &buf, "--months", "1", "--output", "json")
+	err := runForecast(cmd, forecastDeps{
+		now:         now,
+		cfg:         &config.Config{},
+		skipPrice:   true,
+		skipHistory: true,
+		costs: []engine.CostResult{
+			{
+				ResourceID: "web", ResourceType: "aws:ec2:Instance", Monthly: 5, Currency: "USD",
+				ProjectedBasis: "billed",
+				Commitments:    []engine.BilledCommitment{{ID: "sp-1", EndsAt: &ends, EndsSoon: true}},
+			},
+			{
+				ResourceID: "batch", ResourceType: "aws:ec2:Instance", Monthly: 10, Currency: "USD",
+				ProjectedBasis: "list", BilledRateFailed: true,
+			},
+		},
+	})
+	require.NoError(t, err)
+	var doc forecastJSON
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &doc))
+	assert.Equal(t, "mixed", doc.Basis)
+	assert.Equal(t, "Total mixes bases: 1 billed, 1 list price.", doc.BasisNote)
+	assert.ElementsMatch(t, []string{
+		"web: Warning: commitment sp-1 ends within 90 days. " +
+			"Billed under commitment sp-1 (ends 2026-11-19); the rate may change when it ends.",
+		"batch: " + engine.BilledRateUnavailableNote,
+	}, doc.Warnings)
+}
+
+func TestRunForecast_BasisCountsOnlyTheCostsItForecasts(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	cmd := forecastTestCmd(t, &buf, "--months", "1", "--output", "json")
+	err := runForecast(cmd, forecastDeps{
+		now:         time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
+		cfg:         &config.Config{},
+		skipPrice:   true,
+		skipHistory: true,
+		costs: []engine.CostResult{
+			{ResourceID: "a", ResourceType: "aws:ec2:Instance", Monthly: 5, Currency: "USD", ProjectedBasis: "billed"},
+			{
+				ResourceID: "noprice", ResourceType: "aws:ec2:Instance", Currency: "USD", ProjectedBasis: "list",
+				Notes: "No cost data available",
+			},
+		},
+	})
+	require.NoError(t, err)
+	var doc forecastJSON
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &doc))
+	assert.Equal(t, "billed", doc.Basis, "a note-only unavailable result is not forecast, so not counted")
+	assert.Empty(t, doc.BasisNote)
+}
+
 func TestRunForecast_HistoryAndBudget(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
@@ -159,6 +218,22 @@ func TestRunForecast_NDJSONAndPlain(t *testing.T) {
 	require.GreaterOrEqual(t, len(lines), 3)
 	assert.Contains(t, string(lines[0]), `"kind":"meta"`)
 	assert.Contains(t, string(lines[1]), `"series":"forecast"`)
+
+	var mixed bytes.Buffer
+	mixedCmd := forecastTestCmd(t, &mixed, "--months", "1", "--output", "ndjson", "--no-history")
+	require.NoError(t, runForecast(mixedCmd, forecastDeps{
+		now:         time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		cfg:         &config.Config{},
+		skipPrice:   true,
+		skipHistory: true,
+		costs: []engine.CostResult{
+			{ResourceID: "a", ResourceType: "aws:ec2:Instance", Monthly: 5, Currency: "USD", ProjectedBasis: "billed"},
+			{ResourceID: "b", ResourceType: "aws:ec2:Instance", Monthly: 5, Currency: "USD", ProjectedBasis: "list"},
+		},
+	}))
+	meta := string(bytes.SplitN(bytes.TrimSpace(mixed.Bytes()), []byte("\n"), 2)[0])
+	assert.Contains(t, meta, `"basis":"mixed"`)
+	assert.Contains(t, meta, `"basisNote":"Total mixes bases: 1 billed, 1 list price."`)
 
 	var plain bytes.Buffer
 	plainCmd := forecastTestCmd(

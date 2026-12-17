@@ -1,0 +1,16 @@
+╭────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ RESOURCE DETAIL                                                                                │
+│                                                                                                │
+│ URN:    urn:pulumi:prod::myapp::aws:ec2/instance:Instance::web-server                          │
+│ Type:   aws:ec2/instance:Instance                                                              │
+│ Status: active                                                                                 │
+│                                                                                                │
+│ PROJECTED COST (Monthly)                                                                       │
+│   Total: $36.50                                                                                │
+│   Basis: billed · 2026-12-12 to 2026-12-13 (2 days)                                            │
+│   Note: Warning: commitment sp-1 ends within 90 days. Billed under commitment sp-1 (ends 2027- │
+│ 01-15); the rate may change when it ends.                                                      │
+│                                                                                                │
+│                                                                                                │
+│ Press ESC to return                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────╯

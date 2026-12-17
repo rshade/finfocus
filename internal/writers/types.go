@@ -154,6 +154,8 @@ type ResourceEntry struct {
 	Status    string    `json:"status"`
 	Projected CostValue `json:"projected"`
 	MTD       CostValue `json:"mtd"`
+	// ProjectedBasis is list or billed for a priced projected cost.
+	ProjectedBasis string `json:"projectedBasis,omitempty"`
 }
 
 // PublicationInput carries the inputs needed by BuildPublication.
@@ -165,19 +167,28 @@ type PublicationInput struct {
 	GeneratedAt     time.Time
 	FinFocusVersion version.Version
 	UsageProfile    string
-	Period          engine.DateRange
-	Overview        engine.OverviewResult
+	// ProjectedBasis is the basis choice the rows were priced with.
+	ProjectedBasis string
+	Period         engine.DateRange
+	Overview       engine.OverviewResult
 }
 
 // Publication is the complete, whitelisted cost snapshot for one deployed stack.
 type Publication struct {
-	Org               string               `json:"org"`
-	Project           string               `json:"project"`
-	Stack             string               `json:"stack"`
-	StackVersion      int                  `json:"stackUpdateVersion"`
-	GeneratedAt       time.Time            `json:"generatedAt"`
-	FinFocusVersion   version.Version      `json:"finfocusVersion"`
-	UsageProfile      string               `json:"usageProfile"`
+	Org             string          `json:"org"`
+	Project         string          `json:"project"`
+	Stack           string          `json:"stack"`
+	StackVersion    int             `json:"stackUpdateVersion"`
+	GeneratedAt     time.Time       `json:"generatedAt"`
+	FinFocusVersion version.Version `json:"finfocusVersion"`
+	UsageProfile    string          `json:"usageProfile"`
+	ProjectedBasis  string          `json:"projectedBasis,omitempty"`
+	// EffectiveBasis is what the projected total holds: list, billed, or
+	// mixed. It differs from ProjectedBasis, the requested mode, when rows fell
+	// back to list price. Empty when the total is unavailable.
+	EffectiveBasis string `json:"effectiveBasis,omitempty"`
+	// BasisNote is the mixed-total sentence, empty when the total is homogeneous.
+	BasisNote         string               `json:"basisNote,omitempty"`
 	HoursPerMonth     int                  `json:"hoursPerMonth"`
 	Currency          string               `json:"currency"`
 	Period            engine.DateRange     `json:"mtdPeriod"`
@@ -230,11 +241,14 @@ type WriteResult struct {
 	StackVersion      int                  `json:"stackUpdateVersion"`
 	DryRun            bool                 `json:"dryRun"`
 	UsageProfile      string               `json:"usageProfile,omitempty"`
+	ProjectedBasis    string               `json:"projectedBasis,omitempty"`
+	EffectiveBasis    string               `json:"effectiveBasis,omitempty"`
+	BasisNote         string               `json:"basisNote,omitempty"`
 	Currency          string               `json:"currency"`
 	AnnotationBytes   int                  `json:"annotationBytes"`
 	ProjectedCoverage engine.TotalCoverage `json:"projectedCoverage"`
 	ActualCoverage    engine.TotalCoverage `json:"actualCoverage"`
-	Tags              map[string]string    `json:"tags,omitempty"         datakey:"true"`
+	Tags              map[string]string    `json:"tags,omitempty"           datakey:"true"`
 	Outcomes          []WriteOutcome       `json:"outcomes"`
 }
 

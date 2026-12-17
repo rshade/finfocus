@@ -31,6 +31,16 @@ basis for a new resource and for a change that moves the price.
   the commitment.
 - Q: Do Overview totals and `cost push` use the billed rate → A: Yes. They
   follow the same basis choice as projected cost.
+- Q: How do Overview, Forecast, `cost push`, and the dashboard receive the
+  basis choice → A: A `cost.projected.basis` setting (`list` or `billed`,
+  editable on the Config page and with `config set`) that every surface
+  reads, and a `--basis` flag on `cost projected`, `cost forecast`,
+  `overview`, `cost push`, and the root command for `--web` that overrides
+  it for one run. An invalid saved value is reported, never guessed.
+- Q: Does the first basis release build the dated commitment warning →
+  A: Yes. Core asks plugins that serve contract commitments for them and
+  warns when a commitment that a billed rate depends on ends inside 90 days.
+  It is tested against a fake plugin until a pricing plugin returns them.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -180,6 +190,14 @@ No end date is invented.
   or returns commitment end dates belongs to the pricing plugin. Core uses
   those fields when they are present and does not require them for list
   price.
+- Overview drift compares the month-to-date trend with the projected amount
+  the row shows, so under the billed basis it measures change against the
+  recent bill and is usually small. `cost anomalies` declares no basis and
+  stays on list price. The web Anomalies view reads the dashboard's rows,
+  so `--web --basis billed` measures its drift against the billed rate.
+- Only commands that offer `--basis` read `cost.projected.basis`. A saved
+  value other than `list` or `billed` is a configuration error for every
+  `cost` command, as an invalid `cost.profile` is.
 
 ## Requirements *(mandatory)*
 
@@ -255,9 +273,19 @@ No end date is invented.
   with other pricing notes.
 - **Additions**: The basis label, the window, the mix sentence, and the
   commitment note. No new view.
-- **Render evidence**: Pending. The nearest views are Forecast and Overview,
-  to be rendered with Playwright against a populated stack when the basis
-  labels exist.
+- **Render evidence**: Rendered with Playwright on 2026-12-14 from
+  `finfocus --web --basis billed` against a three-instance state and a
+  throwaway fixture plugin (list price, billed day buckets, a commitment
+  ending in 45 days, one failing bill lookup). Overview: the projected column
+  tags the two billed rows `billed` and leaves the list row untagged, the
+  totals show "Total mixes bases: 2 billed, 1 list price." and "Billed rate
+  unavailable for 1 resource; list price applies.", and the row detail shows
+  the Basis line (window and day count) and the commitment note with its
+  90-day warning. Forecast: the totals show "Basis: mixed" and the mix
+  sentence, and the Warnings panel carries the commitment warning. Every
+  string matched `cost projected`, `overview`, and `cost forecast` output for
+  the same input. The Forecast table rows are months, not resources, so the
+  per-resource basis lives in the Overview detail and the forecast warnings.
 - **Follow-up issue scope**: UX only (layout, rendering, interaction, copy,
   accessibility). No engine, API, redaction, or data-shape work.
 

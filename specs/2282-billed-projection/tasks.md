@@ -25,30 +25,29 @@ This pull request.
 
 ## Phase 2: Billed selection (User Story 2)
 
-Not this pull request.
-
-- [ ] T005 [US2] Add `--basis list|billed` on `cost projected`, default
-  `list`, and thread it to `GetProjectedCostDiff` only.
-- [ ] T006 [US2] Select the billed monthly rate from at least two complete
+- [x] T005 [US2] Add `--basis list|billed` on `cost projected`,
+  `cost forecast`, `overview`, `cost push`, and the root command for
+  `--web`, with `cost.projected.basis` as the saved default (`list`).
+- [x] T006 [US2] Select the billed monthly rate from at least two complete
   billed days for an eligible row. Keep list price for a create, a
   replacement, and a price-moving update.
-- [ ] T007 [US2] Use the billed rate alone when an eligible row has no list
+- [x] T007 [US2] Use the billed rate alone when an eligible row has no list
   price. Keep the row unpriced when that lookup fails.
-- [ ] T008 [US2] Make Overview totals and `OverviewPipeline.PriceDeployedRows`
+- [x] T008 [US2] Make Overview totals and `OverviewPipeline.PriceDeployedRows`
   (`cost push`) use the same basis and the same row amounts.
 
 ## Phase 3: Labels (User Story 3)
 
-- [ ] T009 [US3] Add basis, billed window, and the mixed-total sentence to
+- [x] T009 [US3] Add basis, billed window, and the mixed-total sentence to
   the table, JSON, and the terminal UI.
-- [ ] T010 [US3] Return those same strings from the Forecast and Overview
+- [x] T010 [US3] Return those same strings from the Forecast and Overview
   web handlers. The page does not compute them.
-- [ ] T011 [US3] Render Forecast and Overview against a populated stack and
+- [x] T011 [US3] Render Forecast and Overview against a populated stack and
   record the evidence in `spec.md`.
 
 ## Phase 4: Commitment note (User Story 4)
 
-- [ ] T012 [US4] When billed rows carry a commitment id, show the note.
+- [x] T012 [US4] When billed rows carry a commitment id, show the note.
   When an end date falls inside 90 days, warn. Do not invent a date.
 - [ ] T013 [P] [US4] aws-ce, separate repo: set `provenance=BILLED`, return
   the commitment id and the estimated-day flag, then implement
