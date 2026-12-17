@@ -78,6 +78,10 @@ func TestBasisMixNote(t *testing.T) {
 	assert.Equal(t, "Total mixes bases: 1 billed, 2 list price.", BasisMixNote([]CostResult{
 		{ProjectedBasis: basisBilled}, {ProjectedBasis: basisList}, {ProjectedBasis: basisList},
 	}))
+	placeholder := CostResult{ProjectedBasis: basisList, Error: &StructuredError{Code: ErrCodeNoCostData}}
+	assert.Empty(t, BasisMixNote([]CostResult{{ProjectedBasis: basisBilled}, placeholder}),
+		"an unpriced placeholder adds nothing to the total")
+	assert.Equal(t, basisBilled, CostsBasis([]CostResult{{ProjectedBasis: basisBilled}, placeholder}))
 }
 
 func TestRenderProjectedDiff_NamesBasis(t *testing.T) {

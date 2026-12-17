@@ -195,6 +195,22 @@ func TestRunForecast_NDJSONAndPlain(t *testing.T) {
 	assert.Contains(t, string(lines[0]), `"kind":"meta"`)
 	assert.Contains(t, string(lines[1]), `"series":"forecast"`)
 
+	var mixed bytes.Buffer
+	mixedCmd := forecastTestCmd(t, &mixed, "--months", "1", "--output", "ndjson", "--no-history")
+	require.NoError(t, runForecast(mixedCmd, forecastDeps{
+		now:         time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		cfg:         &config.Config{},
+		skipPrice:   true,
+		skipHistory: true,
+		costs: []engine.CostResult{
+			{ResourceID: "a", ResourceType: "aws:ec2:Instance", Monthly: 5, Currency: "USD", ProjectedBasis: "billed"},
+			{ResourceID: "b", ResourceType: "aws:ec2:Instance", Monthly: 5, Currency: "USD", ProjectedBasis: "list"},
+		},
+	}))
+	meta := string(bytes.SplitN(bytes.TrimSpace(mixed.Bytes()), []byte("\n"), 2)[0])
+	assert.Contains(t, meta, `"basis":"mixed"`)
+	assert.Contains(t, meta, `"basisNote":"Total mixes bases: 1 billed, 1 list price."`)
+
 	var plain bytes.Buffer
 	plainCmd := forecastTestCmd(
 		t,

@@ -269,6 +269,42 @@ func TestBuildPublication_FailedLookupMarksOnlyItsBasis(t *testing.T) {
 	assert.InDelta(t, *pub.MTDTotal, mtdSum, 1e-9)
 }
 
+func TestBuildPublication_CarriesProjectedBasis(t *testing.T) {
+	t.Parallel()
+
+	rows := []engine.OverviewRow{
+		{
+			URN: "urn:billed", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 40, Currency: "USD", Basis: "billed"},
+		},
+		{
+			URN: "urn:list", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 5, Currency: "USD", Basis: "list"},
+		},
+	}
+
+	pub, err := writers.BuildPublication(writers.PublicationInput{
+		Org:             "o",
+		Project:         "p",
+		Stack:           "s",
+		StackVersion:    3,
+		GeneratedAt:     time.Now().UTC(),
+		FinFocusVersion: version.Version("0.5.11"),
+		UsageProfile:    "default",
+		ProjectedBasis:  "billed",
+		Period:          validUTCRange(),
+		Overview:        engine.ComputeOverviewResult(rows, 1),
+	})
+	require.NoError(t, err)
+
+	assert.Equal(t, "billed", pub.ProjectedBasis)
+	basisByURN := map[string]string{}
+	for _, r := range pub.Resources {
+		basisByURN[r.URN] = r.ProjectedBasis
+	}
+	assert.Equal(t, map[string]string{"urn:billed": "billed", "urn:list": "list"}, basisByURN)
+}
+
 func TestBuildPublicationTotalsUnavailableVsEmptyStack(t *testing.T) {
 	t.Parallel()
 

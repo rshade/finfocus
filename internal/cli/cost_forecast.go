@@ -532,6 +532,9 @@ type forecastLine struct {
 	Model      string   `json:"model,omitempty"`
 	ModelOrder string   `json:"modelOrder,omitempty"`
 	Confidence *float64 `json:"confidence,omitempty"`
+
+	Basis     string `json:"basis,omitempty"`
+	BasisNote string `json:"basisNote,omitempty"`
 }
 
 func writeForecastNDJSON(cmd *cobra.Command, doc forecast.Document) error {
@@ -545,6 +548,8 @@ func writeForecastNDJSON(cmd *cobra.Command, doc forecast.Document) error {
 		Model:             doc.Model,
 		ModelOrder:        doc.ModelOrder,
 		Confidence:        doc.Confidence,
+		Basis:             doc.Basis,
+		BasisNote:         doc.BasisNote,
 	}
 	if err := enc.Encode(meta); err != nil {
 		return err

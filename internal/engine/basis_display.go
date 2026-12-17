@@ -73,11 +73,14 @@ func CommitmentNote(commitments []BilledCommitment) string {
 }
 
 // BasisMixNote is the sentence for a total that adds billed and list-price
-// amounts. It returns "" when the costs share one basis.
+// amounts. It returns "" when the costs share one basis. A result with an
+// error is a placeholder that adds nothing to the total, so it is not counted.
 func BasisMixNote(costs []CostResult) string {
 	bases := make([]string, 0, len(costs))
 	for i := range costs {
-		bases = append(bases, costs[i].ProjectedBasis)
+		if costs[i].Error == nil {
+			bases = append(bases, costs[i].ProjectedBasis)
+		}
 	}
 	return basisMixNote(bases)
 }
@@ -106,10 +109,14 @@ func basisMixNoteCounts(billed, list int) string {
 const basisMixed = "mixed"
 
 // CostsBasis names the basis of a set of projected costs: list, billed, or
-// mixed. It returns "" when none is labeled.
+// mixed. It returns "" when none is labeled. Results with an error are
+// placeholders and are not counted.
 func CostsBasis(costs []CostResult) string {
 	billed, list := 0, 0
 	for i := range costs {
+		if costs[i].Error != nil {
+			continue
+		}
 		switch costs[i].ProjectedBasis {
 		case basisBilled:
 			billed++
