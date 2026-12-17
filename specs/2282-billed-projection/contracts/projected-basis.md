@@ -20,9 +20,20 @@ no rate and no label.
 
 ## Rate
 
-The 14 whole UTC days before today. Buckets the plugin marks estimated, and
-buckets dated today or later, do not count. At least 2 distinct days in one
-currency. The rate is the mean day times 730 / 24. The lookup asks the
+The 14 whole UTC days before today. A UTC day is complete only when the
+plugin marks none of its buckets estimated: one estimated bucket drops every
+bucket of that day, and the day a resource was created on is dropped unless
+it was created at UTC midnight (`billedEligibleFrom`). Buckets dated today or
+later do not count. At least 2 distinct complete days in one currency. The
+rate is the mean day times 730 / 24.
+
+Day completeness is the plugin's per-day provenance: a plugin returns one
+result per UTC day for a resource lookup and marks each `BILLED` or
+`ESTIMATED` (Cost Explorer's `Estimated`). Core cannot see a bucket's span, so
+a plugin that returns sub-day buckets must mark a day `ESTIMATED` until every
+hour of it is billed. The lookup has the default query timeout; a timeout
+keeps list price and is a basis error, but a canceled caller context is the
+caller's error. The lookup asks the
 actual-cost plugins with `SkipStateEstimate` and per-day observations, so a
 state estimate never becomes a bill.
 
@@ -33,7 +44,7 @@ state estimate never becomes a bill.
 | `same` with a forward cloud id | billed |
 | `update` with the same forward and prior id and equal list prices, both priced | billed on both sides; change 0 |
 | `delete` | before side billed, found by the prior id |
-| `create`, replacement, price-moving `update` | list |
+| `create`, replacement (collapsed or a single `replace` step, even with an equal cloud id), price-moving `update` | list |
 | list lookup failed: an error other than `NO_COST_DATA`, or a `NO_COST_DATA` row left by a failed plugin call | list; no bill is read |
 | `same` with no list price (`NO_COST_DATA`, no plugin call failed) | billed alone when the bill exists |
 
@@ -58,9 +69,12 @@ A bill from one actual-cost plugin stands when another fails, as in
 A bucket names its commitments through `commitment_discount_id` and the
 `ContractCommitmentId` entries of `contract_applied`. End dates come from
 `SupplementalDatasetService.GetContractCommitments`, asked only of plugins
-that advertise `contract_commitments`. The answer is kept for the engine's
-life, except after a canceled read or an `Unavailable` or `DeadlineExceeded`
-failure, which the next lookup retries. An end within
+that advertise `contract_commitments`, for commitments that overlap the span
+from the start of the billed window to 90 days ahead, so one that expired
+while the bill was read still has its end date. The answer is kept for the
+engine's life, except after a canceled read or an `Unavailable` or
+`DeadlineExceeded` failure, which the next lookup retries once
+`commitmentRetryDelay` has passed since the scan ended. An end within
 90 days sets `endsSoon`. No end date is invented.
 
 ## Output
@@ -68,11 +82,19 @@ failure, which the next lookup retries. An end within
 | Field | Where |
 | --- | --- |
 | `basis`, `billedWindow{from,to,days}`, `commitments[{id,endsAt,endsSoon}]` | each projected cost in JSON and NDJSON |
-| `finfocus.basis`, `finfocus.basisNote`, `finfocus.basisErrors` | `cost projected` JSON |
-| `basis`, `basisNote` | `cost forecast` JSON and web Forecast `display` |
+| `beforeBasis`, `beforeBilledWindow`, `beforeCommitments` | a `cost projected` JSON resource whose before side differs from its after side (a delete's synthetic zero after has no basis); absent when both sides agree |
+| `finfocus.basis`, `finfocus.basisNote`, `finfocus.beforeBasisNote`, `finfocus.basisErrors` | `cost projected` JSON; `beforeBasisNote` names a mixed before total |
+| `basis`, `basisNote` | `cost forecast` JSON and web Forecast `display`, growth model |
+| `baselineBasis`, `baselineBasisNote` | `cost forecast --model arima`: the basis of the baseline series only, since the forecast comes from the spend file |
 | `display.basis`, `display.basisNote`, `basisError` | `overview` JSON rows |
 | `basisDisplay`, `basisNote`, `basisTag` | `OverviewRowResult` (TUI detail, web Overview; `basisTag` marks the projected cell) |
-| `projectedBasis` | push publication, annotation, and each priced resource |
+| `projectedBasis` | push publication and annotation (the requested mode), and each priced resource (its own basis) |
+| `effectiveBasis`, `basisNote` | push publication and annotation (`effectiveBasis`): `list`, `billed`, or `mixed`, from the priced rows |
+| `finfocus:basis` | stack tag, the effective basis of `finfocus:projected`; removed with it when the total is unavailable |
+
+Overview prints a row's `basisNote` under the row in the table. A preview
+that lands after enrichment and changes a billed row's status reprices the row
+at list price when the bill no longer applies (`restoreListProjection`).
 
 The strings come from one builder each in `internal/engine/basis_display.go`:
 `BasisDisplay`, `CommitmentNote`, `BasisMixNote` (also in

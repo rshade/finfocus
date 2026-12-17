@@ -9,6 +9,7 @@ Each tag is written individually (`POST /tags` or `PATCH /tags/{tagName}`), neve
 | `finfocus:projected` | `<amount:.2f> <CUR>` | `173.61 USD` | `DELETE /tags/finfocus:projected` (404 treated as `already_absent`) |
 | `finfocus:mtd` | `<amount:.2f> <CUR> as of <YYYY-MM-DD>` (UTC) | `1.65 USD as of 2026-12-01` | `DELETE /tags/finfocus:mtd` (404 treated as `already_absent`) |
 | `finfocus:unpriced` | `<int>` (`ProjectedCoverage.Unpriced`) | `35` | Always written (`0` if all expected resources priced or stack has no cloud resources) |
+| `finfocus:basis` | `list`, `billed`, or `mixed`: what `finfocus:projected` holds (spec 2282) | `mixed` | `DELETE /tags/finfocus:basis` with `finfocus:projected` (404 treated as `already_absent`) |
 
 Notes:
 
@@ -35,6 +36,8 @@ value serializes as JSON `null`.
   "finfocusVersion": "0.5.11",
   "stackUpdateVersion": 42,
   "usageProfile": "default",
+  "projectedBasis": "billed",
+  "effectiveBasis": "mixed",
   "hoursPerMonth": 730,
   "currency": "USD",
   "mtdPeriod": {
