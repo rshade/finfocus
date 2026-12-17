@@ -352,3 +352,16 @@ func TestCostPush60ResourceScaleUnderBudget(t *testing.T) {
 	require.True(t, ok)
 	assert.Len(t, resources, 60)
 }
+
+func TestRenderCostPushText_PrintsTheBasisNote(t *testing.T) {
+	t.Parallel()
+
+	var out strings.Builder
+	require.NoError(t, renderCostPushText(&out, writers.WriteResult{
+		Stack: "myorg/myproj/dev", ProjectedBasis: "billed", EffectiveBasis: "mixed",
+		BasisNote: "Total mixes bases: 2 billed, 1 list price.",
+	}))
+
+	assert.Contains(t, out.String(), "basis billed (effective mixed)")
+	assert.Contains(t, out.String(), "Total mixes bases: 2 billed, 1 list price.")
+}

@@ -413,3 +413,36 @@ func TestPulumiWriterHTTPTestRoundTripSchemaAndTagPreservation(t *testing.T) {
 	require.True(t, ok)
 	assert.Len(t, resources, 2)
 }
+
+func TestPulumiWriterDryRunExplainsWhyTheBasisTagIsRemoved(t *testing.T) {
+	t.Parallel()
+	emptyStack, err := writers.BuildPublication(writers.PublicationInput{
+		Org: "myorg", Project: "myproj", Stack: "dev", StackVersion: 42,
+		GeneratedAt:  time.Date(2026, 12, 1, 18, 30, 0, 0, time.UTC),
+		UsageProfile: "default", FinFocusVersion: version.Version("0.5.11"),
+		Period: engine.DateRange{
+			Start: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+			End:   time.Date(2026, 12, 1, 18, 30, 0, 0, time.UTC),
+		},
+		Overview: engine.ComputeOverviewResult(nil, 1),
+	})
+	require.NoError(t, err)
+	require.NotNil(t, emptyStack.ProjectedTotal, "an empty stack totals 0.00, not n/a")
+
+	basisReason := func(pub writers.Publication) string {
+		res, writeErr := pulumi.NewWriter(&fakeMetadataClient{}).Write(
+			context.Background(), pub, writers.WriteOptions{DryRun: true})
+		require.NoError(t, writeErr)
+		for _, outcome := range res.Outcomes {
+			if outcome.Target == "finfocus:basis" {
+				return outcome.Reason
+			}
+		}
+		require.Fail(t, "no finfocus:basis outcome")
+		return ""
+	}
+
+	assert.Contains(t, basisReason(emptyStack), "no priced resource")
+	assert.NotContains(t, basisReason(emptyStack), "total unavailable")
+	assert.Contains(t, basisReason(samplePublication(t, false)), "total unavailable")
+}

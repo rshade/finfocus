@@ -455,6 +455,11 @@ func renderCostPushText(w io.Writer, res writers.WriteResult) error {
 	if _, err := fmt.Fprintf(w, "Stack: %s\nCoverage: %s\n", display.Stack, display.Coverage); err != nil {
 		return err
 	}
+	if display.BasisNote != "" {
+		if _, err := fmt.Fprintf(w, "Basis: %s\n", display.BasisNote); err != nil {
+			return err
+		}
+	}
 	for _, o := range display.Outcomes {
 		if _, err := fmt.Fprintf(w, "  %-20s %-14s %s\n", o.Target, o.Status, o.Detail); err != nil {
 			return err

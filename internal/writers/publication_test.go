@@ -328,6 +328,8 @@ func TestBuildPublication_EffectiveBasisIsWhatThePricedRowsHold(t *testing.T) {
 			"billed requested, all fell back to list",
 			[]engine.OverviewRow{row("a", "list"), row("b", "list")}, "list", "",
 		},
+		{"an unlabeled amount counts as list price", []engine.OverviewRow{row("a", ""), row("b", "billed")}, "mixed",
+			"Total mixes bases: 1 billed, 1 list price."},
 		{"no priced row", []engine.OverviewRow{{
 			URN: "z", Type: "aws:s3/bucket:Bucket", Status: engine.StatusActive,
 		}}, "", ""},

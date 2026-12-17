@@ -1,6 +1,7 @@
 package pulumi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -162,7 +163,14 @@ type tagOp struct {
 	name   string
 	value  string
 	remove bool
+	// reason says why a removal is planned; a dry run reports it.
+	reason string
 }
+
+const (
+	removeReasonUnavailable = "dry-run: earlier tag would be removed if present (total unavailable)"
+	removeReasonNoPriced    = "dry-run: earlier tag would be removed if present (no priced resource to name)"
+)
 
 func buildTagSpecs(pub writers.Publication) ([]tagOp, map[string]string) {
 	tagsMap := make(map[string]string, expectedTagCount)
@@ -193,11 +201,14 @@ func buildTagSpecs(pub writers.Publication) ([]tagOp, map[string]string) {
 	tagsMap[TagUnpriced] = unpricedVal
 	ops = append(ops, tagOp{name: TagUnpriced, value: unpricedVal})
 
-	if pub.ProjectedTotal != nil && pub.EffectiveBasis != "" {
+	switch {
+	case pub.ProjectedTotal == nil:
+		ops = append(ops, tagOp{name: TagBasis, remove: true, reason: removeReasonUnavailable})
+	case pub.EffectiveBasis == "":
+		ops = append(ops, tagOp{name: TagBasis, remove: true, reason: removeReasonNoPriced})
+	default:
 		tagsMap[TagBasis] = pub.EffectiveBasis
 		ops = append(ops, tagOp{name: TagBasis, value: pub.EffectiveBasis})
-	} else {
-		ops = append(ops, tagOp{name: TagBasis, remove: true})
 	}
 
 	return ops, tagsMap
@@ -211,7 +222,7 @@ func buildDryRunOutcomes(ops []tagOp, annotationBytes int) []writers.WriteOutcom
 				Target: op.name,
 				Kind:   writers.OutcomeKindTag,
 				Status: writers.OutcomeSkipped,
-				Reason: "dry-run: earlier tag would be removed if present (total unavailable)",
+				Reason: cmp.Or(op.reason, removeReasonUnavailable),
 			})
 			continue
 		}
