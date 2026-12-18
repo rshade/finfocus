@@ -30,7 +30,6 @@ listed first under Near-Term Vision; v0.5.18 (features) follows it.*
         ([#2482](https://github.com/rshade/finfocus/issues/2482)) [S]
   - [ ] Make `cost actual --group-by tag:key=value` read the resource's tags
         ([#2536](https://github.com/rshade/finfocus/issues/2536)) [S]
-        *No milestone yet*
 - [ ] **Shift-Left Quick Wins** *(filed from the 2026-11-16 brainstorm, ideas
       3 and 7 in Future Vision; #2175 shipped 2026-11-16)*
   - [ ] Compare the cost of two stacks of one project
