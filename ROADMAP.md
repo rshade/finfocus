@@ -6,76 +6,53 @@ guardrails in `CONTEXT.md`.
 
 ## Table of Contents
 
-- [Immediate Focus (v0.5.15 Bug-Fix Run)](#immediate-focus-v0515-bug-fix-run)
+- [Immediate Focus (v0.5.17 Bug-Fix Run)](#immediate-focus-v0517-bug-fix-run)
 - [Near-Term Vision (Forecasting & Profiles)](#near-term-vision-forecasting--profiles)
 - [Future Vision (Later)](#future-vision-later---notifications-integrations--backlog)
 - [Completed Milestones](#completed-milestones)
 - [Cross-Repository Feature Matrix](#cross-repository-feature-matrix)
 - [Boundary Safeguards](#boundary-safeguards)
 
-## Immediate Focus (v0.5.15 Bug-Fix Run)
+## Immediate Focus (v0.5.17 Bug-Fix Run)
 
-*v0.5.14 is the latest release (2026-12-08); the v0.5.13 and v0.5.14
-milestones are closed. Nothing is in flight. The v0.5.15 bug-fix run has three
-items left (#2192, #2274, #2465), listed under Near-Term Vision. Items the
-v0.5.14 run did not ship moved to v0.5.16 (features).*
+*v0.5.16 is the latest release (2026-12-17); the v0.5.15 and v0.5.16 runs
+shipped every item they held. Nothing is in flight. The v0.5.17 bug-fix run is
+listed first under Near-Term Vision; v0.5.18 (features) follows it.*
 
 ## Near-Term Vision (Forecasting & Profiles)
 
-- [ ] **Bug Backlog — v0.5.15 Bug-Fix Run** *(v0.5.15 milestone)*
-  - [ ] Resolve cross-resource references against the whole plan on every
-        surface: `--filter`, overview, analyzer
-        ([#2192](https://github.com/rshade/finfocus/issues/2192)) [M]
-        *PR #2461 is open*
-  - [ ] `cost estimate` shows $0.00 with no reason when the region is
-        missing ([#2274](https://github.com/rshade/finfocus/issues/2274)) [M]
-  - [ ] The Pulumi policy pack declines default-provider HCL resources with
-        "region required"
-        ([#2465](https://github.com/rshade/finfocus/issues/2465)) [M]
-- [ ] **Overview Scoped Budgets** *(PR #2377 merged 2026-12-05 and shipped
-      #2359 and #2362)*
-  - [ ] Group and polish the Overview budget health panel for scoped budgets
-        ([#2378](https://github.com/rshade/finfocus/issues/2378)) [M]
-        *UX-only `web-ui` follow-up for #2362*
+- [ ] **Bug Backlog — v0.5.17 Bug-Fix Run** *(v0.5.17 milestone)*
+  - [ ] Price updated and replaced rows after an on-demand preview, in the web
+        UI and the TUI ([#2547](https://github.com/rshade/finfocus/issues/2547)) [M]
+        *Found in the v0.5.16 release check; v0.5.15 behaves the same*
+  - [ ] Decide whether a repriced resource prints a second analyzer cost line
+        when its price did not change
+        ([#2482](https://github.com/rshade/finfocus/issues/2482)) [S]
+  - [ ] Make `cost actual --group-by tag:key=value` read the resource's tags
+        ([#2536](https://github.com/rshade/finfocus/issues/2536)) [S]
+        *No milestone yet*
 - [ ] **Shift-Left Quick Wins** *(filed from the 2026-11-16 brainstorm, ideas
       3 and 7 in Future Vision; #2175 shipped 2026-11-16)*
   - [ ] Compare the cost of two stacks of one project
         ([#2174](https://github.com/rshade/finfocus/issues/2174)) [L]
         *Builds on the multi-stack dashboard and shared plugins (#2086).
         v0.5.18 milestone*
-  - [ ] overview: say why a resource is unpriced
-        ([#2453](https://github.com/rshade/finfocus/issues/2453)) [M]
-        *v0.5.16 milestone. `cost projected` already carries the reason*
-  - [ ] Implement-recommendations MCP prompt and skill that apply cost
-        recommendations to Pulumi code
-        ([#2373](https://github.com/rshade/finfocus/issues/2373)) [L]
-        *v0.5.16 milestone*
 - [ ] **Editor & Web Follow-ups**
   - [ ] VS Code extension: owner checks, release confirmation, and
         Windows/.NET locations
         ([#2267](https://github.com/rshade/finfocus/issues/2267)) [L]
         *Needs people and other editors, not CI*
-  - [ ] Bring the TUI and web UI colours in line with the FinFocus brand
-        ([#2414](https://github.com/rshade/finfocus/issues/2414)) [M]
-        *v0.5.16 milestone*
-- [ ] **ITAM & Lifecycle Cost — v0.5.16 Start** *(from the 2026-12-03 ITAM and
-      lifecycle brainstorm. finfocus-spec v0.8.0 shipped the lifecycle and
-      license fields on 2026-12-06, so Phase 3 is open; the rest is split across
-      v0.5.16 and v0.5.18)*
+- [ ] **ITAM & Lifecycle Cost — v0.5.18** *(from the 2026-12-03 ITAM and
+      lifecycle brainstorm. Support-lifecycle price jumps (#2387) shipped in
+      v0.5.16; the rest of Phase 3 is under Future Vision)*
   - [ ] Epic: ITAM and lifecycle cost
         ([#2384](https://github.com/rshade/finfocus/issues/2384)) [L]
         *The checklist of every piece across spec, core, plugins, and
         finfocus-action, ordered quick wins, then spec, then spec-dependent*
-  - [ ] Show support-lifecycle price jumps in projected, overview, and
-        forecast ([#2387](https://github.com/rshade/finfocus/issues/2387)) [L]
-        *v0.5.16 milestone. aws-public v0.3.2 is the only plugin that fills
-        the lifecycle fields so far*
-  - [ ] Add current EC2 generations to the carbon plugin
-        ([#2386](https://github.com/rshade/finfocus/issues/2386)) [M]
-        *v0.5.16 milestone*
   - [ ] Export the stack's resources as an asset register with costs
         ([#2385](https://github.com/rshade/finfocus/issues/2385)) [L]
-        *v0.5.18 milestone, after #2387 so the register carries lifecycle columns*
+        *v0.5.18 milestone; #2387 shipped, so the register can carry
+        lifecycle columns*
   - *Cross-Repo Phase 1:* extended support from an explicit tag in
     [aws-public issue 510](https://github.com/rshade/finfocus-plugin-aws-public/issues/510), declared license
     model in [aws-public issue 511](https://github.com/rshade/finfocus-plugin-aws-public/issues/511), SQL Azure
@@ -113,6 +90,8 @@ v0.5.14 run did not ship moved to v0.5.16 (features).*
       ([#1905](https://github.com/rshade/finfocus/issues/1905)) [M]
 - [ ] Per-policy enforcement config, so `cost-threshold` can block a deploy
       ([#2191](https://github.com/rshade/finfocus/issues/2191)) [M]
+- [ ] Opt-in auto-install of the public pricing plugins a plan needs
+      ([#2473](https://github.com/rshade/finfocus/issues/2473)) [M]
 - [ ] Opt-in performance telemetry for plugin calls: document the existing
       OTLP path, add a local summary
       ([#2448](https://github.com/rshade/finfocus/issues/2448)) [L]
@@ -222,13 +201,26 @@ v0.5.14 run did not ship moved to v0.5.16 (features).*
   - [ ] Robust-median method on `cost anomalies`
         ([#1863](https://github.com/rshade/finfocus/issues/1863)) [M]
         *Unblocked: `cost anomalies` (#1590) and the daily series (#1862)
-        shipped 2026-10-31 and 2026-11-02*
-  - [ ] Show plugin-reported anomalies in `cost anomalies`
-        ([#2379](https://github.com/rshade/finfocus/issues/2379)) [M]
-        *Cross-Repo:* waits on typed anomaly details in
-        [finfocus-spec issue 690](https://github.com/rshade/finfocus-spec/issues/690);
-        any billing plugin can then send them
+        shipped 2026-10-31 and 2026-11-02. Plugin-reported anomalies (#2379)
+        shipped in v0.5.16*
+- [ ] **Carbon — One Source for Every Cloud** *(`plugins/carbon` owns carbon
+      for every cloud and every cost plugin; see `specs/631-carbon-plugin/`)*
+  - [ ] Epic: one carbon source for every cloud and every cost plugin
+        ([#2509](https://github.com/rshade/finfocus/issues/2509)) [L]
+  - [ ] Decide which estimate wins when a pricing plugin also reports carbon
+        ([#2510](https://github.com/rshade/finfocus/issues/2510)) [S]
+  - [ ] Cover every EC2 instance type in the CCF dataset
+        ([#2511](https://github.com/rshade/finfocus/issues/2511)) [M]
+        *Replaces #2386, closed as not planned*
+  - [ ] Estimate Azure and GCP virtual machines from the CCF dataset
+        ([#2512](https://github.com/rshade/finfocus/issues/2512)) [M]
+  - [ ] Estimate carbon for actual-cost rows
+        ([#2513](https://github.com/rshade/finfocus/issues/2513)) [L]
 - [ ] **Cost Coverage Decisions** *(spikes: the deliverable is a decision)*
+  - [ ] Decide where the aws-ce account and service forecast appears in the
+        CLI, TUI, and web UI
+        ([#2497](https://github.com/rshade/finfocus/issues/2497)) [M]
+        *Cross-Repo: the plugin already answers it; no command can ask*
   - [ ] Decide how to report spend that no Pulumi resource owns, such as AI
         API tokens ([#2381](https://github.com/rshade/finfocus/issues/2381))
         *AI services that have cloud resources already price through their
@@ -452,6 +444,44 @@ v0.5.14 run did not ship moved to v0.5.16 (features).*
 
 ### 2026-Q4
 
+- [x] #2479 `engine`: project an unchanged resource from its bill, not list price.
+      Closed 2026-12-17. [L]
+- [x] #2387 `lifecycle`: show support-lifecycle price jumps in projected, overview, forecast.
+      Closed 2026-12-17. [L]
+- [x] #2379 `anomalies`: show plugin-reported anomalies in `cost anomalies`.
+      Closed 2026-12-17. [M]
+- [x] #2533 `webui`: make the unpriced link easier to find and return to.
+      Closed 2026-12-17. [S]
+- [x] #2538 `webui`: polish the vendor anomalies layout in the Anomalies view.
+      Closed 2026-12-17. [S]
+- [x] #2373 `mcp`: implement-recommendations prompt and skill for Pulumi code.
+      Closed 2026-12-14. [L]
+- [x] #2378 `webui`: group and polish the Overview budget health panel.
+      Closed 2026-12-14. [M]
+- [x] #2453 `overview`: say why a resource is unpriced.
+      Closed 2026-12-14. [M]
+- [x] #2475 `ci`: test, lint, and tidy-check the prometheus plugin in CI.
+      Closed 2026-12-13. [S]
+- [x] #2414 `tui`/`webui`: bring the colours in line with the FinFocus brand.
+      Closed 2026-12-10. [M]
+- [x] #2386 `carbon`: add current EC2 generations; closed as not planned, see #2511.
+      Closed 2026-12-10. [M]
+- [x] #2492 `engine`: include before-side sustainability in projected diff JSON.
+      Closed 2026-12-10. [S]
+- [x] #2496 `recommendations`: stop targets carrying Pulumi's unknown placeholder.
+      Closed 2026-12-10. [S]
+- [x] #2498 `budgets`: ask plugins for budget status in the overview.
+      Closed 2026-12-10. [M]
+- [x] #2508 `webui`: name the active stack once in the header.
+      Closed 2026-12-10. [S]
+- [x] #2465 `analyzer`: price default-provider Pulumi HCL resources in the policy pack.
+      Closed 2026-12-09. [M]
+- [x] #2469 `cli`: a plugin without resolve_resource_types no longer hides one that has it.
+      Closed 2026-12-09. [S]
+- [x] #2192 `engine`: resolve cross-resource references against the whole plan.
+      Closed 2026-12-08. [M]
+- [x] #2274 `cli`: explain a $0.00 `cost estimate` when the region is missing.
+      Closed 2026-12-08. [M]
 - [x] #2021 `webui`: confirm the web Logs e2e test runs; it passes unchanged and CI runs it.
       Closed 2026-12-08. [S]
 - [x] #2296 `webui`: add framing and nosniff headers and stop listing static directories.
