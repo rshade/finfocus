@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.17](https://github.com/rshade/finfocus/compare/v0.5.16...v0.5.17) (2026-12-18)
+
+
+### Documentation
+
+* record the current projected and recommendation cache suffixes ([#2551](https://github.com/rshade/finfocus/issues/2551)) ([bd69eca](https://github.com/rshade/finfocus/commit/bd69ecad9b7ecc6de3c376ef8275a90f708cb328))
+* **roadmap:** [#2536](https://github.com/rshade/finfocus/issues/2536) is now in the v0.5.17 milestone ([#2556](https://github.com/rshade/finfocus/issues/2556)) ([b8877ea](https://github.com/rshade/finfocus/commit/b8877ea9dd379f88002b4cf6e097034ee7e11840))
+* **roadmap:** sync after the v0.5.16 release ([#2555](https://github.com/rshade/finfocus/issues/2555)) ([59335ae](https://github.com/rshade/finfocus/commit/59335aebd709904d5f9cc64c02398bdd5b18691f))
+
 ## [0.5.16](https://github.com/rshade/finfocus/compare/v0.5.15...v0.5.16) (2026-12-17)
 
 
