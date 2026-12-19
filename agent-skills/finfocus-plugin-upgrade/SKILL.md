@@ -157,3 +157,6 @@ review.
 | [to-v0.8.0.md](references/to-v0.8.0.md) | Connect v2; plain messages; `Register*Handler` |
 | [to-v0.8.1.md](references/to-v0.8.1.md) | Additive; FOCUS 1.5 columns, recommendation impact metrics, anomaly overspend, `PolicySourceService` |
 | [to-v0.8.2.md](references/to-v0.8.2.md) | Additive; impact-only actual costs, estimate `cost_breakdown`, region/billing-mode pre-filters, recommendation history capability, scorer policy context, plugin CLI subcommands |
+| [to-v0.8.3.md](references/to-v0.8.3.md) | Additive; GPU and token usage metrics, allocation `cost_components`, stricter usage rows, `CostEventSourceService` |
+| [to-v0.8.4.md](references/to-v0.8.4.md) | Additive; conformance for a compiled binary or running address |
+| [to-v0.8.5.md](references/to-v0.8.5.md) | Additive; shared rate card format |

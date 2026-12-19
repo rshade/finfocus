@@ -19,7 +19,7 @@ require (
 	github.com/pulumi/pulumi/sdk/v3 v3.279.0
 	github.com/rs/zerolog v1.35.1
 	github.com/rshade/ax-go v0.10.0
-	github.com/rshade/finfocus-spec v0.8.2
+	github.com/rshade/finfocus-spec v0.8.5
 	github.com/rshade/goarima v0.4.1-0.20261029015414-6420b7848c38
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/spf13/cobra v1.10.2

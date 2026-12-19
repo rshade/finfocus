@@ -512,6 +512,7 @@ var capabilityUses = map[pbc.PluginCapability]capabilityUse{
 	pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY: {
 		skipped: "n/a: core calls GetRecommendationHistory on every plugin and treats Unimplemented as no history",
 	},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_COST_EVENT_SOURCE: {skipped: "#2573"},
 }
 
 // ConvertCapabilities converts proto PluginCapability enums to string slice.
