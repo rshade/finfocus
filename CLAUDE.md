@@ -1245,7 +1245,7 @@ Specs 613-623 hold the details. Invariants:
   issue (`#NNNN`) or `n/a: <reason>`. "No user-visible behavior changes"
   describes the bump, not the work it opens (#2541). `TestSpecAdoption`
   (`internal/specadoption`) fails until every new service, RPC, message field,
-  and enum value is in `testdata/spec-adoption.yaml` with the same kind of
+  enum value, and extension (a custom option) is in `testdata/spec-adoption.yaml` with the same kind of
   value (quoted; a `Message.*` wildcard, always `n/a`, only for one wholly new
   message or enum core never reads). `testdata/spec-baseline.txt` was seeded once at v0.8.2
   with `FINFOCUS_SEED_SPEC_BASELINE=1`, which refuses to run at another spec

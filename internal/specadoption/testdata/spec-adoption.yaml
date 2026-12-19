@@ -1,7 +1,7 @@
 # Core's decision about each finfocus-spec descriptor name added after
 # spec-baseline.txt. TestSpecAdoption fails until every new service, RPC,
-# message field, and enum value is listed here, and when a listed name leaves
-# the descriptors.
+# message field, enum value, and extension is listed here, and when a listed
+# name leaves the descriptors.
 #
 # Each value is quoted, because # starts a YAML comment:
 #   finfocus.v1.SomeMessage.some_field: "#1234"
