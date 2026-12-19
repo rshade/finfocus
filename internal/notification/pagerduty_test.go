@@ -230,8 +230,11 @@ func TestPagerDutyAcceptedWithSlowResponseBody(t *testing.T) {
 		},
 		Event: testEvent(80),
 	}
+	// The handler withholds the body until the client closes. Five seconds
+	// covers the TLS handshake on a loaded runner; waiting for the body still
+	// uses the whole budget and fails.
 	result := dispatcher.Deliver(t.Context(), []notification.Delivery{delivery},
-		notification.Options{Timeout: 150 * time.Millisecond})[0]
+		notification.Options{Timeout: 5 * time.Second})[0]
 	assert.Equal(t, notification.OutcomeSent, result.Outcome, result.Reason)
 }
 

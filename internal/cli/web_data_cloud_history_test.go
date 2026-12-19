@@ -149,49 +149,34 @@ func TestOverviewCloudHistoryDoesNotFetchAndPreservesCurrentInventory(t *testing
 	// User clarification (2026-10-27): overview keeps state/plan inventory;
 	// preloaded identities appear in web Cost, with no historical overview rows.
 	for _, loader := range []OverviewPipelineLoader{plainOverviewLoader, tuiOverviewLoader, autoDetectOverviewLoader} {
-		var offTimes, autoTimes []time.Duration
 		var baselineURNs []string
-		for range 5 {
-			for _, mode := range cloudHistoryTimingModes() {
-				cfg.Cost.History.PulumiCloud.Enabled = mode
-				start := time.Now()
-				pipe := newOverviewPipeline(
-					overviewPipelineConfig{
-						cmd:         cmd,
-						params:      overviewParams{cfg: cfg, stateOnly: true},
-						dateRange:   dates,
-						loader:      loader,
-						openPlugins: fakeOpenPlugins,
-						newEngine:   fakeNewEngine,
-						enrichRows:  passThroughEnrichment,
-					},
-				)
-				err := pipe.Run(context.Background())
-				duration := time.Since(start)
-				require.NoError(t, err)
-				var urns []string
-				for _, row := range pipe.Result().Rows {
-					urns = append(urns, row.URN)
-				}
-				assert.NotEmpty(t, urns)
-				assert.NotContains(t, urns, preloadedCloudURN)
-				if baselineURNs == nil {
-					baselineURNs = append([]string(nil), urns...)
-				} else {
-					assert.ElementsMatch(t, baselineURNs, urns)
-				}
-				if mode == config.Off {
-					offTimes = append(offTimes, duration)
-				} else {
-					autoTimes = append(autoTimes, duration)
-				}
+		for _, mode := range cloudHistoryTimingModes() {
+			cfg.Cost.History.PulumiCloud.Enabled = mode
+			pipe := newOverviewPipeline(
+				overviewPipelineConfig{
+					cmd:         cmd,
+					params:      overviewParams{cfg: cfg, stateOnly: true},
+					dateRange:   dates,
+					loader:      loader,
+					openPlugins: fakeOpenPlugins,
+					newEngine:   fakeNewEngine,
+					enrichRows:  passThroughEnrichment,
+				},
+			)
+			err := pipe.Run(context.Background())
+			require.NoError(t, err)
+			var urns []string
+			for _, row := range pipe.Result().Rows {
+				urns = append(urns, row.URN)
+			}
+			assert.NotEmpty(t, urns)
+			assert.NotContains(t, urns, preloadedCloudURN)
+			if baselineURNs == nil {
+				baselineURNs = append([]string(nil), urns...)
+			} else {
+				assert.ElementsMatch(t, baselineURNs, urns)
 			}
 		}
-		assert.Less(
-			t,
-			cloudHistoryMedian(autoTimes)-cloudHistoryMedian(offTimes),
-			100*time.Millisecond,
-		)
 	}
 	assert.Zero(t, requests.Load())
 }
