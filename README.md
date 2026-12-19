@@ -894,7 +894,7 @@ Complete documentation is available in the [docs/](docs/) directory:
 - **🛠️ Engineers**: [Developer Guide](docs/src/content/docs/guides/developer-guide.md) - How to extend and contribute
 - **🏗️ Architects**: [Architect Guide](docs/src/content/docs/guides/architect-guide.md) - System design and integration
 - **🧪 E2E Testers**: [E2E Testing Guide](docs/src/content/docs/testing/e2e-guide.md) - Setup and execution
-- **💼 Business/CEO**: [Business Value](docs/src/content/docs/guides/business-value.md) - ROI and competitive advantage
+- **💼 Business/CEO**: [Business Value](docs/src/content/docs/guides/business-value.md) - What changes for engineering, Finance, and leadership
 
 **Quick Links:**
 

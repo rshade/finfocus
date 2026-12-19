@@ -34,7 +34,7 @@ Welcome to FinFocus documentation. Use this page to navigate all available resou
 
 ### 💼 For Executives/Product
 
-1. Value: [Business Value & ROI](guides/business-value.md)
+1. Value: [Business Value](guides/business-value.md)
 2. See Demo: [Quickstart](getting-started/quickstart.md)
 3. Timeline: [Roadmap](architecture/roadmap.md)
 4. Details: [System Architecture](guides/architect-guide.md)
@@ -67,7 +67,7 @@ Welcome to FinFocus documentation. Use this page to navigate all available resou
 | [User Guide](guides/user-guide.md)              | Complete end user guide  | Long   |
 | [Developer Guide](guides/developer-guide.md)    | Complete engineer guide  | Long   |
 | [Architecture Guide](guides/architect-guide.md) | Complete architect guide | Long   |
-| [Business Value](guides/business-value.md)      | Executive summary & ROI  | Medium |
+| [Business Value](guides/business-value.md)      | What changes for a team  | Short  |
 
 ### 🚀 Feature Guides
 
