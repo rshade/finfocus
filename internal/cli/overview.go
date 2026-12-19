@@ -1116,9 +1116,10 @@ func overviewInitAndEnrich(
 		})
 		publishCleanup()
 	}
+	pipeDone := make(chan struct{})
 	pipe.OnStateOnly = func(detectErrMsg string) {
 		// On-demand preview command for the 'p' key binding.
-		previewCmd := func() tea.Msg { return pipe.RunPreview(enrichCtx) }
+		previewCmd := func() tea.Msg { return pipe.RunPricedPreview(enrichCtx, pipeDone) }
 		p.Send(tui.OverviewSetStateOnlyMsg{PreviewCmd: previewCmd, DetectErrMsg: detectErrMsg})
 	}
 	pipe.OnRow = func(index int, row engine.OverviewRow) {
@@ -1146,6 +1147,7 @@ func overviewInitAndEnrich(
 	// Run joins its own budget fetch before returning, so the cleanup sent
 	// below never races a budget call still inside gRPC.
 	_ = pipe.Run(enrichCtx)
+	close(pipeDone)
 
 	publishCleanup()
 }

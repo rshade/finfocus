@@ -1352,6 +1352,61 @@ func TestOverviewModel_ChangesReadyClearsStateOnly(t *testing.T) {
 	assert.False(t, model.isStateOnly, "isStateOnly should be cleared")
 }
 
+// TestOverviewModel_ChangesReadyUsesPricedRows verifies the repriced rows a
+// preview sends replace the model's rows, so the list shows the after price
+// and the change against the deployed price.
+func TestOverviewModel_ChangesReadyUsesPricedRows(t *testing.T) {
+	t.Parallel()
+
+	const urn = "urn:pulumi:dev::demo::aws:ec2/instance:Instance::legacy-instance"
+	deployed := engine.OverviewRow{
+		URN:           urn,
+		Type:          "aws:ec2/instance:Instance",
+		Status:        engine.StatusActive,
+		ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 9.27, Currency: "USD"},
+		ActualCost:    &engine.ActualCostData{MTDCost: 5, Currency: "USD"},
+		Recommendations: []engine.Recommendation{
+			{ResourceID: urn, Description: "Rightsize", Status: engine.RecommendationStatusDismissed},
+		},
+	}
+	diffs := []engine.PropertyDiff{{Key: "instanceType", OldValue: "t2.micro", NewValue: "t2.large"}}
+	priced := deployed
+	priced.Recommendations = nil
+	priced.Status = engine.StatusReplacing
+	priced.PropertyDiffs = diffs
+	priced.ProjectedCost = &engine.ProjectedCostData{MonthlyCost: 68.54, Currency: "USD"}
+	priced.BaselineProjectedCost = &engine.ProjectedCostData{MonthlyCost: 9.27, Currency: "USD"}
+
+	model, _ := NewOverviewModel(context.Background(), []engine.OverviewRow{deployed}, 1, nil, nil)
+	model.state = ViewStateList
+	model.isStateOnly = true
+	model.isPreviewLoading = true
+	model.width = 200
+	model.height = 30
+	model.allRows = computeRowResults([]engine.OverviewRow{deployed})
+	model.rows = computeRowResults([]engine.OverviewRow{deployed})
+
+	updated, _ := model.Update(OverviewChangesReadyMsg{
+		StatusByURN:        map[string]engine.ResourceStatus{urn: engine.StatusReplacing},
+		PropertyDiffsByURN: map[string][]engine.PropertyDiff{urn: diffs},
+		PricedRows:         []engine.OverviewRow{priced},
+		HasChanges:         true,
+		ChangeCount:        1,
+	})
+	model = updated.(OverviewModel)
+
+	require.Len(t, model.allRows, 1)
+	source := model.allRows[0].Source
+	require.NotNil(t, source.ProjectedCost)
+	assert.InDelta(t, 68.54, source.ProjectedCost.MonthlyCost, 1e-9)
+	require.NotNil(t, source.ComputedDelta)
+	assert.InDelta(t, 59.27, *source.ComputedDelta, 1e-9)
+	assert.Equal(t, deployed.Recommendations, source.Recommendations, "the dismissal delta stays on the row")
+	view := ansi.Strip(model.View().Content)
+	assert.Contains(t, view, "$68.54")
+	assert.Contains(t, view, "+$59.27")
+}
+
 // TestOverviewModel_PKeyStartsPreview verifies 'p' key returns preview command batch.
 func TestOverviewModel_PKeyStartsPreview(t *testing.T) {
 	t.Parallel()

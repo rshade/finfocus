@@ -107,8 +107,8 @@ func overviewStatusBillable(status ResourceStatus, baseline, projected *Projecte
 // enrichment can turn an unchanged row into an update, replacement, create, or
 // delete, and the list amount kept behind the bill is its only price then.
 // A row no plugin list-priced has none to restore and becomes unpriced. An
-// unchanged row that a preview turns into an update has no repriced after
-// side, so its list price holds and it keeps the bill.
+// unchanged row that a preview turns into an update keeps the bill until
+// RepricePreviewChanges prices its after side and applies the rule again.
 func restoreListProjection(row *OverviewRow, status ResourceStatus) {
 	if row.ProjectedCost == nil || row.ProjectedCost.Basis != basisBilled {
 		return

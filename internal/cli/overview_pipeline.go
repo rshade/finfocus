@@ -572,11 +572,29 @@ func (p *OverviewPipeline) previewStack(displayName string) string {
 	return displayName
 }
 
-// RunPreview runs the on-demand pulumi preview for a state-only session (the
-// TUI 'p' key and the web preview endpoint) and reports the result via
-// OnPreviewReady. It returns the same message the TUI consumes.
-func (p *OverviewPipeline) RunPreview(ctx context.Context) tui.OverviewChangesReadyMsg {
-	msg, _ := p.RunPreviewWithError(ctx)
+// RunPricedPreview runs the on-demand pulumi preview for the TUI 'p' key and
+// reports the result via OnPreviewReady. It waits for the pipeline to finish
+// (done closes when Run returns), so the rows it prices are the final ones,
+// then prices the rows the preview changes through applyPreviewToRows, the
+// step the web runs, and returns them as PricedRows. The fallback budget is
+// evaluated again over the previewed rows, as the web preview does. A failed
+// preview returns the empty message.
+func (p *OverviewPipeline) RunPricedPreview(ctx context.Context, done <-chan struct{}) tui.OverviewChangesReadyMsg {
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return tui.OverviewChangesReadyMsg{}
+	}
+	msg, err := p.RunPreviewWithError(ctx)
+	if err != nil {
+		return msg
+	}
+	result := p.Result()
+	rows := slices.Clone(result.Rows)
+	for _, i := range applyPreviewToRows(ctx, rows, result.Snapshot, result.Engine, p.cfg.dateRange) {
+		msg.PricedRows = append(msg.PricedRows, rows[i])
+	}
+	p.RefreshFallbackBudget(ctx, rows)
 	return msg
 }
 
