@@ -102,6 +102,60 @@ func TestRecommendationsQueryParity(t *testing.T) {
 	assert.Equal(t, "a", page.Items[0].ID)
 }
 
+func TestRecommendationsQueryAnomalyOverspend(t *testing.T) {
+	t.Parallel()
+	rightsize := engine.Recommendation{
+		ID: "a", ResourceID: "server", Type: "RIGHTSIZE", EstimatedSavings: 50, Currency: "USD",
+	}
+	anomaly := engine.Recommendation{
+		ID: "b", ResourceID: "server", Type: "RIGHTSIZE", Category: "RECOMMENDATION_CATEGORY_ANOMALY",
+		EstimatedSavings: -120, Currency: "USD",
+	}
+	tests := []struct {
+		name          string
+		recs          []engine.Recommendation
+		wantOverspend string
+	}{
+		{
+			name:          "with an overspend anomaly",
+			recs:          []engine.Recommendation{rightsize, anomaly},
+			wantOverspend: "$120.00 USD",
+		},
+		{name: "without anomalies", recs: []engine.Recommendation{rightsize}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			session := NewSession(
+				context.Background(),
+				SessionOptions{Recommendations: func(context.Context, bool) (*engine.RecommendationsResult, error) {
+					recs := append([]engine.Recommendation(nil), tt.recs...)
+					return &engine.RecommendationsResult{Recommendations: recs}, nil
+				}},
+			)
+			session.SetData(engine.New(nil, nil), nil, engine.DateRange{}, "dev")
+			s := newRunningServer(t, Options{Session: session})
+			resp := overviewRequest(t, s, "POST", "/api/recommendations/query", `{}`)
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+			var raw map[string]json.RawMessage
+			require.NoError(t, json.NewDecoder(resp.Body).Decode(&raw))
+			var summary engine.RecommendationSummary
+			require.NoError(t, json.Unmarshal(raw["summary"], &summary))
+
+			assert.Equal(t, engine.BuildRecommendationSummary(tt.recs), summary)
+			assert.JSONEq(t, `"$50.00 USD"`, string(raw["savingsDisplay"]))
+			assert.Equal(t, map[string]float64{"RIGHTSIZE": 50}, summary.SavingsByAction)
+			if tt.wantOverspend == "" {
+				assert.NotContains(t, raw, "overspendDisplay")
+				assert.NotContains(t, string(raw["summary"]), "total_anomaly_overspend")
+				return
+			}
+			assert.InDelta(t, 120.0, summary.TotalAnomalyOverspend, 1e-9)
+			assert.JSONEq(t, fmt.Sprintf("%q", tt.wantOverspend), string(raw["overspendDisplay"]))
+		})
+	}
+}
+
 func TestRecommendationDetailSignals(t *testing.T) {
 	t.Parallel()
 	risk, falsePositive, worth, priority, evidence := 0.1, 0.2, 0.8, 3.0, 0.4

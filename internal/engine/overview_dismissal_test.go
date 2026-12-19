@@ -335,6 +335,27 @@ func TestRecommendationSnapshotRoundTrip(t *testing.T) {
 	assert.Nil(t, engine.NewRecommendationSnapshot(nil))
 }
 
+func TestRecommendationSnapshotKeepsAnomalyCategory(t *testing.T) {
+	t.Parallel()
+
+	anomaly := engine.Recommendation{
+		ID: "anom-1", ResourceID: "i-1", Type: "RECOMMENDATION_ACTION_TYPE_INVESTIGATE",
+		Category: "RECOMMENDATION_CATEGORY_ANOMALY", EstimatedSavings: -120, Currency: "USD",
+	}
+	data, err := json.Marshal(engine.NewRecommendationSnapshot(&anomaly))
+	require.NoError(t, err)
+	var decoded config.LastKnownRecommendation
+	require.NoError(t, json.Unmarshal(data, &decoded))
+	dismissed := engine.RecommendationFromSnapshot("anom-1", engine.RecommendationStatusDismissed, &decoded)
+	require.True(t, dismissed.IsAnomaly())
+
+	rightsize := engine.Recommendation{ResourceID: "i-2", Type: "RIGHTSIZE", EstimatedSavings: 50, Currency: "USD"}
+	summary := engine.BuildRecommendationSummary([]engine.Recommendation{rightsize, dismissed})
+	assert.Equal(t, map[string]float64{"RIGHTSIZE": 50}, summary.SavingsByAction)
+	assert.InDelta(t, 50.0, summary.TotalSavings, 1e-9)
+	assert.InDelta(t, 120.0, summary.TotalAnomalyOverspend, 1e-9)
+}
+
 func TestLastKnownRecommendation_OldFileHasNoSpot(t *testing.T) {
 	t.Parallel()
 
@@ -347,9 +368,11 @@ func TestLastKnownRecommendation_OldFileHasNoSpot(t *testing.T) {
 	))
 	got := engine.RecommendationFromSnapshot("rec-old", engine.RecommendationStatusDismissed, &snap)
 	assert.Empty(t, got.SpotDisplay())
+	assert.False(t, got.IsAnomaly(), "a record without category is never guessed to be an anomaly")
 
 	data, err := json.Marshal(config.LastKnownRecommendation{Type: "RIGHTSIZE"})
 	require.NoError(t, err)
 	assert.NotContains(t, string(data), "pricing_category")
 	assert.NotContains(t, string(data), "spot_interruption_risk")
+	assert.NotContains(t, string(data), "category")
 }

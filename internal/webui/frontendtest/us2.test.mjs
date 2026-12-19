@@ -134,6 +134,10 @@ test('cost renders shared summary, provider subtotals and complete formatted det
  for(const text of ['aws:ec2:Instance','Provider: aws','2026-10-01 - 2026-10-03','$0.0169 USD','+$2.00 ↑','$12.3456','0.23 kgCO2e','[Rightsize] Smaller','Verify memory','Provider detail error'])assert.ok(t.container.querySelector('dialog').textContent.includes(text),text);t.mounted.unmount();
 });
 
+test('recommendations show the server anomaly overspend only when present',async()=>{
+ const t=await setup('recommendations');t.calls[0].resolve({...recPage('rec'),overspendDisplay:'$120.00 USD'});await flush();assert.match(t.container.textContent,/Anomaly overspend: \$120\.00 USD/);t.mounted.unmount();
+ const u=await setup('recommendations');u.calls[0].resolve(recPage('rec'));await flush();assert.doesNotMatch(u.container.textContent,/Anomaly overspend/);u.mounted.unmount();
+});
 test('recommendations render shared action labels and exact scorer strings',async()=>{
  const t=await setup('recommendations');t.calls[0].resolve({...recPage('rec'),itemActions:['Rightsize'],actions:[{action:'RAW_ENUM',actionDisplay:'Rightsize',count:1,savingsDisplay:'$2.00 USD'}]});await flush();assert.match(t.container.textContent,/Rightsize/);assert.doesNotMatch(t.container.textContent,/RAW_ENUM/);
  t.container.querySelector('.detail-button').dispatch('click');t.calls.at(-1).resolve({item:{description:'Smaller',scores:{risk:0.2}},actionDisplay:'Rightsize',savingsDisplay:'$2.00 USD',scoreDisplay:[{name:'Risk',value:'0.20'},{name:'False positive',value:'-'}]});await flush();assert.match(t.container.querySelector('dialog').textContent,/Risk0.20False positive-/);t.mounted.unmount();

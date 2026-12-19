@@ -92,7 +92,9 @@ func RenderRecommendationsTableVerboseForTest(w io.Writer, recs []TestableRecomm
 func calculateTotalSavingsForTest(recs []engine.Recommendation) float64 {
 	var total float64
 	for _, rec := range recs {
-		total += rec.EstimatedSavings
+		if !rec.IsAnomaly() {
+			total += rec.EstimatedSavings
+		}
 	}
 	return total
 }

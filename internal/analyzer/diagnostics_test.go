@@ -427,6 +427,17 @@ func TestFormatRecommendation(t *testing.T) {
 			want: "Right-sizing: Switch to t3.small (save $15.00/mo)",
 		},
 		{
+			name: "a positive anomaly amount is not shown as a saving",
+			rec: engine.Recommendation{
+				Type:             "Investigate",
+				Description:      "Cost spike",
+				Category:         "RECOMMENDATION_CATEGORY_ANOMALY",
+				EstimatedSavings: 40,
+				Currency:         "USD",
+			},
+			want: "Investigate: Cost spike",
+		},
+		{
 			name: "recommendation without savings",
 			rec: engine.Recommendation{
 				Type:        "Review",
@@ -1223,6 +1234,24 @@ func TestAggregateRecommendations_AchievableSavings(t *testing.T) {
 			}}},
 			wantCount: 2, wantSavings: 1.46, wantCurrency: "USD",
 			wantSummary: " | 2 recommendations, up to $1.46/mo potential savings",
+		},
+		{
+			name: "anomaly recommendations are counted but are not savings",
+			costs: []engine.CostResult{{Recommendations: []engine.Recommendation{
+				rec("i-1", "Right-sizing", 10, "USD"),
+				func() engine.Recommendation {
+					r := rec("i-1", "Investigate", 40, "USD")
+					r.Category = "RECOMMENDATION_CATEGORY_ANOMALY"
+					return r
+				}(),
+				func() engine.Recommendation {
+					r := rec("i-2", "Investigate", -120, "USD")
+					r.Category = "RECOMMENDATION_CATEGORY_ANOMALY"
+					return r
+				}(),
+			}}},
+			wantCount: 3, wantSavings: 10, wantCurrency: "USD",
+			wantSummary: " | 3 recommendations, up to $10.00/mo potential savings",
 		},
 		{
 			name: "different types on one resource are both counted",

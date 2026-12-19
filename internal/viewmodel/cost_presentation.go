@@ -148,14 +148,15 @@ func CostDeltaDisplay(delta float64) string {
 }
 
 // LinkedCostRecommendations lists a resource's recommendations in the canonical
-// order, which leads with savings, and shows savings only when positive.
+// order, which leads with savings, and shows savings only for
+// Recommendation.ShowsSavings.
 func LinkedCostRecommendations(recs []engine.Recommendation) []CostRecommendation {
 	sorted := slices.Clone(recs)
 	engine.SortRecommendations(sorted)
 	result := make([]CostRecommendation, 0, len(sorted))
 	for _, rec := range sorted {
 		savings := ""
-		if rec.EstimatedSavings > 0 {
+		if rec.ShowsSavings() {
 			savings = RecommendationSavingsDisplay(rec)
 		}
 		result = append(result, CostRecommendation{

@@ -7,11 +7,19 @@ type RecommendationSummary struct {
 	Currency          string             `json:"currency"`
 	CountByActionType map[string]int     `json:"count_by_action_type"`
 	SavingsByAction   map[string]float64 `json:"savings_by_action_type"`
+	// TotalAnomalyOverspend is the overspend ANOMALY recommendations report:
+	// the sum of the magnitudes of their negative EstimatedSavings. It is
+	// never negative and is omitted when zero, as in finfocus-spec's
+	// RecommendationSummary.total_anomaly_overspend.
+	TotalAnomalyOverspend float64 `json:"total_anomaly_overspend,omitempty"`
 }
 
 // BuildRecommendationSummary preserves the CLI summary counts, savings and currency.
 // TotalSavings is the achievable total (AchievableSavings), not the sum of
 // SavingsByAction, which counts every recommendation of a type.
+// ANOMALY recommendations are counted but are not savings: they are in neither
+// TotalSavings nor SavingsByAction, and their overspend is summed into
+// TotalAnomalyOverspend.
 func BuildRecommendationSummary(recommendations []Recommendation) RecommendationSummary {
 	summary := RecommendationSummary{
 		TotalCount:        len(recommendations),
@@ -21,10 +29,14 @@ func BuildRecommendationSummary(recommendations []Recommendation) Recommendation
 	}
 	for _, rec := range recommendations {
 		summary.CountByActionType[rec.Type]++
-		summary.SavingsByAction[rec.Type] += rec.EstimatedSavings
 		if rec.Currency != "" {
 			summary.Currency = rec.Currency
 		}
+		if rec.IsAnomaly() {
+			summary.TotalAnomalyOverspend += max(-rec.EstimatedSavings, 0)
+			continue
+		}
+		summary.SavingsByAction[rec.Type] += rec.EstimatedSavings
 	}
 	summary.TotalSavings = AchievableSavings(recommendations)
 	return summary

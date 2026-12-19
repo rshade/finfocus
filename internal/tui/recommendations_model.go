@@ -79,8 +79,13 @@ type RecommendationsSummary struct {
 	// CountByAction maps action type to count of recommendations.
 	CountByAction map[string]int
 
-	// SavingsByAction maps action type to total savings.
+	// SavingsByAction maps action type to total savings, without ANOMALY
+	// recommendations.
 	SavingsByAction map[string]float64
+
+	// AnomalyOverspend is the overspend ANOMALY recommendations report
+	// (engine.RecommendationSummary.TotalAnomalyOverspend).
+	AnomalyOverspend float64
 
 	// TopRecommendations contains the top 5 recommendations sorted by savings.
 	TopRecommendations []engine.Recommendation
@@ -99,18 +104,19 @@ func NewRecommendationsSummary(recs []engine.Recommendation) *RecommendationsSum
 		return summary
 	}
 
-	// Calculate aggregates.
-	for _, rec := range recs {
-		summary.CountByAction[rec.Type]++
-		summary.SavingsByAction[rec.Type] += rec.EstimatedSavings
+	totals := engine.BuildRecommendationSummary(recs)
+	summary.CountByAction = totals.CountByActionType
+	summary.SavingsByAction = totals.SavingsByAction
+	summary.TotalSavings = totals.TotalSavings
+	summary.AnomalyOverspend = totals.TotalAnomalyOverspend
 
-		// Set currency from first recommendation with a currency.
-		if summary.Currency == "" && rec.Currency != "" {
+	// Set currency from first recommendation with a currency.
+	for _, rec := range recs {
+		if rec.Currency != "" {
 			summary.Currency = rec.Currency
+			break
 		}
 	}
-
-	summary.TotalSavings = engine.AchievableSavings(recs)
 
 	// Take the top 5 in the canonical order, which leads with savings.
 	sorted := slices.Clone(recs)
@@ -635,6 +641,9 @@ func RenderRecommendationsSummaryTUI(summary *RecommendationsSummary, _ int) str
 	_, _ = sb.WriteString("=======================\n")
 	fmt.Fprintf(&sb, "Total: %d recommendations\n", summary.TotalCount)
 	fmt.Fprintf(&sb, "Potential Savings: %s%.2f\n", getCurrencySymbol(currency), summary.TotalSavings)
+	if summary.AnomalyOverspend > 0 {
+		fmt.Fprintf(&sb, "Anomaly Overspend: %s%.2f\n", getCurrencySymbol(currency), summary.AnomalyOverspend)
+	}
 
 	if len(summary.CountByAction) > 0 {
 		_, _ = sb.WriteString("\nBy Action Type:\n")

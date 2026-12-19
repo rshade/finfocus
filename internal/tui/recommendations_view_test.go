@@ -30,6 +30,15 @@ func TestNewRecommendationRow(t *testing.T) {
 		assert.True(t, row.HasSavings)
 	})
 
+	t.Run("a positive anomaly amount is not styled as a saving", func(t *testing.T) {
+		t.Parallel()
+		row := NewRecommendationRow(engine.Recommendation{
+			ResourceID: "i-1", Type: "INVESTIGATE", Category: "RECOMMENDATION_CATEGORY_ANOMALY",
+			EstimatedSavings: 40, Currency: "USD",
+		})
+		assert.False(t, row.HasSavings)
+	})
+
 	t.Run("zero savings", func(t *testing.T) {
 		t.Parallel()
 		rec := engine.Recommendation{

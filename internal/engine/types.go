@@ -278,6 +278,18 @@ type Recommendation struct {
 	Scores *RecommendationScores `json:"scores,omitempty"`
 }
 
+// IsAnomaly reports whether r is an ANOMALY recommendation. Its
+// EstimatedSavings is not a saving: a negative value is overspend.
+func (r Recommendation) IsAnomaly() bool {
+	return r.Category == recommendationCategoryAnomaly
+}
+
+// ShowsSavings reports whether r's EstimatedSavings is shown as a saving: it is
+// positive and r is not an anomaly.
+func (r Recommendation) ShowsSavings() bool {
+	return r.EstimatedSavings > 0 && !r.IsAnomaly()
+}
+
 // RecommendationActionDetail carries the provider-specific detail behind a
 // recommendation's action. Exactly one field is set, matching Type.
 type RecommendationActionDetail struct {

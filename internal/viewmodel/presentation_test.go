@@ -126,9 +126,13 @@ func TestCostPresentationFallbacksAndOrdering(t *testing.T) {
 			{ID: "high", EstimatedSavings: 3},
 			{ID: "equal", EstimatedSavings: 3},
 			{ID: "low", EstimatedSavings: 1},
+			{ID: "anomaly", Category: "RECOMMENDATION_CATEGORY_ANOMALY", EstimatedSavings: 40},
 		},
 	)
-	require.Len(t, recs, 4)
+	require.Len(t, recs, 5)
+	assert.Equal(t, "anomaly", recs[0].Recommendation.ID)
+	assert.Empty(t, recs[0].SavingsDisplay)
+	recs = recs[1:]
 	assert.Equal(t, "high", recs[0].Recommendation.ID)
 	assert.Equal(t, "equal", recs[1].Recommendation.ID)
 	assert.Empty(t, recs[3].SavingsDisplay)

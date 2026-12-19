@@ -43,6 +43,33 @@ func TestNewRecommendationsSummary_TotalIsAchievable(t *testing.T) {
 	assert.InDelta(t, 2.19, summary.SavingsByAction["MODIFY"], 1e-9)
 }
 
+func TestNewRecommendationsSummary_AnomalyOverspend(t *testing.T) {
+	t.Parallel()
+
+	recs := []engine.Recommendation{
+		{ResourceID: "i-1", Type: "RIGHTSIZE", EstimatedSavings: 50, Currency: "USD"},
+		{
+			ResourceID: "i-2", Type: "RIGHTSIZE", Category: "RECOMMENDATION_CATEGORY_ANOMALY",
+			EstimatedSavings: -120, Currency: "USD",
+		},
+	}
+	summary := NewRecommendationsSummary(recs)
+
+	assert.Equal(t, 2, summary.TotalCount)
+	assert.Equal(t, map[string]int{"RIGHTSIZE": 2}, summary.CountByAction)
+	assert.InDelta(t, 50.0, summary.TotalSavings, 1e-9)
+	assert.InDelta(t, 50.0, summary.SavingsByAction["RIGHTSIZE"], 1e-9)
+	assert.InDelta(t, 120.0, summary.AnomalyOverspend, 1e-9)
+
+	output := RenderRecommendationsSummaryTUI(summary, 80)
+	assert.Contains(t, output, "Potential Savings: $50.00\n")
+	assert.Contains(t, output, "Anomaly Overspend: $120.00\n")
+	assert.Contains(t, output, "Rightsize: 2 ($50.00)")
+
+	plain := RenderRecommendationsSummaryTUI(NewRecommendationsSummary(recs[:1]), 80)
+	assert.NotContains(t, plain, "Anomaly Overspend")
+}
+
 func TestNewRecommendationsSummary(t *testing.T) {
 	t.Parallel()
 
