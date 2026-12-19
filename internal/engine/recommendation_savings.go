@@ -36,7 +36,8 @@ type savingsBucket struct {
 // EstimatedSavings counts. Recommendations that change disjoint keys are
 // independent and sum. Recommendations without modify detail or changed keys
 // share one alternative group per resource and Type. The group maxima are
-// summed by Total.
+// summed by Total. ANOMALY recommendations are not savings: Add skips them,
+// and their overspend is reported by RecommendationSummary instead.
 //
 // The zero value is not usable; create one with NewSavingsGrouper.
 type SavingsGrouper struct {
@@ -53,6 +54,9 @@ func NewSavingsGrouper() *SavingsGrouper {
 // position and Type are grouped, and a positional key never equals a real
 // resource ID.
 func (g *SavingsGrouper) Add(resource string, position int, rec Recommendation) {
+	if rec.IsAnomaly() {
+		return
+	}
 	key := savingsGroupKey{resource: resource, position: -1, recType: rec.Type}
 	if resource == "" {
 		key.position = position

@@ -763,23 +763,19 @@ const headerSeparatorLen = 40
 // renderRecommendationsSummary renders a summary section showing aggregate statistics.
 // This includes total count, total savings, and breakdown by action type.
 func renderRecommendationsSummary(w io.Writer, recommendations []engine.Recommendation, profile string) {
-	countByAction := make(map[string]int)
-	savingsByAction := make(map[string]float64)
-	currency := defaultCurrency
-
-	for _, rec := range recommendations {
-		countByAction[rec.Type]++
-		savingsByAction[rec.Type] += rec.EstimatedSavings
-		if rec.Currency != "" {
-			currency = rec.Currency
-		}
-	}
+	summary := engine.BuildRecommendationSummary(recommendations)
+	countByAction := summary.CountByActionType
+	savingsByAction := summary.SavingsByAction
+	currency := summary.Currency
 
 	fmt.Fprintln(w, "RECOMMENDATIONS SUMMARY")
 	fmt.Fprintln(w, "=======================")
 	fmt.Fprintf(w, "Profile: %s\n", displayedUsageProfile(profile))
-	fmt.Fprintf(w, "Total Recommendations: %d\n", len(recommendations))
-	fmt.Fprintf(w, "Total Potential Savings: %.2f %s\n", engine.AchievableSavings(recommendations), currency)
+	fmt.Fprintf(w, "Total Recommendations: %d\n", summary.TotalCount)
+	fmt.Fprintf(w, "Total Potential Savings: %.2f %s\n", summary.TotalSavings, currency)
+	if summary.TotalAnomalyOverspend > 0 {
+		fmt.Fprintf(w, "Anomaly Overspend: %.2f %s\n", summary.TotalAnomalyOverspend, currency)
+	}
 
 	if len(countByAction) > 0 {
 		fmt.Fprintln(w)
@@ -972,7 +968,7 @@ func hasSpotRecommendations(recs []engine.Recommendation) bool {
 // writeRecommendationRow writes a single recommendation row to the tabwriter.
 func writeRecommendationRow(tw *tabwriter.Writer, rec engine.Recommendation, cols recommendationColumns) {
 	savings := ""
-	if rec.EstimatedSavings > 0 {
+	if rec.ShowsSavings() {
 		savings = fmt.Sprintf("%.2f %s", rec.EstimatedSavings, rec.Currency)
 	}
 
@@ -1054,6 +1050,7 @@ func renderRecommendationsNDJSON(
 		Profile:           displayedUsageProfile(result.Profile),
 		CountByActionType: jsonSum.CountByActionType,
 		SavingsByAction:   jsonSum.SavingsByAction,
+		AnomalyOverspend:  jsonSum.TotalAnomalyOverspend,
 		Pagination:        paginationMeta,
 		Scoring:           newScoringJSON(result.Scoring),
 		Errors:            result.Errors,
@@ -1216,6 +1213,7 @@ type ndjsonSummary struct {
 	Profile           string                       `json:"profile"`
 	CountByActionType map[string]int               `json:"count_by_action_type"`
 	SavingsByAction   map[string]float64           `json:"savings_by_action_type"`
+	AnomalyOverspend  float64                      `json:"total_anomaly_overspend,omitempty"`
 	Pagination        *pagination.PaginationMeta   `json:"pagination,omitempty"`
 	Scoring           *scoringJSON                 `json:"scoring,omitempty"`
 	Errors            []engine.RecommendationError `json:"errors,omitempty"`

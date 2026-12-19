@@ -69,6 +69,7 @@ func NewRecommendationSnapshot(rec *Recommendation) *config.LastKnownRecommendat
 		Currency:             rec.Currency,
 		Type:                 rec.Type,
 		ResourceID:           rec.ResourceID,
+		Category:             rec.Category,
 		PricingCategory:      string(rec.PricingCategory),
 		SpotInterruptionRisk: rec.SpotInterruptionRisk,
 	}
@@ -89,6 +90,7 @@ func RecommendationFromSnapshot(
 		EstimatedSavings:     snap.EstimatedSavings,
 		Currency:             snap.Currency,
 		Status:               status,
+		Category:             snap.Category,
 		PricingCategory:      PricingCategory(snap.PricingCategory),
 		SpotInterruptionRisk: snap.SpotInterruptionRisk,
 	}

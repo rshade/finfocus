@@ -48,6 +48,13 @@ func demoPRRecommendations() []Recommendation {
 
 const demoPRAchievable = 20.15
 
+func anomalyRec(resource, recType string, savings float64) Recommendation {
+	return Recommendation{
+		ResourceID: resource, Type: recType, Category: recommendationCategoryAnomaly,
+		EstimatedSavings: savings, Currency: "USD",
+	}
+}
+
 func TestAchievableSavings(t *testing.T) {
 	t.Parallel()
 
@@ -94,6 +101,20 @@ func TestAchievableSavings(t *testing.T) {
 			recs: []Recommendation{undetailed("", "RIGHTSIZE", 3), undetailed("", "RIGHTSIZE", 5)},
 			want: 8,
 		},
+		{
+			name: "anomaly recommendations are not savings",
+			recs: []Recommendation{
+				undetailed("i-1", "RIGHTSIZE", 50),
+				anomalyRec("i-2", "OTHER", -120),
+				anomalyRec("i-3", "INVESTIGATE", 40),
+				func() Recommendation {
+					rec := generationUpgrade("i-4", -70)
+					rec.Category = recommendationCategoryAnomaly
+					return rec
+				}(),
+			},
+			want: 50,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -111,6 +132,91 @@ func TestBuildRecommendationSummary_TotalIsAchievable(t *testing.T) {
 	assert.InDelta(t, demoPRAchievable, summary.TotalSavings, 1e-9)
 	assert.InDelta(t, 26.72, summary.SavingsByAction["MODIFY"], 1e-9, "the per-type breakdown stays a plain sum")
 	assert.Equal(t, 5, summary.TotalCount)
+}
+
+func TestBuildRecommendationSummary_Anomalies(t *testing.T) {
+	t.Parallel()
+
+	rightsize := Recommendation{ResourceID: "i-1", Type: "RIGHTSIZE", EstimatedSavings: 50, Currency: "USD"}
+	tests := []struct {
+		name          string
+		recs          []Recommendation
+		wantByAction  map[string]float64
+		wantCount     map[string]int
+		wantTotal     float64
+		wantOverspend float64
+	}{
+		{
+			name:          "overspend is reported apart from savings",
+			recs:          []Recommendation{rightsize, anomalyRec("i-2", "RIGHTSIZE", -120)},
+			wantByAction:  map[string]float64{"RIGHTSIZE": 50},
+			wantCount:     map[string]int{"RIGHTSIZE": 2},
+			wantTotal:     50,
+			wantOverspend: 120,
+		},
+		{
+			name: "an anomaly-only action type has a count and no savings entry",
+			recs: []Recommendation{
+				rightsize, anomalyRec("i-2", "OTHER", -120), anomalyRec("i-3", "OTHER", -30),
+			},
+			wantByAction:  map[string]float64{"RIGHTSIZE": 50},
+			wantCount:     map[string]int{"RIGHTSIZE": 1, "OTHER": 2},
+			wantTotal:     50,
+			wantOverspend: 150,
+		},
+		{
+			name:          "a positive anomaly amount is neither savings nor overspend",
+			recs:          []Recommendation{rightsize, anomalyRec("i-2", "INVESTIGATE", 40)},
+			wantByAction:  map[string]float64{"RIGHTSIZE": 50},
+			wantCount:     map[string]int{"RIGHTSIZE": 1, "INVESTIGATE": 1},
+			wantTotal:     50,
+			wantOverspend: 0,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			summary := BuildRecommendationSummary(tt.recs)
+			assert.Equal(t, tt.wantByAction, summary.SavingsByAction)
+			assert.Equal(t, tt.wantCount, summary.CountByActionType)
+			assert.Equal(t, len(tt.recs), summary.TotalCount)
+			assert.InDelta(t, tt.wantTotal, summary.TotalSavings, 1e-9)
+			assert.InDelta(t, tt.wantOverspend, summary.TotalAnomalyOverspend, 1e-9)
+		})
+	}
+}
+
+func TestBuildRecommendationSummary_NoAnomalyJSONUnchanged(t *testing.T) {
+	t.Parallel()
+
+	data, err := json.Marshal(BuildRecommendationSummary(demoPRRecommendations()))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"total_count": 5,
+		"total_savings": 20.15,
+		"currency": "USD",
+		"count_by_action_type": {"MODIFY": 5},
+		"savings_by_action_type": {"MODIFY": 26.72}
+	}`, string(data))
+
+	data, err = json.Marshal(BuildRecommendationSummary([]Recommendation{anomalyRec("i-1", "OTHER", -120)}))
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"total_anomaly_overspend":120`)
+}
+
+func TestSummarizeOverviewRows_AnomaliesAreNotSavings(t *testing.T) {
+	t.Parallel()
+
+	rows := []OverviewRow{{
+		URN: "urn:a", Status: StatusActive,
+		Recommendations: []Recommendation{
+			{ResourceID: "i-1", Type: "RIGHTSIZE", EstimatedSavings: 50, Currency: "USD"},
+			anomalyRec("i-1", "INVESTIGATE", 40),
+			anomalyRec("i-1", "OTHER", -120),
+		},
+	}}
+
+	assert.InDelta(t, 50, summarizeOverviewRows(rows).TotalSavings, 1e-9)
 }
 
 func TestSummarizeOverviewRows_TotalSavingsIsAchievable(t *testing.T) {
