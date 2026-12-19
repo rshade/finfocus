@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -113,35 +114,39 @@ func TestRateLimitRetriesSamePluginBeforeFallback(t *testing.T) {
 func TestRateLimitDeadlineDuringWaitDoesNotFallBack(t *testing.T) {
 	t.Parallel()
 
-	var primaryCalls, fallbackCalls atomic.Int32
-	hint := int32(30)
-	primaryAPI := &mockBatchCostSourceClient{
-		getProjectedCostFunc: func(
-			_ context.Context, _ *proto.GetProjectedCostRequest, _ ...grpc.CallOption,
-		) (*proto.GetProjectedCostResponse, error) {
-			primaryCalls.Add(1)
-			return nil, rateLimitError(&hint)
-		},
-	}
-	fallbackAPI := &mockBatchCostSourceClient{
-		getProjectedCostFunc: func(
-			_ context.Context, _ *proto.GetProjectedCostRequest, _ ...grpc.CallOption,
-		) (*proto.GetProjectedCostResponse, error) {
-			fallbackCalls.Add(1)
-			return projectedPrice(99), nil
-		},
-	}
-	primary := makeNonBatchClient("primary", primaryAPI)
-	fallback := makeNonBatchClient("fallback", fallbackAPI)
-	eng := New([]*pluginhost.Client{primary, fallback}, nil).WithRouter(priorityRouter(primary, fallback))
+	// The bubble clock advances only while every goroutine is blocked, so the
+	// 40ms deadline cannot expire before the first plugin call.
+	synctest.Test(t, func(t *testing.T) {
+		var primaryCalls, fallbackCalls atomic.Int32
+		hint := int32(30)
+		primaryAPI := &mockBatchCostSourceClient{
+			getProjectedCostFunc: func(
+				_ context.Context, _ *proto.GetProjectedCostRequest, _ ...grpc.CallOption,
+			) (*proto.GetProjectedCostResponse, error) {
+				primaryCalls.Add(1)
+				return nil, rateLimitError(&hint)
+			},
+		}
+		fallbackAPI := &mockBatchCostSourceClient{
+			getProjectedCostFunc: func(
+				_ context.Context, _ *proto.GetProjectedCostRequest, _ ...grpc.CallOption,
+			) (*proto.GetProjectedCostResponse, error) {
+				fallbackCalls.Add(1)
+				return projectedPrice(99), nil
+			},
+		}
+		primary := makeNonBatchClient("primary", primaryAPI)
+		fallback := makeNonBatchClient("fallback", fallbackAPI)
+		eng := New([]*pluginhost.Client{primary, fallback}, nil).WithRouter(priorityRouter(primary, fallback))
 
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
-	defer cancel()
+		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+		defer cancel()
 
-	_, err := eng.GetProjectedCost(ctx, makeTestResources(1))
-	require.ErrorIs(t, err, context.DeadlineExceeded)
-	assert.Equal(t, int32(1), primaryCalls.Load())
-	assert.Equal(t, int32(0), fallbackCalls.Load())
+		_, err := eng.GetProjectedCost(ctx, makeTestResources(1))
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Equal(t, int32(1), primaryCalls.Load())
+		assert.Equal(t, int32(0), fallbackCalls.Load())
+	})
 }
 
 func TestBatchRateLimitRetriesWithoutPerResourceCalls(t *testing.T) {
@@ -240,27 +245,31 @@ func TestBatchItemRateLimitIsRetriedTogether(t *testing.T) {
 func TestBatchRateLimitDeadlineDoesNotFanOut(t *testing.T) {
 	t.Parallel()
 
-	var batchCalls, unary atomic.Int32
-	hint := int32(30)
-	primaryAPI := &mockBatchCostSourceClient{
-		batchCostFunc: func(
-			_ context.Context, _ *pbc.BatchCostRequest, _ ...grpc.CallOption,
-		) (*pbc.BatchCostResponse, error) {
-			batchCalls.Add(1)
-			return nil, rateLimitError(&hint)
-		},
-		getProjectedCostFunc: countProjected(&unary, 1),
-	}
-	primary := makeBatchCapableClient("primary", primaryAPI)
-	eng := New([]*pluginhost.Client{primary}, nil)
+	// The bubble clock advances only while every goroutine is blocked, so the
+	// 40ms deadline cannot expire before the first plugin call.
+	synctest.Test(t, func(t *testing.T) {
+		var batchCalls, unary atomic.Int32
+		hint := int32(30)
+		primaryAPI := &mockBatchCostSourceClient{
+			batchCostFunc: func(
+				_ context.Context, _ *pbc.BatchCostRequest, _ ...grpc.CallOption,
+			) (*pbc.BatchCostResponse, error) {
+				batchCalls.Add(1)
+				return nil, rateLimitError(&hint)
+			},
+			getProjectedCostFunc: countProjected(&unary, 1),
+		}
+		primary := makeBatchCapableClient("primary", primaryAPI)
+		eng := New([]*pluginhost.Client{primary}, nil)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
-	defer cancel()
+		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+		defer cancel()
 
-	_, err := eng.GetProjectedCost(ctx, makeTestResources(2))
-	require.ErrorIs(t, err, context.DeadlineExceeded)
-	assert.Equal(t, int32(1), batchCalls.Load())
-	assert.Equal(t, int32(0), unary.Load())
+		_, err := eng.GetProjectedCost(ctx, makeTestResources(2))
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Equal(t, int32(1), batchCalls.Load())
+		assert.Equal(t, int32(0), unary.Load())
+	})
 }
 
 func TestActualBatchRateLimitRetriesWithoutPerResourceCalls(t *testing.T) {
