@@ -1227,39 +1227,58 @@ Specs 613-623 hold the details. Invariants:
 - Bumping finfocus-spec needs a hop: `hops.go` must reach
   `pluginsdk.SpecVersion` and have a `references/to-vX.Y.Z.md` guide. Add the
   guide's row to `SKILL.md` and rebuild the `.skill` zip.
+- **Core adoption (#2574).** Every `deps: bump finfocus-spec to vX.Y.Z` pull
+  request body has a "Core adoption" table: one row per Features and Bug Fixes
+  entry in the spec CHANGELOG between the old and new version, each with a core
+  issue (`#NNNN`) or `n/a: <reason>`. "No user-visible behavior changes"
+  describes the bump, not the work it opens (#2541). `TestSpecAdoption`
+  (`internal/specadoption`) fails until every new service, RPC, message field,
+  and enum value is in `testdata/spec-adoption.yaml` with the same kind of
+  value (quoted; a `Message.*` wildcard, always `n/a`, only for one wholly new
+  message or enum core never reads). `testdata/spec-baseline.txt` was seeded once at v0.8.2
+  with `FINFOCUS_SEED_SPEC_BASELINE=1`, which refuses to run at another spec
+  version; never regenerate it, and delete a stale line by hand. A new
+  `PluginCapability` also needs a `capabilityUses` entry in
+  `internal/pluginhost/host.go` (a name, or `skipped` with an issue or `n/a`;
+  `TestCapabilityUses` and `exhaustive` check it). SDK-only additions and new
+  meanings of existing string fields (v0.8.3's GPU and token usage metrics)
+  add no descriptor, so only the table catches them.
 - finfocus-spec v0.8.0 moves Connect to `connectrpc.com/connect/v2`.
   `pbcconnect` clients take and return the protobuf message, and handlers
   register with `Register*Handler` on a `connect.Server`.
   `ClientConfig.ConnectOptions` is `[]connecthttp.Option`. Core dials plugins
-  with the gRPC clients, so those call sites stay as they are.
-  `ConvertCapabilities` names the v0.8.0 lifecycle, license, and vulnerability
-  capabilities and skips them, because core has no caller for those services.
+  with the gRPC clients, so those call sites stay as they are (n/a).
+  `capabilityUses` skips the v0.8.0 lifecycle and vulnerability (#2566) and
+  license (#2393) capabilities, because core has no caller for those services.
   v0.7.13 adds `ActualCostResult.provenance` (`BILLED`, then `UNSPECIFIED`,
-  then `ESTIMATED`).
+  then `ESTIMATED`), which actual-cost ranking reads (#2341).
 - finfocus-spec v0.8.1 is additive: `PolicySourceService`
-  (`PLUGIN_CAPABILITY_POLICY_SOURCE`, named and skipped in
-  `ConvertCapabilities` because core has no caller yet),
-  `RecommendationImpact` sustainability impact metrics
-  (`current_impact_metrics`, `projected_impact_metrics`), negative
-  `estimated_savings` on `ANOMALY` recommendations with
-  `RecommendationSummary.total_anomaly_overspend`, and FOCUS 1.5 Cost and Usage
-  columns (`allocated_service_name`, `principal_id`, `credential_id`,
+  (`PLUGIN_CAPABILITY_POLICY_SOURCE`, skipped in `capabilityUses` because core
+  has no caller yet; #2501), `RecommendationImpact` sustainability impact
+  metrics (`current_impact_metrics`, `projected_impact_metrics`; #2565),
+  negative `estimated_savings` on `ANOMALY` recommendations with
+  `RecommendationSummary.total_anomaly_overspend` (#2562), and FOCUS 1.5 Cost
+  and Usage columns (`allocated_service_name`, `principal_id`, `credential_id`,
   `requester_details` — PII, never print or log by default; consumption
-  `pricing_currency`; largest-whole-unit commitment durations).
+  `pricing_currency`; largest-whole-unit commitment durations; no core issue
+  yet).
 - finfocus-spec v0.8.2 is additive: impact-only `ActualCostResult.cost_not_reported`
-  and `ImpactMetric.provenance`, `EstimateCostResponse.cost_breakdown`,
-  `supported_resources` `regions`/`billing_modes` pre-filters,
-  `PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY` (named and skipped in
-  `ConvertCapabilities` because core does not gate on it yet; plugins use
-  `RecommendationHistorySupport`), `ResourceRecommendationInfo.policy_evaluation`
-  (`Any` packing `PolicyEvaluation`) and `ScorerInfo.valid_for`,
-  `RECOMMENDATION_CATEGORY_SUSTAINABILITY`, `pluginsdk.Run` subcommands
-  (`manifest`, `info`, `validate-config`), unified `pluginsdk.Client` service
-  accessors and `RecordIterator`, IaC plan-format helpers, JSON-LD record
-  serializers, and expanded conformance checks (`RPCCorrectness_DryRun`,
-  `BatchCost`, `ResolveResourceTypes`, `GetCarbonEmissions`,
-  `DismissRecommendation`, `GetRecommendationHistory`,
-  `WithManifestSpecVersion`).
+  (no core issue yet) and `ImpactMetric.provenance` (#2565),
+  `EstimateCostResponse.cost_breakdown` (#2563),
+  `supported_resources` `regions`/`billing_modes` pre-filters (#2564),
+  `PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY` (n/a: core calls
+  `GetRecommendationHistory` on every plugin and treats `Unimplemented` as no
+  history; plugins use `RecommendationHistorySupport`),
+  `ResourceRecommendationInfo.policy_evaluation` (`Any` packing
+  `PolicyEvaluation`), `ScorerInfo.valid_for`, and
+  `RECOMMENDATION_CATEGORY_SUSTAINABILITY` (#2568), IaC plan-format helpers
+  (#2572), expanded conformance checks (`RPCCorrectness_DryRun`, `BatchCost`,
+  `ResolveResourceTypes`, `GetCarbonEmissions`, `DismissRecommendation`,
+  `GetRecommendationHistory`, `WithManifestSpecVersion`; #2578), unified
+  `pluginsdk.Client` service accessors and `RecordIterator` (n/a: core dials
+  plugins with its own gRPC clients), and `pluginsdk.Run` subcommands
+  (`manifest`, `info`, `validate-config`) and JSON-LD record serializers (no
+  core issue yet).
 - `SpecVersion` must be `v`-prefixed, or `GetPluginInfo` returns `Internal`.
 - `plugin.manifest.json` is the flat `registry.Manifest`; `plugin validate`
   needs name and version to match the install dir.

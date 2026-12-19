@@ -469,8 +469,55 @@ const (
 	CapabilityContractCommitments = "contract_commitments"
 )
 
+// capabilityUse is core's decision about one PluginCapability. A capability
+// core acts on has the name ConvertCapabilities returns for it. One core does
+// not act on has skipped instead: the core issue that tracks adopting it
+// ("#NNNN") or "n/a: <reason>".
+type capabilityUse struct {
+	name    string
+	skipped string
+}
+
+// capabilityUses classifies every PluginCapability the pinned finfocus-spec
+// defines, so a spec bump that adds one fails lint (exhaustive) and
+// TestCapabilityUses until it has a name or a skip classification.
+//
+//nolint:gochecknoglobals // static lookup table, read on every capability check
+var capabilityUses = map[pbc.PluginCapability]capabilityUse{
+	pbc.PluginCapability_PLUGIN_CAPABILITY_UNSPECIFIED:             {skipped: "n/a: zero value"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_PROJECTED_COSTS:         {name: "projected_costs"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_ACTUAL_COSTS:            {name: "actual_costs"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_CARBON:                  {name: "carbon"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATIONS:         {name: "recommendations"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_DRY_RUN:                 {name: "dry_run"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_BUDGETS:                 {name: CapabilityBudgets},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_ENERGY:                  {name: "energy"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_WATER:                   {name: "water"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_PRICING_SPEC:            {name: "pricing_spec"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_ESTIMATE_COST:           {name: "estimate_cost"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_DISMISS_RECOMMENDATIONS: {name: "dismiss_recommendations"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_BATCH_COST:              {name: "batch_cost"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_RESOLVE_RESOURCE_TYPES:  {name: "resolve_resource_types"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_USAGE_STATS:             {name: CapabilityUsageStats},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_ALLOCATION:              {name: CapabilityAllocation},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_CONTRACT_COMMITMENTS:    {name: CapabilityContractCommitments},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_INVOICE_DATA:            {skipped: "#2571"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_SCORING:  {name: CapabilityRecommendationScoring},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_COST_PARSE:              {skipped: "#2572"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_HISTORICAL_CARBON:       {name: CapabilityHistoricalCarbon},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_LIFECYCLE_SOURCE:        {skipped: "#2566"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS:    {skipped: "#2393"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_VULNERABILITY_SOURCE:    {skipped: "#2566"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE:           {skipped: "#2501"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY: {
+		skipped: "n/a: core calls GetRecommendationHistory on every plugin and treats Unimplemented as no history",
+	},
+}
+
 // ConvertCapabilities converts proto PluginCapability enums to string slice.
 // Returns capability names in lowercase format: "projected_costs", "actual_costs", etc.
+// A capability core does not act on, and a value from a newer spec than core
+// pins, is left out.
 func ConvertCapabilities(caps []pbc.PluginCapability) []string {
 	if len(caps) == 0 {
 		return nil
@@ -478,56 +525,8 @@ func ConvertCapabilities(caps []pbc.PluginCapability) []string {
 
 	result := make([]string, 0, len(caps))
 	for _, capability := range caps {
-		switch capability {
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_PROJECTED_COSTS:
-			result = append(result, "projected_costs")
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_ACTUAL_COSTS:
-			result = append(result, "actual_costs")
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATIONS:
-			result = append(result, "recommendations")
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_DRY_RUN:
-			result = append(result, "dry_run")
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_BUDGETS:
-			result = append(result, CapabilityBudgets)
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_HISTORICAL_CARBON:
-			result = append(result, CapabilityHistoricalCarbon)
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_CARBON:
-			result = append(result, "carbon")
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_ENERGY:
-			result = append(result, "energy")
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_WATER:
-			result = append(result, "water")
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_PRICING_SPEC:
-			result = append(result, "pricing_spec")
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_ESTIMATE_COST:
-			result = append(result, "estimate_cost")
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_DISMISS_RECOMMENDATIONS:
-			result = append(result, "dismiss_recommendations")
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_BATCH_COST:
-			result = append(result, "batch_cost")
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_RESOLVE_RESOURCE_TYPES:
-			result = append(result, "resolve_resource_types")
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_USAGE_STATS:
-			result = append(result, CapabilityUsageStats)
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_ALLOCATION:
-			result = append(result, CapabilityAllocation)
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_SCORING:
-			result = append(result, CapabilityRecommendationScoring)
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_CONTRACT_COMMITMENTS:
-			result = append(result, CapabilityContractCommitments)
-		case pbc.PluginCapability_PLUGIN_CAPABILITY_UNSPECIFIED,
-			pbc.PluginCapability_PLUGIN_CAPABILITY_INVOICE_DATA,
-			pbc.PluginCapability_PLUGIN_CAPABILITY_COST_PARSE,
-			pbc.PluginCapability_PLUGIN_CAPABILITY_LIFECYCLE_SOURCE,
-			pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS,
-			pbc.PluginCapability_PLUGIN_CAPABILITY_VULNERABILITY_SOURCE,
-			pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE,
-			pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY:
-			// Not a capability core acts on. Lifecycle, license, and vulnerability arrived in v0.8.0; policy source in v0.8.1; recommendation history in v0.8.2.
-			continue
-		default:
-			// Unknown capability - skip
-			continue
+		if use := capabilityUses[capability]; use.name != "" {
+			result = append(result, use.name)
 		}
 	}
 
