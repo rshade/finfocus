@@ -243,7 +243,7 @@ func formatRecommendation(rec engine.Recommendation) string {
 	result := fmt.Sprintf("%s: %s", rec.Type, rec.Description)
 
 	// Append savings if present and non-zero
-	if rec.EstimatedSavings > 0 {
+	if rec.ShowsSavings() {
 		symbol := getCurrencySymbol(rec.Currency)
 		result += fmt.Sprintf(" (save %s%.2f/mo)", symbol, rec.EstimatedSavings)
 	}

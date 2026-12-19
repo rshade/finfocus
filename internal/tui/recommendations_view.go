@@ -28,7 +28,7 @@ type RecommendationRow struct {
 	// Savings is the formatted savings string (e.g., "$87.60 USD").
 	Savings string
 
-	// HasSavings indicates if there are savings > 0 (for styling).
+	// HasSavings is Recommendation.ShowsSavings (for styling).
 	HasSavings bool
 
 	// Spot is the spot label, or "" when the recommendation does not target spot.
@@ -48,7 +48,7 @@ func NewRecommendationRow(rec engine.Recommendation) RecommendationRow {
 	}
 
 	savings := viewmodel.RecommendationSavingsDisplay(rec)
-	hasSavings := rec.EstimatedSavings > 0
+	hasSavings := rec.ShowsSavings()
 
 	return RecommendationRow{
 		ResourceID:  resourceID,

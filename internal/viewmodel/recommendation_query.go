@@ -23,15 +23,18 @@ type RecommendationPage struct {
 	Items          []engine.Recommendation      `json:"items"`
 	Summary        engine.RecommendationSummary `json:"summary"`
 	SavingsDisplay string                       `json:"savingsDisplay"`
-	ItemKeys       []string                     `json:"itemKeys"`
-	ItemNames      []string                     `json:"itemNames"`
-	ItemActions    []string                     `json:"itemActions"`
-	ItemSavings    []string                     `json:"itemSavings"`
-	ItemSpot       []string                     `json:"itemSpot"`
-	Actions        []ActionSummary              `json:"actions"`
-	Scoring        *engine.ScoringSummary       `json:"scoring,omitempty"`
-	Page           int                          `json:"page"`
-	TotalPages     int                          `json:"totalPages"`
+	// OverspendDisplay is Summary.TotalAnomalyOverspend formatted, or empty
+	// when no ANOMALY recommendation reports overspend.
+	OverspendDisplay string                 `json:"overspendDisplay,omitempty"`
+	ItemKeys         []string               `json:"itemKeys"`
+	ItemNames        []string               `json:"itemNames"`
+	ItemActions      []string               `json:"itemActions"`
+	ItemSavings      []string               `json:"itemSavings"`
+	ItemSpot         []string               `json:"itemSpot"`
+	Actions          []ActionSummary        `json:"actions"`
+	Scoring          *engine.ScoringSummary `json:"scoring,omitempty"`
+	Page             int                    `json:"page"`
+	TotalPages       int                    `json:"totalPages"`
 }
 
 // FormatRecommendationSavings preserves the TUI dollar prefix and USD default.
@@ -66,6 +69,9 @@ func BuildRecommendationPage(
 		ItemSpot:       []string{},
 		Actions:        []ActionSummary{},
 		SavingsDisplay: FormatRecommendationSavings(summary.TotalSavings, summary.Currency),
+	}
+	if summary.TotalAnomalyOverspend > 0 {
+		page.OverspendDisplay = FormatRecommendationSavings(summary.TotalAnomalyOverspend, summary.Currency)
 	}
 	var start, end int
 	page.Page, page.TotalPages, start, end = PageBounds(len(items), requested)

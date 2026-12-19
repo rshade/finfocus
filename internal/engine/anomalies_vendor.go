@@ -179,7 +179,7 @@ func selectVendorAnomalies(vendor *VendorRecommendations, rows []OverviewRow) ve
 func usableVendorRecommendations(recs []Recommendation, status *VendorAnomalyStatus) []Recommendation {
 	usable := make([]Recommendation, 0, len(recs))
 	for i := range recs {
-		if recs[i].Category != recommendationCategoryAnomaly {
+		if !recs[i].IsAnomaly() {
 			continue
 		}
 		var detail *AnomalyActionDetail

@@ -107,6 +107,7 @@ export function mount(container, { api, stream }) {
   function render(result) {
     page = result.page; totalPages = result.totalPages;
     summary.replaceChildren(el('p', { text: `Recommendations: ${result.summary.total_count}` }), el('p', { text: `Potential savings: ${result.savingsDisplay}` }));
+    if (result.overspendDisplay) summary.append(el('p', { text: `Anomaly overspend: ${result.overspendDisplay}` }));
     const actions = el('ul');
     for (const action of result.actions ?? []) actions.append(el('li', { text: `${action.actionDisplay}: ${action.count} (${action.savingsDisplay})` }));
     summary.append(actions); body.replaceChildren();

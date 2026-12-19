@@ -138,7 +138,7 @@ recovers the current state without restarting the load.
 
 | Method | Path | Body / Query | Response |
 |--------|------|--------------|----------|
-| POST | `/api/recommendations/query` | `RecommendationQuery` (`includeDismissed` is a web-only addition beyond the TUI, FR-009a) | `{ items: Recommendation[], summary: RecommendationSummary, itemKeys, itemSavings, itemActions, savingsDisplay, actions, scoring?, errors, page, totalPages }` |
+| POST | `/api/recommendations/query` | `RecommendationQuery` (`includeDismissed` is a web-only addition beyond the TUI, FR-009a) | `{ items: Recommendation[], summary: RecommendationSummary, itemKeys, itemSavings, itemActions, savingsDisplay, overspendDisplay?, actions, scoring?, errors, page, totalPages }` |
 | GET | `/api/recommendations/item?id=...` | Optional server-provided `key` disambiguates IDless recommendations | `{ item: Recommendation, savingsDisplay, actionDisplay, scoreDisplay }`, including all scorer signals |
 
 Dismissal mutations are **not** exposed (the web UI is read-only here; see
@@ -178,9 +178,13 @@ failures appear in `errors` with resource/plugin identity and safe operation
 labels; successful results continue to render.
 
 Recommendation `summary` preserves the CLI JSON/NDJSON schema exactly:
-`total_count`, `total_savings`, `currency`, `count_by_action_type`, and
-`savings_by_action_type`. `itemSavings` and ordered `actions` carry formatted
-savings, and `itemKeys` carry stable interaction identities.
+`total_count`, `total_savings`, `currency`, `count_by_action_type`,
+`savings_by_action_type`, and `total_anomaly_overspend` (omitted when zero).
+ANOMALY recommendations are counted but are in neither savings total; their
+overspend is `total_anomaly_overspend`, and `overspendDisplay` is its
+formatted string, present only when it is above zero (#2562). `itemSavings`
+and ordered `actions` carry formatted savings, and `itemKeys` carry stable
+interaction identities.
 Savings displays use the shared TUI dollar prefix, two decimal places and
 currency code; an empty code defaults to USD. The CLI summary schema is unchanged.
 An IDless recommendation key derives from its resource, action, description, source and

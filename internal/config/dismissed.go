@@ -57,7 +57,7 @@ type DismissalRecord struct {
 }
 
 // LastKnownRecommendation captures recommendation details at the time of dismissal.
-// PricingCategory and SpotInterruptionRisk are omitted when empty, so files
+// Category, PricingCategory and SpotInterruptionRisk are omitted when empty, so files
 // written before they existed load unchanged.
 type LastKnownRecommendation struct {
 	Description          string  `json:"description"`
@@ -65,6 +65,7 @@ type LastKnownRecommendation struct {
 	Currency             string  `json:"currency"`
 	Type                 string  `json:"type"`
 	ResourceID           string  `json:"resource_id"`
+	Category             string  `json:"category,omitempty"`
 	PricingCategory      string  `json:"pricing_category,omitempty"`
 	SpotInterruptionRisk float64 `json:"spot_interruption_risk,omitempty"`
 }

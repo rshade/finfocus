@@ -190,6 +190,40 @@ unchanged.
 The `id` value is the identifier to pass to `dismiss`, `snooze`, `undismiss` and
 `history`.
 
+### Anomaly overspend
+
+A plugin can send a cost anomaly as a recommendation whose `category` is
+`RECOMMENDATION_CATEGORY_ANOMALY`. Its `estimated_savings` isn't a saving.
+When negative, it's the amount spent beyond what the vendor expected.
+FinFocus counts anomalies in `total_count` and `count_by_action_type` but
+leaves them out of `total_savings` and `savings_by_action_type`. The summary
+reports their overspend in `total_anomaly_overspend`, the sum of those negative
+amounts as a positive number:
+
+```json
+{
+  "summary": {
+    "total_count": 2,
+    "total_savings": 50.0,
+    "currency": "USD",
+    "count_by_action_type": {
+      "RECOMMENDATION_ACTION_TYPE_RIGHTSIZE": 1,
+      "RECOMMENDATION_ACTION_TYPE_INVESTIGATE": 1
+    },
+    "savings_by_action_type": {
+      "RECOMMENDATION_ACTION_TYPE_RIGHTSIZE": 50.0
+    },
+    "total_anomaly_overspend": 120.0
+  }
+}
+```
+
+The summary omits the field when no anomaly reports overspend. The NDJSON
+summary line includes it too. The table summary, the interactive view, and the
+web Recommendations page show it as an Anomaly Overspend line after the
+potential savings. The overview and analyzer savings totals leave anomalies out
+as well. Run `finfocus cost anomalies` to list the anomalies themselves.
+
 ### Resource declaration and action detail
 
 For a Pulumi stack, each recommendation also gives the stack resource it
