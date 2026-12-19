@@ -1291,6 +1291,15 @@ Specs 613-623 hold the details. Invariants:
   plugins with its own gRPC clients), and `pluginsdk.Run` subcommands
   (`manifest`, `info`, `validate-config`) and JSON-LD record serializers (no
   core issue yet).
+- finfocus-spec v0.8.3 to v0.8.5 are additive. v0.8.3: `CostEventSourceService`
+  (`PLUGIN_CAPABILITY_COST_EVENT_SOURCE`, skipped in `capabilityUses`; #2573),
+  `AllocationRow.cost_components` and GPU and token usage metrics (#2569), and
+  `pluginsdk.MergeSupportLifecycle` (#2566). `ValidateAllocateResponse` accepts
+  a row whose components include more than CPU and memory, so until #2569 such a
+  row's CPU and memory costs do not add up to its total. v0.8.4: the conformance
+  runner (#2578) and the `finfocus.v1.capability` method option (n/a: core keeps
+  its own table). v0.8.5: the rate card format (`sdk/go/ratecard`; n/a: plugins
+  read price lists, core does not).
 - `SpecVersion` must be `v`-prefixed, or `GetPluginInfo` returns `Internal`.
 - `plugin.manifest.json` is the flat `registry.Manifest`; `plugin validate`
   needs name and version to match the install dir.

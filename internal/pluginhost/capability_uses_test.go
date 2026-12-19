@@ -78,6 +78,7 @@ func TestConvertCapabilities_EveryValue(t *testing.T) {
 		pbc.PluginCapability_PLUGIN_CAPABILITY_VULNERABILITY_SOURCE:    {},
 		pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE:           {},
 		pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY:  {},
+		pbc.PluginCapability_PLUGIN_CAPABILITY_COST_EVENT_SOURCE:       {},
 	}
 	assert.ElementsMatch(t, definedCapabilities(), slices.Collect(maps.Keys(want)),
 		"every defined capability needs a row here")

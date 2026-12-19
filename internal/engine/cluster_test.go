@@ -130,6 +130,46 @@ func TestRunClusterAllocation_HappyPath(t *testing.T) {
 	assert.Len(t, res.Priced, 2)
 }
 
+// TestRunClusterAllocation_CostComponents covers a row whose breakdown holds
+// more than CPU and memory. The row keeps its whole cost, and a breakdown that
+// does not sum to the total is rejected.
+func TestRunClusterAllocation_CostComponents(t *testing.T) {
+	t.Parallel()
+
+	allocate := func(components map[string]float64) (*ClusterResult, error) {
+		usage := &fakeUsage{resp: &pbc.GetStatsResponse{
+			Mode:      pbc.StatsMode_STATS_MODE_RUN_RATE,
+			Priceable: []*pbc.ResourceDescriptor{nodeDesc("n1")},
+		}}
+		pricer := fakePricer{results: []CostResult{
+			{ResourceType: "aws:ec2/instance:Instance", ResourceID: "n1", Monthly: 100, Currency: "USD"},
+		}}
+		alloc := &fakeAlloc{fn: func(*pbc.AllocateRequest) (*pbc.AllocateResponse, error) {
+			return &pbc.AllocateResponse{
+				PolicyDigest: "d", EffectivePolicyJson: []byte(`{"version":1}`),
+				Rows: []*pbc.AllocationRow{
+					{
+						Subject: map[string]string{"kind": "workload", "namespace": "app", "pod": "p", "node": "n1"},
+						CpuCost: 10, MemCost: 5, TotalCost: 100, Currency: "USD", CostComponents: components,
+					},
+					{Subject: map[string]string{"kind": "__idle__", "node": "n1"}, Currency: "USD"},
+				},
+			}, nil
+		}}
+		return RunClusterAllocation(context.Background(), usage, alloc, pricer, ClusterRequest{})
+	}
+
+	res, err := allocate(map[string]float64{"cpu": 10, "mem": 5, "gpu": 85})
+	require.NoError(t, err)
+	assert.InDelta(t, 100, res.Total, 1e-9)
+	assert.InDelta(t, 100, res.Rows[0].TotalCost, 1e-9)
+
+	_, err = allocate(map[string]float64{"cpu": 10, "mem": 5, "gpu": 80})
+	require.ErrorIs(t, err, ErrConservation)
+	_, err = allocate(nil)
+	require.ErrorIs(t, err, ErrConservation)
+}
+
 func TestRunClusterAllocation_UnpricedResources(t *testing.T) {
 	t.Parallel()
 

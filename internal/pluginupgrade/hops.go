@@ -259,6 +259,29 @@ var hops = []Hop{
 		},
 		Guide: "to-v0.8.2.md",
 	},
+	{
+		To:      "v0.8.3",
+		Summary: "Additive release; GPU and token usage metrics, allocation cost_components, CostEventSourceService",
+		Manual: []string{
+			"Usage-source plugins: give every GetStats row a nonblank metric and unit, because " +
+				"ValidateStatsResponse and RunUsageSourceConformance now reject a blank one",
+			"Allocator plugins that set AllocationRow.cost_components: make the map sum to total_cost, and make its " +
+				"cpu and mem entries, when present, equal cpu_cost and mem_cost. Rows without the map keep the old rule",
+			"Optional: CostEventSourceService (PLUGIN_CAPABILITY_COST_EVENT_SOURCE, " +
+				"pluginsdk.CostEventSourceProvider) is new and opt-in; do not adopt it as part of a routine SDK upgrade",
+		},
+		Guide: "to-v0.8.3.md",
+	},
+	{
+		To:      "v0.8.4",
+		Summary: "Additive release; conformance can test a compiled plugin binary or a running address",
+		Guide:   "to-v0.8.4.md",
+	},
+	{
+		To:      "v0.8.5",
+		Summary: "Additive release; shared rate card format",
+		Guide:   "to-v0.8.5.md",
+	},
 }
 
 // Hops returns a copy of the hop table, oldest first, with guide URLs set.

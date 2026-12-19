@@ -346,6 +346,7 @@ func TestConvertCapabilities(t *testing.T) {
 				pbc.PluginCapability_PLUGIN_CAPABILITY_VULNERABILITY_SOURCE,
 				pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE,
 				pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY,
+				pbc.PluginCapability_PLUGIN_CAPABILITY_COST_EVENT_SOURCE,
 				pbc.PluginCapability_PLUGIN_CAPABILITY_PROJECTED_COSTS,
 			},
 			expected: []string{"projected_costs"},
