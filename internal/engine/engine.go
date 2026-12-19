@@ -2846,13 +2846,24 @@ func matchesProperties(resource ResourceDescriptor, key, value string) bool {
 				return true
 			}
 		}
-		// Also search tags and labels, in the map form or the aws-native list form.
-		kl := strings.ToLower(k)
-		if (kl == "tags" || kl == "labels") && matchInMap(history.TagMap(v), propKey, value) {
-			return true
+	}
+	return slices.ContainsFunc(resourceTagSets(resource), func(tags map[string]string) bool {
+		return matchInMap(tags, propKey, value)
+	})
+}
+
+// resourceTagSets returns the tags a tag selector matches against: one map
+// for each "tags" or "labels" property (any case), read through
+// history.TagMap, so the map form and the aws-native list form both count and
+// credential-named keys and Pulumi secret values never do.
+func resourceTagSets(resource ResourceDescriptor) []map[string]string {
+	var sets []map[string]string
+	for k, v := range resource.Properties {
+		if kl := strings.ToLower(k); kl == "tags" || kl == "labels" {
+			sets = append(sets, history.TagMap(v))
 		}
 	}
-	return false
+	return sets
 }
 
 // matchInMap reports whether m contains an entry whose key equals propKey (case-insensitive)
@@ -2870,19 +2881,23 @@ func matchInMap(m map[string]string, propKey, value string) bool {
 	return false
 }
 
-// MatchesTags checks if resource properties match the specified tag filters.
+// MatchesTags reports whether the resource carries every tag in tags, with
+// the key and the value matched exactly. It reads the same tags and labels as
+// the --filter tag:key=value selector (resourceTagSets). A top-level property
+// that only shares a tag's name does not match.
 func MatchesTags(resource ResourceDescriptor, tags map[string]string) bool {
 	if len(tags) == 0 {
 		return true
 	}
 
+	sets := resourceTagSets(resource)
 	for key, expectedValue := range tags {
-		if prop, exists := resource.Properties[key]; exists {
-			if propStr := fmt.Sprintf("%v", prop); propStr == expectedValue {
-				continue
-			}
+		if !slices.ContainsFunc(sets, func(set map[string]string) bool {
+			value, ok := set[key]
+			return ok && value == expectedValue
+		}) {
+			return false
 		}
-		return false
 	}
 	return true
 }
@@ -4693,7 +4708,13 @@ func generateActualCostCacheKey(request ActualCostRequest) string {
 		provider = request.Resources[0].Provider
 	}
 
-	// Build filters map for hashing (includes tags, adapter, and resource IDs).
+	return cache.BuildActualKey(provider, resourceTypes, request.From, request.To, actualCostCacheFilters(request))
+}
+
+// actualCostCacheFilters returns the request fields hashed into the actual
+// cost cache key: tags, adapter, resource IDs, descriptor digests, and the
+// options that change what an entry holds.
+func actualCostCacheFilters(request ActualCostRequest) map[string]string {
 	filters := make(map[string]string)
 	filters["fallback_estimate"] = strconv.FormatBool(request.FallbackEstimate)
 	// A window price and a state-based estimate share From/To. Keep them apart
@@ -4726,6 +4747,12 @@ func generateActualCostCacheKey(request ActualCostRequest) string {
 	for k, v := range request.Tags {
 		filters["tag:"+k] = v
 	}
+	// The tag filter once compared top-level properties instead of the
+	// resource's tags (#2536), so an entry stored under that rule holds the
+	// wrong rows. Requests without a tag filter keep their existing keys.
+	if len(request.Tags) > 0 {
+		filters["tag_match"] = "tags-v2"
+	}
 	// Plugins may price actual cost from the resource descriptor, so a changed
 	// declared input must not reuse an older answer. Resources that send no
 	// descriptor content add nothing, which keeps their existing keys.
@@ -4739,8 +4766,7 @@ func generateActualCostCacheKey(request ActualCostRequest) string {
 		sort.Strings(descriptorDigests)
 		filters["descriptor"] = strings.Join(descriptorDigests, ",")
 	}
-
-	return cache.BuildActualKey(provider, resourceTypes, request.From, request.To, filters)
+	return filters
 }
 
 func pluginEnvCacheSuffix(digest string) string {

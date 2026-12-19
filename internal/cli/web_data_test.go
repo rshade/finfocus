@@ -291,6 +291,12 @@ func TestWebActualSharedEnginePipelineParity(t *testing.T) {
 				Custom: true,
 				Inputs: map[string]any{"instanceType": "t3.small", "tags": map[string]any{"env": "prod"}},
 			},
+			{
+				URN:    "i-2",
+				Type:   "aws:ec2/instance:Instance",
+				Custom: true,
+				Inputs: map[string]any{"instanceType": "t3.small", "tags": map[string]any{"env": "dev"}},
+			},
 		},
 	)
 	resources, err := data.loadResources(ctx)
@@ -299,6 +305,7 @@ func TestWebActualSharedEnginePipelineParity(t *testing.T) {
 		// Each request traverses the engine's own grouping path, never adapter grouping.
 		got, fetchErr := data.actualCosts(ctx, group, map[string]string{"env": "prod"})
 		require.NoError(t, fetchErr)
+		require.Len(t, got.Results, 1, "the tag filter keeps the resource tagged env=prod")
 		request := buildActualCostRequest(costActualParams{groupBy: group}, resources, dates.Start, dates.End)
 		request.Tags = map[string]string{"env": "prod"}
 		want, queryErr := eng.GetActualCostWithOptionsAndErrors(ctx, request)
