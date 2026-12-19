@@ -343,13 +343,15 @@ func openWebBrowser(ctx context.Context, url string) error {
 	return nil
 }
 
-// sessionRowsForPreview clones the final pipeline rows before shared engine
-// helpers apply the same preview changes the TUI applies.
+// sessionRowsForPreview clones the final pipeline rows, which the preview's
+// changes are applied to under the query gate (webData.appendPreviewRows).
 func sessionRowsForPreview(pipe *OverviewPipeline) []engine.OverviewRow {
 	rows := pipe.Result().Rows
 	return append([]engine.OverviewRow(nil), rows...)
 }
 
+// previewWebRows runs the on-demand preview once the pipeline has finished and
+// returns a copy of the deployed rows for commitPreview to apply it to.
 func previewWebRows(ctx context.Context, pipe *OverviewPipeline, done <-chan struct{}) ([]engine.OverviewRow, error) {
 	select {
 	case <-done:
@@ -359,15 +361,10 @@ func previewWebRows(ctx context.Context, pipe *OverviewPipeline, done <-chan str
 	if pipe.Engine() == nil {
 		return nil, errors.New("overview data unavailable")
 	}
-	msg, err := pipe.RunPreviewWithError(ctx)
-	if err != nil {
+	if _, err := pipe.RunPreviewWithError(ctx); err != nil {
 		return nil, err
 	}
-	rows := sessionRowsForPreview(pipe)
-	engine.ApplyChangesToRows(rows, msg.StatusByURN)
-	engine.ApplyPropertyDiffsToRows(rows, msg.PropertyDiffsByURN)
-	engine.ApplyProjectedPropertiesToRows(rows, msg.ProjectedPropsByURN)
-	return rows, nil
+	return sessionRowsForPreview(pipe), nil
 }
 
 func bindWebPipeline(

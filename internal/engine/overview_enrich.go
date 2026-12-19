@@ -51,22 +51,10 @@ func enrichOverviewRow(ctx context.Context, row *OverviewRow, eng overviewEnrich
 		Str("status", row.Status.String()).
 		Msg("enriching overview row")
 
-	resource := ResourceDescriptor{
-		Type:       row.Type,
-		ID:         row.URN,
-		Provider:   overviewRowProvider(*row),
-		Properties: propertiesWithRefTags(row.Properties, currentRefTags(*row)),
-	}
-	actualResource := actualResourceForRow(*row)
-	projectedResource := ResourceDescriptor{
-		Type:       row.Type,
-		ID:         row.URN,
-		Provider:   resource.Provider,
-		Properties: propertiesWithRefTags(projectedPropertiesForRow(*row), row.RefTags),
-	}
+	resource, actualResource, projectedResource := overviewRowDescriptors(*row)
 
-	// Run enrichment calls concurrently. Each writes to a distinct field on the
-	// row (ActualCost, ProjectedCost, BaselineProjectedCost, Recommendations).
+	// Run enrichment calls concurrently. Each writes to distinct fields on the
+	// row (ActualCost; ProjectedCost and BaselineProjectedCost; Recommendations).
 	// Errors are captured in local variables and merged after all goroutines
 	// complete, with actual cost errors taking precedence over projected.
 	var wg sync.WaitGroup
@@ -79,19 +67,9 @@ func enrichOverviewRow(ctx context.Context, row *OverviewRow, eng overviewEnrich
 		})
 	}
 
-	// Fetch projected costs
 	wg.Go(func() {
-		projectedErr = enrichProjectedCost(ctx, row, eng, projectedResource)
+		projectedErr = enrichProjection(ctx, row, eng, resource, projectedResource)
 	})
-
-	// For updates/replacements, also fetch projected cost at current-state
-	// properties. Delta math can then use projected(new) - projected(current),
-	// avoiding month-to-date extrapolation noise for unchanged pricing.
-	if row.Status == StatusUpdating || row.Status == StatusReplacing {
-		wg.Go(func() {
-			enrichBaselineProjectedCost(ctx, row, eng, resource)
-		})
-	}
 
 	// Fetch recommendations
 	wg.Go(func() {
@@ -99,11 +77,67 @@ func enrichOverviewRow(ctx context.Context, row *OverviewRow, eng overviewEnrich
 	})
 
 	// wg.Wait() establishes a happens-before edge: all goroutine writes to
-	// actualErr, projectedErr, and the distinct row fields (ActualCost,
-	// ProjectedCost, BaselineProjectedCost, Recommendations) are visible after
+	// actualErr, projectedErr, and the distinct row fields are visible after
 	// this point.
 	wg.Wait()
 
+	finishOverviewRow(ctx, row, eng, actualResource, actualErr, projectedErr, dateRange)
+}
+
+// overviewRowDescriptors builds the descriptors a row is priced with, in this
+// order: the current properties (baseline price and recommendations), the
+// actual-cost identity, and the projected properties.
+func overviewRowDescriptors(row OverviewRow) (ResourceDescriptor, ResourceDescriptor, ResourceDescriptor) {
+	provider := overviewRowProvider(row)
+	current := ResourceDescriptor{
+		Type:       row.Type,
+		ID:         row.URN,
+		Provider:   provider,
+		Properties: propertiesWithRefTags(row.Properties, currentRefTags(row)),
+	}
+	projected := ResourceDescriptor{
+		Type:       row.Type,
+		ID:         row.URN,
+		Provider:   provider,
+		Properties: propertiesWithRefTags(projectedPropertiesForRow(row), row.RefTags),
+	}
+	return current, actualResourceForRow(row), projected
+}
+
+// enrichProjection prices the row's projected properties and, for an update
+// or a replacement, also its current properties, so delta math can use
+// projected(new) - projected(current) and avoid month-to-date extrapolation
+// noise for unchanged pricing. It returns the projected lookup's error.
+func enrichProjection(
+	ctx context.Context,
+	row *OverviewRow,
+	eng overviewEnricher,
+	current, projected ResourceDescriptor,
+) *OverviewRowError {
+	var wg sync.WaitGroup
+	var projectedErr *OverviewRowError
+	wg.Go(func() {
+		projectedErr = enrichProjectedCost(ctx, row, eng, projected)
+	})
+	if row.Status == StatusUpdating || row.Status == StatusReplacing {
+		wg.Go(func() {
+			enrichBaselineProjectedCost(ctx, row, eng, current)
+		})
+	}
+	wg.Wait()
+	return projectedErr
+}
+
+// finishOverviewRow records each lookup's error, applies the projected basis,
+// and derives drift and warnings from the row's prices.
+func finishOverviewRow(
+	ctx context.Context,
+	row *OverviewRow,
+	eng overviewEnricher,
+	actualResource ResourceDescriptor,
+	actualErr, projectedErr *OverviewRowError,
+	dateRange DateRange,
+) {
 	// Each side keeps its own error; row.Error is the actual-first summary.
 	row.ActualError = actualErr
 	row.ProjectedError = projectedErr

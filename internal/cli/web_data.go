@@ -187,10 +187,10 @@ func (d *webData) bindPipelineSource(ctx context.Context, pipe *OverviewPipeline
 	}
 }
 
-// commitPreview publishes a preview's source, then appends and prices its
-// plan-only rows. The dependency graph is published only when those rows
-// priced, so a failed preview never pairs the new graph with the rows the
-// session keeps.
+// commitPreview publishes a preview's source, then applies it to the deployed
+// rows and prices the rows it changes or adds. The dependency graph is
+// published only when those rows priced, so a failed preview never pairs the
+// new graph with the rows the session keeps.
 func (d *webData) commitPreview(
 	ctx context.Context,
 	result OverviewPipelineResult,
@@ -239,12 +239,14 @@ func (d *webData) setPipelineSource(ctx context.Context, result OverviewPipeline
 
 var errPreviewPricing = errors.New("preview rows could not be priced")
 
-// appendPreviewRows adds plan-only creates through the merge the CLI Overview
-// uses, applies the launch filters to the added rows, then prices only those
-// rows. The query gate stays held until pricing finishes, like a query lease,
-// so a settings save, install, or remove cannot reload and close the clients
-// mid-pricing. A row left unpriced by a failure returns the rows with
-// errPreviewPricing so the preview is not marked loaded and can run again.
+// appendPreviewRows applies the preview to the deployed rows and prices the
+// updates and replacements it makes (applyPreviewToRows, the step the TUI
+// runs), then adds plan-only creates through the merge the CLI Overview uses,
+// applies the launch filters to the added rows, and prices those. The query
+// gate stays held until pricing finishes, like a query lease, so a settings
+// save, install, or remove cannot reload and close the clients mid-pricing. A
+// row left unpriced by a failure returns the rows with errPreviewPricing so the
+// preview is not marked loaded and can run again.
 func (d *webData) appendPreviewRows(ctx context.Context, rows []engine.OverviewRow) ([]engine.OverviewRow, error) {
 	unlock, err := d.lock(ctx)
 	if err != nil {
@@ -255,6 +257,13 @@ func (d *webData) appendPreviewRows(ctx context.Context, rows []engine.OverviewR
 	var steps []engine.PlanStep
 	if d.snapshot != nil {
 		steps = d.snapshot.Steps
+	}
+	repriced := applyPreviewToRows(ctx, rows, d.snapshot, d.eng, d.dates)
+	failed := 0
+	for _, i := range repriced {
+		if previewPricingFailed(&rows[i]) {
+			failed++
+		}
 	}
 	merged := engine.AppendPlanOnlyRows(rows, steps)
 	added, err := validateAndApplyOverviewFilters(merged[len(rows):], d.params.filter)
@@ -268,7 +277,7 @@ func (d *webData) appendPreviewRows(ctx context.Context, rows []engine.OverviewR
 	if len(added) > 0 && d.eng != nil {
 		engine.EnrichOverviewRows(ctx, added, d.eng, d.dates, nil)
 	}
-	failed := countPricingFailures(added)
+	failed += countPricingFailures(added)
 	if d.loadDismissals != nil {
 		if records := d.loadDismissals(ctx); len(records) > 0 {
 			for i := range added {
@@ -284,6 +293,7 @@ func (d *webData) appendPreviewRows(ctx context.Context, rows []engine.OverviewR
 			Str("operation", "append_preview_rows").
 			Int("failed_rows", failed).
 			Int("added_rows", len(added)).
+			Int("repriced_rows", len(repriced)).
 			Msg("preview rows could not be priced; preview not marked loaded")
 		return out, errPreviewPricing
 	}
@@ -293,7 +303,7 @@ func (d *webData) appendPreviewRows(ctx context.Context, rows []engine.OverviewR
 func countPricingFailures(rows []engine.OverviewRow) int {
 	failed := 0
 	for i := range rows {
-		if rows[i].Error != nil || rows[i].ProjectedPricingFailed {
+		if previewPricingFailed(&rows[i]) {
 			failed++
 		}
 	}

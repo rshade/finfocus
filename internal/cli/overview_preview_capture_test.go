@@ -85,7 +85,8 @@ func TestAppendPreviewRowsKeepsExistingURN(t *testing.T) {
 	}})
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
-	assert.Equal(t, engine.StatusUpdating, rows[0].Status)
+	assert.Equal(t, urn, rows[0].URN)
+	assert.Equal(t, engine.StatusCreating, rows[0].Status, "the row takes the plan's status")
 }
 
 func TestAppendPreviewRowsAppendsOnlyPlanCreates(t *testing.T) {
@@ -436,4 +437,149 @@ func TestCommitPreviewPublishesGraphOnlyWithPricedRows(t *testing.T) {
 			assert.Contains(t, published[0].Nodes, api+tt.step)
 		})
 	}
+}
+
+type skuPreviewClient struct{ includeDismissedClient }
+
+func (c *skuPreviewClient) GetProjectedCost(
+	_ context.Context,
+	in *proto.GetProjectedCostRequest,
+	_ ...grpc.CallOption,
+) (*proto.GetProjectedCostResponse, error) {
+	prices := map[string]float64{"t3.micro": 10, "m5.large": 40}
+	out := &proto.GetProjectedCostResponse{}
+	for _, res := range in.Resources {
+		sku := res.Properties["instanceType"]
+		if sku == "" {
+			sku = res.Properties["ref.launchTemplate.sku"]
+		}
+		if sku == "down" {
+			return nil, status.Error(codes.Unavailable, "plugin unavailable")
+		}
+		out.Results = append(out.Results, &proto.CostResult{Currency: "USD", MonthlyCost: prices[sku]})
+	}
+	return out, nil
+}
+
+// TestAppendPreviewRowsRepricesChangedRows checks that a deployed row the
+// preview turns into an update is priced from its after state, with the
+// deployed price as its baseline, and that a failed price fails the preview.
+func TestAppendPreviewRowsRepricesChangedRows(t *testing.T) {
+	t.Parallel()
+
+	const urn = "urn:pulumi:dev::proj::aws:ec2/instance:Instance::web"
+	actualErr := &engine.OverviewRowError{URN: urn, Message: "billing lookup failed"}
+	tests := []struct {
+		name      string
+		after     string
+		actualErr *engine.OverviewRowError
+		wantErr   error
+	}{
+		{name: "priced from the after state", after: "m5.large"},
+		{name: "a failed actual lookup does not fail the preview", after: "m5.large", actualErr: actualErr},
+		{name: "a failed price fails the preview", after: "down", wantErr: errPreviewPricing},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			plan := &ingest.PulumiPlan{Steps: []ingest.PulumiStep{{
+				Op:  "update",
+				URN: urn,
+				OldState: &ingest.PulumiState{
+					URN: urn, Type: "aws:ec2/instance:Instance", Inputs: map[string]any{"instanceType": "t3.micro"},
+				},
+				NewState: &ingest.PulumiState{
+					URN: urn, Type: "aws:ec2/instance:Instance", Inputs: map[string]any{"instanceType": tt.after},
+				},
+			}}}
+			data := newWebData(&cobra.Command{}, overviewParams{cfg: &config.Config{}}, engine.DateRange{}, nil)
+			data.eng = engine.New([]*pluginhost.Client{{Name: "fixture", API: &skuPreviewClient{}}}, nil).
+				WithDismissalStore(isolatedDismissalStore(t))
+			data.loadDismissals = nil
+			publishWebTestState(t, data, nil)
+			publishWebTestPlan(context.Background(), t, data, plan)
+			deployed := []engine.OverviewRow{{
+				URN:           urn,
+				Type:          "aws:ec2/instance:Instance",
+				Status:        engine.StatusActive,
+				Properties:    map[string]any{"instanceType": "t3.micro"},
+				ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 10, Currency: "USD"},
+				ActualError:   tt.actualErr,
+				Error:         tt.actualErr,
+			}}
+
+			rows, err := data.appendPreviewRows(context.Background(), deployed)
+
+			require.Len(t, rows, 1)
+			assert.Equal(t, engine.StatusUpdating, rows[0].Status)
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+				assert.Nil(t, rows[0].ProjectedCost, "the deployed price is not shown as the after price")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.actualErr, rows[0].ActualError, "the row keeps its actual lookup result")
+			require.NotNil(t, rows[0].ProjectedCost)
+			assert.InDelta(t, 40, rows[0].ProjectedCost.MonthlyCost, 0.001)
+			base, ok := engine.GetBaselineProjectedMonthlyCost(rows[0])
+			require.True(t, ok)
+			assert.InDelta(t, 10, base, 0.001)
+		})
+	}
+}
+
+// TestAppendPreviewRowsRepricesThroughReferences checks that a row priced from
+// a resource it references uses the previewed reference for its after price
+// and the deployed one for its baseline.
+func TestAppendPreviewRowsRepricesThroughReferences(t *testing.T) {
+	t.Parallel()
+
+	const (
+		templateURN  = "urn:pulumi:dev::proj::aws:ec2/launchTemplate:LaunchTemplate::lt"
+		groupURN     = "urn:pulumi:dev::proj::aws:autoscaling/group:Group::asg"
+		templateType = "aws:ec2/launchTemplate:LaunchTemplate"
+		groupType    = "aws:autoscaling/group:Group"
+	)
+	deps := map[string][]string{"launchTemplate": {templateURN}}
+	before := map[string]any{"instanceType": "t3.micro", "region": "us-east-1"}
+	after := map[string]any{"instanceType": "m5.large", "region": "us-east-1"}
+	groupInputs := map[string]any{"desiredCapacity": float64(1), "region": "us-east-1"}
+	plan := &ingest.PulumiPlan{Steps: []ingest.PulumiStep{
+		{
+			Op: "update", URN: templateURN,
+			OldState: &ingest.PulumiState{URN: templateURN, Type: templateType, Inputs: before},
+			NewState: &ingest.PulumiState{URN: templateURN, Type: templateType, Inputs: after},
+		},
+		{
+			Op: "update", URN: groupURN,
+			OldState: &ingest.PulumiState{
+				URN: groupURN, Type: groupType, Inputs: groupInputs, PropertyDependencies: deps,
+			},
+			NewState: &ingest.PulumiState{
+				URN: groupURN, Type: groupType, Inputs: groupInputs, PropertyDependencies: deps,
+			},
+		},
+	}}
+	data := newWebData(&cobra.Command{}, overviewParams{cfg: &config.Config{}}, engine.DateRange{}, nil)
+	data.eng = engine.New([]*pluginhost.Client{{Name: "fixture", API: &skuPreviewClient{}}}, nil).
+		WithDismissalStore(isolatedDismissalStore(t))
+	data.loadDismissals = nil
+	publishWebTestState(t, data, []ingest.StackExportResource{
+		{URN: templateURN, Type: templateType, Custom: true, Inputs: before},
+		{URN: groupURN, Type: groupType, Custom: true, Inputs: groupInputs, PropertyDependencies: deps},
+	})
+	publishWebTestPlan(context.Background(), t, data, plan)
+
+	rows, err := data.appendPreviewRows(context.Background(), []engine.OverviewRow{{
+		URN: groupURN, Type: groupType, Status: engine.StatusActive, Properties: groupInputs,
+		ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 10, Currency: "USD"},
+	}})
+
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.NotNil(t, rows[0].ProjectedCost)
+	assert.InDelta(t, 40, rows[0].ProjectedCost.MonthlyCost, 0.001)
+	base, ok := engine.GetBaselineProjectedMonthlyCost(rows[0])
+	require.True(t, ok)
+	assert.InDelta(t, 10, base, 0.001)
 }

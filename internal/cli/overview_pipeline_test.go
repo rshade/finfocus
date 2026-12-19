@@ -713,10 +713,107 @@ func TestOverviewPipeline_RunPreview(t *testing.T) {
 	require.NoError(t, pipe.Run(ctx))
 	require.Len(t, events.stateOnly, 1, "state-only event must fire")
 
-	msg := pipe.RunPreview(ctx)
+	msg := pipe.RunPricedPreview(ctx, closedChannel())
 	assert.False(t, msg.HasChanges)
 	assert.Empty(t, msg.StatusByURN)
 	assert.Equal(t, 1, events.previewReady, "preview-ready callback must fire once")
+}
+
+// TestOverviewPipeline_RunPricedPreviewPricesChangedRows verifies the TUI
+// preview waits for the pipeline to finish, then returns the rows the preview
+// changes priced from their after state, with the deployed price as baseline.
+func TestOverviewPipeline_RunPricedPreviewPricesChangedRows(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv(config.HistoryEnvEnabled, "false")
+	const urn = "urn:pulumi:dev::app::aws:ec2/instance:Instance::web"
+	planPath := filepath.Join(t.TempDir(), "plan.json")
+	plan := `{"steps":[{"op":"update","urn":"` + urn + `",` +
+		`"oldState":{"urn":"` + urn + `","type":"aws:ec2/instance:Instance","inputs":{"instanceType":"t3.micro"}},` +
+		`"newState":{"urn":"` + urn + `","type":"aws:ec2/instance:Instance","inputs":{"instanceType":"m5.large"}}}]}`
+	require.NoError(t, os.WriteFile(planPath, []byte(plan), 0o600))
+	ctx := context.Background()
+	newPipe := func() *OverviewPipeline {
+		return newOverviewPipeline(overviewPipelineConfig{
+			params: overviewParams{pulumiJSON: planPath, cfg: &config.Config{}},
+			audit:  newAuditContext(ctx, "overview", nil),
+			loader: func(_ context.Context, _ *OverviewPipeline) (*OverviewPipelineData, error) {
+				return &OverviewPipelineData{
+					Rows: []engine.OverviewRow{{
+						URN: urn, Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+						Properties: map[string]any{"instanceType": "t3.micro"},
+					}},
+					StackName: "dev", ProjectDir: t.TempDir(), IsStateOnly: true,
+				}, nil
+			},
+			openPlugins: fakeOpenPlugins,
+			newEngine: func(context.Context, *cobra.Command, []*pluginhost.Client) (*engine.Engine, func()) {
+				return engine.New([]*pluginhost.Client{{Name: "fixture", API: &skuPreviewClient{}}}, nil), func() {}
+			},
+			enrichRows: passThroughEnrichment,
+		})
+	}
+
+	//nolint:paralleltest // The parent sets FINFOCUS_HOME with t.Setenv.
+	t.Run("prices the changed rows once the pipeline is done", func(t *testing.T) {
+		pipe := newPipe()
+		events := &pipelineEvents{}
+		events.attach(pipe)
+		done := make(chan struct{})
+		got := make(chan tui.OverviewChangesReadyMsg, 1)
+		go func() { got <- pipe.RunPricedPreview(ctx, done) }()
+
+		select {
+		case <-got:
+			require.FailNow(t, "the preview must wait for the pipeline")
+		case <-time.After(50 * time.Millisecond):
+		}
+		require.NoError(t, pipe.Run(ctx))
+		close(done)
+		msg := <-got
+
+		assert.Equal(t, 1, events.previewReady)
+		require.Len(t, msg.PricedRows, 1)
+		row := msg.PricedRows[0]
+		assert.Equal(t, engine.StatusUpdating, row.Status)
+		require.NotNil(t, row.ProjectedCost)
+		assert.InDelta(t, 40, row.ProjectedCost.MonthlyCost, 0.001)
+		baseline, ok := engine.GetBaselineProjectedMonthlyCost(row)
+		require.True(t, ok)
+		assert.InDelta(t, 10, baseline, 0.001)
+	})
+
+	//nolint:paralleltest // Sets the global config.
+	t.Run("the fallback budget follows the after price", func(t *testing.T) {
+		t.Cleanup(config.ResetGlobalConfigForTest)
+		config.SetGlobalConfig(&config.Config{Cost: config.CostConfig{
+			Budgets: &config.BudgetsConfig{Global: &config.ScopedBudget{Amount: 100, Currency: "USD"}},
+		}})
+		pipe := newPipe()
+		pipe.cfg.wantBudget, pipe.cfg.budgetLive, pipe.cfg.budgetFallback = true, true, true
+		events := &pipelineEvents{}
+		events.attach(pipe)
+		require.NoError(t, pipe.Run(ctx))
+		sent := len(events.budgets)
+
+		pipe.RunPricedPreview(ctx, closedChannel())
+
+		require.Len(t, events.budgets, sent+1)
+		assert.InDelta(t, 40, events.budgets[sent].Budgets[0].GetStatus().GetCurrentSpend(), 0.001)
+	})
+
+	//nolint:paralleltest // The parent sets FINFOCUS_HOME with t.Setenv.
+	t.Run("cancellation releases the wait", func(t *testing.T) {
+		pipe := newPipe()
+		events := &pipelineEvents{}
+		events.attach(pipe)
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+
+		msg := pipe.RunPricedPreview(canceled, make(chan struct{}))
+
+		assert.Empty(t, msg.PricedRows)
+		assert.Zero(t, events.previewReady)
+	})
 }
 
 // TestOverviewPipeline_ConfirmDeclined verifies a declined pre-flight
@@ -1470,7 +1567,13 @@ func TestOverviewPipeline_RunPreviewResendsGraph(t *testing.T) {
 	require.NoError(t, pipe.Run(ctx))
 	require.Equal(t, 1, graphs, "the graph is sent when rows are published")
 
-	pipe.RunPreview(ctx)
+	pipe.RunPricedPreview(ctx, closedChannel())
 
 	assert.Equal(t, 2, graphs, "the graph is sent again after the preview")
+}
+
+func closedChannel() <-chan struct{} {
+	done := make(chan struct{})
+	close(done)
+	return done
 }

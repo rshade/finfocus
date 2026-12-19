@@ -1039,7 +1039,8 @@ func (m *OverviewModel) applyBackgroundData(msg tea.Msg) bool {
 }
 
 // applyPreviewChanges applies preview statuses, property diffs, and projected
-// properties to the source rows, then recomputes deltas and row results.
+// properties to the source rows, swaps in the repriced rows, then recomputes
+// deltas and row results.
 // Safe: Bubble Tea Update() is single-threaded; no concurrent reads on allRows.
 func (m *OverviewModel) applyPreviewChanges(changesMsg OverviewChangesReadyMsg) {
 	m.isPreviewLoading = false
@@ -1052,6 +1053,18 @@ func (m *OverviewModel) applyPreviewChanges(changesMsg OverviewChangesReadyMsg) 
 	engine.ApplyChangesToRows(sources, changesMsg.StatusByURN)
 	engine.ApplyPropertyDiffsToRows(sources, changesMsg.PropertyDiffsByURN)
 	engine.ApplyProjectedPropertiesToRows(sources, changesMsg.ProjectedPropsByURN)
+	priced := make(map[string]engine.OverviewRow, len(changesMsg.PricedRows))
+	for _, row := range changesMsg.PricedRows {
+		priced[row.URN] = row
+	}
+	for i := range sources {
+		if row, ok := priced[sources[i].URN]; ok {
+			// The model's recommendations carry the dismissal delta, which the
+			// pipeline's rows do not.
+			row.Recommendations = sources[i].Recommendations
+			sources[i] = row
+		}
+	}
 	engine.PopulateComputedDeltas(sources, time.Now().Day())
 	m.allRows = computeRowResults(sources)
 	m.applyFilter(m.textInput.Value())

@@ -794,6 +794,13 @@ Overview pipeline and TUI:
   plugins. Phase events stay 1..7 and phase 3 (preview) is always emitted, so
   TUI `phaseNames`, web `PHASE_COUNT`, and `webui` `previewPhase` /
   `enrichmentPhase` move with the `OverviewPhase*` numbers.
+- An on-demand preview (web Run preview, TUI `p`) goes through one step,
+  `applyPreviewToRows`: it applies statuses, diffs, projected properties, and
+  ref tags, then `engine.RepricePreviewChanges` prices updates and
+  replacements from their after state (#2547). Never apply the `Apply*`
+  helpers alone; the rows would keep the deployed price. The TUI waits for
+  the pipeline to finish (`RunPricedPreview`) and keeps its own
+  `Recommendations`, which carry the dismissal delta.
 - A startup preview that fails falls back to current state. That is not a load
   failure and must never call `OnError` (#2087). `pulumi stack export` accepts
   a wrong passphrase, so the preview is where a rejection shows up;
