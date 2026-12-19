@@ -1,13 +1,16 @@
 ---
-title: Business Value
-description: FinFocus puts cost next to the stack that causes it and works with the FinOps tools you already have.
+title: "Business value: cost next to your Pulumi stack"
+description: See the cloud cost of a Pulumi stack before you deploy it, and keep the FinOps tools you already have.
+sidebar:
+  label: Business Value
 ---
 
 Finance has the numbers, and Ops has the context. They usually meet in an engineer's afternoon, spent tracing a resource
 ID from a billing portal back to the stack that owns it.
 
-With FinFocus, you start from your stack, and the cost is already next to the resource that causes it. When Finance
-asks about a number, you can answer from the same place you work.
+FinFocus is an open source tool that shows what a Pulumi stack costs before and after you deploy it. You start from your
+stack, and the cost is already next to the resource that causes it. When Finance asks about a number, you can answer from
+the same place you work.
 
 ## What changes for each team
 
@@ -62,6 +65,7 @@ aws-public doesn't support `aws:kinesis/stream:Stream`.
   [aws-public](../plugins/aws-public.md), every figure is an estimate from list prices. It doesn't include your Savings
   Plans or negotiated discounts.
 - **Usage-based cost needs usage.** An S3 bucket with no known size shows $0, because its cost depends on what you store.
+  FinFocus counts that $0 as a price, so the bucket isn't listed as unpriced.
 - **FinFocus covers what's in your stacks.** Resources created by hand don't appear in the overview.
 
 ## Try it on one stack
