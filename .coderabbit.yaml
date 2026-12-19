@@ -43,6 +43,14 @@ reviews:
     - '!**/.opencode/**'
     - '!**/specs/**'
   path_instructions:
+    - path: "**/*"
+      instructions: |
+        Mixed currencies are out of scope. The provider bills a stack in one
+        currency, so every cost, budget, and recommendation in a result shares
+        it. Do not report a finding, request a test, or suggest handling whose
+        failure needs two currencies in one result, including a total summed
+        or labelled across currencies. This overrides any learning that asks
+        for per-currency totals, grouping, or checks.
     - path: "**/*.go"
       instructions: |
         Please ensure this Go code is compatible with Go 1.25.

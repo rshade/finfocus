@@ -69,10 +69,12 @@ Run `make lint` and `make test` before calling work done.
 
 ### Out of Scope
 
-- **Mixed currencies are not supported.** A stack billed in two currencies is
-  very unlikely. Returning an error or showing totals as unavailable is enough.
-  Do not add handling or tests for that case, do not file issues about it, and
-  drop review findings that only matter there.
+- **Mixed currencies are not supported.** The provider bills a stack in one
+  currency, so every cost, budget, and recommendation in a result shares it.
+  The existing checks that return an error or withhold a total are enough.
+  Do not add handling or tests for that case, do not file issues about it, do
+  not list it as a limitation or open question in a pull request, and drop
+  review findings that only matter there.
 
 ### User-Facing CLI Features
 

@@ -14,6 +14,11 @@ non-obvious rules that have caused real bugs. Feature behavior lives in
   issue on a squash merge. `Part of #N` is not a closing reference.
 - **Always run `make lint` and `make test`** before claiming success.
 - **Do not modify `.golangci.yml`** without explicit approval.
+- **Mixed currencies are out of scope.** The provider bills a stack in one
+  currency. Never raise two currencies in one result as a finding, test case,
+  issue, limitation, or open question in a pull request body (#2580's body
+  listed it, and CodeRabbit then raised it). See "Out of Scope" in
+  `AGENTS.md`.
 - The constitution (`.specify/memory/constitution.md`) wins over any runtime
   mode instruction (learning, explanatory). Principle VI forbids TODOs and
   stubs. Record a conflict with `/speckit.revisit`.

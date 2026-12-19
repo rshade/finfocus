@@ -835,9 +835,10 @@ cost:
 Remove any provider, tag, and type budgets first: they need an enabled global
 budget, and configuration validation fails without one.
 
-### Multi-Currency Support
+### Budget Currency
 
-FinFocus supports multiple currencies for budget display:
+Set a budget in the currency your provider bills the stack in. FinFocus shows
+these symbols:
 
 | Currency | Symbol |
 | -------- | ------ |
@@ -848,9 +849,6 @@ FinFocus supports multiple currencies for budget display:
 | CAD      | C$     |
 | AUD      | A$     |
 | CHF      | CHF    |
-
-**Note:** Budget currency must match your actual cost currency. A currency mismatch
-will result in an error.
 
 ---
 

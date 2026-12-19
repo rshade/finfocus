@@ -133,15 +133,6 @@ listed first under Near-Term Vision; v0.5.18 (features) follows it.*
       ([#1841](https://github.com/rshade/finfocus/issues/1841)) [M]
       *Left the Spot Market Advisor epic (#367) when it closed 2026-11-11.
       Decide whether spot recommendations (#1839) already cover it.*
-- [ ] **Mixed-Currency Aggregation Strategy (MCP Alignment)**
-  - *Objective*: Implement core-level grouping for multi-currency stacks so
-    MCP clients of the built-in server (`finfocus --mcp` /
-    `finfocus mcp-server`) receive structured per-currency results.
-  - *Technical Approach*: Enhance `CostResult` aggregation logic to preserve
-    currency codes and provide structured groupings for downstream consumers
-    (CLI, TUI, MCP).
-  - *Success Criteria*: Orchestrator returns grouped results by currency when
-    multi-region/multi-currency resources are encountered.
 - [ ] **Markdown "Cost-Change" Report & CI/CD Bridge**
   - *Objective*: Enable automated PR feedback by providing a Git-native
     visualization of cost deltas.
