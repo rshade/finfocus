@@ -275,10 +275,20 @@ func TestBaselineFormat(t *testing.T) {
 func TestCollect(t *testing.T) {
 	t.Parallel()
 
+	methodOption := func(name string, number int32) *descriptorpb.FieldDescriptorProto {
+		return &descriptorpb.FieldDescriptorProto{
+			Name: proto.String(name), Number: proto.Int32(number),
+			Label:    descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+			Type:     descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+			Extendee: proto.String(".google.protobuf.MethodOptions"),
+		}
+	}
 	file := &descriptorpb.FileDescriptorProto{
-		Name:    proto.String("t/v1/t.proto"),
-		Package: proto.String("t.v1"),
-		Syntax:  proto.String("proto3"),
+		Name:       proto.String("t/v1/t.proto"),
+		Package:    proto.String("t.v1"),
+		Syntax:     proto.String("proto3"),
+		Dependency: []string{"google/protobuf/descriptor.proto"},
+		Extension:  []*descriptorpb.FieldDescriptorProto{methodOption("gate", 50001)},
 		MessageType: []*descriptorpb.DescriptorProto{{
 			Name: proto.String("Record"),
 			Field: []*descriptorpb.FieldDescriptorProto{
@@ -320,6 +330,7 @@ func TestCollect(t *testing.T) {
 					}},
 				},
 			},
+			Extension: []*descriptorpb.FieldDescriptorProto{methodOption("nested_gate", 50002)},
 			EnumType: []*descriptorpb.EnumDescriptorProto{
 				{
 					Name: proto.String("Status"),
@@ -346,7 +357,7 @@ func TestCollect(t *testing.T) {
 			}},
 		}},
 	}
-	fd, err := protodesc.NewFile(file, nil)
+	fd, err := protodesc.NewFile(file, protoregistry.GlobalFiles)
 	require.NoError(t, err)
 	files := new(protoregistry.Files)
 	require.NoError(t, files.RegisterFile(fd))
@@ -357,9 +368,11 @@ func TestCollect(t *testing.T) {
 		"t.v1.Record.Line.sku",
 		"t.v1.Record.Status.STATUS_UNSPECIFIED",
 		"t.v1.Record.cost",
+		"t.v1.Record.nested_gate",
 		"t.v1.Record.tags",
 		"t.v1.Svc",
 		"t.v1.Svc.Get",
+		"t.v1.gate",
 	}, got.All)
 	assert.Equal(t, map[string]bool{
 		"t.v1.Kind":          true,

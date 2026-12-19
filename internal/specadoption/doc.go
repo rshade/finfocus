@@ -5,7 +5,8 @@
 // record core's decision about each new descriptor name.
 //
 // The test walks the finfocus.v1 descriptors core is built with and collects
-// every service, RPC, message field, and enum value. Each name must appear in
+// every service, RPC, message field, enum value, and extension (a custom option
+// such as finfocus.v1.capability is one). Each name must appear in
 // testdata/spec-baseline.txt (the names at the spec version the baseline was
 // seeded from) or in testdata/spec-adoption.yaml, which maps a newer name to
 // the core issue that adopts it ("#NNNN") or to "n/a: <reason>". A name in

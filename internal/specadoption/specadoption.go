@@ -34,7 +34,8 @@ var issueRef = regexp.MustCompile(`^#[1-9][0-9]*$`)
 
 // Names is the descriptor name set of one proto package.
 type Names struct {
-	// All holds every service, RPC, message field, and enum value, sorted.
+	// All holds every service, RPC, message field, enum value, and extension,
+	// sorted.
 	// An enum value is named after its enum, for example
 	// finfocus.v1.PluginCapability.PLUGIN_CAPABILITY_CARBON.
 	All []string
@@ -67,6 +68,7 @@ func Collect(files *protoregistry.Files, pkg protoreflect.FullName) Names {
 		}
 		names.addMessages(fd.Messages())
 		names.addEnums(fd.Enums())
+		names.addExtensions(fd.Extensions())
 		return true
 	})
 	slices.Sort(names.All)
@@ -86,6 +88,15 @@ func (n *Names) addMessages(messages protoreflect.MessageDescriptors) {
 		}
 		n.addMessages(msg.Messages())
 		n.addEnums(msg.Enums())
+		n.addExtensions(msg.Extensions())
+	}
+}
+
+// addExtensions records fields pkg declares on another package's messages,
+// such as a custom method option. The extended message does not list them.
+func (n *Names) addExtensions(extensions protoreflect.ExtensionDescriptors) {
+	for i := range extensions.Len() {
+		n.All = append(n.All, string(extensions.Get(i).FullName()))
 	}
 }
 

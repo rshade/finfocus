@@ -445,7 +445,7 @@ one row per Features and Bug Fixes entry in the
 [spec CHANGELOG](https://github.com/rshade/finfocus-spec/blob/main/CHANGELOG.md)
 between the old and new version, each with the core issue that adopts it
 (`#NNNN`) or `n/a: <reason>`. `go test ./internal/specadoption/` fails until
-each new service, RPC, message field, and enum value has the same
+each new service, RPC, message field, enum value, and extension has the same
 classification in
 [`internal/specadoption/testdata/spec-adoption.yaml`](internal/specadoption/testdata/spec-adoption.yaml),
 and `go test ./internal/pluginhost/` fails until a new plugin capability has an
