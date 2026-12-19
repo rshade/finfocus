@@ -375,6 +375,10 @@ func TestFormatPeriod(t *testing.T) {
 func TestMatchesTags(t *testing.T) {
 	t.Parallel()
 
+	secret := map[string]any{"4dabf18193072939515e22adb298388d": "1", "ciphertext": "platform"}
+	withProps := func(props map[string]any) engine.ResourceDescriptor {
+		return engine.ResourceDescriptor{Properties: props}
+	}
 	tests := []struct {
 		name     string
 		resource engine.ResourceDescriptor
@@ -383,39 +387,115 @@ func TestMatchesTags(t *testing.T) {
 	}{
 		{
 			name:     "empty tags match any resource",
-			resource: engine.ResourceDescriptor{Properties: map[string]interface{}{"env": "prod"}},
+			resource: withProps(map[string]any{"env": "prod"}),
 			tags:     map[string]string{},
 			expected: true,
 		},
 		{
-			name: "matching tag",
-			resource: engine.ResourceDescriptor{
-				Properties: map[string]interface{}{"env": "prod", "team": "backend"},
-			},
+			name:     "matching tag in the map form",
+			resource: withProps(map[string]any{"tags": map[string]any{"env": "prod", "team": "backend"}}),
 			tags:     map[string]string{"env": "prod"},
 			expected: true,
 		},
 		{
-			name: "multiple matching tags",
-			resource: engine.ResourceDescriptor{
-				Properties: map[string]interface{}{"env": "prod", "team": "backend"},
-			},
+			name:     "multiple matching tags",
+			resource: withProps(map[string]any{"tags": map[string]any{"env": "prod", "team": "backend"}}),
 			tags:     map[string]string{"env": "prod", "team": "backend"},
 			expected: true,
 		},
 		{
-			name: "non-matching tag",
-			resource: engine.ResourceDescriptor{
-				Properties: map[string]interface{}{"env": "staging"},
-			},
+			name: "matching tag in the aws-native list form",
+			resource: withProps(map[string]any{"tags": []any{
+				map[string]any{"key": "team", "value": "backend"},
+				map[string]any{"key": "env", "value": "prod"},
+			}}),
+			tags:     map[string]string{"env": "prod"},
+			expected: true,
+		},
+		{
+			name:     "matching label",
+			resource: withProps(map[string]any{"labels": map[string]any{"env": "prod"}}),
+			tags:     map[string]string{"env": "prod"},
+			expected: true,
+		},
+		{
+			name: "tags split across tags and labels",
+			resource: withProps(map[string]any{
+				"tags":   map[string]any{"team": "backend"},
+				"labels": map[string]any{"env": "prod"},
+			}),
+			tags:     map[string]string{"env": "prod", "team": "backend"},
+			expected: true,
+		},
+		{
+			name:     "non-matching tag value",
+			resource: withProps(map[string]any{"tags": map[string]any{"env": "staging"}}),
 			tags:     map[string]string{"env": "prod"},
 			expected: false,
 		},
 		{
-			name: "missing tag",
-			resource: engine.ResourceDescriptor{
-				Properties: map[string]interface{}{"team": "backend"},
-			},
+			name:     "value must match exactly",
+			resource: withProps(map[string]any{"tags": map[string]any{"env": "production"}}),
+			tags:     map[string]string{"env": "prod"},
+			expected: false,
+		},
+		{
+			name:     "value case must match",
+			resource: withProps(map[string]any{"tags": map[string]any{"env": "prod"}}),
+			tags:     map[string]string{"env": "Prod"},
+			expected: false,
+		},
+		{
+			name:     "key case must match",
+			resource: withProps(map[string]any{"tags": map[string]any{"env": "prod"}}),
+			tags:     map[string]string{"Env": "prod"},
+			expected: false,
+		},
+		{
+			name:     "empty tag value matches only a present tag",
+			resource: withProps(map[string]any{"tags": map[string]any{"env": ""}}),
+			tags:     map[string]string{"env": ""},
+			expected: true,
+		},
+		{
+			name:     "empty tag value does not match a missing tag",
+			resource: withProps(map[string]any{"tags": map[string]any{"team": "backend"}}),
+			tags:     map[string]string{"env": ""},
+			expected: false,
+		},
+		{
+			name:     "missing tag",
+			resource: withProps(map[string]any{"tags": map[string]any{"team": "backend"}}),
+			tags:     map[string]string{"env": "prod"},
+			expected: false,
+		},
+		{
+			name:     "one of several tags missing",
+			resource: withProps(map[string]any{"tags": map[string]any{"env": "prod"}}),
+			tags:     map[string]string{"env": "prod", "team": "backend"},
+			expected: false,
+		},
+		{
+			name:     "top-level property that only shares the tag name",
+			resource: withProps(map[string]any{"env": "prod"}),
+			tags:     map[string]string{"env": "prod"},
+			expected: false,
+		},
+		{
+			name:     "secret tag value",
+			resource: withProps(map[string]any{"tags": map[string]any{"team": secret}}),
+			tags:     map[string]string{"team": "platform"},
+			expected: false,
+		},
+		{
+			name:     "secret tags property",
+			resource: withProps(map[string]any{"tags": secret}),
+			tags:     map[string]string{"ciphertext": "platform"},
+			expected: false,
+		},
+		{
+			name:     "no properties",
+			resource: engine.ResourceDescriptor{},
 			tags:     map[string]string{"env": "prod"},
 			expected: false,
 		},
@@ -823,13 +903,13 @@ func TestGetActualCostWithOptions(t *testing.T) {
 			Type:       "aws:ec2/instance:Instance",
 			ID:         "i-123",
 			Provider:   "aws",
-			Properties: map[string]interface{}{"env": "prod"},
+			Properties: map[string]interface{}{"tags": map[string]interface{}{"env": "prod"}},
 		},
 		{
 			Type:       "aws:s3/bucket:Bucket",
 			ID:         "bucket-456",
 			Provider:   "aws",
-			Properties: map[string]interface{}{"env": "staging"},
+			Properties: map[string]interface{}{"tags": map[string]interface{}{"env": "staging"}},
 		},
 	}
 
@@ -1059,14 +1139,14 @@ func TestGetActualCostWithOptionsAndErrors(t *testing.T) {
 					Type: "aws:ec2:Instance",
 					ID:   "i-123",
 					Properties: map[string]interface{}{
-						"env": "prod",
+						"tags": map[string]interface{}{"env": "prod"},
 					},
 				},
 				{
 					Type: "aws:ec2:Instance",
 					ID:   "i-456",
 					Properties: map[string]interface{}{
-						"env": "dev",
+						"tags": map[string]interface{}{"env": "dev"},
 					},
 				},
 			},

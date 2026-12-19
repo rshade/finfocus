@@ -192,7 +192,10 @@ finfocus cost actual --pulumi-json plan.json --from 2025-01-01 --group-by date
 
 ### Tag-Based Filtering
 
-Filter costs by resource tags:
+Filter costs by resource tags. The selector reads the resource's `tags` or
+`labels`, in the map form or the aws-native key and value list form, and the
+key and the value must match exactly. A tag whose value is a Pulumi secret
+never matches.
 
 ```bash
 # Filter by specific tag value
