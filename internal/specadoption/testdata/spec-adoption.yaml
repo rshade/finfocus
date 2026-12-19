@@ -1,0 +1,14 @@
+# Core's decision about each finfocus-spec descriptor name added after
+# spec-baseline.txt. TestSpecAdoption fails until every new service, RPC,
+# message field, and enum value is listed here, and when a listed name leaves
+# the descriptors.
+#
+# Each value is quoted, because # starts a YAML comment:
+#   finfocus.v1.SomeMessage.some_field: "#1234"
+#   finfocus.v1.OtherMessage.other_field: "n/a: plugin-side validator"
+#
+# "#NNNN" is the core issue that adopts the name. "n/a: <reason>" says why core
+# does not need it. A key ending in .* covers one wholly new message or enum
+# that core never reads, for example finfocus.v1.SomeNewRecord.*: its value
+# is "n/a: <reason>", it names a message or enum (never a package), and none of
+# its names may be in the baseline. List names core adopts one by one.
