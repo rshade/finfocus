@@ -33,6 +33,18 @@ Kubernetes allocation, all through gRPC plugins. Sibling repos:
 protocol. Plugin domain knowledge stays in the plugin; core and spec get
 generic channels only.
 
+## Reviews
+
+Cursor Bugbot reviews pull requests. `.cursor/config/bugbot.yaml` sets when
+it runs and turns Autofix off. Bugbot reads that file from the pull request's
+base branch, so the settings apply after it is on `main`. `.cursor/BUGBOT.md`
+holds the review rules. They concentrate on rendered output (CLI, JSON, TUI,
+and web) and on the live `finfocus-demo` contract, including the pull request
+comment from finfocus-action. The summary is a comment, so Bugbot leaves the
+pull request body alone. Enabling it still needs the Grok dashboard GitHub
+integration for this repository. Comment `bugbot run` on a pull request to
+run a review by hand.
+
 ## Specs
 
 Specs, plans, and tasks live in `specs/NNN-*/`, produced by **Spec Kit**
@@ -462,8 +474,21 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   no annotations or stack tags; a query returns 402 without an Enterprise or
   similar plan.
 - `cost projected` JSON: `finfocus.stack.complete` only means state loaded.
-  Failed pricing calls are listed in `finfocus.errors[]`; currently their rows
-  also carry `NO_COST_DATA`, the same code as a type no plugin prices.
+  Failed pricing calls are listed by origin (`splitStackErrors`):
+  `finfocus.errors[]` for plan resources, including unchanged ones the preview
+  lists, and `finfocus.stack.errors[]` for unchanged resources appended from
+  state (`OriginState`). finfocus-action reads both. Their rows carry
+  `NO_COST_DATA`, the same code as a type no plugin prices, and repeat the
+  failure only as message text. When only the old side of an update fails,
+  the row has no `error` and `beforeMonthly` is 0. An entry does not prove a
+  missing price: a carbon failure, or a failed plugin whose fallback priced
+  the resource, is listed too. For a state resource, join the list with the
+  row's `error`, as `cost-check-hook.sh` does. A failed billed-rate lookup goes to `finfocus.basisErrors[]` and is
+  not a pricing failure.
+- A rename or removal in that JSON needs its consumers updated, not only a
+  producer test: finfocus-action (`src/totals.ts`, `src/types.ts`), the
+  cost-check skill and its hook, and the implement-recommendations playbook.
+  finfocus-action does not read `deltaMonthly`; the hook and playbook do.
 - `pulumi preview --json` nests resources under `newState`; ingestion must read
   `inputs` and `type` there or plugins get `InvalidArgument`. A step has no
   top-level `type`: call `PulumiStep.ResourceType()`, never read `step.Type`

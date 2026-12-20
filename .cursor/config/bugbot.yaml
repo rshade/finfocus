@@ -1,0 +1,26 @@
+# Bugbot reads this file from the pull request's base branch.
+# https://docs.grok.com/build/agents-window/bugbot
+version: 1
+
+triggers:
+  drafts: false
+  frequency: everyPush
+
+review:
+  # High only when the diff can change what a user, the Action, or the demo reads.
+  effort: smart
+  smartPrompt: >-
+    Use high when the diff changes user-visible output: CLI stdout or JSON
+    fields, TUI or web display strings, golden files, the overview field
+    contract, or anything finfocus-action or finfocus-demo reads. Use default
+    otherwise. Do not use low.
+  incremental: true
+
+# A comment, so Bugbot does not rewrite the pull request body.
+prSummary:
+  mode: comment
+  riskScore: true
+
+# Reviews only. The file can lower a dashboard Autofix setting, not raise it.
+autofix:
+  mode: disabled

@@ -126,6 +126,8 @@ breakdowns continue to describe the plan total.
 | `finfocus.stack.incompleteReason` | When incomplete: `not_requested`, `backend_unreachable`, `passphrase_required`, or `read_failed`. Omitted when complete. |
 | `finfocus.stack.omittedUnchanged` | Number of unchanged resources omitted by the preview's change summary. Omitted when zero. |
 | `finfocus.stack.unchanged[]` | State-added resources, with `resourceType`, `resourceId`, `monthly`, and `currency`. An unpriced resource can carry `error`. Omitted when empty. |
+| `finfocus.errors[]` | Failed plugin calls for plan resources, including unchanged ones the preview lists, with `resourceType`, `resourceId`, `pluginName`, and `message`. Omitted when empty. |
+| `finfocus.stack.errors[]` | Failed plugin calls for the state-added resources, with the same fields. When the resource's `stack.unchanged[]` row also has an `error`, the stack total leaves its cost out, even when `stack.complete` is true. Omitted when empty. |
 
 When state is unavailable, the stack total equals the plan total,
 `stack.complete` is false, and `stack.unchanged` is omitted. Notices on stderr

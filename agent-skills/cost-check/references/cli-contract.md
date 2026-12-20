@@ -51,7 +51,8 @@ against a binary built from the `v0.5.0` line. A test in
 | `resources[].monthly`, `hourly` | Projected cost of the resource after the change. |
 | `resources[].error` | Absent when priced. Otherwise `{code, message, resourceType}`. |
 | `resources[].operation`, `beforeMonthly`, `deltaMonthly` | Plan operation and its cost change. |
-| `finfocus.errors[]` | Present when plugin calls failed: `resourceType`, `resourceId`, `pluginName`, `message`. |
+| `finfocus.errors[]` | Present when plugin calls failed for plan resources, including unchanged ones the preview lists: `resourceType`, `resourceId`, `pluginName`, `message`. |
+| `finfocus.stack.errors[]` | The same fields for unchanged resources added from state. Absent when empty. `stack.complete` can still be true. The stack total leaves out a resource only when its `stack.unchanged[]` row has an `error`. |
 | `finfocus.diff.totalBefore`, `totalAfter`, `totalDelta` | Whole-plan change. `creates`, `updates`, `deletes`, `unchanged` count operations. |
 
 `error.code` is one of `NO_COST_DATA`, `PLUGIN_ERROR`, `VALIDATION_ERROR`,

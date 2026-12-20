@@ -39,7 +39,9 @@ Status: over threshold: increase +120.00 > 50; increase 120% > 20% (1 unpriced, 
 The status lists every `.cost-check.yml` threshold that is exceeded, and
 `budget exceeded` when a FinFocus budget with `exit_on_threshold` is over.
 The total is the stack total when the state was read, and the plan total
-otherwise; the `total` threshold always uses the plan total.
+otherwise; the `total` threshold always uses the plan total. When unchanged
+resources failed to price, the status says how many and calls the stack total
+a lower bound.
 
 It follows the skill's validation rules:
 
