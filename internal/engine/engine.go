@@ -1303,6 +1303,7 @@ func (e *Engine) GetActualCostWithOptions(
 	if err := validateActualCostResourceTypes(request.Resources); err != nil {
 		return nil, err
 	}
+	request = e.prepareActualRequest(request)
 
 	// Check actual cost cache after validation
 	if cached := e.tryActualCostCache(ctx, request); cached != nil {
@@ -1443,14 +1444,7 @@ func (e *Engine) GetActualCostWithOptions(
 				if verdicts[j.index].answers(client) && verdicts[j.index].result != nil {
 					result, err = verdicts[j.index].outcome()
 				} else {
-					result, err = e.actualFromPlugin(
-						ctx,
-						client,
-						resource,
-						request.From,
-						request.To,
-						perResourceTimeout,
-					)
+					result, err = e.actualFromPlugin(ctx, client, resource, request, perResourceTimeout)
 				}
 				if err != nil {
 					if ctx.Err() != nil {
@@ -1664,6 +1658,7 @@ func (e *Engine) GetActualCostWithOptionsAndErrors(
 	if err := validateActualCostResourceTypes(request.Resources); err != nil {
 		return nil, err
 	}
+	request = e.prepareActualRequest(request)
 
 	// Check actual cost cache after validation
 	if cached := e.tryActualCostCache(ctx, request); cached != nil {
@@ -1788,6 +1783,11 @@ func (e *Engine) getActualCostForResource(
 	if selectedMatches == nil {
 		return nil, nil // Resource intentionally filtered (e.g., internal Pulumi type)
 	}
+	if estimatesUnsettled(request, resource) {
+		if estimate := e.tryStateBasedEstimation(ctx, resource, request); estimate != nil {
+			return estimate, nil
+		}
+	}
 
 	fallbackChainBroken := false
 	for i, match := range selectedMatches {
@@ -1807,8 +1807,9 @@ func (e *Engine) getActualCostForResource(
 		if batch.answers(client) {
 			costResult, err = batch.outcome()
 		} else {
-			costResult, err = e.actualFromPlugin(ctx, client, resource, request.From, request.To, 0)
+			costResult, err = e.actualFromPlugin(ctx, client, resource, request, 0)
 		}
+		costResult, err = postedResult(request, costResult, err)
 		if err != nil {
 			if ctx.Err() != nil {
 				break
@@ -2243,27 +2244,22 @@ func (e *Engine) getActualCostFromPlugin(
 			sustainability[key] = SustainabilityMetric{Value: metric.Value, Unit: metric.Unit}
 		}
 	}
-	monthlyRate, hourlyRate, dailyCosts, notes := deriveActualCostWindow(result.TotalCost, from, to)
-
-	return &CostResult{
+	cost := &CostResult{
 		ResourceType:      resource.Type,
 		ResourceID:        resource.ID,
 		Adapter:           client.Name,
 		Currency:          result.Currency,
-		Monthly:           monthlyRate,
-		Hourly:            hourlyRate,
 		TotalCost:         result.TotalCost,
-		DailyCosts:        dailyCosts,
 		DailyObservations: observationsFromProto(result.Observations),
-		Notes:             notes,
 		Breakdown:         result.CostBreakdown,
 		Sustainability:    sustainability,
-		StartDate:         from,
-		EndDate:           to,
-		CostPeriod:        FormatPeriod(from, to),
 		ExpiresAt:         result.ExpiresAt,
 		Provenance:        costProvenanceFromProto(result.Provenance),
-	}, nil
+	}
+	// The caller passes the plugin window. actualFromPlugin applies the
+	// requested window, including a calculated tail, on top of this.
+	applyActualSettlement(cost, resource, ActualCostRequest{From: from, To: to}, from, to)
+	return cost, nil
 }
 
 func observationsFromProto(points []proto.ActualCostPoint) []DailyObservation {
@@ -2283,48 +2279,20 @@ func observationsFromProto(points []proto.ActualCostPoint) []DailyObservation {
 	return out
 }
 
-// deriveActualCostWindow computes the rate fields (Monthly, Hourly, DailyCosts) and the
-// human-readable Notes for an actual cost result over the [from, to] time window.
-// It is shared by the per-resource and batch actual-cost paths so both produce
-// identical derived fields.
-// Monthly projects the exact elapsed hours to a 730-hour month; DailyCosts
-// retains one averaged bucket per whole day.
+// deriveActualCostWindow computes the rate fields and the note for a plugin
+// window that is already the whole requested window. Daily costs stay empty
+// unless the caller has day buckets; settleActualCost owns that rule.
 func deriveActualCostWindow(
 	totalCost float64, from, to time.Time,
 ) (float64, float64, []float64, string) {
-	totalHours := to.Sub(from).Hours()
-	totalDays := int(totalHours / hoursPerDay)
-
-	// Calculate daily costs if we have breakdown data
-	var dailyCosts []float64
-	if totalDays > 0 {
-		dailyCosts = make([]float64, totalDays)
-		avgDaily := totalCost / float64(totalDays)
-		for i := range dailyCosts {
-			dailyCosts[i] = avgDaily
-		}
-	}
-
-	// Calculate monthly projection, avoiding divide by zero
-	var monthly float64
-	if totalHours > 0 {
-		monthly = (totalCost / totalHours) * hoursPerMonth
-	}
-
-	var hourly float64
-	if totalHours > 0 {
-		hourly = totalCost / totalHours
-	}
-
-	// Format both bounds in one zone so the note cannot show an end date before
-	// its start date: date-only bounds arrive as UTC midnight while the default
-	// end is now in the local zone.
-	notes := fmt.Sprintf(
-		"Actual cost from %s to %s",
-		from.UTC().Format("2006-01-02"),
-		to.UTC().Format("2006-01-02"),
-	)
-	return monthly, hourly, dailyCosts, notes
+	settled := settleActualCost(actualSettlement{
+		Total:         totalCost,
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   from,
+		CoveredTo:     to,
+	})
+	return settled.Monthly, settled.Hourly, settled.DailyCosts, settled.Notes
 }
 
 // ConvertToProto converts a map[string]interface{} to map[string]string for gRPC.
@@ -3008,7 +2976,7 @@ func (e *Engine) GroupResults(results []CostResult, groupBy GroupBy) []CostResul
 // AggregateResultsInternal aggregates multiple CostResult entries into a single CostResult that represents the grouped resources.
 //
 // AggregateResultsInternal sums numeric totals (Monthly, Hourly, TotalCost), merges Breakdown maps by summing values for matching keys,
-// aligns/sums DailyCosts across results (extending the slice to match the longest daily-cost series), and preserves HistoryImport across
+// sums the billed and calculated parts and the daily series (aggregateSettlement), and preserves HistoryImport across
 // aggregated entries. The returned result preserves Currency, StartDate, EndDate, and CostPeriod from the first entry, and sets ResourceType
 // to the provided groupName, ResourceID to "aggregated-N-resources", Adapter to "aggregated", and Notes to indicate the number of aggregated resources.
 //
@@ -3046,22 +3014,8 @@ func AggregateResultsInternal(results []CostResult, groupName string) CostResult
 		for key, value := range result.Breakdown {
 			aggregated.Breakdown[key] += value
 		}
-
-		// Extend daily costs
-		if len(result.DailyCosts) > 0 {
-			if len(aggregated.DailyCosts) < len(result.DailyCosts) {
-				// Extend slice to match the longest daily costs
-				extended := make([]float64, len(result.DailyCosts))
-				copy(extended, aggregated.DailyCosts)
-				aggregated.DailyCosts = extended
-			}
-			for i, dailyCost := range result.DailyCosts {
-				if i < len(aggregated.DailyCosts) {
-					aggregated.DailyCosts[i] += dailyCost
-				}
-			}
-		}
 	}
+	aggregateSettlement(&aggregated, results)
 
 	aggregated.Notes = fmt.Sprintf("Aggregated costs from %d resources", len(results))
 	return aggregated
@@ -3378,8 +3332,9 @@ func distributeDailyCosts(
 	provider string,
 	groupBy GroupBy,
 ) {
+	firstDay := utcMidnight(result.StartDate) // the series holds UTC days
 	for i, dc := range result.DailyCosts {
-		day := result.StartDate.Add(time.Duration(i) * 24 * time.Hour)
+		day := firstDay.AddDate(0, 0, i)
 		var p string
 		if groupBy == GroupByDaily {
 			p = day.Format("2006-01-02")
@@ -3450,7 +3405,7 @@ func groupResultsByPeriod(
 		}
 
 		// Fallback: treat the whole result as a single-period amount
-		period := formatPeriodForGrouping(result.StartDate, groupBy)
+		period := windowPeriod(result, groupBy)
 		if periods[period] == nil {
 			periods[period] = make(map[string]float64)
 		}
@@ -3493,6 +3448,21 @@ func formatPeriodForGrouping(date time.Time, groupBy GroupBy) string {
 		return date.Format("2006-01-02")
 	}
 	return date.Format("2006-01")
+}
+
+// windowPeriod labels an amount that has no daily series. A total that covers
+// several days or months is labeled with its whole range, such as
+// "2026-12-04 to 2026-12-16", so it does not read as the cost of the first one.
+func windowPeriod(result CostResult, groupBy GroupBy) string {
+	first := formatPeriodForGrouping(result.StartDate, groupBy)
+	if result.TotalCost == 0 || !result.EndDate.After(result.StartDate) {
+		return first
+	}
+	lastInstant := result.EndDate.Add(-time.Nanosecond).In(result.StartDate.Location())
+	if last := formatPeriodForGrouping(lastInstant, groupBy); last != first {
+		return first + " to " + last
+	}
+	return first
 }
 
 // calculateCostForPeriod calculates the appropriate cost for a given period.
@@ -4729,6 +4699,17 @@ func actualCostCacheFilters(request ActualCostRequest) map[string]string {
 	// would read every bucket as billed.
 	if request.RetainDailyObservations {
 		filters["daily_observations"] = "v2"
+	}
+	// A calculated tail and a billed-only row hold different totals, and
+	// yesterday's cutoff is not today's. A window that does not cross the
+	// cutoff keeps the key it had before settlement existed.
+	if settlementChangesResult(request) {
+		filters["settled_cutoff"] = request.SettledCutoff.UTC().Format(time.RFC3339)
+		if request.BilledOnly {
+			filters["actual_basis"] = "billed"
+		} else {
+			filters["actual_basis"] = "calculated"
+		}
 	}
 	if request.Adapter != "" {
 		filters["adapter"] = request.Adapter

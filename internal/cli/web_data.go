@@ -456,6 +456,7 @@ func (d *webData) actualCosts(
 	ctx context.Context,
 	group string,
 	tags map[string]string,
+	billedOnly bool,
 ) (*engine.CostResultWithErrors, error) {
 	unlock, err := d.lock(ctx)
 	if err != nil {
@@ -480,6 +481,7 @@ func (d *webData) actualCosts(
 		d.dates.End,
 	)
 	request.Tags = tags
+	request.BilledOnly = billedOnly
 	result, err := d.eng.GetActualCostWithOptionsAndErrors(ctx, request)
 	if err != nil {
 		return nil, err

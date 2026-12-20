@@ -2,9 +2,11 @@ package tui
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -98,6 +100,41 @@ func TestCostViewModel_Sort(t *testing.T) {
 	m.applySort()
 	// Ascending ID: A, B.
 	assert.Equal(t, "A", m.results[0].ResourceID)
+}
+
+func TestCostViewModel_CalculatedWarning(t *testing.T) {
+	t.Parallel()
+
+	result := engine.CostResult{
+		ResourceType:   "aws:ec2/instance:Instance",
+		ResourceID:     "web",
+		Currency:       "USD",
+		TotalCost:      3.2622,
+		BilledCost:     2.7456,
+		CalculatedCost: 0.5166,
+		BilledThrough:  "2026-12-14",
+	}
+	m := NewCostViewModelFromActual(context.Background(), []engine.CostResult{result}, engine.GroupByResource)
+	assert.Contains(t, m.View().Content, "Warning: costs after 2026-12-14 are calculated, not a bill.")
+
+	// The note wraps inside the detail box. Drop the frame, then compare words.
+	detail := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		switch r {
+		case '│', '╭', '╮', '╰', '╯', '─':
+			return ' '
+		default:
+			return r
+		}
+	}, ansi.Strip(RenderDetailView(result, 80)))), " ")
+	assert.Contains(t, detail, "$2.75 USD")
+	assert.Contains(t, detail, "$0.52 USD")
+	assert.Contains(t, detail, "2026-12-14")
+	assert.Contains(t, detail, "Billed through 2026-12-14; the rest is calculated, not a bill.")
+
+	posted := NewCostViewModelFromActual(context.Background(), []engine.CostResult{{
+		ResourceType: "aws:ec2/instance:Instance", ResourceID: "web", Currency: "USD", TotalCost: 2.7456,
+	}}, engine.GroupByResource)
+	assert.NotContains(t, posted.View().Content, "calculated, not a bill")
 }
 
 func TestCostViewModel_ActualCostMode(t *testing.T) {

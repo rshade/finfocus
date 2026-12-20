@@ -120,6 +120,12 @@ func TestCostActualCmdFlags(t *testing.T) {
 	assert.NotNil(t, toFlag)
 	assert.Equal(t, "string", toFlag.Value.Type())
 	assert.Contains(t, toFlag.Usage, "defaults to now")
+	assert.Contains(t, toFlag.Usage, "48 hours")
+
+	basisFlag := cmd.Flags().Lookup("basis")
+	assert.NotNil(t, basisFlag)
+	assert.Contains(t, basisFlag.Usage, "billed")
+	assert.Contains(t, basisFlag.Usage, "cost.projected.basis does not apply")
 
 	adapterFlag := cmd.Flags().Lookup("adapter")
 	assert.NotNil(t, adapterFlag)
@@ -155,6 +161,8 @@ func TestCostActualCmdHelp(t *testing.T) {
 	assert.Contains(t, output, "--to")
 	assert.Contains(t, output, "--group-by")
 	assert.Contains(t, output, "defaults to now")
+	assert.Contains(t, output, "48 hours")
+	assert.Contains(t, output, "--basis")
 }
 
 func TestCostActualCmdExamples(t *testing.T) {
@@ -1213,6 +1221,33 @@ func TestMergeHistoricalResources_AddsHistoricalCloudIDs(t *testing.T) {
 	assert.Equal(t, "i-old", result[1].Properties["pulumi:cloudId"])
 	assert.Equal(t, "aws:ec2/instance:Instance", result[1].Type)
 	assert.Equal(t, "aws", result[1].Provider)
+}
+
+func TestMergeHistoricalResources_RecordsLastSeen(t *testing.T) {
+	t.Parallel()
+
+	seen := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+	current := []engine.ResourceDescriptor{{
+		Type:       "aws:ec2/instance:Instance",
+		Provider:   "aws",
+		Properties: map[string]any{"pulumi:cloudId": "i-live"},
+	}}
+	historical := []history.HistoricalResource{{
+		URN:      "urn:pulumi:dev::shop::aws:ec2/instance:Instance::web",
+		Type:     "aws:ec2/instance:Instance",
+		Provider: "aws",
+		CloudIDs: []string{"i-live", "i-gone"},
+		LastSeenByCloudID: map[string]int64{
+			"i-live": seen.Unix(),
+			"i-gone": seen.Unix(),
+		},
+	}}
+
+	result := cli.MergeHistoricalResources(current, historical)
+	require.Len(t, result, 2)
+	assert.NotContains(t, result[0].Properties, "pulumi:lastSeen")
+	assert.Equal(t, seen.Format(time.RFC3339), result[1].Properties["pulumi:lastSeen"])
+	assert.Equal(t, "i-gone", result[1].Properties["pulumi:cloudId"])
 }
 
 func TestMergeHistoricalResources_MatchesEntriesStoredUnderPackageNames(t *testing.T) {

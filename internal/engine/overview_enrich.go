@@ -156,10 +156,11 @@ func finishOverviewRow(
 }
 
 // deriveWarnings fills row.Warnings from drift, fetch errors, creating status,
-// and a state estimate. estimate is last because the TUI shows only the first
-// name plus a count, and "estimate+1" does not fit its column. stale stays unset
-// until cache age exists. The estimate flag is stored on the row: this clears
-// the list, and a preview calls it again.
+// a calculated actual cost, and a state estimate. estimate is last because the
+// TUI shows only the first name plus a count, and "estimate+1" does not fit
+// its column. calc is before it: "calc" and "calc+1" both fit. stale stays
+// unset until cache age exists. The estimate flag and the calculated amount
+// are stored on the row: this clears the list, and a preview calls it again.
 func deriveWarnings(row *OverviewRow) {
 	if row == nil {
 		return
@@ -173,6 +174,9 @@ func deriveWarnings(row *OverviewRow) {
 	}
 	if row.Status == StatusCreating {
 		row.Warnings = append(row.Warnings, WarnNew)
+	}
+	if row.ActualCost != nil && row.ActualCost.CalculatedCost != 0 {
+		row.Warnings = append(row.Warnings, WarnCalculated)
 	}
 	if row.actualFromEstimate {
 		row.Warnings = append(row.Warnings, WarnEstimate)
@@ -341,9 +345,12 @@ func enrichActualCost(
 			return costResultFailure(row.URN, costResult)
 		}
 		row.ActualCost = &ActualCostData{
-			MTDCost:  costResult.TotalCost,
-			Currency: costResult.Currency,
-			Period:   dateRange,
+			MTDCost:        costResult.TotalCost,
+			Currency:       costResult.Currency,
+			Period:         dateRange,
+			BilledCost:     costResult.BilledCost,
+			CalculatedCost: costResult.CalculatedCost,
+			BilledThrough:  costResult.BilledThrough,
 		}
 		if row.ActualCost.Currency == "" {
 			row.ActualCost.Currency = defaultCurrency

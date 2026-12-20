@@ -459,6 +459,8 @@ func dailyActualRequest(resources []engine.ResourceDescriptor, from, to time.Tim
 		To:                      to,
 		RetainDailyObservations: true,
 		SkipStateEstimate:       true,
+		// Stored days are the plugin's buckets. A calculated tail is not a bill.
+		ExactWindow: true,
 	}
 }
 

@@ -74,6 +74,8 @@ func TestHistoryReader_GetResourcesForPeriod_Basic(t *testing.T) {
 	assert.Contains(t, res.CloudIDs, "i-12345")
 	assert.Contains(t, res.CloudIDs, "i-67890")
 	assert.Equal(t, "test", res.Tags["environment"])
+	assert.Equal(t, now, res.LastSeenByCloudID["i-12345"])
+	assert.Equal(t, now-1800, res.LastSeenByCloudID["i-67890"])
 }
 
 func TestHistoryReader_GetResourcesForPeriod_TimeFilter(t *testing.T) {

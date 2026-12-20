@@ -642,9 +642,21 @@ type CostResult struct {
 	// Actual cost specific fields
 	TotalCost  float64   `json:"totalCost,omitempty"`
 	DailyCosts []float64 `json:"dailyCosts,omitempty"`
-	// DailyObservations are the plugin's timestamped buckets. DailyCosts stays
-	// the even split of TotalCost that cost actual shows. A nil slice means the
-	// plugin did not send day buckets.
+	// DailyCostEstimated matches DailyCosts. True means that day was calculated
+	// after the billed-through date, or the plugin marked it as an estimate.
+	DailyCostEstimated []bool `json:"dailyCostEstimated,omitempty"`
+	// DayRate is the billed hourly rate over 24 hours. It is set when DailyCosts
+	// is left out because the plugin sent no one-cost-per-day series.
+	DayRate float64 `json:"dayRate,omitempty"`
+	// BilledCost is the plugin total for the settled part of the window.
+	// CalculatedCost is that part's rate applied after BilledThrough.
+	// Both stay zero when the window ends on or before the settled cutoff.
+	BilledCost     float64 `json:"billedCost,omitempty"`
+	CalculatedCost float64 `json:"calculatedCost,omitempty"`
+	// BilledThrough is the UTC date the bill runs through, YYYY-MM-DD.
+	BilledThrough string `json:"billedThrough,omitempty"`
+	// DailyObservations are the plugin's timestamped buckets. A nil slice means
+	// the plugin did not send day buckets. Calculated days are not added here.
 	DailyObservations []DailyObservation `json:"dailyObservations,omitempty"`
 	CostPeriod        string             `json:"costPeriod,omitempty"`
 	//nolint:modernize // omitempty is a no-op for time.Time, but omitzero would change serialized output.
@@ -796,6 +808,16 @@ type ActualCostRequest struct {
 	FallbackEstimate        bool // When true, include $0 placeholder results for resources with no plugin data
 	SkipStateEstimate       bool // When true, keep the plugin period total and do not estimate from state
 	RetainDailyObservations bool // When true, keep plugin day buckets and use a separate cache entry
+	// BilledOnly returns the posted part and does not add a calculated tail.
+	BilledOnly bool
+	// ExactWindow asks the plugin for [From, To] and does not calculate a tail.
+	// History collection and billed-rate lookups set it so a calculated amount
+	// is never stored or used as a bill.
+	ExactWindow bool
+	// SettledCutoff is the billed-through instant. Zero means the engine fills
+	// it from its clock unless ExactWindow is set. It is not stored in a cache
+	// body; the cache key hashes it only when the window runs past it.
+	SettledCutoff time.Time `json:"-"`
 }
 
 // DailyObservation is one timestamped actual-cost bucket from a plugin.

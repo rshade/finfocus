@@ -127,6 +127,24 @@ test('time aggregates offer cost and period sorts only',async()=>{
  const t=await setup('cost');const sort=t.container.querySelector('#cost-sort');sort.value='delta';const group=t.container.querySelector('#cost-group');group.value='daily';group.dispatch('change');assert.equal(t.calls.at(-1).body.sort,'cost');assert.equal(sort.children.find(n=>n.attrs.value==='type').disabled,true);assert.equal(sort.children.find(n=>n.attrs.value==='delta').disabled,true);assert.equal(sort.children.find(n=>n.attrs.value==='name').disabled,false);t.mounted.unmount();
 });
 
+test('cost basis is sent with the query and the detail, and the server warning is shown',async()=>{
+ const t=await setup('cost');
+ const basis=t.container.querySelector('#cost-basis');
+ assert.deepEqual(basis.children.map(n=>[n.attrs.value,n.textContent]),[['', 'Calculated'],['billed','Billed']]);
+ assert.equal(t.calls[0].body.basis,'');
+ basis.value='billed';basis.dispatch('change');
+ assert.equal(t.calls.at(-1).body.basis,'billed');
+ t.calls.at(-1).resolve({...costPage('vm'),warnings:['Warning: costs after 2026-12-14 are calculated, not a bill.']});await flush();
+ assert.match(t.container.textContent,/Warning: costs after 2026-12-14 are calculated, not a bill\./);
+ t.container.querySelector('.detail-button').dispatch('click');
+ const path=new URL(t.calls.at(-1).path,'http://localhost');
+ assert.equal(path.searchParams.get('basis'),'billed');
+ t.calls.at(-1).resolve({result:{resourceId:'vm',resourceType:'aws:ec2:Instance'},billedDisplay:'$2.75 USD',calculatedDisplay:'$0.52 USD',billedThrough:'2026-12-14',calculatedNote:'Billed through 2026-12-14; the rest is calculated, not a bill.'});await flush();
+ const dialog=t.container.querySelector('dialog').textContent;
+ for (const text of ['$2.75 USD','$0.52 USD','2026-12-14','Billed through 2026-12-14; the rest is calculated, not a bill.']) assert.ok(dialog.includes(text),text);
+ t.mounted.unmount();
+});
+
 test('cost renders shared summary, provider subtotals and complete formatted detail',async()=>{
  const t=await setup('cost');t.calls[0].resolve({...costPage('vm'),summaryDisplay:{totalDisplay:'$12.35',resourceCount:2,recommendationCount:3,providers:[{name:'aws',costDisplay:'$12.35',shareDisplay:'100.0%'}],carbonEquivalency:'Equivalent to 2 miles'},rows:[{...costPage('vm').rows[0],providersDisplay:'aws:$12'}]});await flush();
  for(const text of ['Resources: 2','Recommendations: 3','aws: $12.35 (100.0%)','Equivalent to 2 miles','aws:$12'])assert.ok(t.container.textContent.includes(text),text);

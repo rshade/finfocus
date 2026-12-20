@@ -137,6 +137,71 @@ func TestOverviewStateEstimateWarning(t *testing.T) {
 	})
 }
 
+func TestOverviewCalculatedActualWarning(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a calculated bill is marked calc and keeps its amounts", func(t *testing.T) {
+		t.Parallel()
+		row := enrichEstimate(t, &CostResultWithErrors{
+			Results: []CostResult{{
+				TotalCost:      3.2622,
+				BilledCost:     2.7456,
+				CalculatedCost: 0.5166,
+				BilledThrough:  "2026-12-14",
+				Currency:       "USD",
+				Adapter:        "aws-ce",
+			}},
+		})
+		assert.Nil(t, row.Error)
+		assert.False(t, row.actualFromEstimate)
+		assert.Empty(t, row.EstimateReason)
+		assert.Equal(t, []OverviewWarning{WarnCalculated}, row.Warnings)
+		require.NotNil(t, row.ActualCost)
+		assert.InDelta(t, 3.2622, row.ActualCost.MTDCost, 0.0001)
+		assert.InDelta(t, 2.7456, row.ActualCost.BilledCost, 0.0001)
+		assert.InDelta(t, 0.5166, row.ActualCost.CalculatedCost, 0.0001)
+		assert.Equal(t, "2026-12-14", row.ActualCost.BilledThrough)
+
+		rows := []OverviewRow{row}
+		ApplyChangesToRows(rows, map[string]ResourceStatus{row.URN: StatusUpdating})
+		assert.Equal(t, []OverviewWarning{WarnCalculated}, rows[0].Warnings)
+		assert.NotContains(t, rows[0].Warnings, WarnEstimate)
+
+		var ndjson bytes.Buffer
+		require.NoError(t, RenderOverviewAsNDJSON(&ndjson, ComputeOverviewResult([]OverviewRow{row}, 1)))
+		assert.Contains(t, ndjson.String(), `"calc"`)
+		assert.Contains(t, ndjson.String(), `"billedCost"`)
+		assert.Contains(t, ndjson.String(), `"calculatedCost"`)
+		assert.Contains(t, ndjson.String(), `"billedThrough":"2026-12-14"`)
+		assert.NotContains(t, ndjson.String(), "estimateReason")
+	})
+
+	t.Run("a posted amount with nothing calculated has no calc warning", func(t *testing.T) {
+		t.Parallel()
+		row := enrichEstimate(t, &CostResultWithErrors{
+			Results: []CostResult{{
+				TotalCost:  2.7456,
+				BilledCost: 2.7456,
+				Currency:   "USD",
+				Adapter:    "aws-ce",
+			}},
+		})
+		assert.NotContains(t, row.Warnings, WarnCalculated)
+		assert.NotContains(t, row.Warnings, WarnEstimate)
+	})
+
+	t.Run("calc is listed before estimate", func(t *testing.T) {
+		t.Parallel()
+		row := OverviewRow{
+			Error:              &OverviewRowError{},
+			actualFromEstimate: true,
+			ActualCost:         &ActualCostData{CalculatedCost: 0.5, BilledThrough: "2026-12-14"},
+		}
+		deriveWarnings(&row)
+		assert.Equal(t, []OverviewWarning{WarnError, WarnCalculated, WarnEstimate}, row.Warnings)
+	})
+}
+
 func enrichEstimate(t *testing.T, actual *CostResultWithErrors) OverviewRow {
 	t.Helper()
 	row := OverviewRow{

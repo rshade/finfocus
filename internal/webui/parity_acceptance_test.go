@@ -37,7 +37,7 @@ func TestThreeFixtureTransportParity(t *testing.T) {
 			eng := engine.New([]*pluginhost.Client{{Name: "fixture", API: &webEstimatePlugin{rate: 10}}}, nil)
 			session := NewSession(ctx, SessionOptions{
 				DayOfMonth: 7,
-				ActualCosts: func(context.Context, string, map[string]string) (*engine.CostResultWithErrors, error) {
+				ActualCosts: func(context.Context, string, map[string]string, bool) (*engine.CostResultWithErrors, error) {
 					return &engine.CostResultWithErrors{Results: costs}, nil
 				},
 				Recommendations: func(context.Context, bool) (*engine.RecommendationsResult, error) {

@@ -72,6 +72,7 @@ finfocus cost actual [flags]
 
 ```text
       --adapter string                     Use only the specified adapter plugin
+      --basis string                       Actual basis: list (default) adds a calculated amount after the last settled bill; billed returns only the posted part. cost.projected.basis does not apply
       --color[=true|false]                 Force colored output when stdout is not a terminal
       --estimate-confidence[=true|false]   Show confidence level for cost estimates
       --fallback-estimate[=true|false]     Include $0 placeholder results for resources with no plugin cost data
@@ -89,7 +90,7 @@ finfocus cost actual [flags]
       --show-breakdown[=true|false]        Show per-component cost sub-rows in table output
       --show-confidence[=true|false]       Add a confidence column to table output
       --terraform-state string             Path to a Terraform state file (mutually exclusive with --pulumi-json/--pulumi-state)
-      --to string                          End date (YYYY-MM-DD or RFC3339) (defaults to now)
+      --to string                          End date (YYYY-MM-DD or RFC3339) (defaults to now). Cost after the last UTC midnight at least 48 hours before now is calculated from the billed rate
       --verbose[=true|false]               Print Cloud history import counters to stderr
 ```
 

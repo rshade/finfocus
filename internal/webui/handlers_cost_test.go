@@ -20,7 +20,7 @@ import (
 func TestActualQueryValidation(t *testing.T) {
 	t.Parallel()
 	s := newRunningServer(t, Options{Session: NewSession(context.Background(), SessionOptions{})})
-	for _, body := range []string{`{"groupBy":"bad"}`, `{"tag":"broken"}`, `{"tag":"=prod"}`, `{"tag":"env="}`, `{"tag":"env=prod=bad"}`, `{"sort":"bad"}`, `{"page":-1}`} {
+	for _, body := range []string{`{"groupBy":"bad"}`, `{"tag":"broken"}`, `{"tag":"=prod"}`, `{"tag":"env="}`, `{"tag":"env=prod=bad"}`, `{"sort":"bad"}`, `{"page":-1}`, `{"basis":"nope"}`} {
 		assert.Equal(t, http.StatusBadRequest, overviewRequest(t, s, "POST", "/api/cost/actual/query", body).StatusCode)
 	}
 	assert.Equal(
@@ -28,6 +28,136 @@ func TestActualQueryValidation(t *testing.T) {
 		http.StatusServiceUnavailable,
 		overviewRequest(t, s, "POST", "/api/cost/actual/query", `{}`).StatusCode,
 	)
+}
+
+func TestActualQueryBasis(t *testing.T) {
+	t.Parallel()
+
+	row := engine.CostResult{
+		ResourceID: "web", ResourceType: "aws:ec2:Instance", Currency: "USD", TotalCost: 3.26,
+		BilledCost: 2.75, CalculatedCost: 0.52, BilledThrough: "2026-12-14",
+	}
+	cases := []struct {
+		name    string
+		method  string
+		target  string
+		body    string
+		want    bool
+		status  int
+		called  bool
+		warning bool
+	}{
+		{
+			name:    "empty query is calculated",
+			method:  "POST",
+			target:  "/api/cost/actual/query",
+			body:    `{}`,
+			status:  http.StatusOK,
+			called:  true,
+			warning: true,
+		},
+		{
+			name:    "calculated",
+			method:  "POST",
+			target:  "/api/cost/actual/query",
+			body:    `{"basis":"calculated"}`,
+			status:  http.StatusOK,
+			called:  true,
+			warning: true,
+		},
+		{
+			name:    "list",
+			method:  "POST",
+			target:  "/api/cost/actual/query",
+			body:    `{"basis":"list"}`,
+			status:  http.StatusOK,
+			called:  true,
+			warning: true,
+		},
+		{
+			name:    "billed",
+			method:  "POST",
+			target:  "/api/cost/actual/query",
+			body:    `{"basis":"billed"}`,
+			want:    true,
+			status:  http.StatusOK,
+			called:  true,
+			warning: true,
+		},
+		{
+			name:   "unknown basis",
+			method: "POST",
+			target: "/api/cost/actual/query",
+			body:   `{"basis":"nope"}`,
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "resource billed",
+			method: "GET",
+			target: "/api/cost/actual/resource?id=web&basis=billed",
+			want:   true,
+			status: http.StatusOK,
+			called: true,
+		},
+		{
+			name:   "resource calculated",
+			method: "GET",
+			target: "/api/cost/actual/resource?id=web&basis=calculated",
+			status: http.StatusOK,
+			called: true,
+		},
+		{
+			name:   "resource list",
+			method: "GET",
+			target: "/api/cost/actual/resource?id=web&basis=list",
+			status: http.StatusOK,
+			called: true,
+		},
+		{
+			name:   "resource unknown",
+			method: "GET",
+			target: "/api/cost/actual/resource?id=web&basis=nope",
+			status: http.StatusBadRequest,
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var got bool
+			var called bool
+			session := NewSession(context.Background(), SessionOptions{
+				ActualCosts: func(_ context.Context, _ string, _ map[string]string, billedOnly bool) (*engine.CostResultWithErrors, error) {
+					called = true
+					got = billedOnly
+					return &engine.CostResultWithErrors{Results: []engine.CostResult{row}}, nil
+				},
+			})
+			session.SetData(engine.New(nil, nil), nil, engine.DateRange{}, "dev")
+			s := newRunningServer(t, Options{Session: session})
+			resp := overviewRequest(t, s, tt.method, tt.target, tt.body)
+			assert.Equal(t, tt.status, resp.StatusCode)
+			assert.Equal(t, tt.called, called)
+			if !tt.called {
+				return
+			}
+			assert.Equal(t, tt.want, got)
+			if tt.method == "GET" {
+				var detail viewmodel.ActualCostDetail
+				require.NoError(t, json.NewDecoder(resp.Body).Decode(&detail))
+				assert.Equal(t, "$2.75 USD", detail.BilledDisplay)
+				assert.Equal(t, "$0.52 USD", detail.CalculatedDisplay)
+				assert.Equal(t, "2026-12-14", detail.BilledThrough)
+				assert.Contains(t, detail.CalculatedNote, "calculated, not a bill")
+				return
+			}
+			if !tt.warning {
+				return
+			}
+			var page viewmodel.ActualCostPage
+			require.NoError(t, json.NewDecoder(resp.Body).Decode(&page))
+			assert.Equal(t, []string{engine.ActualCostWarning("2026-12-14")}, page.Warnings)
+		})
+	}
 }
 
 func TestActualQueryParity(t *testing.T) {
@@ -54,7 +184,7 @@ func TestActualQueryParity(t *testing.T) {
 			session := NewSession(
 				context.Background(),
 				SessionOptions{
-					ActualCosts: func(_ context.Context, got string, tags map[string]string) (*engine.CostResultWithErrors, error) {
+					ActualCosts: func(_ context.Context, got string, tags map[string]string, _ bool) (*engine.CostResultWithErrors, error) {
 						assert.Equal(t, group, got)
 						assert.Equal(t, map[string]string{"env": "prod"}, tags)
 						return &engine.CostResultWithErrors{Results: fixture}, nil
@@ -122,7 +252,7 @@ func TestActualDailyQueryKeepsStateEstimate(t *testing.T) {
 		},
 	}
 	session := NewSession(context.Background(), SessionOptions{
-		ActualCosts: func(context.Context, string, map[string]string) (*engine.CostResultWithErrors, error) {
+		ActualCosts: func(context.Context, string, map[string]string, bool) (*engine.CostResultWithErrors, error) {
 			return &engine.CostResultWithErrors{Results: fixture}, nil
 		},
 	})
@@ -162,7 +292,7 @@ func TestActualGroupedDetailUsesListingFilter(t *testing.T) {
 	t.Parallel()
 
 	session := NewSession(context.Background(), SessionOptions{
-		ActualCosts: func(context.Context, string, map[string]string) (*engine.CostResultWithErrors, error) {
+		ActualCosts: func(context.Context, string, map[string]string, bool) (*engine.CostResultWithErrors, error) {
 			return &engine.CostResultWithErrors{Results: []engine.CostResult{
 				{ResourceID: "i-web-1", ResourceType: "aws:ec2:Instance", Currency: "USD", TotalCost: 10},
 				{ResourceID: "i-web-2", ResourceType: "aws:ec2:Instance", Currency: "USD", TotalCost: 20},
@@ -212,7 +342,7 @@ func TestActualDetailGroupContext(t *testing.T) {
 	session := NewSession(
 		context.Background(),
 		SessionOptions{
-			ActualCosts: func(_ context.Context, group string, tags map[string]string) (*engine.CostResultWithErrors, error) {
+			ActualCosts: func(_ context.Context, group string, tags map[string]string, _ bool) (*engine.CostResultWithErrors, error) {
 				assert.Equal(t, "provider", group)
 				assert.Equal(t, map[string]string{"env": "prod"}, tags)
 				return &engine.CostResultWithErrors{
@@ -262,7 +392,7 @@ func TestActualGroupedDetailDisambiguatesEqualSizedGroups(t *testing.T) {
 	session := NewSession(
 		context.Background(),
 		SessionOptions{
-			ActualCosts: func(context.Context, string, map[string]string) (*engine.CostResultWithErrors, error) {
+			ActualCosts: func(context.Context, string, map[string]string, bool) (*engine.CostResultWithErrors, error) {
 				return &engine.CostResultWithErrors{Results: fixture}, nil
 			},
 		},
@@ -292,7 +422,7 @@ func TestActualTrendsAndAggregationFailure(t *testing.T) {
 	session := NewSession(
 		context.Background(),
 		SessionOptions{
-			ActualCosts: func(context.Context, string, map[string]string) (*engine.CostResultWithErrors, error) {
+			ActualCosts: func(context.Context, string, map[string]string, bool) (*engine.CostResultWithErrors, error) {
 				return &engine.CostResultWithErrors{Results: fixture}, nil
 			},
 			Trends: func() (map[string]string, string) {
@@ -317,7 +447,7 @@ func TestActualPartialErrorsRemainVisibleAndSafe(t *testing.T) {
 	session := NewSession(
 		context.Background(),
 		SessionOptions{
-			ActualCosts: func(context.Context, string, map[string]string) (*engine.CostResultWithErrors, error) {
+			ActualCosts: func(context.Context, string, map[string]string, bool) (*engine.CostResultWithErrors, error) {
 				return &engine.CostResultWithErrors{
 					Results: []engine.CostResult{{ResourceID: "healthy", TotalCost: 12, Currency: "USD"}},
 					Errors: []engine.ErrorDetail{
@@ -351,7 +481,7 @@ func TestActualTimeEmptyQueryContracts(t *testing.T) {
 				session := NewSession(
 					context.Background(),
 					SessionOptions{
-						ActualCosts: func(_ context.Context, _ string, tags map[string]string) (*engine.CostResultWithErrors, error) {
+						ActualCosts: func(_ context.Context, _ string, tags map[string]string, _ bool) (*engine.CostResultWithErrors, error) {
 							if empty == "source" || tags["env"] == "missing" {
 								return &engine.CostResultWithErrors{}, nil
 							}
@@ -409,7 +539,7 @@ func TestActualTimeSortBeforePagination(t *testing.T) {
 	session := NewSession(
 		context.Background(),
 		SessionOptions{
-			ActualCosts: func(context.Context, string, map[string]string) (*engine.CostResultWithErrors, error) {
+			ActualCosts: func(context.Context, string, map[string]string, bool) (*engine.CostResultWithErrors, error) {
 				return &engine.CostResultWithErrors{Results: fixture}, nil
 			},
 		},

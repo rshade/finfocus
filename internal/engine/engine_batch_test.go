@@ -758,8 +758,9 @@ func testBatchActualQueryDateRange(t *testing.T) {
 	from, to := start.AsTime(), end.AsTime()
 	assert.InDelta(t, 5.0/24.0*hoursPerMonth, results[0].actualResult.Monthly, 0.001)
 	assert.InDelta(t, 5.0/24.0, results[0].actualResult.Hourly, 0.001)
-	require.Len(t, results[0].actualResult.DailyCosts, 1)
-	assert.InDelta(t, 5.0, results[0].actualResult.DailyCosts[0], 0.001)
+	// No plugin days: the 24h total is not shown as one day's cost.
+	assert.Empty(t, results[0].actualResult.DailyCosts)
+	assert.InDelta(t, 5.0, results[0].actualResult.DayRate, 0.001)
 	assert.Equal(t, FormatPeriod(from, to), results[0].actualResult.CostPeriod)
 	assert.Equal(t, from, results[0].actualResult.StartDate)
 	assert.Equal(t, to, results[0].actualResult.EndDate)
@@ -1726,10 +1727,10 @@ func TestMapProtoActualCostResultToEngine(t *testing.T) {
 		// 7-day window: monthly = 70 / (7*24) * 730, hourly = 70 / (7*24).
 		assert.InDelta(t, 70.0/(7*24)*hoursPerMonth, engineResult.Monthly, 0.001)
 		assert.InDelta(t, 70.0/(7*24), engineResult.Hourly, 0.001)
-		require.Len(t, engineResult.DailyCosts, 7)
-		for _, dc := range engineResult.DailyCosts {
-			assert.InDelta(t, 10.0, dc, 0.001)
-		}
+		// One observation over seven days is the window total stamped on a day,
+		// the shape aws-ce sends, not seven equal daily costs.
+		assert.Empty(t, engineResult.DailyCosts)
+		assert.InDelta(t, engineResult.Hourly*hoursPerDay, engineResult.DayRate, 0.001)
 		require.Len(t, engineResult.DailyObservations, 1)
 		assert.InDelta(t, 3, engineResult.DailyObservations[0].Cost, 0)
 		assert.Equal(t, "EUR", engineResult.DailyObservations[0].Currency)

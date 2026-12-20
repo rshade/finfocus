@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestDeriveActualCostWindowMonthlyProjection(t *testing.T) {
@@ -41,12 +40,9 @@ func TestDeriveActualCostWindowMonthlyProjection(t *testing.T) {
 			assert.InDelta(t, hourlyRate, hourly, 1e-12)
 			assert.Equal(t, fmt.Sprintf("Actual cost from %s to %s",
 				from.Format("2006-01-02"), to.Format("2006-01-02")), notes)
-
-			days := int(tt.duration.Hours() / 24)
-			require.Len(t, daily, days)
-			for _, cost := range daily {
-				assert.InDelta(t, totalCost/float64(days), cost, 1e-12)
-			}
+			// A plugin total with no day buckets is not split across days.
+			// The day rate is hourly times 24; settleActualCost owns that.
+			assert.Empty(t, daily)
 		})
 	}
 }

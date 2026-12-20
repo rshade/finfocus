@@ -155,7 +155,31 @@ finfocus cost actual --pulumi-json plan.json --from 2025-01-01 --to 2025-01-31
 
 # Use specific plugin
 finfocus cost actual --pulumi-json plan.json --from 2025-01-01 --adapter opencost
+
+# Posted bill only. The default, and --basis list, keep the calculated total.
+finfocus cost actual --pulumi-state state.json --from 2026-12-04 --basis billed
 ```
+
+`--to` still defaults to now. When that end is after the last UTC midnight at
+least 48 hours before now, FinFocus asks plugins only through that midnight.
+It keeps the posted amount and adds the same hourly rate for the hours after
+it. `hourly` and `monthly` come from the posted part. Each affected row's
+`notes` names the billed-through date. Table output prints one warning after
+the table. JSON, NDJSON, and MCP print that warning on stderr.
+
+A resource with no settled time, such as one created in the last two days,
+keeps its list-price estimate.
+
+`--basis billed` returns only the posted part, and no estimates. Leaving the flag off, or
+passing `list`, keeps the calculated total. `cost.projected.basis` does not
+change this command. The Cost page in FinFocus Web offers the same choice.
+
+`dailyCosts` is present only when the plugin sent one cost per day. Days after
+`billedThrough` are marked in `dailyCostEstimated`. One total for
+the whole window is not a daily series: `dailyCosts` is omitted and `dayRate`
+is the posted hourly rate over 24 hours. `--group-by daily` and
+`--group-by monthly` use that same series, or one
+period labeled with its whole range when the plugin sent none.
 
 ### Date Format Support
 
@@ -230,11 +254,17 @@ finfocus cost actual --pulumi-json plan.json --from 2025-01-01 --group-by "tag:T
       "resourceId": "web-server",
       "adapter": "aws-ce",
       "currency": "USD",
-      "totalCost": 89.45,
-      "dailyCosts": [2.88, 2.92, 2.85, ...],
-      "costPeriod": "31 days",
-      "startDate": "2025-01-01T00:00:00Z",
-      "endDate": "2025-02-01T00:00:00Z"
+      "totalCost": 3.2622,
+      "billedCost": 2.7456,
+      "calculatedCost": 0.5166,
+      "billedThrough": "2026-12-14",
+      "hourly": 0.0104,
+      "monthly": 7.592,
+      "dayRate": 0.2496,
+      "notes": "Actual cost from 2026-12-04 to 2026-12-17. Billed through 2026-12-14; the rest is calculated, not a bill.",
+      "costPeriod": "13 days 1 hour",
+      "startDate": "2026-12-04T00:00:00Z",
+      "endDate": "2026-12-17T01:40:00Z"
     }
   ]
 }

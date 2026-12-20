@@ -1,0 +1,401 @@
+// Copyright 2025-2026 Richard Shade. All rights reserved.
+// Licensed under the Apache License, Version 2.0. See LICENSE for details.
+
+package engine
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// issueActualWindow is the run checked by hand in issue 2560:
+// 2026-12-04 through 2026-12-17 01:40 UTC. The settled cutoff for that
+// instant is 2026-12-15 00:00 UTC, eleven whole days of bill.
+func issueActualWindow() (time.Time, time.Time, time.Time) {
+	from := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2026, 12, 17, 1, 40, 0, 0, time.UTC)
+	cutoff := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	return from, to, cutoff
+}
+
+func TestSettledCutoff_LastMidnightAtLeast48Hours(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 17, 1, 40, 0, 0, time.UTC)
+	assert.Equal(t, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), SettledCutoff(now))
+
+	// A midnight exactly 48 hours before now is settled. One second earlier
+	// drops back to the previous midnight.
+	exact := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	assert.Equal(t, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), SettledCutoff(exact))
+	assert.Equal(t, time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), SettledCutoff(exact.Add(-time.Second)))
+
+	local := time.Date(2026, 12, 16, 19, 40, 0, 0, time.FixedZone("CST", -6*60*60))
+	assert.True(t, SettledCutoff(local).Equal(time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)))
+}
+
+func TestSettleActualCost_IssueSample(t *testing.T) {
+	t.Parallel()
+
+	from, to, cutoff := issueActualWindow()
+	billedSpan := cutoff.Sub(from)
+	tailSpan := to.Sub(cutoff)
+	cases := []struct {
+		name       string
+		billed     float64
+		shownCalc  float64
+		shownTotal float64
+	}{
+		{name: "t3.micro", billed: 2.7456, shownCalc: 0.5166, shownTotal: 3.2622},
+		{name: "t2.micro", billed: 3.0624, shownCalc: 0.5762, shownTotal: 3.6386},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := settleActualCost(actualSettlement{
+				Total:         tc.billed,
+				RequestedFrom: from,
+				RequestedTo:   to,
+				CoveredFrom:   from,
+				CoveredTo:     cutoff,
+				Cutoff:        cutoff,
+			})
+			wantCalc := tc.billed * float64(tailSpan) / float64(billedSpan)
+			assert.InDelta(t, tc.billed, got.BilledCost, 1e-9)
+			assert.InDelta(t, wantCalc, got.CalculatedCost, 1e-9)
+			assert.InDelta(t, tc.billed+wantCalc, got.TotalCost, 1e-9)
+			assert.InDelta(t, tc.shownCalc, got.CalculatedCost, 0.0001)
+			assert.InDelta(t, tc.shownTotal, got.TotalCost, 0.0001)
+			assert.True(t, got.Calculated)
+			assert.Equal(t, cutoff, got.BilledThrough)
+			assert.InDelta(t, tc.billed/billedSpan.Hours(), got.Hourly, 1e-12)
+			assert.InDelta(t, got.Hourly*hoursPerMonth, got.Monthly, 1e-9)
+			assert.Contains(t, got.Notes, "Actual cost from 2026-12-04 to 2026-12-17")
+			assert.Contains(t, got.Notes, "Billed through 2026-12-14; the rest is calculated, not a bill.")
+			assert.Nil(t, got.DailyCosts)
+			assert.Nil(t, got.DailyCostEstimated)
+			assert.InDelta(t, got.Hourly*hoursPerDay, got.DayRate, 1e-12)
+		})
+	}
+}
+
+func TestSettleActualCost_WindowEndsBeforeCutoff(t *testing.T) {
+	t.Parallel()
+
+	from := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC)
+	_, _, cutoff := issueActualWindow()
+	got := settleActualCost(actualSettlement{
+		Total:         10,
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   from,
+		CoveredTo:     to,
+		Cutoff:        cutoff,
+	})
+	assert.InDelta(t, 10.0, got.TotalCost, 1e-9)
+	assert.Zero(t, got.BilledCost)
+	assert.Zero(t, got.CalculatedCost)
+	assert.True(t, got.BilledThrough.IsZero())
+	assert.False(t, got.Calculated)
+	assert.Equal(t, to, got.End)
+	assert.Contains(t, got.Notes, "Actual cost from 2026-09-01 to 2026-09-08")
+	assert.NotContains(t, got.Notes, "calculated")
+	assert.NotContains(t, got.Notes, "Billed through")
+	assert.Nil(t, got.DailyCosts)
+	assert.InDelta(t, 10.0/to.Sub(from).Hours()*hoursPerDay, got.DayRate, 1e-12)
+	assert.InDelta(t, 10.0/to.Sub(from).Hours(), got.Hourly, 1e-12)
+}
+
+func TestSettleActualCost_WindowStartsAfterCutoffKeepsPluginTotal(t *testing.T) {
+	t.Parallel()
+
+	_, _, cutoff := issueActualWindow()
+	from := cutoff.Add(24 * time.Hour)
+	to := from.Add(24 * time.Hour)
+	const total = 50.0
+	got := settleActualCost(actualSettlement{
+		Total:         total,
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   from,
+		CoveredTo:     to,
+		Cutoff:        cutoff,
+	})
+	assert.InDelta(t, total, got.TotalCost, 1e-9)
+	assert.Zero(t, got.CalculatedCost)
+	assert.False(t, got.Calculated)
+	assert.True(t, got.BilledThrough.IsZero())
+	assert.InDelta(t, total/24.0, got.Hourly, 1e-12)
+	assert.NotContains(t, got.Notes, "calculated")
+}
+
+func TestSettleActualCost_CreatedInsideSettledSpan(t *testing.T) {
+	t.Parallel()
+
+	from, to, cutoff := issueActualWindow()
+	created := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	const billed = 1.2
+	got := settleActualCost(actualSettlement{
+		Total:         billed,
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   created,
+		CoveredTo:     cutoff,
+		Cutoff:        cutoff,
+	})
+	billedSpan := cutoff.Sub(created)
+	tailSpan := to.Sub(cutoff)
+	wantCalc := billed * float64(tailSpan) / float64(billedSpan)
+	assert.InDelta(t, wantCalc, got.CalculatedCost, 1e-9)
+	assert.InDelta(t, billed+wantCalc, got.TotalCost, 1e-9)
+	assert.InDelta(t, billed/billedSpan.Hours(), got.Hourly, 1e-12)
+	assert.True(t, got.Calculated)
+}
+
+func TestSettleActualCost_BilledZeroIsNotCalculated(t *testing.T) {
+	t.Parallel()
+
+	from, to, cutoff := issueActualWindow()
+	got := settleActualCost(actualSettlement{
+		Total:         0,
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   from,
+		CoveredTo:     cutoff,
+		Cutoff:        cutoff,
+	})
+	assert.Zero(t, got.TotalCost)
+	assert.Zero(t, got.BilledCost)
+	assert.Zero(t, got.CalculatedCost)
+	assert.False(t, got.Calculated)
+	assert.True(t, got.BilledThrough.IsZero())
+	assert.NotContains(t, got.Notes, "calculated")
+	assert.Nil(t, got.DailyCosts)
+	assert.Zero(t, got.DayRate)
+	assert.Zero(t, got.Hourly)
+}
+
+func TestSettleActualCost_ListPriceKeepsTheFullWindowTotal(t *testing.T) {
+	t.Parallel()
+
+	from, to, cutoff := issueActualWindow()
+	const rate = 0.01
+	billedHours := cutoff.Sub(from).Hours()
+	got := settleActualCost(actualSettlement{
+		Total:         rate * billedHours,
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   from,
+		CoveredTo:     cutoff,
+		Cutoff:        cutoff,
+	})
+	assert.InDelta(t, rate*to.Sub(from).Hours(), got.TotalCost, 1e-9)
+	assert.InDelta(t, rate, got.Hourly, 1e-12)
+	assert.True(t, got.Calculated)
+}
+
+func TestSettleActualCost_BilledOnlyStopsAtTheCutoff(t *testing.T) {
+	t.Parallel()
+
+	from, to, cutoff := issueActualWindow()
+	const billed = 2.7456
+	got := settleActualCost(actualSettlement{
+		Total:         billed,
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   from,
+		CoveredTo:     cutoff,
+		Cutoff:        cutoff,
+		BilledOnly:    true,
+	})
+	assert.InDelta(t, billed, got.TotalCost, 1e-9)
+	assert.InDelta(t, billed, got.BilledCost, 1e-9)
+	assert.Zero(t, got.CalculatedCost)
+	assert.False(t, got.Calculated)
+	assert.Equal(t, cutoff, got.BilledThrough)
+	assert.Equal(t, cutoff, got.End)
+	assert.Contains(t, got.Notes, "Actual cost from 2026-12-04 to 2026-12-15")
+	assert.Contains(t, got.Notes, "Billed through 2026-12-14.")
+	assert.NotContains(t, got.Notes, "calculated")
+	assert.InDelta(t, billed/cutoff.Sub(from).Hours(), got.Hourly, 1e-12)
+}
+
+func TestSettleActualCost_DeletionStopsTheExtension(t *testing.T) {
+	t.Parallel()
+
+	from, to, cutoff := issueActualWindow()
+	t.Run("after the cutoff", func(t *testing.T) {
+		t.Parallel()
+		deleted := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
+		const billed = 2.7456
+		got := settleActualCost(actualSettlement{
+			Total:         billed,
+			RequestedFrom: from,
+			RequestedTo:   to,
+			CoveredFrom:   from,
+			CoveredTo:     cutoff,
+			Cutoff:        cutoff,
+			ResourceEnd:   deleted,
+		})
+		tail := deleted.Sub(cutoff)
+		wantCalc := billed * float64(tail) / float64(cutoff.Sub(from))
+		assert.InDelta(t, wantCalc, got.CalculatedCost, 1e-9)
+		assert.InDelta(t, billed+wantCalc, got.TotalCost, 1e-9)
+		assert.Equal(t, deleted, got.End)
+		assert.True(t, got.Calculated)
+	})
+	t.Run("at or before the cutoff", func(t *testing.T) {
+		t.Parallel()
+		seen := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+		const billed = 1.5
+		got := settleActualCost(actualSettlement{
+			Total:         billed,
+			RequestedFrom: from,
+			RequestedTo:   to,
+			CoveredFrom:   from,
+			CoveredTo:     cutoff,
+			Cutoff:        cutoff,
+			ResourceEnd:   seen,
+		})
+		assert.InDelta(t, billed, got.TotalCost, 1e-9)
+		assert.InDelta(t, billed, got.BilledCost, 1e-9)
+		assert.False(t, got.Calculated)
+		assert.Zero(t, got.CalculatedCost)
+		assert.Equal(t, cutoff, got.End)
+		assert.NotContains(t, got.Notes, "calculated")
+	})
+}
+
+func TestSettleActualCost_OneWindowBucketIsNotADay(t *testing.T) {
+	t.Parallel()
+
+	from, to, cutoff := issueActualWindow()
+	const billed = 2.7456
+	got := settleActualCost(actualSettlement{
+		Total: billed,
+		Observations: []DailyObservation{{
+			Timestamp: from,
+			Cost:      billed,
+			Currency:  "USD",
+		}},
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   from,
+		CoveredTo:     cutoff,
+		Cutoff:        cutoff,
+	})
+	assert.Nil(t, got.DailyCosts)
+	assert.Nil(t, got.DailyCostEstimated)
+	assert.InDelta(t, got.Hourly*hoursPerDay, got.DayRate, 1e-12)
+	assert.True(t, got.Calculated)
+}
+
+func TestSettleActualCost_OneDayWindowKeepsThatDay(t *testing.T) {
+	t.Parallel()
+
+	from := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	to := from.Add(24 * time.Hour)
+	got := settleActualCost(actualSettlement{
+		Total: 5,
+		Observations: []DailyObservation{{
+			Timestamp: from,
+			Cost:      5,
+			Currency:  "USD",
+		}},
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   from,
+		CoveredTo:     to,
+		Cutoff:        time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC),
+	})
+	assert.Equal(t, []float64{5}, got.DailyCosts)
+	assert.Equal(t, []bool{false}, got.DailyCostEstimated)
+	assert.Zero(t, got.DayRate)
+	assert.False(t, got.Calculated)
+}
+
+func TestSettleActualCost_DailySeriesMarksEstimatedDays(t *testing.T) {
+	t.Parallel()
+
+	from, to, cutoff := issueActualWindow()
+	const perDay = 0.2496
+	observations := make([]DailyObservation, 0, 11)
+	for day := from; day.Before(cutoff); day = day.AddDate(0, 0, 1) {
+		observations = append(observations, DailyObservation{
+			Timestamp: day,
+			Cost:      perDay,
+			Currency:  "USD",
+		})
+	}
+	const billed = perDay * 11
+	got := settleActualCost(actualSettlement{
+		Total:         billed,
+		Observations:  observations,
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   from,
+		CoveredTo:     cutoff,
+		Cutoff:        cutoff,
+	})
+	requireDailyLen := 14 // Dec 4 through the partial Dec 17
+	assert.Len(t, got.DailyCosts, requireDailyLen)
+	assert.Len(t, got.DailyCostEstimated, requireDailyLen)
+	hourly := billed / cutoff.Sub(from).Hours()
+	for i := range 11 {
+		assert.InDelta(t, perDay, got.DailyCosts[i], 1e-12)
+		assert.False(t, got.DailyCostEstimated[i])
+	}
+	assert.InDelta(t, hourly*hoursPerDay, got.DailyCosts[11], 1e-12)
+	assert.InDelta(t, hourly*hoursPerDay, got.DailyCosts[12], 1e-12)
+	partial := time.Date(2026, 12, 17, 1, 40, 0, 0, time.UTC).Sub(time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC))
+	assert.InDelta(t, hourly*partial.Hours(), got.DailyCosts[13], 1e-12)
+	assert.True(t, got.DailyCostEstimated[11])
+	assert.True(t, got.DailyCostEstimated[12])
+	assert.True(t, got.DailyCostEstimated[13])
+	assert.Zero(t, got.DayRate)
+}
+
+func TestSettleActualCost_SameDayBucketsOfALongWindowAreNotDaily(t *testing.T) {
+	t.Parallel()
+
+	from, to, cutoff := issueActualWindow()
+	got := settleActualCost(actualSettlement{
+		Total: 2,
+		Observations: []DailyObservation{
+			{Timestamp: from, Cost: 1.25, Currency: "USD"},
+			{Timestamp: from.Add(time.Hour), Cost: 0.75, Currency: "USD"},
+		},
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   from,
+		CoveredTo:     cutoff,
+		Cutoff:        cutoff,
+	})
+	assert.Nil(t, got.DailyCosts)
+	assert.InDelta(t, got.Hourly*hoursPerDay, got.DayRate, 1e-12)
+}
+
+func TestSettleActualCost_EstimatedPluginDayIsMarked(t *testing.T) {
+	t.Parallel()
+
+	from, to, cutoff := issueActualWindow()
+	got := settleActualCost(actualSettlement{
+		Total:         3,
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   from,
+		CoveredTo:     cutoff,
+		Cutoff:        cutoff,
+		Observations: []DailyObservation{
+			{Timestamp: from, Cost: 1},
+			{Timestamp: from.AddDate(0, 0, 1), Cost: 2, Estimated: true},
+		},
+	})
+	require.Len(t, got.DailyCostEstimated, 14)
+	assert.False(t, got.DailyCostEstimated[0])
+	assert.True(t, got.DailyCostEstimated[1])
+}

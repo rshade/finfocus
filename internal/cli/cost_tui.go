@@ -102,7 +102,14 @@ func RenderActualCostOutput(
 	if fmtType == engine.OutputJSON || fmtType == engine.OutputNDJSON {
 		// Table flags do not change JSON or NDJSON. estimate-confidence still
 		// decides whether the confidence field is kept in those payloads.
-		return renderActualMachineOutput(cmd.OutOrStdout(), fmtType, resultWithErrors, groupBy, estimateConfidence)
+		// The calculated-cost warning stays on stderr so the JSON document does not gain a field.
+		if err := renderActualMachineOutput(
+			cmd.OutOrStdout(), fmtType, resultWithErrors, groupBy, estimateConfidence,
+		); err != nil {
+			return err
+		}
+		printActualCostWarnings(cmd.ErrOrStderr(), resultWithErrors.Results)
+		return nil
 	}
 
 	mode := outputModeFromCmd(cmd)
@@ -115,6 +122,7 @@ func RenderActualCostOutput(
 	if err := renderActualResourceTable(cmd.OutOrStdout(), resultWithErrors.Results, groupBy, opts); err != nil {
 		return err
 	}
+	printActualCostWarnings(cmd.OutOrStdout(), resultWithErrors.Results)
 	displayErrorSummary(cmd, resultWithErrors, engine.OutputTable)
 	if resultWithErrors.HistoryImport != nil {
 		_, err := fmt.Fprintf(cmd.OutOrStdout(),
@@ -123,6 +131,14 @@ func RenderActualCostOutput(
 		return err
 	}
 	return nil
+}
+
+// printActualCostWarnings writes one line per billed-through date. Table output
+// uses stdout as a footer. JSON and NDJSON use stderr.
+func printActualCostWarnings(w io.Writer, results []engine.CostResult) {
+	for _, line := range engine.ActualCostWarnings(results) {
+		fmt.Fprintln(w, line)
+	}
 }
 
 // renderActualMachineOutput adds import status around the normal payload, so

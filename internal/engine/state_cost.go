@@ -25,6 +25,10 @@ const (
 	propertyTerraformARN     = "terraform:arn"
 	// PropertyPulumiURN is the Pulumi URN preserved for correlation.
 	PropertyPulumiURN = "pulumi:urn"
+	// PropertyPulumiLastSeen is the RFC3339 time a resource that has left the
+	// stack was last seen. It is not the deletion time: the resource can have
+	// been billed after it. It stops the calculated part of an actual cost.
+	PropertyPulumiLastSeen = "pulumi:lastSeen"
 )
 
 // Errors for state cost calculation.

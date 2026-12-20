@@ -497,7 +497,8 @@ func firstNonEmpty(values ...string) string {
 }
 
 // GetWindowCost prices resources from actual spend between from and to.
-// State-based estimation is disabled, so a plugin total of zero stays zero.
+// State-based estimation is disabled, so a plugin total of zero stays zero,
+// and nothing is calculated past the settled cutoff.
 // The allocated amount is CostResult.TotalCost.
 func (e *Engine) GetWindowCost(
 	ctx context.Context, resources []ResourceDescriptor, from, to time.Time,
@@ -507,6 +508,7 @@ func (e *Engine) GetWindowCost(
 		From:              from,
 		To:                to,
 		SkipStateEstimate: true,
+		ExactWindow:       true,
 	})
 }
 

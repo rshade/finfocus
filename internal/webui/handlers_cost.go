@@ -3,7 +3,9 @@ package webui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +22,9 @@ type CostQuery struct {
 	GroupBy string `json:"groupBy"`
 	Tag     string `json:"tag"`
 	Page    int    `json:"page"`
+	// Basis is "" or "calculated" or "list" for the calculated total, or
+	// "billed" for the posted part only. It does not read cost.projected.basis.
+	Basis string `json:"basis"`
 }
 
 // actualCostQueryResponse identifies the trusted engine summary's domain maps.
@@ -71,7 +76,8 @@ func (s *Server) handleActualQuery(w http.ResponseWriter, r *http.Request) {
 	}
 	sort, valid := sortField(query.Sort)
 	tags, err := engine.ParseActualTagFilter(query.Tag)
-	if !valid || !engine.GroupBy(query.GroupBy).IsValid() || err != nil || query.Page < 0 ||
+	billedOnly, basisErr := actualQueryBilledOnly(query.Basis)
+	if !valid || !engine.GroupBy(query.GroupBy).IsValid() || err != nil || basisErr != nil || query.Page < 0 ||
 		engine.GroupBy(query.GroupBy).IsTimeBasedGrouping() && !viewmodel.TimeAggregationSortSupported(sort) {
 		s.writeError(w, http.StatusBadRequest, "invalid_query", "invalid cost filter, sort, grouping or page")
 		return
@@ -86,7 +92,7 @@ func (s *Server) handleActualQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	result, err := s.session.opts.ActualCosts(ctx, query.GroupBy, tags)
+	result, err := s.session.opts.ActualCosts(ctx, query.GroupBy, tags, billedOnly)
 	if err != nil || result == nil {
 		done()
 		s.writeError(w, http.StatusBadGateway, "cost_unavailable", "actual cost data unavailable")
@@ -132,8 +138,9 @@ func (s *Server) handleActualResource(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	group := r.URL.Query().Get("groupBy")
 	tags, tagErr := engine.ParseActualTagFilter(r.URL.Query().Get("tag"))
-	if !engine.GroupBy(group).IsValid() || tagErr != nil {
-		s.writeError(w, http.StatusBadRequest, "invalid_query", "invalid cost grouping or tag")
+	billedOnly, basisErr := actualQueryBilledOnly(r.URL.Query().Get("basis"))
+	if !engine.GroupBy(group).IsValid() || tagErr != nil || basisErr != nil {
+		s.writeError(w, http.StatusBadRequest, "invalid_query", "invalid cost grouping, tag, or basis")
 		return
 	}
 	if id == "" {
@@ -150,7 +157,7 @@ func (s *Server) handleActualResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	result, err := s.session.opts.ActualCosts(ctx, group, tags)
+	result, err := s.session.opts.ActualCosts(ctx, group, tags, billedOnly)
 	if err != nil || result == nil {
 		done()
 		s.writeError(w, http.StatusBadGateway, "cost_unavailable", "actual cost data unavailable")
@@ -170,6 +177,19 @@ func (s *Server) handleActualResource(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.writeError(w, http.StatusNotFound, "not_found", "resource not found")
+}
+
+// actualQueryBilledOnly accepts the Cost page basis. list and calculated are
+// the default total. billed is the posted part only.
+func actualQueryBilledOnly(basis string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(basis)) {
+	case "", "calculated", "list":
+		return false, nil
+	case "billed":
+		return true, nil
+	default:
+		return false, fmt.Errorf("unsupported basis %q", basis)
+	}
 }
 
 type actualQueryError struct {

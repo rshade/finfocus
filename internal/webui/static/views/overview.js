@@ -975,6 +975,10 @@ export function mount(container, ctx) {
           ['Support', pick(row, 'supportDisplay')],
           ['Basis', pick(row, 'basisDisplay')],
           ['Basis note', pick(row, 'basisNote')],
+          ['Billed', resp.display?.billedCostDisplay],
+          ['Calculated', resp.display?.calculatedCostDisplay],
+          ['Billed through', resp.display?.billedThrough],
+          ['Calculated note', resp.display?.calculatedNote],
           ['Delta', pick(row, 'deltaDisplay')],
           ['Drift', pick(row, 'driftDisplay')],
         ]

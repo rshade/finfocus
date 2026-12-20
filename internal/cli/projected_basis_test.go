@@ -101,3 +101,36 @@ func TestProjectedBasisFlagRejectedBeforeStateLoads(t *testing.T) {
 	assert.NotEqual(t, 0, result.ExitCode)
 	assert.Contains(t, string(result.Stderr), "unknown flag: --basis", "anomalies always projects list price")
 }
+
+// cost actual declares --basis and must not read cost.projected.basis.
+// The singleton is process-wide, so this test stays sequential.
+func TestActualBilledOnlyIgnoresProjectedConfig(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	config.ResetGlobalConfigForTest()
+	t.Cleanup(config.ResetGlobalConfigForTest)
+	cfg := &config.Config{}
+	cfg.Cost.Projected.Basis = string(config.ProjectedBasisBilled)
+	config.SetGlobalConfig(cfg)
+
+	absent := NewCostActualCmd()
+	got, err := actualBilledOnly(absent)
+	require.NoError(t, err)
+	assert.False(t, got)
+
+	listed := NewCostActualCmd()
+	require.NoError(t, listed.ParseFlags([]string{"--basis", "list"}))
+	got, err = actualBilledOnly(listed)
+	require.NoError(t, err)
+	assert.False(t, got)
+
+	billed := NewCostActualCmd()
+	require.NoError(t, billed.ParseFlags([]string{"--basis", "billed"}))
+	got, err = actualBilledOnly(billed)
+	require.NoError(t, err)
+	assert.True(t, got)
+
+	bad := NewCostActualCmd()
+	require.NoError(t, bad.ParseFlags([]string{"--basis", "nope"}))
+	_, err = actualBilledOnly(bad)
+	require.ErrorContains(t, err, "use list or billed")
+}

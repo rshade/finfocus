@@ -42,8 +42,10 @@ type SessionOptions struct {
 	// QueryEngine runs while the caller holds the engine. The returned function
 	// releases it. Reload waits until that function runs. When nil, Engine()
 	// is the overview engine and the release function is a no-op.
-	QueryEngine     func(context.Context) (*engine.Engine, func(), error)
-	ActualCosts     func(context.Context, string, map[string]string) (*engine.CostResultWithErrors, error)
+	QueryEngine func(context.Context) (*engine.Engine, func(), error)
+	// ActualCosts loads actual cost for a grouping and tag filter. The bool is
+	// true when the Cost page asks for the posted part only.
+	ActualCosts     func(context.Context, string, map[string]string, bool) (*engine.CostResultWithErrors, error)
 	Recommendations func(context.Context, bool) (*engine.RecommendationsResult, error)
 	// RecommendationHistory returns lifecycle events for one recommendation id
 	// that the session has already listed. Warnings name plugins that failed

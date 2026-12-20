@@ -15,6 +15,46 @@ import (
 	"github.com/rshade/finfocus/internal/engine"
 )
 
+func TestBuildActualCostDetailCalculated(t *testing.T) {
+	t.Parallel()
+
+	detail := BuildActualCostDetail(engine.CostResult{
+		ResourceType:   "aws:ec2/instance:Instance",
+		Currency:       "USD",
+		TotalCost:      3.2622,
+		BilledCost:     2.7456,
+		CalculatedCost: 0.5166,
+		BilledThrough:  "2026-12-14",
+	})
+	assert.Equal(t, "$2.75 USD", detail.BilledDisplay)
+	assert.Equal(t, "$0.52 USD", detail.CalculatedDisplay)
+	assert.Equal(t, "2026-12-14", detail.BilledThrough)
+	assert.Equal(t, engine.CalculatedActualNote("2026-12-14"), detail.CalculatedNote)
+
+	posted := BuildActualCostDetail(engine.CostResult{
+		ResourceType: "aws:ec2/instance:Instance",
+		Currency:     "USD",
+		TotalCost:    2.7456,
+		BilledCost:   2.7456,
+	})
+	assert.Empty(t, posted.BilledDisplay)
+	assert.Empty(t, posted.CalculatedDisplay)
+	assert.Empty(t, posted.CalculatedNote)
+
+	page, err := BuildActualCostPage(context.Background(), []engine.CostResult{{
+		ResourceID: "web", ResourceType: "aws:ec2/instance:Instance", Currency: "USD",
+		TotalCost: 3.2622, CalculatedCost: 0.5166, BilledThrough: "2026-12-14",
+	}}, engine.GroupByNone, "", SortByCost, 1, nil, "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{engine.ActualCostWarning("2026-12-14")}, page.Warnings)
+
+	plain, err := BuildActualCostPage(context.Background(), []engine.CostResult{{
+		ResourceID: "web", ResourceType: "aws:ec2/instance:Instance", Currency: "USD", TotalCost: 2.7456,
+	}}, engine.GroupByNone, "", SortByCost, 1, nil, "")
+	require.NoError(t, err)
+	assert.Empty(t, plain.Warnings)
+}
+
 func TestActualCostDisplayCurrency(t *testing.T) {
 	t.Parallel()
 	page, err := BuildActualCostPage(

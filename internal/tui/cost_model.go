@@ -480,10 +480,12 @@ func (m *CostViewModel) renderCostDetail(resource engine.CostResult) string {
 func (m *CostViewModel) renderListView() string {
 	summary := RenderCostSummary(m.ctx, m.results, m.width)
 	tableView := m.table.View()
-
-	if m.showFilter {
-		return lipgloss.JoinVertical(lipgloss.Left, summary, tableView, "\nFilter: "+m.textInput.View())
+	parts := []string{summary, tableView}
+	if warning := strings.Join(engine.ActualCostWarnings(m.results), "\n"); warning != "" {
+		parts = append(parts, warning)
 	}
-
-	return lipgloss.JoinVertical(lipgloss.Left, summary, tableView)
+	if m.showFilter {
+		parts = append(parts, "\nFilter: "+m.textInput.View())
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, parts...)
 }

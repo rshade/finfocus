@@ -307,6 +307,29 @@ test('new SSE rows request a server page before ready', async () => {
   t.mounted.unmount();
 });
 
+test('a calculated actual note comes from the server display', async () => {
+  const t = await setup();
+  t.calls[0].resolve(page([row('web', { warnings: ['calc'] })])); await flush();
+  const cells = t.container.querySelector('tbody').querySelectorAll('td');
+  assert.equal(cells[8].textContent, 'calc');
+  t.container.querySelector('.resource-link').dispatch('click');
+  t.calls.at(-1).resolve({
+    row: row('web', { displayName: 'web', warnings: ['calc'] }),
+    display: {
+      billedCostDisplay: '$2.75',
+      calculatedCostDisplay: '$0.52',
+      billedThrough: '2026-12-14',
+      calculatedNote: 'Billed through 2026-12-14; the rest is calculated, not a bill.',
+    },
+  });
+  await flush();
+  assert.equal(t.container.querySelector('.detail-warnings').querySelector('li').textContent, 'calc');
+  assert.equal(t.container.textContent.includes('Billed through 2026-12-14; the rest is calculated, not a bill.'), true);
+  assert.equal(t.container.textContent.includes('$2.75'), true);
+  assert.equal(t.container.textContent.includes('$0.52'), true);
+  t.mounted.unmount();
+});
+
 test('an estimate warning is shown in the table and the detail panel', async () => {
   const t = await setup();
   t.calls[0].resolve(page([row('web', { warnings: ['estimate'] })])); await flush();

@@ -47,6 +47,7 @@ type costActualParams struct {
 	filter             []string
 	jobs               int
 	verbose            bool
+	billedOnly         bool // --basis billed; list and an absent flag stay calculated
 }
 
 // defaultToNow returns s if non-empty, otherwise returns the current time in RFC3339 format.
@@ -56,6 +57,11 @@ func defaultToNow(s string) string {
 	}
 	return s
 }
+
+// actualBasisHelp is the --basis usage on cost actual. It is not the projected
+// basis help: list here keeps the calculated actual total.
+const actualBasisHelp = "Actual basis: list (default) adds a calculated amount after the last settled bill; " +
+	"billed returns only the posted part. cost.projected.basis does not apply"
 
 // NewCostActualCmd creates the "actual" subcommand for fetching actual historical costs.
 //
@@ -134,7 +140,10 @@ timestamp if not provided.`,
 	cmd.Flags().StringVar(
 		&params.fromStr, "from", "", "Start date (YYYY-MM-DD or RFC3339, auto-detected with --pulumi-state)",
 	)
-	cmd.Flags().StringVar(&params.toStr, "to", "", "End date (YYYY-MM-DD or RFC3339) (defaults to now)")
+	cmd.Flags().StringVar(&params.toStr, "to", "",
+		"End date (YYYY-MM-DD or RFC3339) (defaults to now). "+
+			"Cost after the last UTC midnight at least 48 hours before now is calculated from the billed rate")
+	cmd.Flags().String(projectedBasisFlag, "", actualBasisHelp)
 	cmd.Flags().StringVar(&params.adapter, "adapter", "", "Use only the specified adapter plugin")
 
 	cmd.Flags().StringVar(&params.output, "output", "",
@@ -182,6 +191,11 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 	if err := validateActualParams(params); err != nil {
 		return toValidationError(ctx, err)
 	}
+	billedOnly, basisErr := actualBilledOnly(cmd)
+	if basisErr != nil {
+		return toValidationError(ctx, basisErr)
+	}
+	params.billedOnly = billedOnly
 
 	log.Debug().Ctx(ctx).Str("operation", "cost_actual").
 		Str("plan_path", params.planPath).Str("state_path", params.statePath).
@@ -720,7 +734,26 @@ func buildActualCostRequest(
 		Tags:               tags,
 		EstimateConfidence: params.estimateConfidence,
 		FallbackEstimate:   params.fallbackEstimate,
+		BilledOnly:         params.billedOnly,
 	}
+}
+
+// actualBilledOnly reads --basis on cost actual. An absent flag and list keep
+// the calculated total. billed returns the posted part only. The projected
+// config is not consulted: cost.projected.basis must not change this command.
+func actualBilledOnly(cmd *cobra.Command) (bool, error) {
+	if cmd == nil {
+		return false, nil
+	}
+	flag := cmd.Flags().Lookup(projectedBasisFlag)
+	if flag == nil || !flag.Changed {
+		return false, nil
+	}
+	basis, err := config.ParseProjectedBasis(flag.Value.String())
+	if err != nil {
+		return false, fmt.Errorf("--%s: %w", projectedBasisFlag, err)
+	}
+	return basis == config.ProjectedBasisBilled, nil
 }
 
 // recordDescriptorHistory records engine ResourceDescriptors to the history store
@@ -816,16 +849,23 @@ func entriesToHistoricalResources(entries []history.ResourceHistoryEntry) []hist
 		hr, exists := grouped[e.URN]
 		if !exists {
 			hr = &history.HistoricalResource{
-				URN:      e.URN,
-				Type:     e.Type,
-				Provider: e.Provider,
-				CloudIDs: []string{},
-				Tags:     make(map[string]string),
+				URN:               e.URN,
+				Type:              e.Type,
+				Provider:          e.Provider,
+				CloudIDs:          []string{},
+				Tags:              make(map[string]string),
+				LastSeenByCloudID: map[string]int64{},
 			}
 			grouped[e.URN] = hr
 		}
+		if hr.LastSeenByCloudID == nil {
+			hr.LastSeenByCloudID = map[string]int64{}
+		}
 		if !slices.Contains(hr.CloudIDs, e.CloudID) {
 			hr.CloudIDs = append(hr.CloudIDs, e.CloudID)
+		}
+		if e.CloudID != "" && e.LastSeen >= hr.LastSeenByCloudID[e.CloudID] {
+			hr.LastSeenByCloudID[e.CloudID] = e.LastSeen
 		}
 	}
 	result := make([]history.HistoricalResource, 0, len(grouped))
@@ -896,13 +936,19 @@ func MergeHistoricalResources(
 			}
 
 			existingCloudIDs[compositeKey] = true
+			props := map[string]any{
+				"pulumi:cloudId": cloudID,
+			}
+			// A cloud ID already on a current resource is skipped above, so only
+			// a resource that has left the stack gets a last-seen time.
+			if seen := hr.LastSeenByCloudID[cloudID]; seen > 0 {
+				props[engine.PropertyPulumiLastSeen] = time.Unix(seen, 0).UTC().Format(time.RFC3339)
+			}
 			merged = append(merged, engine.ResourceDescriptor{
-				ID:       hr.URN,
-				Type:     hr.Type,
-				Provider: resourcetype.NormalizeProvider(hr.Provider),
-				Properties: map[string]any{
-					"pulumi:cloudId": cloudID,
-				},
+				ID:         hr.URN,
+				Type:       hr.Type,
+				Provider:   resourcetype.NormalizeProvider(hr.Provider),
+				Properties: props,
 			})
 		}
 	}

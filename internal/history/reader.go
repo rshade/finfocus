@@ -16,6 +16,9 @@ type HistoricalResource struct {
 	Provider string
 	CloudIDs []string
 	Tags     map[string]string
+	// LastSeenByCloudID is the latest observation (unix seconds) of each cloud
+	// ID. A resource that has left the stack was deleted at some point after it.
+	LastSeenByCloudID map[string]int64
 }
 
 // Reader queries historical resource data from a Store.
@@ -61,11 +64,12 @@ func (hr *Reader) GetResourcesForPeriod(stack StackContext, from, to int64) ([]H
 		res, exists := grouped[entry.URN]
 		if !exists {
 			res = &HistoricalResource{
-				URN:      entry.URN,
-				Type:     entry.Type,
-				Provider: entry.Provider,
-				CloudIDs: []string{},
-				Tags:     make(map[string]string),
+				URN:               entry.URN,
+				Type:              entry.Type,
+				Provider:          entry.Provider,
+				CloudIDs:          []string{},
+				Tags:              make(map[string]string),
+				LastSeenByCloudID: map[string]int64{},
 			}
 			grouped[entry.URN] = res
 		}
@@ -73,6 +77,9 @@ func (hr *Reader) GetResourcesForPeriod(stack StackContext, from, to int64) ([]H
 		// Add CloudID if not already present
 		if !slices.Contains(res.CloudIDs, entry.CloudID) {
 			res.CloudIDs = append(res.CloudIDs, entry.CloudID)
+		}
+		if entry.CloudID != "" && entry.LastSeen >= res.LastSeenByCloudID[entry.CloudID] {
+			res.LastSeenByCloudID[entry.CloudID] = entry.LastSeen
 		}
 
 		// Merge tags — sorted by LastSeen so most-recent values win

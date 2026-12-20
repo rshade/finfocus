@@ -70,6 +70,31 @@ func TestDeclaredAtDisplay(t *testing.T) {
 	}
 }
 
+func TestBuildOverviewDetailDisplayCalculatedActual(t *testing.T) {
+	t.Parallel()
+
+	row := engine.OverviewRowResult{
+		ActualCost: &engine.ActualCostData{
+			MTDCost:        3.2622,
+			BilledCost:     2.7456,
+			CalculatedCost: 0.5166,
+			BilledThrough:  "2026-12-14",
+			Currency:       "USD",
+		},
+	}
+	display := BuildOverviewDetailDisplay(row, 10, true)
+	assert.Equal(t, engine.FormatOverviewCurrency(2.7456), display.BilledCostDisplay)
+	assert.Equal(t, engine.FormatOverviewCurrency(0.5166), display.CalculatedCostDisplay)
+	assert.Equal(t, "2026-12-14", display.BilledThrough)
+	assert.Equal(t, "Billed through 2026-12-14; the rest is calculated, not a bill.", display.CalculatedNote)
+
+	plain := BuildOverviewDetailDisplay(engine.OverviewRowResult{
+		ActualCost: &engine.ActualCostData{MTDCost: 2.7456, Currency: "USD"},
+	}, 10, true)
+	assert.Empty(t, plain.CalculatedNote)
+	assert.Empty(t, plain.BilledCostDisplay)
+}
+
 func TestBuildOverviewDetailDisplayUnpriced(t *testing.T) {
 	t.Parallel()
 
