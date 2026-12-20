@@ -281,10 +281,13 @@ summary="$(jq -r \
 	| ($f.summary.totalMonthly // 0) as $total
 	| ($f.summary.currency // $f.diff.currency // "USD") as $cur
 	| [$rs[] | select(.error != null)] as $errored
-	| ($errored | map(.resourceId)) as $erroredIds
-	# A failed baseline (the old side of an update or replacement) is only in
-	# errors[]; the diff counts it as 0, so its delta is unavailable.
-	| ([$f.errors[]? | .resourceId | select(. as $id | $erroredIds | index($id) | not)] | unique) as $baseFailed
+	# A failed baseline (the old side of an update, replacement, or delete) is
+	# only in errors[]; the diff counts it as 0, so its delta is unavailable.
+	# errors[] also lists failed calls that left the price intact: a carbon
+	# lookup, or a plugin whose fallback priced the resource.
+	| ([$f.errors[]? | select((.message // "") | startswith("carbon enrichment failed") | not) | .resourceId]) as $failedIds
+	| ([$rs[] | select(.error == null and (.operation == "update" or .operation == "delete") and (.beforeMonthly // 0) == 0)
+		| .resourceId | select(. as $id | $failedIds | index($id))] | unique) as $baseFailed
 	| ($baseFailed | length == 0) as $deltaKnown
 	# stack.errors[] also lists failed calls that left the price intact, so an
 	# unchanged resource counts only when its own row has an error too.

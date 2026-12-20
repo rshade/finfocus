@@ -111,8 +111,8 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   real-CLI case; it skips otherwise. `minFinfocusVersion` is `0.5.10`, the
   first published core release whose overview JSON includes `location`, and it
   can name only a release that already exists. If the `pnpm` shim fails with a missing
-  corepack `pnpm.cjs`, run `node_modules/.bin/tsc --noEmit -p jsconfig.json` for
-  the type check. Lift `minimatch` below 11 only together with `glob` below 14
+  corepack `pnpm.cjs`, run `mise install`: `mise.toml` pins `pnpm`, to the same
+  version as `packageManager` in `package.json`. Lift `minimatch` below 11 only together with `glob` below 14
   (`packages/vscode-finfocus/pnpm-workspace.yaml`). glob 10 and 13 treat pattern
   parts as regular expressions, and minimatch 11 does not produce those, so the
   editor runner would match nothing (#2342).
@@ -483,7 +483,10 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   the row has no `error` and `beforeMonthly` is 0. An entry does not prove a
   missing price: a carbon failure, or a failed plugin whose fallback priced
   the resource, is listed too. For a state resource, join the list with the
-  row's `error`, as `cost-check-hook.sh` does. A failed billed-rate lookup goes to `finfocus.basisErrors[]` and is
+  row's `error`, as `cost-check-hook.sh` does. For a plan resource, the hook
+  reads a failed old side as an `update` or `delete` with no `error`, a
+  `beforeMonthly` of 0, and an entry that is not `carbon enrichment failed`
+  (#2603). A failed billed-rate lookup goes to `finfocus.basisErrors[]` and is
   not a pricing failure.
 - A rename or removal in that JSON needs its consumers updated, not only a
   producer test: finfocus-action (`src/totals.ts`, `src/types.ts`), the
