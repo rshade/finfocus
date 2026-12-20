@@ -1,6 +1,6 @@
- Resource   Type       Status        Actual        Projected     Delta         Drift%    Recs       Warn     Support  
+ Resource   Type      Status        Actual        Projected     Delta         Drift%    Recs       Warn      Support  
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- db         fixture:…  ✓ active      -             $130.00       -             -         -          -        extended 
+ db         fixture…  ✓ active      -             $130.00       -             -         -          -         extended 
                                                                                                                       
                                                                                                                       
                                                                                                                       

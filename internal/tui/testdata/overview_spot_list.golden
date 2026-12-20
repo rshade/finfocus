@@ -1,8 +1,8 @@
- Resource      Type         Status        Actual        Projected          Delta         Drift%    Recs       Warn    
+ Resource     Type         Status        Actual        Projected          Delta         Drift%    Recs       Warn     
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- batch-worker  aws:ec2/in…  + creating    -             $21.90 SPOT        -             -         -          -       
- cache-node    aws:ec2/in…  + creating    -             $73.00             -             -         -          -       
- unscored      aws:ec2/in…  + creating    -             $30.00 SPOT        -             -         -          -       
+ batch-wo...  aws:ec2/in…  + creating    -             $21.90 SPOT        -             -         -          -        
+ cache-node   aws:ec2/in…  + creating    -             $73.00             -             -         -          -        
+ unscored     aws:ec2/in…  + creating    -             $30.00 SPOT        -             -         -          -        
                                                                                                                       
                                                                                                                       
                                                                                                                       

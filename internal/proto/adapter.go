@@ -72,14 +72,19 @@ const (
 const ProviderRegionProperty = "__providerRegion"
 
 // awsResourceRegion returns the region an AWS resource names through its
-// region or availabilityZone input, the region segment of its ARN, or the
-// region of its Pulumi provider, in that order.
+// region or availabilityZone input, an ARN region, or the region of its
+// Pulumi provider, in that order.
 func awsResourceRegion(properties map[string]string) string {
 	if region := mapping.ExtractAWSRegion(properties); region != "" {
 		return region
 	}
-	if region := awsutil.RegionFromARN(firstNonEmptyValue(properties, propARNPulumi, propARNTerraform)); region != "" {
-		return region
+	// A merged "arn" still names a region when it belongs to another resource.
+	// pulumi:arn is only this resource's identity, so skip a value that has no
+	// region and keep looking.
+	for _, key := range []string{"arn", propARNPulumi, propARNTerraform} {
+		if region := awsutil.RegionFromARN(properties[key]); region != "" {
+			return region
+		}
 	}
 	return firstNonEmptyValue(properties, ProviderRegionProperty)
 }

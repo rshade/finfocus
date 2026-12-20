@@ -207,7 +207,7 @@ func (s *StackExport) GetCustomResourcesWithContext(ctx context.Context) []Stack
 // It merges the resource's inputs over its outputs with [MergeProperties] (inputs take
 // precedence on conflict at any depth, and provider-computed nested fields survive),
 // injects Pulumi-specific metadata (created/modified timestamps as RFC3339 strings, external flag,
-// cloud resource ID, URN), and, if present, copies the merged "arn" property into the Pulumi ARN key.
+// cloud resource ID, URN), and records the resource's own ARN with [StampOwnARN].
 // The given resource's Type becomes the descriptor Type and the resource URN is used as the descriptor ID.
 //
 // The resource parameter is the StackExportResource to convert.
@@ -238,11 +238,7 @@ func MapStateResource(resource StackExportResource) (engine.ResourceDescriptor, 
 		properties[PropertyPulumiCloudID] = resource.ID
 	}
 	properties[PropertyPulumiURN] = resource.URN
-
-	// Extract ARN into namespaced property from merged properties
-	if arn, ok := properties["arn"].(string); ok && arn != "" {
-		properties[PropertyPulumiARN] = arn
-	}
+	properties = StampOwnARN(properties, resource.Outputs, resource.Inputs)
 
 	return engine.ResourceDescriptor{
 		Type:       resource.Type,

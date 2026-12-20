@@ -61,7 +61,9 @@ func TestGolden_ListView_SpotRows(t *testing.T) {
 	var spot, plain int
 	for _, line := range lines {
 		switch {
-		case strings.Contains(line, "batch-worker"), strings.Contains(line, "unscored"):
+		// Resource is 11 runes on a spot list at listGoldenWidth, so
+		// "batch-worker" is shown as "batch-wo...".
+		case strings.Contains(line, "batch-wo"), strings.Contains(line, "unscored"):
 			assert.Contains(t, line, "SPOT")
 			spot++
 		case strings.Contains(line, "cache-node"):

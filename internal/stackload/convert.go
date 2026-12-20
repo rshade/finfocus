@@ -27,12 +27,13 @@ func convertStateResources(
 	result := make([]engine.StateResource, len(resources))
 	for i, r := range resources {
 		createdAt := copyTime(r.Created)
+		merged := ingest.StampOwnARN(ingest.MergeProperties(r.Outputs, r.Inputs), r.Outputs, r.Inputs)
 		result[i] = engine.StateResource{
 			URN:        r.URN,
 			Type:       r.Type,
 			ID:         r.ID,
 			Custom:     r.Custom,
-			Properties: scope.withProviderRegion(ingest.MergeProperties(r.Outputs, r.Inputs), r.URN, r.Type),
+			Properties: scope.withProviderRegion(merged, r.URN, r.Type),
 			CreatedAt:  createdAt,
 			ModifiedAt: copyTime(r.Modified),
 			External:   r.External,

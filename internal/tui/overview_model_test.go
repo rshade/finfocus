@@ -403,12 +403,12 @@ func TestOverviewModel_ResourceColumnWidth(t *testing.T) {
 		{
 			name:     "wide terminal 160",
 			width:    160,
-			expected: 52,
+			expected: 51,
 		},
 		{
 			name:     "very wide terminal keeps preferred minimum and adds extra",
 			width:    220,
-			expected: 112,
+			expected: 111,
 		},
 	}
 
@@ -444,7 +444,7 @@ func TestOverviewModel_TypeColumnWidth(t *testing.T) {
 		{
 			name:     "medium terminal 120",
 			width:    120,
-			expected: 16,
+			expected: 15,
 		},
 		{
 			name:     "wide terminal 160",

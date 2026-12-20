@@ -34,9 +34,9 @@ const (
 	colWidthDelta     = 12
 	colWidthDrift     = 8
 	colWidthRecs      = 9
-	// colWidthWarn fits "drift+2", the longest compact cell for the derived
-	// warnings. A wider column would take the spare Resource width at 120 columns.
-	colWidthWarn = 7
+	// colWidthWarn fits "estimate", the longest single warning name. A wider
+	// column would take more of the spare Resource width at 120 columns.
+	colWidthWarn = 8
 	// fixedOverviewColumnsTotal is the sum of fixed columns excluding Resource and Type.
 	fixedOverviewColumnsTotal = colWidthStatus + colWidthActual +
 		colWidthProjected + colWidthDelta + colWidthDrift + colWidthRecs + colWidthWarn
