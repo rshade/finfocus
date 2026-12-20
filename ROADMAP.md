@@ -21,20 +21,11 @@ listed first under Near-Term Vision; v0.5.18 (features) follows it.*
 
 ## Near-Term Vision (Forecasting & Profiles)
 
-- [ ] **Bug Backlog — v0.5.17 Bug-Fix Run** *(v0.5.17 milestone. The
-      finfocus-spec v0.8.5 bump, #2561, lands on its own; it is
-      labelled `dependencies`, so this roadmap tracks it only here)*
+- [ ] **Bug Backlog — v0.5.17 Bug-Fix Run** *(v0.5.17 milestone)*
   - [ ] Stop `cost actual` reading the billing data lag as a lower run rate
         and showing an even split as daily costs
         ([#2560](https://github.com/rshade/finfocus/issues/2560)) [M]
         *Cross-Repo: the plugins must report the missing signal*
-  - [ ] Support summary prints a bare currency, and same-phase moves read
-        "extended → extended"
-        ([#2559](https://github.com/rshade/finfocus/issues/2559)) [S]
-        *From the v0.5.16 support-lifecycle output (#2387); no milestone yet*
-  - [ ] Decide whether a repriced resource prints a second analyzer cost line
-        when its price did not change
-        ([#2482](https://github.com/rshade/finfocus/issues/2482)) [S]
 - [ ] **Shift-Left Quick Wins** *(filed from the 2026-11-16 brainstorm, ideas
       3 and 7 in Future Vision; #2175 shipped 2026-11-16)*
   - [ ] Compare the cost of two stacks of one project
@@ -215,12 +206,11 @@ listed first under Near-Term Vision; v0.5.18 (features) follows it.*
         *v0.5.20 milestone*
   - [ ] Show and notify on plugin cost events (`CostEventSourceService`)
         ([#2573](https://github.com/rshade/finfocus/issues/2573)) [L]
-        *v0.5.20 milestone. Waits on the v0.8.5 spec bump, #2561*
+        *v0.5.20 milestone*
   - [ ] Run the finfocus-spec conformance suite from
         `finfocus plugin conformance`
         ([#2578](https://github.com/rshade/finfocus/issues/2578)) [M]
-        *v0.5.20 milestone. Waits on the v0.8.5 spec bump, #2561; the runner
-        shipped in v0.8.4*
+        *v0.5.20 milestone*
   - [ ] Show and group cost by owners and virtual tags from ownership-source
         plugins ([#2575](https://github.com/rshade/finfocus/issues/2575)) [L]
         *No milestone: waits on
@@ -302,8 +292,7 @@ listed first under Near-Term Vision; v0.5.18 (features) follows it.*
         *v0.5.18 milestone*
   - [ ] Fill support dates and vulnerability counts from source plugins
         ([#2566](https://github.com/rshade/finfocus/issues/2566)) [M]
-        *v0.5.18 milestone. Waits on the v0.8.5 spec bump, #2561, for
-        `MergeSupportLifecycle`*
+        *v0.5.18 milestone. Merges dates with `MergeSupportLifecycle`*
   - [ ] Show license headroom for bring-your-own-license resources
         ([#2393](https://github.com/rshade/finfocus/issues/2393)) [M]
         *No milestone yet: no plugin supplies license entitlements. Waits on
@@ -501,6 +490,14 @@ listed first under Near-Term Vision; v0.5.18 (features) follows it.*
 
 ### 2026-Q4
 
+- [x] #2590 `overview`: show the bill in Actual MTD and mark estimates.
+      Closed 2026-12-20. [M]
+- [x] #2559 `lifecycle`: name same-phase support windows, drop the bare currency.
+      Closed 2026-12-20. [S]
+- [x] #2482 `analyzer`: no repeated cost line for an unchanged resource.
+      Closed 2026-12-20. [S]
+- [x] #2561 `deps`: bump finfocus-spec to v0.8.5.
+      Closed 2026-12-19. [S]
 - [x] #2547 `overview`: price updated and replaced rows after an on-demand preview.
       Closed 2026-12-19. [M]
 - [x] #2536 `engine`: read a resource's tags in `cost actual --group-by tag:key=value`.
