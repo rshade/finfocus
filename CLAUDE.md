@@ -33,6 +33,18 @@ Kubernetes allocation, all through gRPC plugins. Sibling repos:
 protocol. Plugin domain knowledge stays in the plugin; core and spec get
 generic channels only.
 
+## Reviews
+
+Cursor Bugbot reviews pull requests. `.cursor/config/bugbot.yaml` sets when
+it runs and turns Autofix off. Bugbot reads that file from the pull request's
+base branch, so the settings apply after it is on `main`. `.cursor/BUGBOT.md`
+holds the review rules. They concentrate on rendered output (CLI, JSON, TUI,
+and web) and on the live `finfocus-demo` contract, including the pull request
+comment from finfocus-action. The summary is a comment, so Bugbot leaves the
+pull request body alone. Enabling it still needs the Grok dashboard GitHub
+integration for this repository. Comment `bugbot run` on a pull request to
+run a review by hand.
+
 ## Specs
 
 Specs, plans, and tasks live in `specs/NNN-*/`, produced by **Spec Kit**
