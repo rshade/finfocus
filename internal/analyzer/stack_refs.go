@@ -6,6 +6,7 @@ package analyzer
 import (
 	"context"
 	"maps"
+	"strings"
 
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 
@@ -70,10 +71,11 @@ func refsFromAnalyzerDependencies(in map[string]*pulumirpc.AnalyzerPropertyDepen
 	return out
 }
 
-// repriceReferenced prices each resource again with its ref.* tags, replaces
-// its cached cost, and returns the diagnostics that correct the ones Analyze
-// printed. A resource whose second pricing fails keeps its first cost, and a repriced
-// one keeps the recommendations Analyze merged into the first.
+// repriceReferenced prices each resource again with its ref.* tags and replaces
+// its cached cost. A corrected diagnostic is returned when Analyze cached no
+// cost for that resource, or when the new line's text differs from the one
+// Analyze printed. A failed second pricing keeps the first cost. A repriced
+// cost keeps the recommendations Analyze merged into the first.
 func (s *Server) repriceReferenced(ctx context.Context, resources []referencedResource) []*pulumirpc.AnalyzeDiagnostic {
 	log := logging.FromContext(ctx)
 	var diagnostics []*pulumirpc.AnalyzeDiagnostic
@@ -103,12 +105,38 @@ func (s *Server) repriceReferenced(ctx context.Context, resources []referencedRe
 					Msg("repricing with cross-resource references failed; keeping the first cost")
 				continue
 			}
-			if prior, ok := s.cachedCost(cost.ResourceID); ok {
-				cost.Recommendations = prior.Recommendations
+			if corrected := s.replaceCachedCost(ref.urn, cost); corrected != nil {
+				diagnostics = append(diagnostics, corrected)
 			}
-			s.cacheCost(cost.ResourceID, cost)
-			diagnostics = append(diagnostics, CostToDiagnostic(cost, ref.urn, s.version))
 		}
 	}
 	return diagnostics
+}
+
+// replaceCachedCost caches the repriced cost of urn and returns the diagnostic
+// that corrects the line Analyze printed, or nil when it would repeat that line.
+func (s *Server) replaceCachedCost(urn string, cost engine.CostResult) *pulumirpc.AnalyzeDiagnostic {
+	prior, hasPrior := s.cachedCost(urn)
+	if hasPrior {
+		cost.Recommendations = prior.Recommendations
+	}
+	s.cacheCost(urn, cost)
+	if hasPrior && samePrintedCost(prior, cost, urn, s.version) {
+		return nil
+	}
+	return CostToDiagnostic(cost, urn, s.version)
+}
+
+// samePrintedCost reports whether Analyze and the repriced result would show
+// the same line. It compares CostToDiagnostic text, not individual cost
+// fields, and ignores the engine's " (cached)" adapter suffix. The caller has
+// already copied Analyze's recommendations onto after, which is how Analyze
+// built the first line.
+func samePrintedCost(before, after engine.CostResult, urn, version string) bool {
+	return printedCostLine(before, urn, version) == printedCostLine(after, urn, version)
+}
+
+func printedCostLine(cost engine.CostResult, urn, version string) string {
+	cost.Adapter = strings.TrimSuffix(cost.Adapter, " (cached)")
+	return CostToDiagnostic(cost, urn, version).GetMessage()
 }
