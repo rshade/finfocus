@@ -261,7 +261,7 @@ func newActualCostTable(results []engine.CostResult, height int, trends map[stri
 // NewAggregationTable creates a table for cross-provider aggregations.
 func NewAggregationTable(aggs []engine.CrossProviderAggregation, height int) table.Model {
 	columns := []table.Column{
-		{Title: "Period", Width: 20},    //nolint:mnd // Column width.
+		{Title: "Period", Width: 24},    //nolint:mnd // Column width.
 		{Title: "Providers", Width: 40}, //nolint:mnd // Column width.
 		{Title: "Total", Width: 15},     //nolint:mnd // Column width.
 	}
@@ -346,6 +346,12 @@ func RenderDetailView(resource engine.CostResult, width int) string {
 		}
 	}
 
+	writeDetailLines(&content, [][2]string{
+		{"Billed:        ", display.BilledDisplay},
+		{"Calculated:    ", display.CalculatedDisplay},
+		{"Billed through: ", display.BilledThrough},
+		{"Note:          ", display.CalculatedNote},
+	})
 	if display.DeltaDisplay != "" {
 		content.WriteString(LabelStyle.Render("Delta:         "))
 		content.WriteString(RenderDelta(resource.Delta))
@@ -383,6 +389,18 @@ func RenderDetailView(resource engine.CostResult, width int) string {
 	}
 
 	return BoxStyle.Width(width - borderPadding).Render(content.String())
+}
+
+// writeDetailLines writes each label and value pair that has a value.
+func writeDetailLines(content *strings.Builder, lines [][2]string) {
+	for _, line := range lines {
+		if line[1] == "" {
+			continue
+		}
+		content.WriteString(LabelStyle.Render(line[0]))
+		content.WriteString(ValueStyle.Render(line[1]))
+		content.WriteString("\n")
+	}
 }
 
 // RenderLoading returns the string to display for a loading screen.

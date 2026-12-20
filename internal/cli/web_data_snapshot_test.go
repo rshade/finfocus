@@ -182,7 +182,7 @@ func TestWebSnapshotActualRetainsHistoryEnrichment(t *testing.T) {
 	client := &snapshotHistoryClient{}
 	data.eng = engine.New([]*pluginhost.Client{{Name: "fixture", API: client}}, nil)
 	publishWebTestState(t, data, nil)
-	_, err = data.actualCosts(ctx, "", nil)
+	_, err = data.actualCosts(ctx, "", nil, false)
 	require.NoError(t, err)
 	assert.Contains(t, client.ids, deleted)
 	deployed, err := data.loadResources(ctx)

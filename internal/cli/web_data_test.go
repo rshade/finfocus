@@ -303,7 +303,7 @@ func TestWebActualSharedEnginePipelineParity(t *testing.T) {
 	require.NoError(t, err)
 	for _, group := range []string{"", "resource", "type", "provider", "date", "daily", "monthly"} {
 		// Each request traverses the engine's own grouping path, never adapter grouping.
-		got, fetchErr := data.actualCosts(ctx, group, map[string]string{"env": "prod"})
+		got, fetchErr := data.actualCosts(ctx, group, map[string]string{"env": "prod"}, false)
 		require.NoError(t, fetchErr)
 		require.Len(t, got.Results, 1, "the tag filter keeps the resource tagged env=prod")
 		request := buildActualCostRequest(costActualParams{groupBy: group}, resources, dates.Start, dates.End)
@@ -368,12 +368,12 @@ func TestWebRequestGateCancellationAndLoadFailures(t *testing.T) {
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err = data.actualCosts(ctx, "", nil)
+	_, err = data.actualCosts(ctx, "", nil, false)
 	require.ErrorIs(t, err, context.Canceled)
 	_, err = data.recommendations(ctx, false)
 	require.ErrorIs(t, err, context.Canceled)
 	release()
-	_, err = data.actualCosts(context.Background(), "", nil)
+	_, err = data.actualCosts(context.Background(), "", nil, false)
 	require.Error(t, err)
 	_, err = data.recommendations(context.Background(), true)
 	require.Error(t, err)
@@ -479,13 +479,13 @@ func TestWebDomainPipelinesRejectInvalidFilters(t *testing.T) {
 	)
 	data.eng = engine.New(nil, nil)
 	publishWebTestState(t, data, []ingest.StackExportResource{{URN: "r", Type: "aws:ec2/instance:Instance"}})
-	_, err := data.actualCosts(ctx, "", nil)
+	_, err := data.actualCosts(ctx, "", nil, false)
 	require.Error(t, err)
 	_, err = data.recommendations(ctx, false)
 	require.Error(t, err)
 	data.params.filter = nil
 	data.snapshot = nil
-	_, err = data.actualCosts(ctx, "", nil)
+	_, err = data.actualCosts(ctx, "", nil, false)
 	require.Error(t, err)
 }
 

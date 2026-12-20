@@ -360,6 +360,18 @@ func renderDetailActualCost(content *strings.Builder, row engine.OverviewRowResu
 	content.WriteString(LabelStyle.Render("  Total: "))
 	content.WriteString(ValueStyle.Render(engine.FormatOverviewCurrency(row.ActualCost.MTDCost)))
 	content.WriteString("\n")
+	if row.ActualCost.CalculatedCost != 0 {
+		content.WriteString(LabelStyle.Render("  Billed: "))
+		content.WriteString(ValueStyle.Render(engine.FormatOverviewCurrency(row.ActualCost.BilledCost)))
+		content.WriteString("\n")
+		content.WriteString(LabelStyle.Render("  Calculated: "))
+		content.WriteString(ValueStyle.Render(engine.FormatOverviewCurrency(row.ActualCost.CalculatedCost)))
+		content.WriteString("\n")
+		content.WriteString(LabelStyle.Render("  Billed through: "))
+		content.WriteString(ValueStyle.Render(row.ActualCost.BilledThrough))
+		content.WriteString("\n")
+		writeDetailBasisNote(content, engine.CalculatedActualNote(row.ActualCost.BilledThrough))
+	}
 	renderBreakdown(content, row.ActualCost.Breakdown)
 	content.WriteString("\n")
 }

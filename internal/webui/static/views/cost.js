@@ -17,11 +17,15 @@ export function mount(container, { api, stream }) {
   const sort = el('select', { id: 'cost-sort' });
   for (const [value, text] of [['cost', 'Cost'], ['name', 'Name'], ['type', 'Type'], ['delta', 'Delta']]) sort.append(el('option', { value, text }));
   sort.value = 'cost';
+  const basis = el('select', { id: 'cost-basis' });
+  for (const [value, text] of [['', 'Calculated'], ['billed', 'Billed']]) basis.append(el('option', { value, text }));
   const form = el('form', { class: 'toolbar' },
     el('label', { class: 'filter-label', for: 'cost-filter' }, 'Filter', filter),
     el('label', { class: 'filter-label', for: 'cost-group' }, 'Group by', group),
     el('label', { class: 'filter-label', for: 'cost-tag' }, 'Tag filter', tag),
-    el('label', { class: 'filter-label', for: 'cost-sort' }, 'Sort by', sort), el('button', { type: 'submit', text: 'Apply' }));
+    el('label', { class: 'filter-label', for: 'cost-sort' }, 'Sort by', sort),
+    el('label', { class: 'filter-label', for: 'cost-basis' }, 'Basis', basis),
+    el('button', { type: 'submit', text: 'Apply' }));
   const body = el('tbody');
   const table = el('table', { class: 'overview-table' }, el('caption', { text: 'Actual cost results' }),
     el('thead', {}, el('tr', {}, ...['Resource / Period', 'Type / Providers', 'Actual Cost', 'Trend'].map(text => el('th', { scope: 'col', text })))), body);
@@ -53,13 +57,13 @@ export function mount(container, { api, stream }) {
     launcher = button; launcherID = row.id; launcherType = row.type; detailAbort?.abort(); detailAbort = new AbortController();
     const current = ++detailVersion;
     detailContent.replaceChildren(el('p', { role: 'status', text: 'Loading details…' })); dialog.showModal();
-    const path = `/api/cost/actual/resource?id=${encodeURIComponent(row.id)}&type=${encodeURIComponent(row.type)}&groupBy=${encodeURIComponent(context.groupBy)}&tag=${encodeURIComponent(context.tag)}&filter=${encodeURIComponent(context.filter)}`;
+    const path = `/api/cost/actual/resource?id=${encodeURIComponent(row.id)}&type=${encodeURIComponent(row.type)}&groupBy=${encodeURIComponent(context.groupBy)}&tag=${encodeURIComponent(context.tag)}&filter=${encodeURIComponent(context.filter)}&basis=${encodeURIComponent(context.basis)}`;
     try {
       const detail = await api.get(path, { signal: detailAbort.signal });
       if (!alive || current !== detailVersion || !dialog.open) return;
       detailContent.replaceChildren(el('p', { text: detail.result?.resourceId }));
       const fields = el('dl');
-      for (const [name, value] of [['Type', detail.result?.resourceType], ['Provider', detail.provider], ['Total Cost', detail.costDisplay], ['Period', detail.periodDisplay], ['Monthly Cost', detail.monthlyDisplay], ['Hourly Cost', detail.hourlyDisplay], ['Delta', detail.deltaDisplay]]) {
+      for (const [name, value] of [['Type', detail.result?.resourceType], ['Provider', detail.provider], ['Total Cost', detail.costDisplay], ['Billed', detail.billedDisplay], ['Calculated', detail.calculatedDisplay], ['Billed through', detail.billedThrough], ['Period', detail.periodDisplay], ['Monthly Cost', detail.monthlyDisplay], ['Hourly Cost', detail.hourlyDisplay], ['Delta', detail.deltaDisplay], ['Calculated note', detail.calculatedNote]]) {
         if (value) fields.append(el('dt', { text: `${name}: ` }), el('dd', { text: value }));
       }
       detailContent.append(fields);
@@ -96,6 +100,7 @@ export function mount(container, { api, stream }) {
       if (display.carbonEquivalency) summary.append(el('p', { text: display.carbonEquivalency }));
     }
     if (result.carbonDisplay) summary.append(el('p', { text: `Carbon: ${result.carbonDisplay}` }));
+    for (const line of result.warnings ?? []) summary.append(el('p', { class: 'totals-note', text: line }));
     body.replaceChildren();
     if (result.errors?.length) { error.textContent = 'Some plugin data is unavailable. Available results are shown.'; error.hidden = false; }
     for (const row of result.rows ?? []) {
@@ -131,7 +136,7 @@ export function mount(container, { api, stream }) {
 
   async function query() {
     updateSortControls();
-    const context = Object.freeze({ filter: filter.value, sort: sort.value, groupBy: group.value, tag: tag.value, page });
+    const context = Object.freeze({ filter: filter.value, sort: sort.value, groupBy: group.value, tag: tag.value, basis: basis.value, page });
     queryAbort?.abort(); queryAbort = new AbortController(); const current = ++version;
     error.hidden = true; status.textContent = 'Loading actual costs…'; table.setAttribute('aria-busy', 'true');
     try {
@@ -146,7 +151,7 @@ export function mount(container, { api, stream }) {
   }
   function reset() { page = 1; if (dialog.open) dialog.close(); query(); }
   form.addEventListener('submit', event => { event.preventDefault(); reset(); });
-  for (const input of [group, sort, tag, filter]) input.addEventListener('change', reset);
+  for (const input of [group, sort, tag, filter, basis]) input.addEventListener('change', reset);
   previous.addEventListener('click', () => { page -= 1; query(); }); next.addEventListener('click', () => { page += 1; query(); });
   function refresh() { query(); history.retry(); }
   const unsubs = [stream.on('ready', refresh), stream.on('snapshot', snapshot => { if (snapshot.ready) refresh(); })];

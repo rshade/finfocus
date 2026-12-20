@@ -20,7 +20,9 @@ const (
 
 // addProjectedBasisFlag declares --basis on a command whose projected amounts
 // follow the basis choice. It is a local flag: a command without it, such as
-// cost anomalies or cost actual, always projects list price.
+// cost anomalies, always projects list price. cost actual declares the same
+// flag itself and does not call resolveProjectedBasis: there, list means the
+// calculated actual total, and cost.projected.basis does not apply.
 func addProjectedBasisFlag(cmd *cobra.Command) {
 	cmd.Flags().String(projectedBasisFlag, "", projectedBasisFlagHelp)
 }

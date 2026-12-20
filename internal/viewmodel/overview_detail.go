@@ -78,6 +78,14 @@ type OverviewDetailDisplay struct {
 	// Unpriced lists why the resource has no projected price, one line per
 	// plugin that declined it.
 	Unpriced []string `json:"unpriced,omitempty"`
+	// BilledCostDisplay, CalculatedCostDisplay, BilledThrough, and
+	// CalculatedNote describe an actual cost that continues past the settled
+	// bill. They are empty when nothing was calculated. The browser prints
+	// them as written.
+	BilledCostDisplay     string `json:"billedCostDisplay,omitempty"`
+	CalculatedCostDisplay string `json:"calculatedCostDisplay,omitempty"`
+	BilledThrough         string `json:"billedThrough,omitempty"`
+	CalculatedNote        string `json:"calculatedNote,omitempty"`
 }
 
 // BuildOverviewDetailDisplay shares overview detail currency, impact and drift conventions.
@@ -91,6 +99,12 @@ func BuildOverviewDetailDisplay(
 	display.DeclaredAt, display.DeclaredAtNote = DeclaredAtDisplay(row.Location, locationsResolved)
 	if row.ActualCost != nil {
 		display.ActualBreakdown = BreakdownDisplay(row.ActualCost.Breakdown, false)
+		if row.ActualCost.CalculatedCost != 0 {
+			display.BilledCostDisplay = engine.FormatOverviewCurrency(row.ActualCost.BilledCost)
+			display.CalculatedCostDisplay = engine.FormatOverviewCurrency(row.ActualCost.CalculatedCost)
+			display.BilledThrough = row.ActualCost.BilledThrough
+			display.CalculatedNote = engine.CalculatedActualNote(row.ActualCost.BilledThrough)
+		}
 	}
 	display.Unpriced = row.Source.UnpricedLines(false)
 	if row.ProjectedCost != nil {

@@ -1005,6 +1005,24 @@ Actual cost:
   plugin status message only). `deriveWarnings` adds `WarnEstimate` from that
   flag, so a later preview keeps it. A refusal with no cost result is not a
   row error.
+- A calculated actual (#2560, `applyActualSettlement`) is a posted bill plus
+  that rate past the settled cutoff: the last UTC midnight at least 48 hours
+  before now (`billingSettledDelay`). It is not a state estimate.
+  `WarnCalculated` is `calc` (fits the 8-wide Warn column, including `calc+1`),
+  stored from `ActualCost.CalculatedCost > 0`, and `deriveWarnings` lists it
+  after `new` and before `estimate`. `hourly` and `monthly` come from the
+  billed span (`HoursPerMonth` 730, a day is 24 h). A window that ends
+  by the cutoff is unchanged; past it the cache adds `settled_cutoff` and
+  `actual_basis` (`settlementChangesResult`), and `/actual-v6` stays. A
+  resource whose time in the window is all after the cutoff takes the state
+  estimate before any plugin (`estimatesUnsettled`). `BilledOnly` skips state
+  estimates. `ExactWindow` (history, billed rates, clusters) ignores the
+  cutoff. `billedThrough` is the last billed UTC day, the day before the
+  cutoff. `pulumi:lastSeen` is when a resource that left the stack was last
+  observed, not when it was deleted: it stops the calculated tail and never
+  shortens the plugin query. The Web Cost basis treats `""`, `calculated`, and `list` as
+  calculated and `billed` as billed-only; anything else is 400.
+  `internal/webui` does not import `cli`.
 - The request start is clamped to the resource's creation time inside the
   window (`actualRequestStart`, `resourceActualStart`); the result keeps the
   requested window. Imported rows (`External`) are not clamped. A resource
@@ -1118,8 +1136,10 @@ Diff, forecast, and history:
   (`collapseReplacements`).
 - Billed basis (`specs/2282-billed-projection/`, `contracts/projected-basis.md`):
   opt-in through `--basis billed` or `cost.projected.basis`, read only by a
-  command that declares `--basis` (`resolveProjectedBasis`); any other
-  command, including `cost anomalies`, is list whatever the config says.
+  command that calls `resolveProjectedBasis`. `cost actual` declares
+  `--basis` and does not call it: an absent flag or `list` keeps the
+  calculated actual total, and `cost.projected.basis` does not apply. Any
+  other command, including `cost anomalies`, is list whatever the config says.
   Selection runs in `GetProjectedCostDiff` (`applyDiffBasis`) and in Overview
   enrichment (`applyOverviewBasis`), never in `GetProjectedCost`: basis
   fields go on copies, so the projected cache, estimates, history, and the
@@ -1151,7 +1171,8 @@ Diff, forecast, and history:
   (`Source.StateData`) and `DeployedDescriptors()`; history receives
   `PriceResource`s through `CollectOptions.Decode` and owns no merge rule
   (#2339). Stored checkpoints are never repriced. `collect-daily` stores only
-  timestamped plugin buckets (`specs/1924-daily-actuals/`).
+  timestamped plugin buckets (`specs/1924-daily-actuals/`). Its request sets
+  `ExactWindow`, so a calculated tail is never stored as billed.
   `FINFOCUS_HISTORY_ENABLED=false` disables only the resource-observation
   store. `pulumi stack history` is read in pages of 100 until a page adds
   nothing new.

@@ -190,6 +190,12 @@ type ActualCostData struct {
 	// shorter than the display window (a resource created mid-window). Zero
 	// means MTDCost covers the whole window.
 	BilledDays float64 `json:"-"`
+	// BilledCost is the posted part of MTDCost. CalculatedCost is the rate of
+	// that part applied after BilledThrough. All three stay empty when the
+	// window did not run past the settled cutoff.
+	BilledCost     float64 `json:"billedCost,omitempty"`
+	CalculatedCost float64 `json:"calculatedCost,omitempty"`
+	BilledThrough  string  `json:"billedThrough,omitempty"`
 }
 
 // Validate checks that the ActualCostData fields are consistent.
@@ -320,6 +326,10 @@ const (
 	WarnDrift OverviewWarning = "drift"
 	// WarnEstimate means the actual cost is a state estimate, not a bill.
 	WarnEstimate OverviewWarning = "estimate"
+	// WarnCalculated means part of the actual cost is the billed rate applied
+	// after the settled cutoff. It is not a state estimate. The name is short
+	// so the TUI cell "calc+1" fits the Warn column.
+	WarnCalculated OverviewWarning = "calc"
 	// WarnStale is reserved for cached data older than its TTL.
 	WarnStale OverviewWarning = "stale"
 	// WarnError means a cost fetch for this resource failed.
@@ -391,7 +401,8 @@ type OverviewRow struct {
 	// when no plugin priced the row. Read it through ListProjectedCost.
 	listProjected *ProjectedCostData
 	// Warnings lists overview conditions in derivation order: drift, error, new,
-	// estimate. stale is not derived yet.
+	// calc, estimate. stale is not derived yet. calc comes before estimate so
+	// a calculated bill is not labeled as a state estimate.
 	Warnings      []OverviewWarning `json:"warnings,omitempty"`
 	PropertyDiffs []PropertyDiff    `json:"propertyDiffs,omitempty"`
 	// ComputedDelta is the per-row cost delta populated by PopulateComputedDeltas

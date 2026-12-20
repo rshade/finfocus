@@ -149,10 +149,12 @@ func TestActualCostAndErrorsUsesBatchCost(t *testing.T) {
 		assert.Equal(t, "cloud-billing", r.Adapter)
 		assert.InDelta(t, costFromID(t, r.ResourceID), r.TotalCost, 1e-9)
 		assert.True(t, from.Equal(r.StartDate), "every row keeps the requested window")
-		require.Len(t, r.DailyCosts, 29)
+		assert.Empty(t, r.DailyCosts, "a window total with no plugin days is not an even split")
 	}
-	created := result.Results[4].DailyCosts
-	assert.Zero(t, sum(created[:16]), "no spend before the creation day")
+	created := result.Results[4]
+	span := to.Sub(createdMidWindow).Hours()
+	assert.InDelta(t, costFromID(t, created.ResourceID)/span, created.Hourly, 1e-12,
+		"the rate starts at creation, not the window start")
 }
 
 func TestActualCostAndErrorsBatchItemErrorsBecomeErrorDetails(t *testing.T) {
@@ -523,9 +525,11 @@ func TestActualCostAndErrorsBatchKeepsCreationDayOffHourWindow(t *testing.T) {
 	require.Len(t, rec.batches, 1)
 	require.Len(t, result.Results, 1)
 
-	daily := result.Results[0].DailyCosts
-	assert.Zero(t, sum(daily[:16]), "no spend before the creation day, counted from the window start")
-	assert.Positive(t, daily[16])
+	got := result.Results[0]
+	assert.Empty(t, got.DailyCosts, "a window total with no plugin days is not an even split")
+	assert.True(t, from.Equal(got.StartDate), "the display window still starts at the request")
+	span := to.Sub(created).Hours()
+	assert.InDelta(t, 1/span, got.Hourly, 1e-12, "the rate starts at creation, not the window start")
 }
 
 func TestActualCostWithOptionsKeepsABatchValidationPlaceholder(t *testing.T) {

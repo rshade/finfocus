@@ -775,8 +775,8 @@ func mapProtoCostResultToEngine(
 
 // mapProtoActualCostResultToEngine converts a proto ActualCostResult to an engine CostResult
 // for the actual cost path. When a non-zero request time window ([from, to]) is provided,
-// the rate fields (Monthly, Hourly, DailyCosts), Notes, StartDate, EndDate, and CostPeriod
-// are derived with the same logic as the per-resource path (getActualCostFromPlugin).
+// the rate fields, notes, and dates come from applyActualSettlement, the same finisher as
+// the per-resource path. One observation stamped on a longer window is not a daily series.
 func mapProtoActualCostResultToEngine(
 	resource ResourceDescriptor,
 	pluginName string,
@@ -797,15 +797,10 @@ func mapProtoActualCostResultToEngine(
 	engineResult.ExpiresAt = result.ExpiresAt
 	engineResult.DailyObservations = observationsFromProto(result.Observations)
 
+	// The batch window is the plugin window. priceActualBatch applies the
+	// requested window, including a calculated tail, on top of this.
 	if !from.IsZero() && !to.IsZero() {
-		monthly, hourly, dailyCosts, notes := deriveActualCostWindow(result.TotalCost, from, to)
-		engineResult.Monthly = monthly
-		engineResult.Hourly = hourly
-		engineResult.DailyCosts = dailyCosts
-		engineResult.Notes = notes
-		engineResult.StartDate = from
-		engineResult.EndDate = to
-		engineResult.CostPeriod = FormatPeriod(from, to)
+		applyActualSettlement(engineResult, resource, ActualCostRequest{From: from, To: to}, from, to)
 	}
 
 	for k, v := range result.Sustainability {

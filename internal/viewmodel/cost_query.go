@@ -45,8 +45,11 @@ type ActualCostPage struct {
 	TotalDisplay   string                            `json:"totalDisplay"`
 	Trends         map[string]string                 `json:"trends"         datakey:"true"`
 	TotalTrend     string                            `json:"totalTrend"`
-	Page           int                               `json:"page"`
-	TotalPages     int                               `json:"totalPages"`
+	// Warnings name dates whose cost continues past the settled bill. The
+	// browser prints them as written.
+	Warnings   []string `json:"warnings,omitempty"`
+	Page       int      `json:"page"`
+	TotalPages int      `json:"totalPages"`
 }
 
 // PageBounds resolves a one-based page and slice bounds, including empty results.
@@ -108,6 +111,7 @@ func BuildActualCostPage(
 		page.CarbonDisplay = fmt.Sprintf("%.2f %s", page.Carbon.Value, page.Carbon.Unit)
 	}
 	page.TotalDisplay = FormatMoney(engine.SumActualCosts(filtered), page.Summary.Currency)
+	page.Warnings = engine.ActualCostWarnings(filtered)
 	if len(filtered) == 0 {
 		page.Page, page.TotalPages = 1, 1
 		if group.IsTimeBasedGrouping() {
@@ -188,6 +192,10 @@ type ActualCostDetail struct {
 	HourlyDisplay         string                                 `json:"hourlyDisplay"`
 	DeltaDisplay          string                                 `json:"deltaDisplay"`
 	NotesDisplay          string                                 `json:"notesDisplay"`
+	BilledDisplay         string                                 `json:"billedDisplay,omitempty"`
+	CalculatedDisplay     string                                 `json:"calculatedDisplay,omitempty"`
+	BilledThrough         string                                 `json:"billedThrough,omitempty"`
+	CalculatedNote        string                                 `json:"calculatedNote,omitempty"`
 	SustainabilityDisplay []DisplayField                         `json:"sustainabilityDisplay"`
 	Result                engine.CostResult                      `json:"result"`
 	CostDisplay           string                                 `json:"costDisplay"`
@@ -218,6 +226,14 @@ func BuildActualCostDetail(cost engine.CostResult) ActualCostDetail {
 	detail.NotesDisplay = cost.Notes
 	if cost.Error != nil {
 		detail.NotesDisplay = cost.Error.Message
+	}
+	if cost.BilledThrough != "" {
+		detail.BilledThrough = cost.BilledThrough
+		detail.BilledDisplay = FormatMoney(cost.BilledCost, cost.Currency)
+	}
+	if cost.CalculatedCost != 0 {
+		detail.CalculatedDisplay = FormatMoney(cost.CalculatedCost, cost.Currency)
+		detail.CalculatedNote = engine.CalculatedActualNote(cost.BilledThrough)
 	}
 	detail.Breakdown = BreakdownDisplay(cost.Breakdown, true)
 	detail.SustainabilityDisplay = SustainabilityDisplay(cost.Sustainability)

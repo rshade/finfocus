@@ -94,10 +94,11 @@ func (e *Engine) actualFromPlugin(
 	ctx context.Context,
 	client *pluginhost.Client,
 	resource ResourceDescriptor,
-	from, to time.Time,
+	request ActualCostRequest,
 	perAttempt time.Duration,
 ) (*CostResult, error) {
-	billedFrom, existed := resourceActualStart(resource, from, to)
+	pluginTo := actualQueryEnd(request, resource)
+	billedFrom, existed := resourceActualStart(resource, request.From, pluginTo)
 	if !existed {
 		return &CostResult{
 			ResourceType: resource.Type,
@@ -105,30 +106,16 @@ func (e *Engine) actualFromPlugin(
 			Adapter:      client.Name,
 			Currency:     defaultCurrency,
 			Notes:        noteCreatedAfterWindow,
-			StartDate:    from,
-			EndDate:      to,
-			CostPeriod:   FormatPeriod(from, to),
+			StartDate:    request.From,
+			EndDate:      request.To,
+			CostPeriod:   FormatPeriod(request.From, request.To),
 		}, nil
 	}
 	result, err := retryRateLimited(ctx, perAttempt, func(attemptCtx context.Context) (*CostResult, error) {
-		return e.getActualCostFromPlugin(attemptCtx, client, resource, billedFrom, to)
+		return e.getActualCostFromPlugin(attemptCtx, client, resource, billedFrom, pluginTo)
 	})
-	keepRequestedWindow(result, from, billedFrom, to)
+	applyActualSettlement(result, resource, request, billedFrom, pluginTo)
 	return result, err
-}
-
-// keepRequestedWindow gives a result billed from billedFrom the requested
-// window, so rows and groups share one period even when a resource was billed
-// from its creation time. The daily series is rebuilt over that window so its
-// indices still start at from. DailyObservations stay the plugin buckets; this
-// does not fill gaps with zero.
-func keepRequestedWindow(result *CostResult, from, billedFrom, to time.Time) {
-	if result == nil || billedFrom.Equal(from) {
-		return
-	}
-	result.StartDate = from
-	result.CostPeriod = FormatPeriod(from, to)
-	result.DailyCosts = windowDailyCosts(result.TotalCost, from, billedFrom, to)
 }
 
 // isRateLimited reports whether err is a gRPC ResourceExhausted status.

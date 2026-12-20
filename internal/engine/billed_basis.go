@@ -167,6 +167,8 @@ func lookupBilledRate(
 		To:                      today,
 		SkipStateEstimate:       true,
 		RetainDailyObservations: true,
+		// The bill is the plugin window. A calculated tail must not become a rate.
+		ExactWindow: true,
 	})
 	if err != nil {
 		return nil, billedLookupError(resource, err, now)

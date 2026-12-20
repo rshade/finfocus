@@ -113,18 +113,18 @@ func TestActualCostStartsAtCreationTime(t *testing.T) {
 
 	assert.True(t, createdMidWindow.Equal(rec.starts["i-new"]), "got %s", rec.starts["i-new"])
 	assert.True(t, actualWindowStart.Equal(rec.starts["i-old"]), "got %s", rec.starts["i-old"])
-	for _, r := range result.Results {
-		assert.True(t, actualWindowStart.Equal(r.StartDate), "the display window is unchanged")
-		require.Len(t, r.DailyCosts, 29, "the daily series covers the whole window")
-		assert.InDelta(t, 1.0, sum(r.DailyCosts), 1e-9)
-	}
 	byID := map[string]CostResult{}
 	for _, r := range result.Results {
+		assert.True(t, actualWindowStart.Equal(r.StartDate), "the display window is unchanged")
+		// The plugin sent a window total and no days, so there is no series to
+		// show zeros before creation. The rate is that total over the billed span.
+		assert.Empty(t, r.DailyCosts)
 		byID[r.ResourceID] = r
 	}
-	created := byID["i-new"].DailyCosts
-	assert.Zero(t, sum(created[:16]), "no spend before the Oct 17 creation day")
-	assert.InDelta(t, 1.0/13, created[16], 1e-9, "spend starts on the creation day")
+	newSpan := actualWindowEnd.Sub(createdMidWindow).Hours()
+	oldSpan := actualWindowEnd.Sub(actualWindowStart).Hours()
+	assert.InDelta(t, 1/newSpan, byID["i-new"].Hourly, 1e-12, "the rate starts at creation")
+	assert.InDelta(t, 1/oldSpan, byID["i-old"].Hourly, 1e-12)
 }
 
 func TestBatchActualCostGroupsResourcesByStart(t *testing.T) {

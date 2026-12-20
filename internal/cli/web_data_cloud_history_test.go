@@ -120,7 +120,7 @@ func TestWebActualUsesPreloadedCloudHistoryWithoutRequests(t *testing.T) {
 			data.eng = engine.New([]*pluginhost.Client{{Name: "aws", API: client}}, nil).WithJobs(1)
 			data.history = store
 			publishWebTestState(t, data, nil)
-			result, costErr := data.actualCosts(context.Background(), "", nil)
+			result, costErr := data.actualCosts(context.Background(), "", nil, false)
 			duration := time.Since(start)
 			require.NoError(t, costErr)
 			require.NotNil(t, result)

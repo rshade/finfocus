@@ -25,6 +25,11 @@ timestamp, and --stack can be used to target a specific stack.
 When using --pulumi-state, costs are estimated based on resource runtime calculated
 from the Created timestamp. The --from date is auto-detected from the earliest
 timestamp if not provided.
+
+A bill can take up to 48 hours to post. Cost after the last UTC midnight at
+least 48 hours before now is calculated from the billed rate, and a warning
+names the last billed day. Use --basis billed for posted cost only. The
+cost.projected.basis setting doesn't apply to this command.
 ```
 
 ```text
@@ -72,6 +77,7 @@ finfocus cost actual [flags]
 
 ```text
       --adapter string                     Use only the specified adapter plugin
+      --basis string                       Cost basis: list (default) or billed
       --color[=true|false]                 Force colored output when stdout is not a terminal
       --estimate-confidence[=true|false]   Show confidence level for cost estimates
       --fallback-estimate[=true|false]     Include $0 placeholder results for resources with no plugin cost data

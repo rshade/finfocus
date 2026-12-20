@@ -342,7 +342,7 @@ func TestReadOnlyAPIFailureContracts(t *testing.T) {
 		{name: "actual detail not ready", method: "GET", path: "/api/cost/actual/resource?id=x", want: 503},
 		{name: "rec detail not ready", method: "GET", path: "/api/recommendations/item?id=x", want: 503},
 	}
-	failActual := func(context.Context, string, map[string]string) (*engine.CostResultWithErrors, error) {
+	failActual := func(context.Context, string, map[string]string, bool) (*engine.CostResultWithErrors, error) {
 		return nil, errors.New("password=private-source-error")
 	}
 	failRecs := func(context.Context, bool) (*engine.RecommendationsResult, error) {
