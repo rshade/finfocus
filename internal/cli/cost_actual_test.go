@@ -120,12 +120,10 @@ func TestCostActualCmdFlags(t *testing.T) {
 	assert.NotNil(t, toFlag)
 	assert.Equal(t, "string", toFlag.Value.Type())
 	assert.Contains(t, toFlag.Usage, "defaults to now")
-	assert.Contains(t, toFlag.Usage, "48 hours")
 
 	basisFlag := cmd.Flags().Lookup("basis")
 	assert.NotNil(t, basisFlag)
 	assert.Contains(t, basisFlag.Usage, "billed")
-	assert.Contains(t, basisFlag.Usage, "cost.projected.basis does not apply")
 
 	adapterFlag := cmd.Flags().Lookup("adapter")
 	assert.NotNil(t, adapterFlag)
@@ -162,7 +160,8 @@ func TestCostActualCmdHelp(t *testing.T) {
 	assert.Contains(t, output, "--group-by")
 	assert.Contains(t, output, "defaults to now")
 	assert.Contains(t, output, "48 hours")
-	assert.Contains(t, output, "--basis")
+	assert.Contains(t, output, "--basis billed")
+	assert.Contains(t, output, "cost.projected.basis setting doesn't apply")
 }
 
 func TestCostActualCmdExamples(t *testing.T) {

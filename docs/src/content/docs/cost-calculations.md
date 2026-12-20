@@ -242,14 +242,15 @@ Resources from Pulumi plans are matched to cost data using:
 #### By Time Period
 
 A plugin that returns one cost per UTC day fills `dailyCosts` with those
-amounts. `dailyCostEstimated` is false for a billed day and true for a day after
-`billedThrough`, the last billed UTC day. A plugin that returns one total for the whole
-window does not produce `dailyCosts`. The row then carries `dayRate`, the
-posted hourly rate over 24 hours. `--group-by daily` and `--group-by monthly`
-use that same series. With no daily series they show one period labeled with the whole range.
+amounts. `dailyCostEstimated` is false for a billed day. It is true for a day after
+`billedThrough`, the last billed UTC day, and for a day the plugin estimated.
+A plugin that returns one total for the whole window doesn't produce
+`dailyCosts`. The row has `dayRate` instead, the posted hourly rate over 24
+hours. `--group-by daily` and `--group-by monthly` use that same series. With
+no daily series they show one period labeled with the whole range.
 
 The figures below are a t3.micro whose bill through 2026-12-14 is $2.7456.
-The hours after that midnight are calculated at the posted rate. `hourly`
+The hours after that day are calculated at the posted rate. `hourly`
 and `monthly` come from the posted part, not from the calculated total.
 
 ```json

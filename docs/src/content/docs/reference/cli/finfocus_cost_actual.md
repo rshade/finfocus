@@ -25,6 +25,11 @@ timestamp, and --stack can be used to target a specific stack.
 When using --pulumi-state, costs are estimated based on resource runtime calculated
 from the Created timestamp. The --from date is auto-detected from the earliest
 timestamp if not provided.
+
+A bill can take up to 48 hours to post. Cost after the last UTC midnight at
+least 48 hours before now is calculated from the billed rate, and a warning
+names the last billed day. Use --basis billed for posted cost only. The
+cost.projected.basis setting doesn't apply to this command.
 ```
 
 ```text
@@ -72,7 +77,7 @@ finfocus cost actual [flags]
 
 ```text
       --adapter string                     Use only the specified adapter plugin
-      --basis string                       Actual basis: list (default) adds a calculated amount after the last settled bill; billed returns only the posted part. cost.projected.basis does not apply
+      --basis string                       Cost basis: list (default) or billed
       --color[=true|false]                 Force colored output when stdout is not a terminal
       --estimate-confidence[=true|false]   Show confidence level for cost estimates
       --fallback-estimate[=true|false]     Include $0 placeholder results for resources with no plugin cost data
@@ -90,7 +95,7 @@ finfocus cost actual [flags]
       --show-breakdown[=true|false]        Show per-component cost sub-rows in table output
       --show-confidence[=true|false]       Add a confidence column to table output
       --terraform-state string             Path to a Terraform state file (mutually exclusive with --pulumi-json/--pulumi-state)
-      --to string                          End date (YYYY-MM-DD or RFC3339) (defaults to now). Cost after the last UTC midnight at least 48 hours before now is calculated from the billed rate
+      --to string                          End date (YYYY-MM-DD or RFC3339) (defaults to now)
       --verbose[=true|false]               Print Cloud history import counters to stderr
 ```
 

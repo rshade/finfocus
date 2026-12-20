@@ -60,8 +60,24 @@ func defaultToNow(s string) string {
 
 // actualBasisHelp is the --basis usage on cost actual. It is not the projected
 // basis help: list here keeps the calculated actual total.
-const actualBasisHelp = "Actual basis: list (default) adds a calculated amount after the last settled bill; " +
-	"billed returns only the posted part. cost.projected.basis does not apply"
+const actualBasisHelp = "Cost basis: list (default) or billed"
+
+const costActualLong = `Fetch actual historical costs for resources from cloud provider billing APIs,
+or estimate costs from Pulumi state file timestamps.
+
+When --pulumi-json and --pulumi-state are both omitted, finfocus automatically
+detects the Pulumi project in the current directory and runs 'pulumi stack export'
+to generate the input. The --from date is auto-detected from the earliest Created
+timestamp, and --stack can be used to target a specific stack.
+
+When using --pulumi-state, costs are estimated based on resource runtime calculated
+from the Created timestamp. The --from date is auto-detected from the earliest
+timestamp if not provided.
+
+A bill can take up to 48 hours to post. Cost after the last UTC midnight at
+least 48 hours before now is calculated from the billed rate, and a warning
+names the last billed day. Use --basis billed for posted cost only. The
+cost.projected.basis setting doesn't apply to this command.`
 
 // NewCostActualCmd creates the "actual" subcommand for fetching actual historical costs.
 //
@@ -81,17 +97,7 @@ func NewCostActualCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "actual",
 		Short: "Fetch actual historical costs",
-		Long: `Fetch actual historical costs for resources from cloud provider billing APIs,
-or estimate costs from Pulumi state file timestamps.
-
-When --pulumi-json and --pulumi-state are both omitted, finfocus automatically
-detects the Pulumi project in the current directory and runs 'pulumi stack export'
-to generate the input. The --from date is auto-detected from the earliest Created
-timestamp, and --stack can be used to target a specific stack.
-
-When using --pulumi-state, costs are estimated based on resource runtime calculated
-from the Created timestamp. The --from date is auto-detected from the earliest
-timestamp if not provided.`,
+		Long:  costActualLong,
 		Example: `  # Auto-detect from Pulumi project (dates auto-detected from state)
   finfocus cost actual
 
@@ -141,8 +147,7 @@ timestamp if not provided.`,
 		&params.fromStr, "from", "", "Start date (YYYY-MM-DD or RFC3339, auto-detected with --pulumi-state)",
 	)
 	cmd.Flags().StringVar(&params.toStr, "to", "",
-		"End date (YYYY-MM-DD or RFC3339) (defaults to now). "+
-			"Cost after the last UTC midnight at least 48 hours before now is calculated from the billed rate")
+		"End date (YYYY-MM-DD or RFC3339) (defaults to now)")
 	cmd.Flags().String(projectedBasisFlag, "", actualBasisHelp)
 	cmd.Flags().StringVar(&params.adapter, "adapter", "", "Use only the specified adapter plugin")
 

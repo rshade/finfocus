@@ -170,16 +170,16 @@ the table. JSON, NDJSON, and MCP print that warning on stderr.
 A resource with no settled time, such as one created in the last two days,
 keeps its list-price estimate.
 
-`--basis billed` returns only the posted part, and no estimates. Leaving the flag off, or
-passing `list`, keeps the calculated total. `cost.projected.basis` does not
-change this command. The Cost page in FinFocus Web offers the same choice.
+`--basis billed` returns only the posted part, and no estimates. Leaving the
+flag off, or passing `list`, keeps the calculated total.
+`cost.projected.basis` doesn't change this command. The Cost page in FinFocus Web offers the same choice.
 
 `dailyCosts` is present only when the plugin sent one cost per day. Days after
-`billedThrough` are marked in `dailyCostEstimated`. One total for
-the whole window is not a daily series: `dailyCosts` is omitted and `dayRate`
-is the posted hourly rate over 24 hours. `--group-by daily` and
-`--group-by monthly` use that same series, or one
-period labeled with its whole range when the plugin sent none.
+`billedThrough` are marked in `dailyCostEstimated`. When the plugin sent one
+total for the whole window, `dailyCosts` is omitted and `dayRate` is the posted
+hourly rate over 24 hours. `--group-by daily` and `--group-by monthly` use that
+same series, or one period labeled with its whole range when the plugin sent
+none.
 
 ### Date Format Support
 
@@ -261,7 +261,6 @@ finfocus cost actual --pulumi-json plan.json --from 2025-01-01 --group-by "tag:T
       "hourly": 0.0104,
       "monthly": 7.592,
       "dayRate": 0.2496,
-      "notes": "Actual cost from 2026-12-04 to 2026-12-17. Billed through 2026-12-14; the rest is calculated, not a bill.",
       "costPeriod": "13 days 1 hour",
       "startDate": "2026-12-04T00:00:00Z",
       "endDate": "2026-12-17T01:40:00Z"
