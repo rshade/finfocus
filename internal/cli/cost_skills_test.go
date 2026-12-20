@@ -165,19 +165,27 @@ func TestCostSkillsDocumentLiveJSONFields(t *testing.T) {
 		ResourceType: "aws:ec2/instance:Instance", ResourceID: "urn:x", Error: errors.New("m"),
 	}
 	require.NoError(t, engine.RenderProjectedDiff(&rendered, engine.OutputJSON, &engine.DiffResult{
+		Entries: []engine.DiffEntry{{
+			Operation: engine.DiffOperationUpdate,
+			Before:    &engine.CostResult{Error: &engine.StructuredError{Code: engine.ErrCodeNoCostData}},
+			After:     &engine.CostResult{Monthly: 99},
+		}},
 		IncludeStack: true,
 		Errors:       []engine.ErrorDetail{failure},
 		StackErrors:  []engine.ErrorDetail{failure},
 	}, false))
 	var projected struct {
 		FinFocus struct {
-			Errors []json.RawMessage `json:"errors"`
-			Stack  struct {
+			Resources []map[string]json.RawMessage `json:"resources"`
+			Errors    []json.RawMessage            `json:"errors"`
+			Stack     struct {
 				Errors []json.RawMessage `json:"errors"`
 			} `json:"stack"`
 		} `json:"finfocus"`
 	}
 	require.NoError(t, json.Unmarshal(rendered.Bytes(), &projected))
+	require.Len(t, projected.FinFocus.Resources, 1)
+	assert.Contains(t, projected.FinFocus.Resources[0], "beforeError")
 	assert.Len(t, projected.FinFocus.Errors, 1)
 	assert.Len(t, projected.FinFocus.Stack.Errors, 1)
 	for _, file := range []string{"SKILL.md", "references/cli-contract.md", "references/failure-modes.md"} {
@@ -185,6 +193,7 @@ func TestCostSkillsDocumentLiveJSONFields(t *testing.T) {
 		require.NoError(t, err)
 		assert.Containsf(t, string(body), "`finfocus.errors[]`", "%s names the plan pricing failures", file)
 		assert.Containsf(t, string(body), "`finfocus.stack.errors[]`", "%s names the stack pricing failures", file)
+		assert.Containsf(t, string(body), "beforeError`", "%s names the missing old price", file)
 	}
 	emptyPlan := regexp.MustCompile("(?m)^\\| `empty-plan` .*$").FindString(check)
 	assert.Contains(t, emptyPlan, "`finfocus.stack.errors[]`", "an empty plan still reports stack pricing failures")

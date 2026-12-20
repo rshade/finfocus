@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -405,7 +406,9 @@ func TestCostCheckHookUsesLiveFlagsAndFields(t *testing.T) {
 			assert.Containsf(t, pinned[owner], field, "engine.%s has the JSON field %s", owner, field)
 		}
 	}
-	for _, field := range []string{"totalMonthly", "emptyPlan", "complete", "unchanged", "errors", "budget_exceeded"} {
+	for _, field := range []string{
+		"totalMonthly", "emptyPlan", "complete", "unchanged", "errors", "beforeError", "budget_exceeded",
+	} {
 		assert.Containsf(t, script, field, "the hook reads %s", field)
 		assert.Containsf(t, contract, field, "the cost-check contract documents %s", field)
 	}
@@ -524,6 +527,7 @@ type hookRow struct {
 	name, operation string
 	before, after   float64
 	unpriced        bool
+	noOldPrice      bool
 }
 
 // hookFailures builds a cost document whose errors[] holds the given messages
@@ -544,6 +548,9 @@ func hookFailures(t *testing.T, rows []hookRow, failures map[string][]string) st
 		}
 		if row.unpriced {
 			resource["error"] = map[string]any{"code": engine.ErrCodeNoCostData, "message": "no price"}
+		}
+		if row.noOldPrice {
+			resource["beforeError"] = map[string]any{"code": engine.ErrCodeNoCostData, "message": "no price"}
 		}
 		resources = append(resources, resource)
 		for _, message := range failures[row.name] {
@@ -647,6 +654,38 @@ func TestCostCheckHook_OnlyAFailedBaselineHidesTheChange(t *testing.T) {
 			},
 			status: unavailable,
 		},
+		"old side of an update is declined": {
+			rows:   []hookRow{{name: "web", operation: "update", after: 99, noOldPrice: true}},
+			status: unavailable,
+		},
+		"old side of an update is declined beside a priced create": {
+			rows: []hookRow{
+				{name: "web", operation: "update", after: 99, noOldPrice: true},
+				{name: "big", operation: "create", after: 80},
+			},
+			status: unavailable,
+		},
+		"old side of a delete fails and names it": {
+			rows:     []hookRow{{name: "web", operation: "delete", noOldPrice: true}},
+			failures: map[string][]string{"web": {price}},
+			status:   unavailable,
+		},
+		"a deleted resource no plugin prices does not hide a real increase": {
+			rows: []hookRow{
+				{name: "id", operation: "delete", noOldPrice: true}, {name: "big", operation: "create", after: 80},
+			},
+			code: 1,
+			status: "Status: over threshold: increase +80.00 > 5" +
+				" (1 deleted resource(s) had no price, so the change may be overstated)",
+		},
+		"neither side of an update is priced beside a priced create": {
+			rows: []hookRow{
+				{name: "id", operation: "update", unpriced: true, noOldPrice: true},
+				{name: "big", operation: "create", after: 80},
+			},
+			code:   1,
+			status: "Status: over threshold: increase +80.00 > 5 (1 unpriced, so totals are a lower bound)",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := newHookRepo(t)
@@ -663,6 +702,12 @@ func TestCostCheckHook_OnlyAFailedBaselineHidesTheChange(t *testing.T) {
 			assert.Equal(t, tt.code, got.code, got.out)
 			assert.Contains(t, lines(got.out), tt.status)
 			assert.Equal(t, tt.status == unavailable, strings.Contains(got.out, "change unavailable"), got.out)
+			if tt.status == unavailable {
+				assert.NotContains(t, got.out, " web (", "a change nobody knows must not be listed")
+			}
+			if slices.ContainsFunc(tt.rows, func(row hookRow) bool { return row.name == "big" }) {
+				assert.Contains(t, got.out, "  +80.00 create big (aws:ec2/instance:Instance)")
+			}
 		})
 	}
 }

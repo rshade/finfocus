@@ -118,8 +118,10 @@ An unchanged resource is priced once. `replace` follows the update rule.
 The after total is the projected bill, and `summary.totalMonthly` in JSON
 is that after total. JSON also includes `finfocus.diff` (`totalBefore`,
 `totalAfter`, `totalDelta`) and per-resource `operation`, `beforeMonthly`,
-and `deltaMonthly`. When a plugin reports sustainability metrics for a
-resource's before side, the resource also includes `beforeSustainability`,
+and `deltaMonthly`. When no plugin prices the old side of an update or delete,
+FinFocus counts it as `$0`. The table then marks the `Change` total as not exact,
+and the JSON resource includes `beforeError` with the reason. When a plugin
+reports sustainability metrics for a resource's before side, the resource also includes `beforeSustainability`,
 keyed and unit-tagged like `sustainability`. On an unchanged (`same`) row it
 equals `sustainability`. The field is absent when there is no before-side
 data, such as for a create, and absent means no data, not zero. FinFocus

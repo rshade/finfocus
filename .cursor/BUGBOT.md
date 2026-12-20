@@ -70,17 +70,18 @@ A test of the producer alone does not show that consumers still work.
   unchanged resources added from state. finfocus-action reads both lists.
 - `NO_COST_DATA` on a row does not say why it has no price. A type no plugin
   prices and a failed plugin call both carry it, and the row repeats the
-  failure only as message text. When only the old side of an update fails, the
-  row has no `error` and `beforeMonthly` is `0`. An entry in a list
-  does not prove a missing price either: a carbon failure, or a failed plugin
-  that another plugin replaced, is listed while the row keeps its price. Flag
-  code that decides from the row or from the list alone.
+  failure only as message text. When only the old side of an update or
+  delete has no price, the row has no `error`, `beforeMonthly` is `0`, and
+  `beforeError` gives the reason, so `deltaMonthly` and `diff.totalDelta` are
+  not the real change. An entry in a list does not prove a missing price
+  either: a carbon failure, or a failed plugin that another plugin replaced, is
+  listed while the row keeps its price. Flag code that decides from the row or from the list alone.
 - Keep `resources[].monthly`, `beforeMonthly`, `deltaMonthly`, `operation`,
-  `sustainability`, `beforeSustainability`, and `error` unless the change meets
-  both of those conditions. finfocus-action reads `monthly`, `operation`, and
+  `sustainability`, `beforeSustainability`, `error`, and `beforeError` unless
+  the change meets both of those conditions. finfocus-action reads `monthly`, `operation`, and
   `sustainability`. The cost-check hook reads `monthly`, `deltaMonthly`,
-  `operation`, and `error`. The implement-recommendations playbook names
-  `deltaMonthly` and `error`.
+  `operation`, `error`, and `beforeError`. The implement-recommendations
+  playbook names `deltaMonthly` and `error`.
 - `MTDCost` is spend so far. `MonthlyCost` is a full 730-hour month. Do not
   subtract them. The Delta column comes from `CalculateRowDelta`. Totals text
   comes from `OverviewTotals.Display`.
