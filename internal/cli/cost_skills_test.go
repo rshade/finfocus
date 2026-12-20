@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -158,6 +159,35 @@ func TestCostSkillsDocumentLiveJSONFields(t *testing.T) {
 	} {
 		assert.Contains(t, check, key)
 	}
+
+	var rendered bytes.Buffer
+	failure := engine.ErrorDetail{
+		ResourceType: "aws:ec2/instance:Instance", ResourceID: "urn:x", Error: errors.New("m"),
+	}
+	require.NoError(t, engine.RenderProjectedDiff(&rendered, engine.OutputJSON, &engine.DiffResult{
+		IncludeStack: true,
+		Errors:       []engine.ErrorDetail{failure},
+		StackErrors:  []engine.ErrorDetail{failure},
+	}, false))
+	var projected struct {
+		FinFocus struct {
+			Errors []json.RawMessage `json:"errors"`
+			Stack  struct {
+				Errors []json.RawMessage `json:"errors"`
+			} `json:"stack"`
+		} `json:"finfocus"`
+	}
+	require.NoError(t, json.Unmarshal(rendered.Bytes(), &projected))
+	assert.Len(t, projected.FinFocus.Errors, 1)
+	assert.Len(t, projected.FinFocus.Stack.Errors, 1)
+	for _, file := range []string{"SKILL.md", "references/cli-contract.md", "references/failure-modes.md"} {
+		body, err := os.ReadFile(filepath.Join(costSkillDir(t, "cost-check"), file))
+		require.NoError(t, err)
+		assert.Containsf(t, string(body), "`finfocus.errors[]`", "%s names the plan pricing failures", file)
+		assert.Containsf(t, string(body), "`finfocus.stack.errors[]`", "%s names the stack pricing failures", file)
+	}
+	emptyPlan := regexp.MustCompile("(?m)^\\| `empty-plan` .*$").FindString(check)
+	assert.Contains(t, emptyPlan, "`finfocus.stack.errors[]`", "an empty plan still reports stack pricing failures")
 
 	for _, key := range jsonKeys(t, engine.CostDriftData{}) {
 		assert.Contains(t, drift, key)

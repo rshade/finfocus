@@ -405,7 +405,7 @@ func TestCostCheckHookUsesLiveFlagsAndFields(t *testing.T) {
 			assert.Containsf(t, pinned[owner], field, "engine.%s has the JSON field %s", owner, field)
 		}
 	}
-	for _, field := range []string{"totalMonthly", "emptyPlan", "complete", "errors", "budget_exceeded"} {
+	for _, field := range []string{"totalMonthly", "emptyPlan", "complete", "unchanged", "errors", "budget_exceeded"} {
 		assert.Containsf(t, script, field, "the hook reads %s", field)
 		assert.Containsf(t, contract, field, "the cost-check contract documents %s", field)
 	}
@@ -450,6 +450,42 @@ const hookCostSaving = `{"finfocus":{"summary":{"totalMonthly":87.5,"currency":"
 	`"stack":{"totalMonthly":5000,"currency":"USD","resources":40,"complete":true},` +
 	`"resources":[{"resourceType":"aws:s3/bucket:Bucket","resourceId":"urn:pulumi:dev::app::aws:s3/bucket:Bucket::old",` +
 	`"monthly":0,"operation":"delete","beforeMonthly":12.5,"deltaMonthly":-12.5}]}}`
+
+// hookStackFailures adds unchanged state resources to a cost document: one
+// whose price failed, one no plugin prices, and one that kept its price
+// although a plugin call for it failed. Only the first understates the total.
+func hookStackFailures(cost string) string {
+	return strings.Replace(cost, `"complete":true}`, `"complete":true,"unchanged":[`+
+		`{"resourceId":"down","monthly":0,"error":{"code":"NO_COST_DATA","message":"m"}},`+
+		`{"resourceId":"unsupported","monthly":0,"error":{"code":"NO_COST_DATA","message":"m"}},`+
+		`{"resourceId":"priced","monthly":10}],`+
+		`"errors":[{"resourceId":"down","message":"plugin call failed: m"},`+
+		`{"resourceId":"down","message":"plugin call failed: m"},`+
+		`{"resourceId":"priced","message":"carbon enrichment failed: m"}]}`, 1)
+}
+
+//nolint:paralleltest // Writes fake tools and executes them (text file busy).
+func TestCostCheckHook_StackPricingFailureIsALowerBound(t *testing.T) {
+	const note = " (1 unchanged resource(s) failed to price, so the stack total is a lower bound)"
+	for name, tt := range map[string]struct{ cost, status string }{
+		"priced plan": {hookCostSaving, "Status: OK" + note},
+		"nothing priced": {
+			hookCostNothingPriced,
+			"Status: not priced (no installed plugin prices these resources; see finfocus plugin list)" + note,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newHookRepo(t)
+			repo.write(t, "index.ts", "export const size = 14;\n")
+			repo.git(t, "add", "index.ts")
+
+			got := repo.run(t, "pre-commit", "", hookStackFailures(tt.cost))
+
+			assert.Equal(t, 0, got.code, got.out)
+			assert.Contains(t, lines(got.out), tt.status)
+		})
+	}
+}
 
 //nolint:paralleltest // Writes fake tools and executes them (text file busy).
 func TestCostCheckHook_NothingPricedIsNotOK(t *testing.T) {

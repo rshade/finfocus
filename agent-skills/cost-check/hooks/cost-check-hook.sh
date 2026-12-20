@@ -286,6 +286,10 @@ summary="$(jq -r \
 	# errors[]; the diff counts it as 0, so its delta is unavailable.
 	| ([$f.errors[]? | .resourceId | select(. as $id | $erroredIds | index($id) | not)] | unique) as $baseFailed
 	| ($baseFailed | length == 0) as $deltaKnown
+	# stack.errors[] also lists failed calls that left the price intact, so an
+	# unchanged resource counts only when its own row has an error too.
+	| ([$f.stack.errors[]? | .resourceId]) as $stackErrorIds
+	| ([$f.stack.unchanged[]? | select(.error != null) | .resourceId | select(. as $id | $stackErrorIds | index($id))] | unique | length) as $stackFailed
 	| (($f.emptyPlan // false) or (($rs | length) > 0 and ($errored | length) == ($rs | length))) as $nothingPriced
 	| ($cur == $tcur) as $sameCurrency
 	| ([$rs[] | select(.error == null and (.monthly // 0) > $tres)] | length) as $expensive
@@ -309,7 +313,8 @@ summary="$(jq -r \
 		   else "OK" end)
 		+ (if ($sameCurrency | not) and ($nothingPriced | not) then " (thresholds not applied: costs are in \($cur), .cost-check.yml uses \($tcur))" else "" end)
 		+ (if ($deltaKnown | not) then " (increase unavailable: the current cost of \($baseFailed | length) resource(s) failed to price)" else "" end)
-		+ (if ($nothingPriced | not) and ($errored | length) > 0 then " (\($errored | length) unpriced, so totals are a lower bound)" else "" end)),
+		+ (if ($nothingPriced | not) and ($errored | length) > 0 then " (\($errored | length) unpriced, so totals are a lower bound)" else "" end)
+		+ (if ($f.stack.complete // false) and $stackFailed > 0 then " (\($stackFailed) unchanged resource(s) failed to price, so the stack total is a lower bound)" else "" end)),
 	  (if $nothingPriced then empty else
 		[$rs[] | select(.error == null and (.deltaMonthly // 0) != 0 and (.resourceId as $id | $baseFailed | index($id) | not))]
 		| sort_by(-(.deltaMonthly | if . < 0 then -. else . end)) | .[:3][]

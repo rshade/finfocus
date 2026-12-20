@@ -94,7 +94,8 @@ names, exit codes, and the optional `cost forecast` call are in
 2. Check `finfocus.emptyPlan`. When true, stop with `empty-plan`: the plan
    holds nothing to price. Do not treat its `$0` plan total as an estimate or
    write a plan-cost report. `finfocus.stack` can still hold a deployed stack
-   total; mention that separately with its `complete` status. For a plan that
+   total; mention that separately with its `complete` status,
+   and make the `finfocus.stack.errors[]` check in step 3. For a plan that
    includes unchanged resources, ask for `pulumi preview --json --show-sames`,
    or point to `finfocus overview`. Do not infer `empty-plan` from the length
    of `finfocus.resources` alone.
@@ -103,7 +104,13 @@ names, exit codes, and the optional `cost forecast` call are in
    replacement fails to price, the failure appears only there, and the diff
    treats that baseline as `0`. List each entry. Mark the delta of every
    affected resource, and any plan increase flag that depends on it,
-   **unavailable**. Never report them as a lower bound.
+   **unavailable**. Never report them as a lower bound. Then read
+   `finfocus.stack.errors[]`, the failed plugin calls for unchanged deployed
+   resources. An entry whose `finfocus.stack.unchanged[]` row also has an
+   `error` is missing from the stack total: list it and call the stack total
+   a lower bound, even when `finfocus.stack.complete` is true. An entry whose
+   row has no `error` kept its price, for example when only the carbon lookup
+   failed. Neither changes the plan total or the plan flags.
 4. Every resource unpriced: stop. This is the zero-cost case. Point to the
    `finfocus-diagnose` skill ("Zero cost").
 5. A resource with no `error` and `monthly` of `0` is a real result. Report it.
@@ -118,8 +125,9 @@ names, exit codes, and the optional `cost forecast` call are in
    `totalBefore` is above 0; otherwise skip the percentage check and say so.
    Skip both when step 5 marked the baseline unavailable.
 3. Total: `finfocus.summary.totalMonthly` above `thresholds.total`.
-4. Unpriced resources are not a threshold flag. They make every total a lower
-   bound, and the report says that.
+4. Unpriced resources are not a threshold flag. They make the totals that
+   include them a lower bound, and the report says which: an unchanged
+   resource from `finfocus.stack.errors[]` affects only the stack total.
 
 If `currency` is not the thresholds file's currency (default `USD`), skip the
 dollar flags and say why.

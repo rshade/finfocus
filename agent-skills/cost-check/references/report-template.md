@@ -50,7 +50,8 @@ Result: PASS | FLAGGED | ERROR (kind)
 | Resource | Type | Code | Note |
 | --- | --- | --- | --- |
 
-Every total above is a lower bound while this table is not empty.
+Every total above that includes a resource in this table is a lower bound. An
+unchanged resource from `finfocus.stack.errors[]` affects only the stack total.
 
 ## Thresholds Used
 

@@ -131,6 +131,8 @@ Status: over threshold: increase +120.00 > 50; increase 120% > 20% (1 unpriced, 
 The status names every exceeded threshold, plus `budget exceeded` when a
 FinFocus budget with `exit_on_threshold` is over. The first line shows the
 stack total when the stack's state was read, and the plan total otherwise.
+When unchanged resources failed to price, the status says how many and calls
+the stack total a lower bound.
 
 The hook never reports a number it can't trust:
 
