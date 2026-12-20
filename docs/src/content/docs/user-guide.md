@@ -150,8 +150,8 @@ Actual costs retrieve historical spending data from cloud provider APIs through 
 # Last 7 days (to defaults to now)
 finfocus cost actual --pulumi-json plan.json --from 2025-01-07
 
-# Specific date range
-finfocus cost actual --pulumi-json plan.json --from 2025-01-01 --to 2025-01-31
+# All of January (--to is exclusive)
+finfocus cost actual --pulumi-json plan.json --from 2025-01-01 --to 2025-02-01
 
 # Use specific plugin
 finfocus cost actual --pulumi-json plan.json --from 2025-01-01 --adapter opencost
@@ -159,6 +159,9 @@ finfocus cost actual --pulumi-json plan.json --from 2025-01-01 --adapter opencos
 # Posted bill only. The default, and --basis list, keep the calculated total.
 finfocus cost actual --pulumi-state state.json --from 2026-12-04 --basis billed
 ```
+
+See [date boundaries](cost-calculations.md#date-boundaries) for how FinFocus
+reads `--from` and `--to`.
 
 `--to` still defaults to now. A bill takes up to 48 hours to post, so for a
 plugin that marks daily costs as billed, FinFocus keeps the days before the last

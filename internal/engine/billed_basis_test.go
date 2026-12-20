@@ -777,6 +777,22 @@ func TestLookupBilledRate_EligibleWindow(t *testing.T) {
 		assert.Nil(t, rate, "one complete day is below the minimum")
 	})
 
+	t.Run("a billed day that is still posting does not lower the rate", func(t *testing.T) {
+		t.Parallel()
+		lookup := &windowLookup{results: []CostResult{{Adapter: "billing", DailyObservations: []DailyObservation{
+			{Timestamp: billedDay(2), Cost: 2.4, Currency: "USD", Billed: true},
+			{Timestamp: billedDay(1), Cost: 2.4, Currency: "USD", Billed: true},
+			{Timestamp: billedDay(0), Cost: 2.4, Currency: "USD", Billed: true},
+			{Timestamp: billedDay(-1), Cost: 0.3, Currency: "USD", Billed: true},
+		}}}}
+		rate, failure := lookupBilledRate(context.Background(), lookup,
+			ResourceDescriptor{Type: "aws:ec2/instance:Instance", ID: "web"}, billedNow())
+		require.Nil(t, failure)
+		require.NotNil(t, rate)
+		assert.InDelta(t, 73.0, rate.monthly, 1e-9)
+		assert.Equal(t, billedDay(1), rate.window.To, "the last settled day")
+	})
+
 	t.Run("an imported resource keeps the whole window", func(t *testing.T) {
 		t.Parallel()
 		rate, _ := lookupFor(map[string]any{

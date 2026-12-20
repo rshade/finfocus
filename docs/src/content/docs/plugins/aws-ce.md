@@ -113,6 +113,8 @@ See [Routing](../guides/routing.md) for the full configuration.
 - Resource-level cost needs the Cost Explorer resource opt-in, at daily
   granularity, and looks back 14 days. EC2 is the only resource type checked
   against a live account.
+- A resource window that starts more than 14 days ago is refused in full. See
+  [Known limits](../cost-calculations.md#known-limits).
 - Missing billing data returns an error, not a zero cost.
 - Rightsizing must be enabled in Cost Management preferences, and Savings Plans
   recommendations must already exist in AWS.
