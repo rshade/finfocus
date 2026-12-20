@@ -16,6 +16,11 @@
       {
         "adapter": "none",
         "basis": "list",
+        "beforeError": {
+          "code": "NO_COST_DATA",
+          "message": "No pricing information available",
+          "resourceType": "aws:ec2/instance:Instance"
+        },
         "beforeMonthly": 0,
         "breakdown": null,
         "currency": "USD",

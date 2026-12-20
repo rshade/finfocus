@@ -130,7 +130,8 @@ func writeDiffSummary(tw io.Writer, diff *DiffResult) {
 		fmt.Fprintf(tw, "\t%s\n", note)
 	}
 	fmt.Fprintf(tw, "After\t%.2f %s\n", diff.Summary.TotalAfter, diff.Summary.Currency)
-	fmt.Fprintf(tw, "Change\t%+.2f %s\n", diff.Summary.TotalDelta, diff.Summary.Currency)
+	fmt.Fprintf(tw, "Change\t%+.2f %s%s\n",
+		diff.Summary.TotalDelta, diff.Summary.Currency, missingOldPriceNote(diff.Entries))
 	if note := BasisMixNote(diff.AfterCosts()); note != "" {
 		fmt.Fprintf(tw, "\t%s\n", note)
 	}
@@ -144,6 +145,25 @@ func writeDiffSummary(tw io.Writer, diff *DiffResult) {
 		len(diff.Entries), diff.Summary.Creates, diff.Summary.Updates,
 		diff.Summary.Deletes, diff.Summary.Unchanged)
 	fmt.Fprintln(tw)
+}
+
+// missingOldPriceNote says how many resources the change counts from $0 because
+// their old side has no price. It is empty when every old price is known.
+func missingOldPriceNote(entries []DiffEntry) string {
+	missing := 0
+	for i := range entries {
+		if entries[i].beforeError() != nil {
+			missing++
+		}
+	}
+	switch missing {
+	case 0:
+		return ""
+	case 1:
+		return " (not exact: 1 resource has no old price)"
+	default:
+		return fmt.Sprintf(" (not exact: %d resources have no old price)", missing)
+	}
 }
 
 // writeBasisErrors lists failed billed-rate lookups. Each row kept its list
@@ -294,6 +314,9 @@ type projectedDiffResource struct {
 
 	Operation     string  `json:"operation"`
 	BeforeMonthly float64 `json:"beforeMonthly"`
+	// BeforeError says why the old side of an update or delete has no price.
+	// BeforeMonthly is then 0 and DeltaMonthly is not the real change.
+	BeforeError *StructuredError `json:"beforeError,omitempty"`
 	// BeforeSustainability is the before side's plugin metrics, units
 	// unchanged. Absent means no data, never zero.
 	BeforeSustainability map[string]SustainabilityMetric `json:"beforeSustainability,omitempty"`
@@ -382,6 +405,7 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 		resource := projectedDiffResource{
 			Operation:     entry.Operation,
 			BeforeMonthly: monthlyOf(entry.Before),
+			BeforeError:   entry.beforeError(),
 			DeltaMonthly:  entry.DeltaMonthly,
 		}
 		if entry.Before != nil {

@@ -34,6 +34,16 @@ type DiffEntry struct {
 	listAfter *CostResult
 }
 
+// beforeError says why an update or delete has no old price, so its $0 before
+// cost is unknown rather than free. It is nil for a create, which has no old
+// side, and for an unchanged resource, whose before side repeats After.
+func (e *DiffEntry) beforeError() *StructuredError {
+	if e.Before == nil || (e.Operation != DiffOperationUpdate && e.Operation != DiffOperationDelete) {
+		return nil
+	}
+	return e.Before.Error
+}
+
 // DiffSummary is the plan-level before, after, and delta totals.
 type DiffSummary struct {
 	// StackTotal includes the plan and unchanged state inventory, each resource once.

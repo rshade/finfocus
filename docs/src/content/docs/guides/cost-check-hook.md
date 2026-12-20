@@ -138,11 +138,16 @@ The hook never reports a number it can't trust:
 
 - When nothing in the change has a price, the status says `not priced` and
   points to `finfocus plugin list`.
-- When the current cost of an updated or deleted resource fails to price, the
-  change reads `change unavailable` and the increase checks are skipped, so a
-  pricing failure never blocks. The checks still run when only a carbon lookup
-  failed, or when another plugin priced the resource. If that other plugin
-  returned a current cost of $0, the change still reads as unavailable.
+- When the current cost of an updated resource has no price, the change reads
+  `change unavailable` and the increase checks are skipped, so a missing price
+  never blocks. A deleted resource whose price lookup failed has the same
+  effect.
+- When no plugin prices a deleted resource, the checks still run. The status
+  says the change may be overstated, because the saving is missing.
+- A failed lookup doesn't always mean a missing price. The checks still run
+  when only a carbon lookup failed, or when another plugin priced the resource.
+  If that other plugin returned a current cost of $0, the change still reads as
+  unavailable.
 - For Terraform, a saved plan older than the changed `.tf` files isn't
   priced. The hook asks for a new one.
 

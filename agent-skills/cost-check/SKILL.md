@@ -101,15 +101,22 @@ names, exit codes, and the optional `cost forecast` call are in
    of `finfocus.resources` alone.
 3. A resource with an `error` object is **unpriced**. List it. Never add it
    as `0`. Also read `finfocus.errors[]`, the failed plugin calls, and list
-   each entry. An entry does not prove a missing price. Treat the old side of
-   an `update` or `delete` as failed when its row has no `error`, its
-   `beforeMonthly` is `0`, and an entry for it has a `message` that does not
-   start with `carbon enrichment failed`. The diff treats that baseline as
-   `0`, so mark the delta of that resource, and the plan increase flags,
-   **unavailable**. Never report them as a lower bound. Any other entry whose
-   row has no `error` kept its price: only the carbon lookup failed, or
-   another plugin priced the resource. Its delta and the increase flags
-   stand. Then read
+   each entry. An entry does not prove a missing price. The diff counts an old
+   side with no price as `0`, so decide whether each `update` or `delete` row
+   with no `error` has a real delta:
+   - An `update` with a `beforeError`: the delta of that resource, and the plan
+     increase flags, are **unavailable**. Never report them as a lower bound.
+   - An `update` or `delete` whose `beforeMonthly` is `0`, with an entry whose
+     `message` does not start with `carbon enrichment failed`: its old side
+     failed, so they are **unavailable** too. This is the only sign in finfocus
+     before v0.5.17, which has no `beforeError`.
+   - A `delete` with a `beforeError` and no such entry: no plugin prices the
+     old resource. Keep the flags, and say that its saving is missing and the
+     change may be overstated.
+   - Any other entry: the row kept its price. Only the carbon lookup failed, or
+     another plugin priced the resource. Its delta and the flags stand.
+
+   Then read
    `finfocus.stack.errors[]`, the failed plugin calls for unchanged deployed
    resources. An entry whose `finfocus.stack.unchanged[]` row also has an
    `error` is missing from the stack total: list it and call the stack total

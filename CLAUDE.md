@@ -479,15 +479,21 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   lists, and `finfocus.stack.errors[]` for unchanged resources appended from
   state (`OriginState`). finfocus-action reads both. Their rows carry
   `NO_COST_DATA`, the same code as a type no plugin prices, and repeat the
-  failure only as message text. When only the old side of an update fails,
-  the row has no `error` and `beforeMonthly` is 0. An entry does not prove a
-  missing price: a carbon failure, or a failed plugin whose fallback priced
-  the resource, is listed too. For a state resource, join the list with the
+  failure only as message text. When only the old side of an update or
+  delete has no price (declined or failed), the row has no `error`,
+  `beforeMonthly` is 0, and `beforeError` gives the reason
+  (`DiffEntry.beforeError`, #2604). aws-public prices an unknown SKU at `$0`
+  with a note instead of declining it, so that row has no `beforeError`. An
+  entry does not prove a missing price: a carbon failure, or a failed plugin
+  whose fallback priced the resource, is listed too. For a state resource, join the list with the
   row's `error`, as `cost-check-hook.sh` does. For a plan resource, the hook
-  reads a failed old side as an `update` or `delete` with no `error`, a
-  `beforeMonthly` of 0, and an entry that is not `carbon enrichment failed`
-  (#2603). A failed billed-rate lookup goes to `finfocus.basisErrors[]` and is
-  not a pricing failure.
+  reads `beforeError` on an `update`, and for finfocus before v0.5.17 and a
+  failed `delete`, a row with no `error`, a `beforeMonthly` of 0, and an entry
+  that is not `carbon enrichment failed` (#2603). A `delete` that has only
+  `beforeError` keeps the increase checks on: no plugin prices types such as
+  `random:index/randomId:RandomId`, and deleting one must not hide an increase.
+  A failed billed-rate lookup goes to `finfocus.basisErrors[]` and is not a
+  pricing failure.
 - A rename or removal in that JSON needs its consumers updated, not only a
   producer test: finfocus-action (`src/totals.ts`, `src/types.ts`), the
   cost-check skill and its hook, and the implement-recommendations playbook.

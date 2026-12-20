@@ -281,14 +281,19 @@ summary="$(jq -r \
 	| ($f.summary.totalMonthly // 0) as $total
 	| ($f.summary.currency // $f.diff.currency // "USD") as $cur
 	| [$rs[] | select(.error != null)] as $errored
-	# A failed baseline (the old side of an update, replacement, or delete) is
-	# only in errors[]; the diff counts it as 0, so its delta is unavailable.
-	# errors[] also lists failed calls that left the price intact: a carbon
-	# lookup, or a plugin whose fallback priced the resource.
+	# The diff counts an old side with no price as 0, so the delta of an update
+	# with a beforeError is unavailable. finfocus before v0.5.17 has no
+	# beforeError: there a failed old side of an update, replacement, or delete
+	# is only in errors[]. That list also holds failed calls that left the price
+	# intact: a carbon lookup, or a plugin whose fallback priced the resource.
 	| ([$f.errors[]? | select((.message // "") | startswith("carbon enrichment failed") | not) | .resourceId]) as $failedIds
 	| ([$rs[] | select(.error == null and (.operation == "update" or .operation == "delete") and (.beforeMonthly // 0) == 0)
-		| .resourceId | select(. as $id | $failedIds | index($id))] | unique) as $baseFailed
+		| select((.operation == "update" and .beforeError != null) or (.resourceId as $id | $failedIds | index($id)))
+		| .resourceId] | unique) as $baseFailed
 	| ($baseFailed | length == 0) as $deltaKnown
+	# A deleted resource that no plugin prices can only hide a saving. It must
+	# not turn the increase checks off, so it is a note.
+	| ([$rs[] | select(.operation == "delete" and .beforeError != null)] | length) as $deletedUnpriced
 	# stack.errors[] also lists failed calls that left the price intact, so an
 	# unchanged resource counts only when its own row has an error too.
 	| ([$f.stack.errors[]? | .resourceId]) as $stackErrorIds
@@ -316,6 +321,7 @@ summary="$(jq -r \
 		   else "OK" end)
 		+ (if ($sameCurrency | not) and ($nothingPriced | not) then " (thresholds not applied: costs are in \($cur), .cost-check.yml uses \($tcur))" else "" end)
 		+ (if ($deltaKnown | not) then " (increase unavailable: the current cost of \($baseFailed | length) resource(s) failed to price)" else "" end)
+		+ (if $deltaKnown and ($nothingPriced | not) and $deletedUnpriced > 0 then " (\($deletedUnpriced) deleted resource(s) had no price, so the change may be overstated)" else "" end)
 		+ (if ($nothingPriced | not) and ($errored | length) > 0 then " (\($errored | length) unpriced, so totals are a lower bound)" else "" end)
 		+ (if ($f.stack.complete // false) and $stackFailed > 0 then " (\($stackFailed) unchanged resource(s) failed to price, so the stack total is a lower bound)" else "" end)),
 	  (if $nothingPriced then empty else
