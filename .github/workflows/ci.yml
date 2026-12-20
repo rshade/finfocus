@@ -405,7 +405,7 @@ jobs:
           IMPROVED_COUNT=0
 
           while IFS= read -r line; do
-            if echo "$line" | grep -qE '[+-][0-9]+(\.[0-9]+)?%'; then
+            if grep -qE '[+-][0-9]+(\.[0-9]+)?%' <<<"$line"; then
               pct=$(echo "$line" | grep -oE '[+-][0-9]+(\.[0-9]+)?%' | head -1 | tr -d '%')
               is_error=$(echo "$pct" | awk '{if ($1 > 50.0) print "yes"; else print "no"}')
               is_warning=$(echo "$pct" | awk '{if ($1 > 20.0 && $1 <= 50.0) print "yes"; else print "no"}')

@@ -33,6 +33,11 @@ node = "26"
 # installs latest; this pin is what agents and editors should resolve.
 "npm:markdownlint-cli2" = "0.24.2"
 
+# `make lint-vscode-extension` runs pnpm. Same pin as `packageManager` in
+# package.json. Without it the shim falls through to corepack, and an older
+# corepack looks for a bin/pnpm.cjs that pnpm 12 no longer ships.
+pnpm = "12.28.0"
+
 # `make lint-actions` runs actionlint on the GitHub workflows.
 actionlint = "1.7.12"
 
