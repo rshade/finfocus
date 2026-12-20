@@ -1,6 +1,6 @@
- Resource      Type              Status        Actual        Projected     Delta         Drift%    Recs       Warn    
+ Resource      Type             Status        Actual        Projected     Delta         Drift%    Recs       Warn     
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- ▸ cluster     aws:eks/cluster…  ✓ active      -             $73.00        -             -         -          -       
+ ▸ cluster     aws:eks/cluste…  ✓ active      -             $73.00        -             -         -          -        
                                                                                                                       
                                                                                                                       
                                                                                                                       

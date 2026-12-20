@@ -1,0 +1,160 @@
+// Copyright 2026 Richard Shade. All rights reserved.
+// Licensed under the Apache License, Version 2.0. See LICENSE for details.
+
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+const (
+	overviewOwnARN       = "arn:aws:ec2:us-east-1:123456789012:instance/i-web"
+	overviewInstanceURN  = "urn:pulumi:dev::shop::aws:ec2/instance:Instance::web"
+	overviewInstanceType = "aws:ec2/instance:Instance"
+	overviewPluginReason = "non-EC2 resource-level cost requires an ARN; use aws:account or aws:service for explicit totals"
+)
+
+func TestOverviewJSONOmitsStampedARN(t *testing.T) {
+	t.Parallel()
+
+	row := OverviewRow{
+		URN:        overviewInstanceURN,
+		Type:       overviewInstanceType,
+		ResourceID: "i-web",
+		Status:     StatusActive,
+		Properties: map[string]any{
+			"arn":             overviewOwnARN,
+			"instanceType":    "t3.micro",
+			"publicIp":        "54.1.2.3",
+			PropertyPulumiARN: overviewOwnARN,
+		},
+	}
+	withoutARN := maps.Clone(row.Properties)
+	delete(withoutARN, PropertyPulumiARN)
+	assert.True(t, establishedAWSRegion(row.Properties))
+	assert.Equal(t, establishedAWSRegion(withoutARN), establishedAWSRegion(row.Properties))
+
+	var ndjson bytes.Buffer
+	require.NoError(t, RenderOverviewAsNDJSON(&ndjson, ComputeOverviewResult([]OverviewRow{row}, 1)))
+	assert.NotContains(t, ndjson.String(), `"pulumi:arn"`)
+	assert.Contains(t, ndjson.String(), `"publicIp"`)
+	assert.Contains(t, ndjson.String(), `"arn"`)
+
+	page, err := json.Marshal(ComputeOverviewResult([]OverviewRow{row}, 1).Rows[0])
+	require.NoError(t, err)
+	assert.NotContains(t, string(page), `"pulumi:arn"`)
+	assert.Contains(t, string(page), `"publicIp"`)
+}
+
+func TestOverviewStateEstimateWarning(t *testing.T) {
+	t.Parallel()
+
+	t.Run("plugin refusal keeps the estimate and its reason", func(t *testing.T) {
+		t.Parallel()
+		row := enrichEstimate(t, &CostResultWithErrors{
+			Results: []CostResult{{TotalCost: 3.05, Currency: "USD", Adapter: adapterEstimate}},
+			Errors:  []ErrorDetail{{Error: pluginRefusal(overviewPluginReason)}},
+		})
+		assert.Nil(t, row.Error)
+		assert.Equal(t, []OverviewWarning{WarnEstimate}, row.Warnings)
+		require.NotNil(t, row.ActualCost)
+		assert.InDelta(t, 3.05, row.ActualCost.MTDCost, 0.001)
+
+		var ndjson bytes.Buffer
+		require.NoError(t, RenderOverviewAsNDJSON(&ndjson, ComputeOverviewResult([]OverviewRow{row}, 1)))
+		var decoded struct {
+			Warnings       []string `json:"warnings"`
+			EstimateReason string   `json:"estimateReason"`
+		}
+		require.NoError(t, json.Unmarshal(ndjson.Bytes(), &decoded))
+		assert.Equal(t, []string{"estimate"}, decoded.Warnings)
+		assert.Equal(t, overviewPluginReason, decoded.EstimateReason)
+		assert.NotContains(t, ndjson.String(), "plugin call failed")
+		assert.NotContains(t, ndjson.String(), "InvalidArgument")
+
+		var table bytes.Buffer
+		require.NoError(t, RenderOverviewAsTable(&table, ComputeOverviewResult([]OverviewRow{row}, 1), StackContext{}))
+		assert.Contains(t, table.String(), "estimate")
+
+		rows := []OverviewRow{row}
+		ApplyChangesToRows(rows, map[string]ResourceStatus{row.URN: StatusUpdating})
+		assert.Equal(t, StatusUpdating, rows[0].Status)
+		assert.Equal(t, []OverviewWarning{WarnEstimate}, rows[0].Warnings)
+	})
+
+	t.Run("state estimate without a plugin error", func(t *testing.T) {
+		t.Parallel()
+		row := enrichEstimate(t, &CostResultWithErrors{
+			Results: []CostResult{{TotalCost: 1.25, Currency: "USD", Adapter: adapterEstimate}},
+		})
+		assert.Nil(t, row.Error)
+		assert.Equal(t, []OverviewWarning{WarnEstimate}, row.Warnings)
+		var ndjson bytes.Buffer
+		require.NoError(t, RenderOverviewAsNDJSON(&ndjson, ComputeOverviewResult([]OverviewRow{row}, 1)))
+		assert.NotContains(t, ndjson.String(), "estimateReason")
+		assert.Contains(t, ndjson.String(), `"warnings":["estimate"]`)
+	})
+
+	t.Run("billed result has no estimate warning", func(t *testing.T) {
+		t.Parallel()
+		row := enrichEstimate(t, &CostResultWithErrors{
+			Results: []CostResult{{TotalCost: 2.78, Currency: "USD", Adapter: "aws-ce"}},
+		})
+		assert.NotContains(t, row.Warnings, WarnEstimate)
+		var ndjson bytes.Buffer
+		require.NoError(t, RenderOverviewAsNDJSON(&ndjson, ComputeOverviewResult([]OverviewRow{row}, 1)))
+		assert.NotContains(t, ndjson.String(), "estimateReason")
+		assert.NotContains(t, ndjson.String(), `"estimate"`)
+	})
+
+	t.Run("a fetch error is listed before the estimate", func(t *testing.T) {
+		t.Parallel()
+		row := OverviewRow{Error: &OverviewRowError{}, actualFromEstimate: true}
+		deriveWarnings(&row)
+		assert.Equal(t, []OverviewWarning{WarnError, WarnEstimate}, row.Warnings)
+	})
+
+	t.Run("refused resource with no cost is not an error", func(t *testing.T) {
+		t.Parallel()
+		row := enrichEstimate(t, &CostResultWithErrors{
+			Errors: []ErrorDetail{{Error: pluginRefusal(overviewPluginReason)}},
+		})
+		assert.Nil(t, row.Error)
+		assert.Nil(t, row.ActualCost)
+		assert.NotContains(t, row.Warnings, WarnEstimate)
+		assert.NotContains(t, row.Warnings, WarnError)
+	})
+}
+
+func enrichEstimate(t *testing.T, actual *CostResultWithErrors) OverviewRow {
+	t.Helper()
+	row := OverviewRow{
+		URN:        overviewInstanceURN,
+		Type:       overviewInstanceType,
+		ResourceID: "i-web",
+		Status:     StatusActive,
+		Properties: map[string]any{"instanceType": "t3.micro"},
+	}
+	eng := &mockEnricher{
+		actualResult:    actual,
+		projectedResult: &CostResultWithErrors{Results: []CostResult{{Monthly: 9.27, Currency: "USD"}}},
+	}
+	start := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	enrichOverviewRow(context.Background(), &row, eng, DateRange{Start: start, End: start.Add(12 * time.Hour)})
+	return row
+}
+
+func pluginRefusal(reason string) error {
+	return fmt.Errorf("plugin call failed: %w", pluginStatusError(status.Error(codes.InvalidArgument, reason)))
+}

@@ -1999,6 +1999,34 @@ func TestResolveSKUAndRegion_ProviderRegionPrecedence(t *testing.T) {
 			want: "sa-east-1",
 		},
 		{
+			name:     "merged arn wins over provider region",
+			provider: "aws",
+			properties: map[string]string{
+				"arn":                  "arn:aws:ec2:us-west-2:123456789012:instance/i-1",
+				ProviderRegionProperty: "us-east-1",
+			},
+			want: "us-west-2",
+		},
+		{
+			name:     "merged arn wins over identity arn in another region",
+			provider: "aws",
+			properties: map[string]string{
+				"arn":         "arn:aws:ec2:us-west-2:123456789012:instance/i-1",
+				propARNPulumi: "arn:aws:ec2:sa-east-1:123456789012:instance/i-1",
+			},
+			want: "us-west-2",
+		},
+		{
+			name:     "regionless merged arn falls through to identity arn",
+			provider: "aws",
+			properties: map[string]string{
+				"arn":                  "arn:aws:iam::123456789012:role/web",
+				propARNPulumi:          "arn:aws:ec2:sa-east-1:123456789012:instance/i-1",
+				ProviderRegionProperty: "us-east-1",
+			},
+			want: "sa-east-1",
+		},
+		{
 			name:       "provider region wins over environment",
 			provider:   "aws",
 			properties: map[string]string{ProviderRegionProperty: "us-east-1"},

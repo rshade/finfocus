@@ -312,13 +312,13 @@ func (e *OverviewRowError) Validate() error {
 }
 
 // OverviewWarning is a condition highlighted in the overview Warn column.
-// estimate and stale are reserved until confidence and cache age are available.
+// stale is reserved until cache age is available.
 type OverviewWarning string
 
 const (
 	// WarnDrift means calendar-month drift is above the warning threshold.
 	WarnDrift OverviewWarning = "drift"
-	// WarnEstimate is reserved for low-confidence actual cost.
+	// WarnEstimate means the actual cost is a state estimate, not a bill.
 	WarnEstimate OverviewWarning = "estimate"
 	// WarnStale is reserved for cached data older than its TTL.
 	WarnStale OverviewWarning = "stale"
@@ -381,11 +381,17 @@ type OverviewRow struct {
 	// BasisError is a failed billed-rate lookup. The row keeps its list price,
 	// or stays unpriced when it had none, and is not marked failed.
 	BasisError string `json:"basisError,omitempty"`
+	// actualFromEstimate records that ActualCost came from the state estimate.
+	// deriveWarnings reads it after clearing Warnings, including after a preview.
+	actualFromEstimate bool `json:"-"`
+	// EstimateReason is the plugin's message for that fallback. It is empty when
+	// no plugin refused the row. The row is not marked failed.
+	EstimateReason string `json:"estimateReason,omitempty"`
 	// listProjected is the list-price ProjectedCost behind a billed one, nil
 	// when no plugin priced the row. Read it through ListProjectedCost.
 	listProjected *ProjectedCostData
-	// Warnings lists overview conditions in derivation order: drift, error, new.
-	// estimate and stale are not derived yet.
+	// Warnings lists overview conditions in derivation order: drift, error, new,
+	// estimate. stale is not derived yet.
 	Warnings      []OverviewWarning `json:"warnings,omitempty"`
 	PropertyDiffs []PropertyDiff    `json:"propertyDiffs,omitempty"`
 	// ComputedDelta is the per-row cost delta populated by PopulateComputedDeltas

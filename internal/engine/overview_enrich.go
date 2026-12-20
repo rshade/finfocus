@@ -155,8 +155,11 @@ func finishOverviewRow(
 	deriveWarnings(row)
 }
 
-// deriveWarnings fills row.Warnings from drift, fetch errors, and creating
-// status. estimate and stale stay unset until their source data exists.
+// deriveWarnings fills row.Warnings from drift, fetch errors, creating status,
+// and a state estimate. estimate is last because the TUI shows only the first
+// name plus a count, and "estimate+1" does not fit its column. stale stays unset
+// until cache age exists. The estimate flag is stored on the row: this clears
+// the list, and a preview calls it again.
 func deriveWarnings(row *OverviewRow) {
 	if row == nil {
 		return
@@ -171,11 +174,16 @@ func deriveWarnings(row *OverviewRow) {
 	if row.Status == StatusCreating {
 		row.Warnings = append(row.Warnings, WarnNew)
 	}
+	if row.actualFromEstimate {
+		row.Warnings = append(row.Warnings, WarnEstimate)
+	}
 }
 
 // actualResourceForRow copies the identity keys cost actual already sends
-// (cloud id, URN, created time) onto the actual-cost descriptor. Overview
-// state rows keep the cloud id on ResourceID, not in Properties.
+// (cloud id, URN, created time) onto the actual-cost descriptor. The ARN is
+// pulumi:arn, stamped by ingest.StampOwnARN before inputs and outputs merge.
+// This does not read the merged "arn" key: an input of that name belongs to
+// another resource. Overview state rows keep the cloud id on ResourceID.
 func actualResourceForRow(row OverviewRow) ResourceDescriptor {
 	props := cloneProperties(row.Properties)
 	if props == nil {
@@ -318,6 +326,8 @@ func enrichActualCost(
 		return classifyError(row.URN, err)
 	}
 
+	row.actualFromEstimate = false
+	row.EstimateReason = ""
 	if result != nil && len(result.Results) > 0 {
 		costResult := result.Results[0]
 		// A result with an error carries no cost. A failed fetch is reported so the
@@ -341,9 +351,28 @@ func enrichActualCost(
 		if request.From.After(dateRange.Start) {
 			row.ActualCost.BilledDays = request.To.Sub(request.From).Hours() / hoursPerDay
 		}
+		if costResult.Adapter == adapterEstimate {
+			row.actualFromEstimate = true
+			row.EstimateReason = stateEstimateReason(result.Errors)
+		}
 	}
 
 	return nil
+}
+
+// stateEstimateReason is the plugin status message that led to a state
+// estimate. Other error text stays off the row.
+func stateEstimateReason(errs []ErrorDetail) string {
+	for _, detail := range errs {
+		if detail.Error == nil || isNoActualCostData(detail.Error) {
+			continue
+		}
+		var rpc *pluginRPCError
+		if errors.As(detail.Error, &rpc) && rpc.st != nil && rpc.st.Message() != "" {
+			return rpc.st.Message()
+		}
+	}
+	return ""
 }
 
 // enrichProjectedCost fetches projected cost data for a row. It writes to

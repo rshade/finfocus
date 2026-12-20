@@ -137,6 +137,20 @@ func outputARN(outputs map[string]any) string {
 	return usableCloudID(raw)
 }
 
+// StampOwnARN records the resource's own output ARN on properties.
+// An input named arn names another resource and is left out, including when
+// outputs repeat it. A nil map is created only when there is an ARN to record.
+func StampOwnARN(properties, outputs, inputs map[string]any) map[string]any {
+	arn := ownARN(outputs, inputs)
+	if arn == "" {
+		return properties
+	}
+	if properties == nil {
+		properties = map[string]any{}
+	}
+	return stampARN(properties, arn)
+}
+
 // stampARN sets pulumi:arn when arn is usable and the map already exists.
 // A nil map stays nil so a delete can still fall back to its pricing properties.
 func stampARN(properties map[string]any, arn string) map[string]any {

@@ -200,7 +200,7 @@ func computeOverviewRowAt(row OverviewRow, at time.Time) OverviewRowResult {
 		CostDrift:             row.CostDrift,
 		Error:                 row.Error,
 		Location:              cloneLocation(row.Location),
-		Source:                row,
+		Source:                overviewRowForJSON(row),
 	}
 
 	res.HasError = res.ActualFailed || res.ProjectedFailed
