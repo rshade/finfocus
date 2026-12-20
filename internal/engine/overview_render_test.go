@@ -1961,4 +1961,18 @@ func TestRenderOverview_NoBaselineNoActualDelta(t *testing.T) {
 	priced, ok := resources[2].(map[string]any)
 	require.True(t, ok)
 	assert.InDelta(t, 9.0, priced["delta"], 1e-9)
+
+	var ndjsonBuf bytes.Buffer
+	require.NoError(t, RenderOverviewAsNDJSON(&ndjsonBuf, result))
+	lines := strings.Split(strings.TrimSpace(ndjsonBuf.String()), "\n")
+	require.Len(t, lines, 3)
+	for i, name := range []string{"upd-no-base", "rep-no-base"} {
+		var line map[string]any
+		require.NoError(t, json.Unmarshal([]byte(lines[i]), &line))
+		_, hasDelta := line["delta"]
+		assert.False(t, hasDelta, "%s NDJSON line should omit delta when baseline and actual are both absent", name)
+	}
+	var pricedLine map[string]any
+	require.NoError(t, json.Unmarshal([]byte(lines[2]), &pricedLine))
+	assert.InDelta(t, 9.0, pricedLine["delta"], 1e-9)
 }

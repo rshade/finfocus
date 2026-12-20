@@ -135,6 +135,43 @@ func TestOverviewTotalsWhilePricing(t *testing.T) {
 	assert.Len(t, snapshotTotals(session).Notes, 1)
 }
 
+// TestOverviewNoBaselineNoActualDeltaDisplay pins that an update with no
+// current price and no actual cost reaches the page as "-", not its whole new
+// price, and stays out of the totals delta (#2605).
+func TestOverviewNoBaselineNoActualDeltaDisplay(t *testing.T) {
+	t.Parallel()
+	diffs := []engine.PropertyDiff{{Key: "instanceType", OldValue: "m5.large", NewValue: "m5.xlarge"}}
+	rows := []engine.OverviewRow{
+		{
+			URN:           "urn:upd-no-base",
+			Type:          "aws:ec2/instance:Instance",
+			Status:        engine.StatusUpdating,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			PropertyDiffs: diffs,
+		},
+		{
+			URN:                   "urn:upd-priced",
+			Type:                  "aws:ec2/instance:Instance",
+			Status:                engine.StatusUpdating,
+			BaselineProjectedCost: &engine.ProjectedCostData{MonthlyCost: 90, Currency: "USD"},
+			ProjectedCost:         &engine.ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			PropertyDiffs:         diffs,
+		},
+	}
+	session := NewSession(context.Background(), SessionOptions{DayOfMonth: 14})
+	session.SetData(nil, rows, engine.DateRange{}, "fixture")
+	session.Ready(rows)
+	s := newRunningServer(t, Options{Session: session})
+
+	page := decodeOverviewPage(t, overviewRequest(t, s, "POST", "/api/overview/query", `{"sort":"name"}`))
+	displays := make(map[string]string, len(page.Rows))
+	for _, row := range page.Rows {
+		displays[row.URN] = row.DeltaDisplay
+	}
+	assert.Equal(t, map[string]string{"urn:upd-no-base": "-", "urn:upd-priced": "+$9.00"}, displays)
+	assert.Equal(t, "+$9.00", page.Totals.TotalDeltaDisplay)
+}
+
 func snapshotTotals(session *Session) OverviewTotalsPayload {
 	session.mu.Lock()
 	defer session.mu.Unlock()

@@ -39,10 +39,12 @@ const COLUMNS = [
 ];
 
 const PRICE_UNAVAILABLE = 'n/a';
+// NO_VALUE is the server's display string for a cell with no value.
+const NO_VALUE = '-';
 
 function priceUnavailable(row) {
   if (pick(row, 'status') === 'deleting') return false;
-  return pick(row, 'projected') === undefined && (pick(row, 'projectedDisplay') ?? '-') === '-';
+  return pick(row, 'projected') === undefined && (pick(row, 'projectedDisplay') ?? NO_VALUE) === NO_VALUE;
 }
 
 const ADDRESS_BREAKS = /(?<=[._/\[\]-])/;
@@ -474,6 +476,7 @@ export function mount(container, ctx) {
 
   function deltaClass(row) {
     const display = pick(row, 'deltaDisplay') ?? '';
+    if (display === NO_VALUE) return '';
     if (display.startsWith('-')) return 'delta-down';
     if (display.startsWith('+')) return 'delta-up';
     return '';
