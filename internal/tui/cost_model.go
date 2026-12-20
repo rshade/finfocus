@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/table"
@@ -123,6 +124,7 @@ type CostViewModel struct {
 	aggregations []engine.CrossProviderAggregation
 	isActual     bool
 	trends       map[string]string
+	warnings     []string
 
 	// Error handling
 	err error
@@ -401,6 +403,12 @@ func (m *CostViewModel) applySort() {
 	viewmodel.SortCostResults(m.results, m.sortBy, m.isActual)
 }
 
+// WithWarnings adds lines under the list, such as what a filter left out.
+func (m *CostViewModel) WithWarnings(lines []string) *CostViewModel {
+	m.warnings = lines
+	return m
+}
+
 // WithTrends adds a Trend column when history sparklines are available.
 // A nil map leaves the existing columns in place.
 func (m *CostViewModel) WithTrends(trends map[string]string) *CostViewModel {
@@ -481,7 +489,7 @@ func (m *CostViewModel) renderListView() string {
 	summary := RenderCostSummary(m.ctx, m.results, m.width)
 	tableView := m.table.View()
 	parts := []string{summary, tableView}
-	if warning := strings.Join(engine.ActualCostWarnings(m.results), "\n"); warning != "" {
+	if warning := strings.Join(slices.Concat(engine.ActualCostWarnings(m.results), m.warnings), "\n"); warning != "" {
 		parts = append(parts, warning)
 	}
 	if m.showFilter {

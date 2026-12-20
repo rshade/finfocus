@@ -595,6 +595,8 @@ type ActualCostPoint struct {
 	// Provenance is this bucket's own ActualCostResult.provenance. A response
 	// can mix billed days with an estimate for today.
 	Provenance pbc.CostProvenance
+	// Source is the bucket's ActualCostResult.source, its CostBreakdown key.
+	Source string
 	// CommitmentIDs are the commitments the bucket names (bucketCommitmentIDs).
 	CommitmentIDs []string
 }
@@ -1794,6 +1796,7 @@ func actualCostObservations(pbcResults []*pbc.ActualCostResult) []ActualCostPoin
 			Cost:          result.GetCost(),
 			Currency:      pointCurrency(result),
 			Provenance:    pluginsdk.ActualCostProvenance(result),
+			Source:        result.GetSource(),
 			CommitmentIDs: bucketCommitmentIDs(result.GetFocusRecord()),
 		})
 	}

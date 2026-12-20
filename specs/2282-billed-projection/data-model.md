@@ -23,7 +23,7 @@ descriptors.
 | Monthly amount | `Monthly`, `MonthlyCost` | Billed rows scale the mean complete day to 730 hours. |
 | Commitments | `[]BilledCommitment{ID, EndsAt, EndsSoon}` | Billed rows whose buckets name a commitment. `EndsAt` only when a plugin returned it. |
 | Basis error | `DiffResult.BasisErrors`, `OverviewRow.BasisError` | A failed bill lookup. Not a pricing error. |
-| Day provenance | `DailyObservation.Estimated`, `CommitmentIDs` | Per bucket, from `ActualCostResult.provenance` and the FOCUS record. |
+| Day provenance | `DailyObservation.Billed`, `Estimated`, `CommitmentIDs` | Per bucket, from `ActualCostResult.provenance` and the FOCUS record. |
 
 The basis fields are set on copies of the list result. The projected cache
 keeps list price. The `daily_observations` cache filter moved to v2 because

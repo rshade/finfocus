@@ -119,6 +119,7 @@ func (s *Server) handleActualQuery(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusBadGateway, "cost_unavailable", "actual cost aggregation unavailable")
 		return
 	}
+	page.Warnings = append(page.Warnings, engine.BilledBasisWarnings(result.Errors)...)
 	errors := make([]actualQueryError, 0, len(result.Errors))
 	for _, failure := range result.Errors {
 		errors = append(

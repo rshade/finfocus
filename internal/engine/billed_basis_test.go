@@ -21,8 +21,9 @@ import (
 	"github.com/rshade/finfocus/internal/proto"
 )
 
-func billedNow() time.Time { return time.Date(2026, 12, 14, 15, 30, 0, 0, time.UTC) }
+func billedNow() time.Time { return time.Date(2026, 12, 16, 15, 30, 0, 0, time.UTC) }
 
+// billedDay is a day before the settled cutoff of billedNow.
 func billedDay(daysBefore int) time.Time {
 	return time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -daysBefore)
 }
@@ -31,7 +32,7 @@ func TestBilledRateFromObservations(t *testing.T) {
 	t.Parallel()
 
 	from, today := billedWindowFor(billedNow())
-	require.Equal(t, billedDay(billedWindowDays), from)
+	require.Equal(t, time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), from)
 	require.Equal(t, billedDay(0), today)
 
 	tests := []struct {
@@ -45,69 +46,83 @@ func TestBilledRateFromObservations(t *testing.T) {
 		{
 			name: "two complete days scale to a 730-hour month",
 			obs: []DailyObservation{
-				{Timestamp: billedDay(2), Cost: 2, Currency: "USD"},
-				{Timestamp: billedDay(1), Cost: 4, Currency: "USD"},
+				{Timestamp: billedDay(2), Cost: 2, Currency: "USD", Billed: true},
+				{Timestamp: billedDay(1), Cost: 4, Currency: "USD", Billed: true},
 			},
 			ok: true, monthly: 3.0 * 730 / 24, days: 2,
 		},
 		{
 			name: "today and estimated days do not count",
 			obs: []DailyObservation{
-				{Timestamp: billedDay(2), Cost: 2},
+				{Timestamp: billedDay(2), Cost: 2, Billed: true},
 				{Timestamp: billedDay(1), Cost: 99, Estimated: true},
-				{Timestamp: billedDay(0), Cost: 99},
+				{Timestamp: billedDay(0), Cost: 99, Billed: true},
+			},
+			ok: false,
+		},
+		{
+			name: "a day the plugin did not mark is not a billed day",
+			obs: []DailyObservation{
+				{Timestamp: billedDay(3), Cost: 2},
+				{Timestamp: billedDay(2), Cost: 2},
+				{Timestamp: billedDay(1), Cost: 4, Billed: true},
 			},
 			ok: false,
 		},
 		{
 			name: "buckets on one day add up",
 			obs: []DailyObservation{
-				{Timestamp: billedDay(3), Cost: 1, CommitmentIDs: []string{"sp-1"}},
-				{Timestamp: billedDay(3).Add(time.Hour), Cost: 1, CommitmentIDs: []string{"sp-1", "ri-2"}},
-				{Timestamp: billedDay(2), Cost: 4},
+				{Timestamp: billedDay(3), Cost: 1, CommitmentIDs: []string{"sp-1"}, Billed: true},
+				{
+					Timestamp:     billedDay(3).Add(time.Hour),
+					Cost:          1,
+					CommitmentIDs: []string{"sp-1", "ri-2"},
+					Billed:        true,
+				},
+				{Timestamp: billedDay(2), Cost: 4, Billed: true},
 			},
 			ok: true, monthly: 3.0 * 730 / 24, days: 2, commitments: []string{"ri-2", "sp-1"},
 		},
 		{
 			name: "days before the window do not count",
 			obs: []DailyObservation{
-				{Timestamp: billedDay(billedWindowDays + 1), Cost: 5},
-				{Timestamp: billedDay(1), Cost: 5},
+				{Timestamp: billedDay(billedWindowDays + 1), Cost: 5, Billed: true},
+				{Timestamp: billedDay(1), Cost: 5, Billed: true},
 			},
 			ok: false,
 		},
 		{
 			name: "mixed currencies keep list price",
 			obs: []DailyObservation{
-				{Timestamp: billedDay(2), Cost: 2, Currency: "USD"},
-				{Timestamp: billedDay(1), Cost: 2, Currency: "EUR"},
+				{Timestamp: billedDay(2), Cost: 2, Currency: "USD", Billed: true},
+				{Timestamp: billedDay(1), Cost: 2, Currency: "EUR", Billed: true},
 			},
 			ok: false,
 		},
 		{
 			name: "a date with an estimated bucket is incomplete in full",
 			obs: []DailyObservation{
-				{Timestamp: billedDay(4), Cost: 1},
+				{Timestamp: billedDay(4), Cost: 1, Billed: true},
 				{Timestamp: billedDay(4).Add(time.Hour), Cost: 50, Estimated: true},
-				{Timestamp: billedDay(3), Cost: 4},
-				{Timestamp: billedDay(2), Cost: 4},
+				{Timestamp: billedDay(3), Cost: 4, Billed: true},
+				{Timestamp: billedDay(2), Cost: 4, Billed: true},
 			},
 			ok: true, monthly: 4.0 * 730 / 24, days: 2,
 		},
 		{
 			name: "one complete date beside an incomplete one is not enough",
 			obs: []DailyObservation{
-				{Timestamp: billedDay(2), Cost: 1},
+				{Timestamp: billedDay(2), Cost: 1, Billed: true},
 				{Timestamp: billedDay(2).Add(time.Hour), Cost: 1, Estimated: true},
-				{Timestamp: billedDay(1), Cost: 4},
+				{Timestamp: billedDay(1), Cost: 4, Billed: true},
 			},
 			ok: false,
 		},
 		{
 			name: "a billed zero is a bill",
 			obs: []DailyObservation{
-				{Timestamp: billedDay(2), Cost: 0},
-				{Timestamp: billedDay(1), Cost: 0},
+				{Timestamp: billedDay(2), Cost: 0, Billed: true},
+				{Timestamp: billedDay(1), Cost: 0, Billed: true},
 			},
 			ok: true, monthly: 0, days: 2,
 		},
@@ -197,7 +212,8 @@ func TestDiffBilledSide(t *testing.T) {
 }
 
 // billedPlugin prices list from instanceType and returns day buckets by
-// cloud id. Actual-cost calls are counted.
+// cloud id, marked BILLED unless a bucket says otherwise. Actual-cost calls are
+// counted.
 type billedPlugin struct {
 	*skuPricePlugin
 
@@ -227,11 +243,16 @@ func (p *billedPlugin) GetActualCost(
 		return &proto.GetActualCostResponse{}, nil
 	}
 	total := 0.0
-	for _, point := range points {
+	marked := make([]proto.ActualCostPoint, len(points))
+	for i, point := range points {
 		total += point.Cost
+		if point.Provenance == pbc.CostProvenance_COST_PROVENANCE_UNSPECIFIED {
+			point.Provenance = pbc.CostProvenance_COST_PROVENANCE_BILLED
+		}
+		marked[i] = point
 	}
 	return &proto.GetActualCostResponse{Results: []*proto.ActualCostResult{{
-		Currency: "USD", TotalCost: total, Observations: points,
+		Currency: "USD", TotalCost: total, Observations: marked,
 	}}}, nil
 }
 
@@ -738,8 +759,8 @@ func TestLookupBilledRate_EligibleWindow(t *testing.T) {
 	t.Parallel()
 
 	buckets := []DailyObservation{
-		{Timestamp: billedDay(3), Cost: 2, Currency: "USD"},
-		{Timestamp: billedDay(2), Cost: 1.2, Currency: "USD"},
+		{Timestamp: billedDay(3), Cost: 2, Currency: "USD", Billed: true},
+		{Timestamp: billedDay(2), Cost: 1.2, Currency: "USD", Billed: true},
 	}
 	midDay := billedDay(3).Add(10 * time.Hour)
 	lookupFor := func(properties map[string]any) (*billedRate, *windowLookup) {
@@ -851,4 +872,23 @@ func TestGetProjectedCostDiff_BilledLookupCanceledByCaller(t *testing.T) {
 	})
 
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestBilledWindowFor_EndsAtTheSettledCutoff(t *testing.T) {
+	t.Parallel()
+
+	for _, hour := range []int{0, 4, 23} {
+		now := time.Date(2026, 12, 20, hour, 5, 0, 0, time.UTC)
+		from, to := billedWindowFor(now)
+		assert.Equal(t, SettledCutoff(now), to)
+		assert.False(t, from.Before(now.AddDate(0, 0, -14)), "a 14-day plugin refuses %s at %s", from, now)
+
+		observations := []DailyObservation{{Timestamp: to, Cost: 0.1, Billed: true}}
+		for day := from; day.Before(to); day = day.AddDate(0, 0, 1) {
+			observations = append(observations, DailyObservation{Timestamp: day, Cost: 2.4, Billed: true})
+		}
+		rate, ok := billedRateFromObservations(observations, from, to)
+		require.True(t, ok)
+		assert.InDelta(t, 73.0, rate.monthly, 1e-9, "a partly posted day must not lower the rate")
+	}
 }

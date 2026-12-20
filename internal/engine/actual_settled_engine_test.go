@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 
@@ -29,23 +30,38 @@ type settledBillPlugin struct {
 	mu         sync.Mutex
 	fixed      float64
 	rate       float64
+	price      func(from, to time.Time) float64
 	provenance pbc.CostProvenance
-	daily      bool
+	unmarked   bool
+	oneTotal   bool
+	freeList   bool // the list price is $0, as for a usage-priced resource
 	fail       error
 	empty      bool
 	ends       []time.Time
 	projected  int
 }
 
-func (p *settledBillPlugin) amount(from, to time.Time) float64 {
-	if p.rate != 0 {
-		hours := to.Sub(from).Hours()
-		if hours < 0 {
-			hours = 0
-		}
-		return p.rate * hours
+// mark is the provenance on every row: BILLED unless the test says otherwise.
+func (p *settledBillPlugin) mark() pbc.CostProvenance {
+	if p.unmarked {
+		return pbc.CostProvenance_COST_PROVENANCE_UNSPECIFIED
 	}
-	return p.fixed
+	if p.provenance == pbc.CostProvenance_COST_PROVENANCE_UNSPECIFIED {
+		return pbc.CostProvenance_COST_PROVENANCE_BILLED
+	}
+	return p.provenance
+}
+
+func (p *settledBillPlugin) amount(from, to time.Time) float64 {
+	hours := max(to.Sub(from).Hours(), 0)
+	switch {
+	case p.price != nil:
+		return p.price(from, to)
+	case p.rate != 0:
+		return p.rate * hours
+	default:
+		return p.fixed
+	}
 }
 
 func (p *settledBillPlugin) record(end time.Time) {
@@ -79,7 +95,7 @@ func (p *settledBillPlugin) GetActualCost(
 		Results: []*proto.ActualCostResult{{
 			Currency:     "USD",
 			TotalCost:    total,
-			Provenance:   p.provenance,
+			Provenance:   p.mark(),
 			Observations: p.dayPoints(from, to, total),
 		}},
 	}, nil
@@ -91,7 +107,10 @@ func (p *settledBillPlugin) GetProjectedCost(
 	p.mu.Lock()
 	p.projected++
 	p.mu.Unlock()
-	const hourly = 0.25
+	hourly := 0.25
+	if p.freeList {
+		hourly = 0
+	}
 	return &proto.GetProjectedCostResponse{
 		Results: []*proto.CostResult{{
 			Currency:    "USD",
@@ -120,10 +139,7 @@ func (p *settledBillPlugin) BatchCost(
 				CostData: &pbc.CostData{
 					Data: &pbc.CostData_ActualCost{
 						ActualCost: &pbc.ActualCostData{
-							Results: []*pbc.ActualCostResult{{
-								Cost:       total,
-								Provenance: p.provenance,
-							}},
+							Results: p.batchRows(from, to, total),
 						},
 					},
 				},
@@ -133,24 +149,45 @@ func (p *settledBillPlugin) BatchCost(
 	return &pbc.BatchCostResponse{Results: results}, nil
 }
 
+// dayPoints is one amount per UTC day. A fixed total is the settled bill, so it
+// is spread over the days before the cutoff and nothing has posted after it.
 func (p *settledBillPlugin) dayPoints(from, to time.Time, total float64) []proto.ActualCostPoint {
-	if !p.daily {
+	if p.oneTotal {
 		return nil
 	}
-	start := utcMidnight(from)
-	var days []time.Time
-	for day := start; day.Before(to); day = day.AddDate(0, 0, 1) {
-		days = append(days, day)
+	end := to
+	if cutoff := SettledCutoff(issueNow()); p.rate == 0 && p.price == nil && cutoff.After(from) {
+		end = earlierTime(to, cutoff)
 	}
-	if len(days) == 0 {
-		return nil
-	}
-	share := total / float64(len(days))
-	points := make([]proto.ActualCostPoint, len(days))
-	for i, day := range days {
-		points[i] = proto.ActualCostPoint{Timestamp: day, Cost: share, Currency: "USD"}
+	var points []proto.ActualCostPoint
+	for day := utcMidnight(from); day.Before(end); day = day.AddDate(0, 0, 1) {
+		start, stop := day, earlierTime(day.AddDate(0, 0, 1), end)
+		if start.Before(from) {
+			start = from
+		}
+		cost := total * stop.Sub(start).Hours() / end.Sub(from).Hours()
+		if p.price != nil {
+			cost = p.price(start, stop)
+		}
+		points = append(points, proto.ActualCostPoint{
+			Timestamp: day, Cost: cost, Currency: "USD", Provenance: p.mark(),
+		})
 	}
 	return points
+}
+
+func (p *settledBillPlugin) batchRows(from, to time.Time, total float64) []*pbc.ActualCostResult {
+	points := p.dayPoints(from, to, total)
+	if len(points) == 0 {
+		return []*pbc.ActualCostResult{{Cost: total, Provenance: p.mark()}}
+	}
+	rows := make([]*pbc.ActualCostResult, len(points))
+	for i, point := range points {
+		rows[i] = &pbc.ActualCostResult{
+			Timestamp: timestamppb.New(point.Timestamp), Cost: point.Cost, Provenance: point.Provenance,
+		}
+	}
+	return rows
 }
 
 func settledLiveResource(id string, created time.Time) ResourceDescriptor {
@@ -208,7 +245,7 @@ func TestActualCost_IssueSample(t *testing.T) {
 			got := result.Results[0]
 			ends := plugin.recordedEnds()
 			require.Len(t, ends, 1)
-			assert.True(t, ends[0].Equal(cutoff), "plugin end %s", ends[0])
+			assert.True(t, ends[0].Equal(to), "plugin end %s", ends[0])
 
 			span := cutoff.Sub(from)
 			tail := to.Sub(cutoff)
@@ -220,8 +257,7 @@ func TestActualCost_IssueSample(t *testing.T) {
 			assert.Contains(t, got.Notes, "Billed through 2026-12-14; the rest is calculated, not a bill.")
 			assert.InDelta(t, tc.billed/span.Hours(), got.Hourly, 1e-12)
 			assert.InDelta(t, got.Hourly*hoursPerMonth, got.Monthly, 1e-9)
-			assert.Empty(t, got.DailyCosts)
-			assert.InDelta(t, got.Hourly*hoursPerDay, got.DayRate, 1e-12)
+			assert.Len(t, got.DailyCosts, 14)
 			assert.Empty(t, got.DailyObservations)
 			assert.InDelta(t, got.TotalCost, SpendBasisMonthToDate.CostOf(got), 1e-12)
 		})
@@ -257,7 +293,7 @@ func TestActualCost_WindowBeforeCutoffIsUnchanged(t *testing.T) {
 
 	from := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	to := time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC)
-	plugin := &settledBillPlugin{fixed: 10}
+	plugin := &settledBillPlugin{oneTotal: true, fixed: 10}
 	eng := engineAt(plugin, false, issueNow())
 	result, err := eng.GetActualCostWithOptionsAndErrors(context.Background(), ActualCostRequest{
 		Resources: []ResourceDescriptor{settledLiveResource("i-old", from.Add(-time.Hour))},
@@ -295,7 +331,7 @@ func TestActualCost_CreatedAfterCutoffStaysAnEstimate(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result.Results, 1)
 	got := result.Results[0]
-	assert.Empty(t, plugin.recordedEnds())
+	assert.Len(t, plugin.recordedEnds(), 1)
 	assert.Equal(t, adapterEstimate, got.Adapter)
 	assert.Zero(t, got.CalculatedCost)
 	assert.Zero(t, got.BilledCost)
@@ -322,7 +358,7 @@ func TestActualCost_CreatedInsideSettledSpanUsesCreation(t *testing.T) {
 	got := result.Results[0]
 	ends := plugin.recordedEnds()
 	require.Len(t, ends, 1)
-	assert.True(t, ends[0].Equal(cutoff))
+	assert.True(t, ends[0].Equal(to))
 	span := cutoff.Sub(created)
 	wantCalc := billed * float64(to.Sub(cutoff)) / float64(span)
 	assert.InDelta(t, billed/span.Hours(), got.Hourly, 1e-12)
@@ -333,7 +369,7 @@ func TestActualCost_CreatedInsideSettledSpanUsesCreation(t *testing.T) {
 func TestActualCost_ZeroRefusalAndNoDataAreNotCalculated(t *testing.T) {
 	t.Parallel()
 
-	from, to, cutoff := issueActualWindow()
+	from, to, _ := issueActualWindow()
 	resource := settledLiveResource("i-zero", from.Add(-time.Hour))
 	t.Run("billed zero", func(t *testing.T) {
 		t.Parallel()
@@ -353,7 +389,7 @@ func TestActualCost_ZeroRefusalAndNoDataAreNotCalculated(t *testing.T) {
 		assert.NotEqual(t, adapterEstimate, got.Adapter)
 		assert.NotContains(t, got.Notes, "calculated")
 		require.Len(t, plugin.recordedEnds(), 1)
-		assert.True(t, plugin.recordedEnds()[0].Equal(cutoff))
+		assert.True(t, plugin.recordedEnds()[0].Equal(to))
 	})
 	t.Run("refusal", func(t *testing.T) {
 		t.Parallel()
@@ -371,7 +407,7 @@ func TestActualCost_ZeroRefusalAndNoDataAreNotCalculated(t *testing.T) {
 			assert.NotContains(t, got.Notes, "calculated, not a bill")
 		}
 		require.Len(t, plugin.recordedEnds(), 1)
-		assert.True(t, plugin.recordedEnds()[0].Equal(cutoff))
+		assert.True(t, plugin.recordedEnds()[0].Equal(to))
 	})
 	t.Run("no data", func(t *testing.T) {
 		t.Parallel()
@@ -388,11 +424,11 @@ func TestActualCost_ZeroRefusalAndNoDataAreNotCalculated(t *testing.T) {
 			assert.NotContains(t, got.Notes, "calculated, not a bill")
 		}
 		require.Len(t, plugin.recordedEnds(), 1)
-		assert.True(t, plugin.recordedEnds()[0].Equal(cutoff))
+		assert.True(t, plugin.recordedEnds()[0].Equal(to))
 	})
 }
 
-func TestActualCost_ListPriceTotalMatchesTheFullWindow(t *testing.T) {
+func TestActualCost_SteadyBillMatchesTheFullWindow(t *testing.T) {
 	t.Parallel()
 
 	from, to, cutoff := issueActualWindow()
@@ -408,7 +444,7 @@ func TestActualCost_ListPriceTotalMatchesTheFullWindow(t *testing.T) {
 	require.Len(t, result.Results, 1)
 	got := result.Results[0]
 	require.Len(t, plugin.recordedEnds(), 1)
-	assert.True(t, plugin.recordedEnds()[0].Equal(cutoff))
+	assert.True(t, plugin.recordedEnds()[0].Equal(to))
 	assert.InDelta(t, rate*to.Sub(from).Hours(), got.TotalCost, 1e-9)
 	assert.InDelta(t, rate*cutoff.Sub(from).Hours(), got.BilledCost, 1e-9)
 	assert.InDelta(t, rate, got.Hourly, 1e-12)
@@ -558,7 +594,7 @@ func TestActualCost_DeletionIsNotExtended(t *testing.T) {
 		got := result.Results[0]
 		ends := plugin.recordedEnds()
 		require.Len(t, ends, 1)
-		assert.True(t, ends[0].Equal(cutoff), "plugin end %s", ends[0])
+		assert.True(t, ends[0].Equal(to), "plugin end %s", ends[0])
 		assert.InDelta(t, billed, got.TotalCost, 1e-9)
 		assert.Zero(t, got.CalculatedCost)
 		assert.NotContains(t, got.Notes, "calculated")
@@ -569,7 +605,7 @@ func TestActualCost_DailySeriesFeedsGroupBy(t *testing.T) {
 	t.Parallel()
 
 	from, to, _ := issueActualWindow()
-	plugin := &settledBillPlugin{fixed: 2.7456, daily: true}
+	plugin := &settledBillPlugin{fixed: 2.7456}
 	eng := engineAt(plugin, false, issueNow())
 	result, err := eng.GetActualCostWithOptionsAndErrors(context.Background(), ActualCostRequest{
 		Resources: []ResourceDescriptor{settledLiveResource("i-days", from.Add(-time.Hour))},
@@ -607,8 +643,7 @@ func TestActualCost_OneWindowBucketIsNotGroupedAsADay(t *testing.T) {
 	plugin := &settledBillPlugin{
 		fixed: 2.7456,
 	}
-	// One observation covering the whole billed window, stamped on the first day.
-	plugin.daily = false
+	plugin.oneTotal = true
 	eng := engineAt(plugin, false, issueNow())
 	// Rebuild the plugin response by asking the engine, then confirm group-by
 	// did not invent a day from a single window total. The plugin above sends
@@ -632,7 +667,7 @@ func TestActualCost_ExactWindowKeepsThePluginWindow(t *testing.T) {
 	t.Parallel()
 
 	from, to, _ := issueActualWindow()
-	plugin := &settledBillPlugin{fixed: 2.7456, daily: true}
+	plugin := &settledBillPlugin{fixed: 2.7456}
 	eng := engineAt(plugin, false, issueNow())
 	result, err := eng.GetActualCostWithOptionsAndErrors(context.Background(), ActualCostRequest{
 		Resources:               []ResourceDescriptor{settledLiveResource("i-exact", from.Add(-time.Hour))},
@@ -662,7 +697,7 @@ func TestActualCost_ExactWindowKeepsThePluginWindow(t *testing.T) {
 func TestLookupBilledRate_DoesNotUseCalculatedCost(t *testing.T) {
 	t.Parallel()
 
-	plugin := &settledBillPlugin{rate: 0.1, daily: true}
+	plugin := &settledBillPlugin{rate: 0.1}
 	eng := engineAt(plugin, false, issueNow())
 	resource := settledLiveResource("i-rate", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	rate, detail := lookupBilledRate(context.Background(), eng, resource, issueNow())
@@ -726,7 +761,7 @@ func TestActualCost_WindowWithNoSettledTime(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, got.Results, 1)
 			assert.Equal(t, adapterEstimate, got.Results[0].Adapter)
-			assert.Empty(t, plugin.recordedEnds())
+			assert.Len(t, plugin.recordedEnds(), 1)
 		}
 	})
 

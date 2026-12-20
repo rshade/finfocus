@@ -131,21 +131,14 @@ func TestActualCloudHistoryRootImport(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.Len(t, priced.Results, 1)
-	// The window runs past the settled cutoff. The plugin is asked only through
-	// that midnight and returns a flat 42 for the shortened window. The rate
-	// continues until the resource's last seen time, one hour before now, and
-	// not through the requested end.
-	cutoff := engine.SettledCutoff(now)
-	deleted := time.Unix(at, 0)
-	billedSpan := float64(cutoff.Sub(from))
-	assert.InDelta(t, 42*float64(deleted.Sub(from))/billedSpan, priced.Results[0].TotalCost, 0.00001)
-	assert.InDelta(t, 42.0, priced.Results[0].BilledCost, 0.00001)
-	assert.InDelta(t, 42*float64(deleted.Sub(cutoff))/billedSpan, priced.Results[0].CalculatedCost, 0.00001)
-	assert.True(t, priced.Results[0].EndDate.Equal(deleted))
-	assert.True(t, priced.Results[0].EndDate.Before(now))
+	// The window runs past the settled cutoff, but the plugin did not mark its
+	// flat 42 as billed, so it is kept as the cost of the whole window.
+	assert.InDelta(t, 42.0, priced.Results[0].TotalCost, 0.00001)
+	assert.Zero(t, priced.Results[0].BilledCost)
+	assert.Zero(t, priced.Results[0].CalculatedCost)
 	require.Len(t, billing.requests, 1)
 	assert.Equal(t, from.Unix(), billing.requests[0].StartTime)
-	assert.Equal(t, cutoff.Unix(), billing.requests[0].EndTime)
+	assert.Equal(t, now.Unix(), billing.requests[0].EndTime)
 }
 
 type cloudBillingClient struct {

@@ -20,20 +20,21 @@ no rate and no label.
 
 ## Rate
 
-The 14 whole UTC days before today. A UTC day is complete only when the
-plugin marks none of its buckets estimated: one estimated bucket drops every
-bucket of that day, and the day a resource was created on is dropped unless
+From 13 days before today to the settled cutoff (the last UTC midnight at least
+48 hours before now), 11 whole UTC days. A UTC day is complete only when the
+plugin marks all of its buckets billed: one estimated or unmarked bucket drops
+every bucket of that day, and the day a resource was created on is dropped unless
 it was created at UTC midnight (`billedEligibleFrom`). An imported resource
 keeps the whole window, because its `pulumi:created` is the import time. The
 creation time is read from `pulumi:created`, which deployed-state and Overview
 rows carry and a preview step does not, so a price-stable update or delete
-taken from a plan counts its partial first day. Buckets dated today or
-later do not count. At least 2 distinct complete days in one currency. The
+taken from a plan counts its partial first day. Buckets dated at or
+after the cutoff do not count. At least 2 distinct complete days in one currency. The
 rate is the mean day times 730 / 24.
 
 Day completeness is the plugin's per-day provenance: a plugin returns one
 result per UTC day for a resource lookup and marks each `BILLED` or
-`ESTIMATED` (Cost Explorer's `Estimated`). Core cannot see a bucket's span, so
+`ESTIMATED`. Core cannot see a bucket's span, so
 a plugin that returns sub-day buckets must mark a day `ESTIMATED` until every
 hour of it is billed. The lookup has the default query timeout; a timeout
 keeps list price and is a basis error, but a canceled caller context is the

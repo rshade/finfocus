@@ -1755,6 +1755,23 @@ func dropDailyObservations(results []CostResult, retain bool) {
 	}
 }
 
+// estimateForPostingBill is the state estimate that replaces a bill with no
+// settled day, which reads low. It is nil when the bill stays. A $0 estimate
+// only means there is no usage to price, and the part already billed is the
+// better figure.
+func (e *Engine) estimateForPostingBill(
+	ctx context.Context, resource ResourceDescriptor, request ActualCostRequest, bill *CostResult,
+) *CostResult {
+	if request.SkipStateEstimate || bill.Provenance != CostProvenanceBilled || !hasNoSettledTime(request, resource) {
+		return nil
+	}
+	estimate := e.tryStateBasedEstimation(ctx, resource, request)
+	if estimate == nil || estimate.TotalCost <= 0 {
+		return nil
+	}
+	return estimate
+}
+
 // getActualCostForResource processes a single resource for actual cost with error tracking.
 // When batch answers a plugin, its verdict replaces that plugin's unary call and
 // is ranked with the other matches. Matches are already in priority order.
@@ -1783,12 +1800,6 @@ func (e *Engine) getActualCostForResource(
 	if selectedMatches == nil {
 		return nil, nil // Resource intentionally filtered (e.g., internal Pulumi type)
 	}
-	if estimatesUnsettled(request, resource) {
-		if estimate := e.tryStateBasedEstimation(ctx, resource, request); estimate != nil {
-			return estimate, nil
-		}
-	}
-
 	fallbackChainBroken := false
 	for i, match := range selectedMatches {
 		if fallbackChainBroken {
@@ -1809,7 +1820,13 @@ func (e *Engine) getActualCostForResource(
 		} else {
 			costResult, err = e.actualFromPlugin(ctx, client, resource, request, 0)
 		}
-		costResult, err = postedResult(request, costResult, err)
+		costResult, err = postedResult(request, resource, costResult, err)
+		if isNotMarkedBilled(err) {
+			// An answer the billed basis leaves out is not a plugin failure, so
+			// a match without fallback does not stop the search for a bill.
+			noData = keepNoActualCostData(noData, resource, client.Name, err, resourceResult != nil)
+			continue
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				break
@@ -1858,6 +1875,9 @@ func (e *Engine) getActualCostForResource(
 	}
 
 	if resourceResult != nil {
+		if estimate := e.estimateForPostingBill(ctx, resource, request, resourceResult); estimate != nil {
+			return estimate, errors
+		}
 		// If the plugin returned $0 actual cost with no breakdown, try state-based
 		// estimation as a fallback. The plugin may not have billing data (e.g. AWS
 		// Cost Explorer returns $0 for some resource types) but we can still estimate
@@ -2273,6 +2293,8 @@ func observationsFromProto(points []proto.ActualCostPoint) []DailyObservation {
 			Cost:          point.Cost,
 			Currency:      point.Currency,
 			Estimated:     point.Provenance == pbc.CostProvenance_COST_PROVENANCE_ESTIMATED,
+			Billed:        point.Provenance == pbc.CostProvenance_COST_PROVENANCE_BILLED,
+			Source:        point.Source,
 			CommitmentIDs: point.CommitmentIDs,
 		}
 	}
