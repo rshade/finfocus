@@ -519,6 +519,154 @@ func TestCostCheckHook_FailedBaselineNeverRaisesAnIncrease(t *testing.T) {
 	}, lines(got.out))
 }
 
+// hookRow is one plan row of a cost document.
+type hookRow struct {
+	name, operation string
+	before, after   float64
+	unpriced        bool
+}
+
+// hookFailures builds a cost document whose errors[] holds the given messages
+// by resource name, as the engine lists every failed plugin call.
+func hookFailures(t *testing.T, rows []hookRow, failures map[string][]string) string {
+	t.Helper()
+	const urn = "urn:pulumi:dev::app::aws:ec2/instance:Instance::"
+	counts := map[string]int{}
+	var before, after float64
+	var resources, failed []map[string]any
+	for _, row := range rows {
+		counts[row.operation]++
+		before += row.before
+		after += row.after
+		resource := map[string]any{
+			"resourceType": "aws:ec2/instance:Instance", "resourceId": urn + row.name, "operation": row.operation,
+			"monthly": row.after, "beforeMonthly": row.before, "deltaMonthly": row.after - row.before,
+		}
+		if row.unpriced {
+			resource["error"] = map[string]any{"code": engine.ErrCodeNoCostData, "message": "no price"}
+		}
+		resources = append(resources, resource)
+		for _, message := range failures[row.name] {
+			failed = append(failed, map[string]any{"resourceId": urn + row.name, "message": message})
+		}
+	}
+	doc, err := json.Marshal(map[string]any{"finfocus": map[string]any{
+		"summary": map[string]any{"totalMonthly": after, "currency": "USD"},
+		"diff": map[string]any{
+			"totalBefore": before, "totalAfter": after, "totalDelta": after - before, "currency": "USD",
+			"creates": counts["create"], "updates": counts["update"], "deletes": counts["delete"],
+		},
+		"resources": resources,
+		"errors":    failed,
+	}})
+	require.NoError(t, err)
+	return string(doc)
+}
+
+// An errors[] entry is a failed plugin call, not a missing price. Only a failed
+// old side makes the change unknown; any other failure must not hide a breach.
+//
+//nolint:paralleltest // Writes fake tools and executes them (text file busy).
+func TestCostCheckHook_OnlyAFailedBaselineHidesTheChange(t *testing.T) {
+	const (
+		carbon      = "carbon enrichment failed: plugin down"
+		price       = "plugin call failed: plugin down"
+		unavailable = "Status: OK (increase unavailable: the current cost of 1 resource(s) failed to price)"
+	)
+	update := hookRow{name: "web", operation: "update", before: 90, after: 99}
+	for name, tt := range map[string]struct {
+		rows     []hookRow
+		failures map[string][]string
+		config   string
+		code     int
+		status   string
+	}{
+		"carbon lookup fails on an update": {
+			rows: []hookRow{update}, failures: map[string][]string{"web": {carbon, carbon}},
+			code: 1, status: "Status: over threshold: increase +9.00 > 5",
+		},
+		"fallback plugin prices an update": {
+			rows: []hookRow{update}, failures: map[string][]string{"web": {price, price}},
+			code: 1, status: "Status: over threshold: increase +9.00 > 5",
+		},
+		"fallback plugin prices an update over only the percentage": {
+			rows: []hookRow{update}, failures: map[string][]string{"web": {price}},
+			config: "thresholds:\n  increase: 50\n  increase_pct: 5\n",
+			code:   1, status: "Status: over threshold: increase 10% > 5%",
+		},
+		"carbon lookup fails on one of two creates": {
+			rows: []hookRow{
+				{name: "big", operation: "create", after: 80}, {name: "small", operation: "create", after: 9},
+			},
+			failures: map[string][]string{"small": {carbon}},
+			code:     1, status: "Status: over threshold: increase +89.00 > 5",
+		},
+		"fallback plugin prices a create": {
+			rows: []hookRow{{name: "big", operation: "create", after: 80}}, failures: map[string][]string{"big": {price}},
+			code: 1, status: "Status: over threshold: increase +80.00 > 5",
+		},
+		"carbon lookup fails on an update from a free resource": {
+			rows: []hookRow{{name: "web", operation: "update", after: 99}}, failures: map[string][]string{"web": {carbon}},
+			code: 1, status: "Status: over threshold: increase +99.00 > 5",
+		},
+		"another resource's failure leaves an update from a free resource alone": {
+			rows: []hookRow{
+				{name: "web", operation: "update", after: 99}, {name: "big", operation: "create", after: 80},
+			},
+			failures: map[string][]string{"big": {price}},
+			code:     1, status: "Status: over threshold: increase +179.00 > 5",
+		},
+		"both sides of an update fail beside a priced create": {
+			rows: []hookRow{
+				{name: "web", operation: "update", unpriced: true}, {name: "big", operation: "create", after: 80},
+			},
+			failures: map[string][]string{"web": {price, price}},
+			code:     1,
+			status:   "Status: over threshold: increase +80.00 > 5 (1 unpriced, so totals are a lower bound)",
+		},
+		"old side of an update fails": {
+			rows: []hookRow{{name: "web", operation: "update", after: 99}}, failures: map[string][]string{"web": {price}},
+			status: unavailable,
+		},
+		"old side of an update fails and so does its carbon lookup": {
+			rows: []hookRow{{name: "web", operation: "update", after: 99}}, failures: map[string][]string{"web": {carbon, price}},
+			status: unavailable,
+		},
+		"old side of a delete fails": {
+			rows: []hookRow{{name: "web", operation: "delete"}}, failures: map[string][]string{"web": {price}},
+			status: unavailable,
+		},
+		"mixed plan counts only the failed old side": {
+			rows: []hookRow{
+				{name: "web", operation: "update", after: 99},
+				{name: "big", operation: "create", after: 80},
+				{name: "db", operation: "update", before: 90, after: 99},
+			},
+			failures: map[string][]string{
+				"web": {price}, "big": {carbon}, "db": {price},
+			},
+			status: unavailable,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newHookRepo(t)
+			config := tt.config
+			if config == "" {
+				config = "thresholds:\n  increase: 5\n  increase_pct: 1000\n"
+			}
+			repo.write(t, ".cost-check.yml", config+"hook:\n  block: true\n")
+			repo.write(t, "index.ts", "export const size = 15;\n")
+			repo.git(t, "add", "index.ts")
+
+			got := repo.run(t, "pre-commit", "", hookFailures(t, tt.rows, tt.failures))
+
+			assert.Equal(t, tt.code, got.code, got.out)
+			assert.Contains(t, lines(got.out), tt.status)
+			assert.Equal(t, tt.status == unavailable, strings.Contains(got.out, "change unavailable"), got.out)
+		})
+	}
+}
+
 //nolint:paralleltest // Writes fake tools and executes them (text file busy).
 func TestCostCheckHook_SavingAndStackTotal(t *testing.T) {
 	repo := newHookRepo(t)

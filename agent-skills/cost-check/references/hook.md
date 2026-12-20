@@ -47,8 +47,11 @@ It follows the skill's validation rules:
 
 - Nothing in the change has a price (`emptyPlan`, or every resource
   unpriced): the status says `not priced` and nothing is flagged.
-- The current cost of an updated resource failed to price: its change and
-  both increase checks are unavailable, never counted as an increase.
+- The current cost of an updated or deleted resource failed to price: its
+  change and both increase checks are unavailable, never counted as an
+  increase. A failed carbon lookup, or a failed plugin whose fallback priced
+  the resource, leaves the checks on. One case stays cautious: a current cost
+  of $0 that a fallback returned looks the same as a failed one.
 - Costs in another currency than `.cost-check.yml`: thresholds are not
   applied.
 - Terraform: a saved plan older than the changed `.tf` files is not priced.

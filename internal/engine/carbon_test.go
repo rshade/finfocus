@@ -3,6 +3,9 @@ package engine
 import (
 	"context"
 	"math"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -246,6 +249,30 @@ func TestCarbonCancellationKeepsPartialResults(t *testing.T) {
 			assert.InDelta(t, 73, results[0].Monthly, 1e-9)
 		})
 	}
+}
+
+// The cost-check hook tells a carbon failure from a failed price by the start
+// of its message, so rewording the message must fail here.
+func TestCarbonFailureMatchesCostCheckHook(t *testing.T) {
+	t.Parallel()
+	hook, err := os.ReadFile(
+		filepath.Join("..", "..", "agent-skills", "cost-check", "hooks", "cost-check-hook.sh"))
+	require.NoError(t, err)
+	prefix := regexp.MustCompile(`startswith\("([^"]+)"\)`).FindSubmatch(hook)
+	require.Len(t, prefix, 2, "the hook matches the carbon failure by prefix")
+
+	carbon := &carbonTestAPI{query: func(context.Context) (*proto.GetProjectedCostResponse, error) {
+		return nil, status.Error(codes.Unavailable, "offline")
+	}}
+	price := &carbonTestAPI{result: &proto.CostResult{MonthlyCost: 73, Currency: "USD"}}
+	eng := New(
+		[]*pluginhost.Client{carbonTestClient("money", price), carbonTestClient("carbon", carbon, "carbon")},
+		nil,
+	)
+	_, errs, err := projectedCarbonResults(context.Background(), t, eng, true)
+	require.NoError(t, err)
+	require.Len(t, errs, 1)
+	assert.True(t, strings.HasPrefix(errs[0].Error.Error(), string(prefix[1])), errs[0].Error.Error())
 }
 
 func TestCarbonFallback(t *testing.T) {

@@ -100,11 +100,16 @@ names, exit codes, and the optional `cost forecast` call are in
    or point to `finfocus overview`. Do not infer `empty-plan` from the length
    of `finfocus.resources` alone.
 3. A resource with an `error` object is **unpriced**. List it. Never add it
-   as `0`. Also read `finfocus.errors[]`: when the old side of an update or
-   replacement fails to price, the failure appears only there, and the diff
-   treats that baseline as `0`. List each entry. Mark the delta of every
-   affected resource, and any plan increase flag that depends on it,
-   **unavailable**. Never report them as a lower bound. Then read
+   as `0`. Also read `finfocus.errors[]`, the failed plugin calls, and list
+   each entry. An entry does not prove a missing price. Treat the old side of
+   an `update` or `delete` as failed when its row has no `error`, its
+   `beforeMonthly` is `0`, and an entry for it has a `message` that does not
+   start with `carbon enrichment failed`. The diff treats that baseline as
+   `0`, so mark the delta of that resource, and the plan increase flags,
+   **unavailable**. Never report them as a lower bound. Any other entry whose
+   row has no `error` kept its price: only the carbon lookup failed, or
+   another plugin priced the resource. Its delta and the increase flags
+   stand. Then read
    `finfocus.stack.errors[]`, the failed plugin calls for unchanged deployed
    resources. An entry whose `finfocus.stack.unchanged[]` row also has an
    `error` is missing from the stack total: list it and call the stack total

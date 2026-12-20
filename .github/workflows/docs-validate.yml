@@ -142,7 +142,7 @@ jobs:
         run: |
           errors=0
           while IFS= read -r file; do
-            if ! head -1 "$file" | grep -q "^---$"; then
+            if [ "$(head -n 1 "$file")" != "---" ]; then
               echo "✗ $file: missing opening --- fence"
               errors=$((errors + 1))
               continue
@@ -153,13 +153,13 @@ jobs:
               errors=$((errors + 1))
               continue
             fi
-            if ! echo "$fm" | grep -q "^title:"; then
+            if ! grep -q "^title:" <<<"$fm"; then
               echo "✗ $file: missing required 'title' field"
               errors=$((errors + 1))
             else
               echo "✓ $file"
             fi
-            if ! echo "$fm" | grep -q "^description:"; then
+            if ! grep -q "^description:" <<<"$fm"; then
               echo "  ⚠ $file: missing recommended 'description' field"
             fi
           done < <(find docs/src/content/docs -type f \( -name "*.md" -o -name "*.mdx" \) | sort)
