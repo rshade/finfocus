@@ -225,7 +225,7 @@ graph TD
 | `--to 2026-12-17` | 2026-12-17 00:00 UTC. The end is exclusive, so December 16 is the last day included |
 | An RFC3339 time | That exact instant |
 | No `--to` | The current time |
-| No `--from` in `cost actual` | The creation time of the oldest resource in the state |
+| No `--from` in `cost actual` | The creation time of the oldest resource in the Pulumi state. With `--pulumi-json` or `--terraform-state`, `--from` is required |
 | No `--from` in `overview` | Midnight on the first of the month, in your local time zone |
 
 Plain dates always give whole UTC days. To include all of January, pass
@@ -252,10 +252,13 @@ cutoff has no calculated part.
 #### Known limits
 
 - **Cost Explorer keeps 14 days per resource.** If a window starts earlier, the
-  `aws-ce` plugin refuses the whole request, and FinFocus shows a list-price
-  estimate marked `estimate`. It doesn't yet use the days AWS does have. The
-  `overview` default starts on the first of the month, so this happens from
-  mid-month. Pass a later `--from` to see the bill.
+  `aws-ce` plugin refuses the whole request. It doesn't yet use the days AWS does
+  have. If no other plugin returns an actual cost, FinFocus estimates one from the
+  list price, and `overview` marks it `estimate`. That needs the resource's
+  creation time and a projected price. Without them, `cost actual` leaves the
+  resource out, or shows $0 with `--fallback-estimate`. The `overview` default
+  starts on the first of the month, so this happens from mid-month. Pass a later
+  `--from` to see the bill.
 - **An EC2 instance's root disk is missing from its actual cost.** AWS bills the
   disk under its own volume id, which `aws-ce` doesn't look up. Projected cost
   for a deployed instance includes the disk, so the two differ by its price.
