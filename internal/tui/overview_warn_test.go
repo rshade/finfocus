@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 
@@ -45,4 +46,34 @@ func TestFormatOverviewWarnCell(t *testing.T) {
 	assert.Equal(t, "drift+2", formatOverviewWarnCell([]engine.OverviewWarning{
 		engine.WarnDrift, engine.WarnError, engine.WarnNew,
 	}))
+	assert.Equal(t, "estimate", formatOverviewWarnCell([]engine.OverviewWarning{engine.WarnEstimate}))
+	assert.LessOrEqual(t, utf8.RuneCountInString("estimate"), colWidthWarn)
+}
+
+func TestBuildOverviewTable_EstimateWarnFits(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	rows := []engine.OverviewRow{{
+		URN: "my-instance", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+		Warnings: []engine.OverviewWarning{engine.WarnEstimate},
+	}}
+	model, _ := NewOverviewModel(ctx, rows, len(rows), nil, nil)
+	model.width = 120
+	view := model.buildOverviewTable().View()
+	assert.Contains(t, view, "estimate")
+	assert.NotContains(t, view, "estimate+0")
+}
+
+func TestBuildOverviewTable_EstimateWithErrorKeepsTheCount(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	row := engine.OverviewRow{
+		URN: "my-instance", Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+		Warnings: []engine.OverviewWarning{engine.WarnError, engine.WarnEstimate},
+	}
+	model, _ := NewOverviewModel(ctx, []engine.OverviewRow{row}, 1, nil, nil)
+	model.width = 120
+	assert.Contains(t, model.buildOverviewTable().View(), "error+1")
 }

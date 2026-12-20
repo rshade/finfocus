@@ -1,7 +1,7 @@
- Resource      Type              Status        Actual        Projected     Delta         Drift%    Recs       Warn    
+ Resource      Type             Status        Actual        Projected     Delta         Drift%    Recs       Warn     
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- web-server    aws:ec2/instanc…  ✓ active      ERR           $150.00       -             -         -          error   
- assets        aws:s3/bucket:B…  ✓ active      $4.20         $12.00        -             -         -          -       
+ web-server    aws:ec2/instan…  ✓ active      ERR           $150.00       -             -         -          error    
+ assets        aws:s3/bucket:…  ✓ active      $4.20         $12.00        -             -         -          -        
                                                                                                                       
                                                                                                                       
                                                                                                                       

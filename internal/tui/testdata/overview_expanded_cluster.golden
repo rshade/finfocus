@@ -1,8 +1,8 @@
- Resource      Type              Status        Actual        Projected     Delta         Drift%    Recs       Warn    
+ Resource      Type             Status        Actual        Projected     Delta         Drift%    Recs       Warn     
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- ▾ cluster     aws:eks/cluster…  ✓ active      -             $73.00        -             -         -          -       
-   ↳ api       kubernetes:apps…  ✓ active      -             $54.75        -             -         -          -       
-   ↳ worker    kubernetes:apps…  ✓ active      -             $27.38        -             -         -          -       
+ ▾ cluster     aws:eks/cluste…  ✓ active      -             $73.00        -             -         -          -        
+   ↳ api       kubernetes:app…  ✓ active      -             $54.75        -             -         -          -        
+   ↳ worker    kubernetes:app…  ✓ active      -             $27.38        -             -         -          -        
                                                                                                                       
                                                                                                                       
                                                                                                                       

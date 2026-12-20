@@ -307,6 +307,17 @@ test('new SSE rows request a server page before ready', async () => {
   t.mounted.unmount();
 });
 
+test('an estimate warning is shown in the table and the detail panel', async () => {
+  const t = await setup();
+  t.calls[0].resolve(page([row('web', { warnings: ['estimate'] })])); await flush();
+  const cells = t.container.querySelector('tbody').querySelectorAll('td');
+  assert.equal(cells[8].textContent, 'estimate');
+  t.container.querySelector('.resource-link').dispatch('click');
+  t.calls.at(-1).resolve(row('web', { displayName: 'web', warnings: ['estimate'] })); await flush();
+  assert.equal(t.container.querySelector('.detail-warnings').querySelector('li').textContent, 'estimate');
+  t.mounted.unmount();
+});
+
 test('all nine cells use server values and payload markup stays text', async () => {
   const t = await setup();
   t.calls[0].resolve(page([row('unsafe', { resourceDisplay: '<img src=x onerror=alert(1)>', warnings: ['<script>bad</script>'] })])); await flush();

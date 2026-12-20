@@ -498,7 +498,11 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   resource its provider reference (`<urn>::<id>`) names, or its output only when
   the input key is absent, stored as `proto.ProviderRegionProperty`
   (`__providerRegion`). The adapter reads it after the resource's own region,
-  availabilityZone, and ARN and before `AWS_REGION`/`AWS_DEFAULT_REGION`. A
+  availabilityZone, and ARN and before `AWS_REGION`/`AWS_DEFAULT_REGION`.
+  The priced region also reads the merged `arn` property, ahead of
+  `pulumi:arn`, and skips an ARN that names no region. An input `arn` is not
+  this resource's identity (`ingest.StampOwnARN`), so the region lookup must
+  not depend on that stamp. A
   secret (envelope or `"[secret]"`), unknown-sentinel, non-string, or blank
   region input gives nothing, and a preview that leaves a provider's region
   unknown clears the deployed one.
@@ -573,7 +577,13 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   `MapResource` then copies a usable cloud id to `pulumi:cloudId` and the
   resource's own output `arn` to `pulumi:arn` (`specs/2282-billed-projection/`).
   An input named `arn` is not copied, including when outputs repeat it,
-  because that value often names another resource. A same, update, or delete whose forward
+  because that value often names another resource. `ingest.StampOwnARN` is that
+  rule for state: `MapStateResource` and `convertStateResources` both call it,
+  the latter while outputs and inputs are still separate, because an overview
+  row already holds the merge. `actualResourceForRow` sends the stamped
+  `pulumi:arn` and must not copy the merged `arn` key. Overview JSON and the
+  web payload drop `pulumi:arn` from printed properties (`withoutPulumiARN`);
+  the descriptor sent to the plugin keeps it. A same, update, or delete whose forward
   ARN is missing or unknown keeps the deployed output ARN.
   `same` and `update` keep `OldID` when `NewID` is blank or the unknown
   sentinel. `create`, `replace`, and `create-replacement` use `NewID` only,
@@ -989,7 +999,12 @@ Cache:
 Actual cost:
 
 - Overview enrichment sends `pulumi:cloudId`, `pulumi:urn`, and
-  `pulumi:created` without rewriting the row's own properties.
+  `pulumi:created` without rewriting the row's own properties. The row's
+  `pulumi:arn` was stamped earlier (`ingest.StampOwnARN`). A state estimate
+  (`Adapter` `estimate`) sets `actualFromEstimate` and `estimateReason` (the
+  plugin status message only). `deriveWarnings` adds `WarnEstimate` from that
+  flag, so a later preview keeps it. A refusal with no cost result is not a
+  row error.
 - The request start is clamped to the resource's creation time inside the
   window (`actualRequestStart`, `resourceActualStart`); the result keeps the
   requested window. Imported rows (`External`) are not clamped. A resource

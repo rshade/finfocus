@@ -45,7 +45,8 @@ pins the flags and field names.
 | `resources[].actualCost.mtdCost` | Actual spend over the window. |
 | `resources[].projectedCost.monthlyCost` | Projected monthly cost. |
 | `resources[].costDrift` | `extrapolatedMonthly`, `projected`, `delta`, `percentDrift`, `isWarning`. Present only for a drift above 10%. |
-| `resources[].warnings[]` | Values such as `drift`, `error`, `new`. |
+| `resources[].warnings[]` | Values such as `drift`, `error`, `new`, `estimate`. |
+| `resources[].estimateReason` | The plugin's reason the actual cost is a state estimate. Omitted when there is none. |
 
 `costDrift` is left out when the drift is at most 10%, when the resource has
 actual spend but no projection or the reverse, when both are zero, and when
