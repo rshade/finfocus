@@ -61,7 +61,11 @@ budget in a different currency is left off the chart, and the output says so.
 
 A pricing plugin can report the support calendar for a product version.
 A dated transition appears in the timeline with its resource ID and the
-difference between the monthly prices of the two adjacent phases. A change
+difference between the monthly prices of the two adjacent windows. The
+destination window keeps its phase name when that phase has one window,
+as in `extended 2026-02-01 (+30.00 EUR/month)`. Consecutive windows
+of the same phase add a label from their dates, and a comma before the
+date, as in `extended year 3, 2028-03-01 (+146.00 USD/month)`. A change
 partway through a month appears in the value at the next UTC month start.
 Growth and support charges are calculated separately. If either price is
 unknown or the windows have a gap, the transition has no monetary adjustment.

@@ -398,8 +398,18 @@ under Budget health.
 
 When a pricing plugin supplies a support calendar, the Support column in
 the terminal and web dashboard shows the current phase and the next dated
-change. The footer groups resources with transitions in the next 90 days by
-destination phase and currency. An unknown price is identified separately.
+change. A phase with one window keeps its name, such as `extended`.
+Consecutive windows of the same phase are named from their dates and order:
+`extended years 1-2`, `extended year 3`, or `extended period 1` when the
+dates aren't whole years. A named window is separated from its date by a
+comma, as in `extended year 3, 2028-03-01 (+146.00 USD/month)`.
+
+The footer groups resources with transitions in the next 90 days by that
+destination label and currency. A move that stays in the same phase says
+`moves to`. A move into a different phase says `enters`. When every price
+in a group is unknown, the line omits the currency and ends with
+`(price change unknown)`. A group that mixes known and unknown prices keeps
+the amount and counts the unknown ones.
 The projected-cost table also shows this information on the planned resources.
 
 The projected JSON resource includes `supportLifecycle`. In overview JSON

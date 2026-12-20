@@ -272,6 +272,30 @@ func TestForecastQuery_SupportChangesDisplay(t *testing.T) {
 	require.Len(t, body.Document.SupportChanges, 2)
 }
 
+func TestForecastQuery_SupportChangeYearLabel(t *testing.T) {
+	t.Parallel()
+	delta := 146.0
+	s := newForecastServer(t, func(context.Context, ForecastQuery) (forecast.Document, error) {
+		doc := forecastFixture()
+		doc.SupportChanges = []support.Change{{
+			ResourceID: "db",
+			Start:      time.Date(2028, 3, 1, 0, 0, 0, 0, time.UTC),
+			Phase:      "SUPPORT_PHASE_EXTENDED",
+			PhaseLabel: "extended year 3",
+			Delta:      &delta,
+		}}
+		return doc, nil
+	})
+
+	resp := overviewRequest(t, s, http.MethodPost, "/api/forecast/query", `{"months":1}`)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var body ForecastResponse
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	assert.Equal(t, []string{
+		"Support change: db — extended year 3, 2028-03-01 (+146.00 USD/month)",
+	}, body.Display.SupportChanges)
+}
+
 func TestForecastQuery_NoSupportChangesOmitsField(t *testing.T) {
 	t.Parallel()
 	s := newForecastServer(t, func(context.Context, ForecastQuery) (forecast.Document, error) {

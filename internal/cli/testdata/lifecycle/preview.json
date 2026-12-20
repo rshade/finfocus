@@ -1,0 +1,44 @@
+{
+  "steps": [
+    {
+      "op": "same",
+      "urn": "urn:pulumi:dev::test-stack::pulumi:pulumi:Stack::test-stack-dev",
+      "newState": {
+        "urn": "urn:pulumi:dev::test-stack::pulumi:pulumi:Stack::test-stack-dev",
+        "type": "pulumi:pulumi:Stack"
+      },
+      "oldState": {
+        "urn": "urn:pulumi:dev::test-stack::pulumi:pulumi:Stack::test-stack-dev",
+        "type": "pulumi:pulumi:Stack"
+      }
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::new",
+      "newState": {
+        "urn": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::new",
+        "type": "aws:ec2/instance:Instance",
+        "inputs": {"instanceType": "t3.large"}
+      }
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::unpriced",
+      "newState": {
+        "urn": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::unpriced",
+        "type": "aws:ec2/instance:Instance",
+        "inputs": {"instanceType": "t3.medium"}
+      }
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::years",
+      "newState": {
+        "urn": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::years",
+        "type": "aws:ec2/instance:Instance",
+        "inputs": {"instanceType": "t3.small"}
+      }
+    }
+  ],
+  "changeSummary": {"same": 1, "create": 3}
+}

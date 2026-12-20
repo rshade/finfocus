@@ -1,0 +1,16 @@
+ Resource       Type          Status        Actual        Projected     Delta         Drift%    Recs       Warn      Support                                  
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ pg13           fixture:db    ✓ active      -             $200.00       -             -         -          -         extended years 1-2 → extended year 3, 2… 
+ pg14           fixture:db    ✓ active      -             $54.00        -             -         -          -         standard → extended years 1-2, 2006-01-… 
+                                                                                                                                                              
+                                                                                                                                                              
+                                                                                                                                                              
+                                                                                                                                                              
+                                                                                                                                                              
+                                                                                                                                                              
+                                                                                                                                                              
+                                                                                                                                                              
+1 resource enters extended years 1-2 within 90 days (price change unknown)                                                                                    
+1 resource moves to extended year 3 within 90 days: +146.00 USD/month                                                                                         
+Sort: Cost | Press 's' to cycle, '/' to filter, 'q' to quit                                                                                                   
+[w] web dashboard · finfocus --web                                                                                                                            
