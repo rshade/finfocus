@@ -474,8 +474,21 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   no annotations or stack tags; a query returns 402 without an Enterprise or
   similar plan.
 - `cost projected` JSON: `finfocus.stack.complete` only means state loaded.
-  Failed pricing calls are listed in `finfocus.errors[]`; currently their rows
-  also carry `NO_COST_DATA`, the same code as a type no plugin prices.
+  Failed pricing calls are listed by origin (`splitStackErrors`):
+  `finfocus.errors[]` for plan resources, including unchanged ones the preview
+  lists, and `finfocus.stack.errors[]` for unchanged resources appended from
+  state (`OriginState`). finfocus-action reads both. Their rows carry
+  `NO_COST_DATA`, the same code as a type no plugin prices, and repeat the
+  failure only as message text. When only the old side of an update fails,
+  the row has no `error` and `beforeMonthly` is 0. An entry does not prove a
+  missing price: a carbon failure, or a failed plugin whose fallback priced
+  the resource, is listed too. For a state resource, join the list with the
+  row's `error`, as `cost-check-hook.sh` does. A failed billed-rate lookup goes to `finfocus.basisErrors[]` and is
+  not a pricing failure.
+- A rename or removal in that JSON needs its consumers updated, not only a
+  producer test: finfocus-action (`src/totals.ts`, `src/types.ts`), the
+  cost-check skill and its hook, and the implement-recommendations playbook.
+  finfocus-action does not read `deltaMonthly`; the hook and playbook do.
 - `pulumi preview --json` nests resources under `newState`; ingestion must read
   `inputs` and `type` there or plugins get `InvalidArgument`. A step has no
   top-level `type`: call `PulumiStep.ResourceType()`, never read `step.Type`
