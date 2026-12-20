@@ -12,8 +12,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/ingest"
+	"github.com/rshade/finfocus/internal/support"
 	"github.com/rshade/finfocus/internal/writers"
 	"github.com/rshade/finfocus/pkg/version"
 )
@@ -231,4 +236,97 @@ func TestMixedCurrencyTotalsKeepSupportNotes(t *testing.T) {
 	assert.NotEmpty(t, result.UnavailableReason)
 	assert.Equal(t, notes, result.Notes)
 	assert.Empty(t, result.TotalProjectedDisplay)
+}
+
+func overviewUpcoming(days int) time.Time {
+	at := time.Now().UTC()
+	day := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, days)
+	if day.Month() == time.February && day.Day() == 29 {
+		day = day.AddDate(0, 0, 1)
+	}
+	return day
+}
+
+func TestOverviewQuerySupportLabels(t *testing.T) {
+	t.Parallel()
+	move := overviewUpcoming(40)
+	enter := overviewUpcoming(30)
+	low, high, standard := 200.0, 346.0, 54.0
+	yearMove := support.FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+		Phases: []*pbc.SupportPhaseWindow{
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(move.AddDate(-2, 0, 0)),
+				End:         timestamppb.New(move),
+				MonthlyCost: &low,
+			},
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(move),
+				End:         timestamppb.New(move.AddDate(1, 0, 0)),
+				MonthlyCost: &high,
+			},
+		},
+	})
+	unknown := support.FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(enter), MonthlyCost: &standard},
+		{
+			Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start: timestamppb.New(enter),
+			End:   timestamppb.New(enter.AddDate(2, 0, 0)),
+		},
+		{
+			Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start: timestamppb.New(enter.AddDate(2, 0, 0)),
+			End:   timestamppb.New(enter.AddDate(3, 0, 0)),
+		},
+	}})
+	require.NotNil(t, yearMove)
+	require.NotNil(t, unknown)
+	rows := []engine.OverviewRow{
+		{
+			URN:    "urn:fixture::pg13",
+			Type:   "fixture:db",
+			Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{
+				MonthlyCost: low, Currency: "USD", SupportLifecycle: yearMove,
+			},
+		},
+		{
+			URN:    "urn:fixture::pg14",
+			Type:   "fixture:db",
+			Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{
+				MonthlyCost: standard, Currency: "USD", SupportLifecycle: unknown,
+			},
+		},
+	}
+	session := NewSession(context.Background(), SessionOptions{DayOfMonth: 15})
+	session.SetData(nil, rows, engine.DateRange{}, "dev")
+	session.Ready(rows)
+	page := decodeOverviewPage(
+		t,
+		overviewRequest(
+			t,
+			newRunningServer(t, Options{Session: session}),
+			http.MethodPost,
+			"/api/overview/query",
+			`{}`,
+		),
+	)
+	byURN := map[string]string{}
+	for _, row := range page.Rows {
+		byURN[row.URN] = row.SupportDisplay
+	}
+	assert.Equal(t,
+		"extended years 1-2 → extended year 3, "+move.Format(time.DateOnly)+" (+146.00 USD/month)",
+		byURN["urn:fixture::pg13"],
+	)
+	assert.Equal(t,
+		"standard → extended years 1-2, "+enter.Format(time.DateOnly)+" (price change unknown)",
+		byURN["urn:fixture::pg14"],
+	)
+	assert.Contains(t, page.Totals.Notes, "1 resource moves to extended year 3 within 90 days: +146.00 USD/month")
+	assert.Contains(t, page.Totals.Notes, "1 resource enters extended years 1-2 within 90 days (price change unknown)")
 }

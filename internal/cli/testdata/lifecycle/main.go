@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"os"
+	"strings"
 
 	"github.com/rs/zerolog"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -16,6 +17,12 @@ import (
 //go:embed response.json
 var response []byte
 
+//go:embed years.json
+var yearsBody []byte
+
+//go:embed unpriced.json
+var unpricedBody []byte
+
 type source struct{ *pluginsdk.BasePlugin }
 
 func (s *source) Supports(context.Context, *pbc.SupportsRequest) (*pbc.SupportsResponse, error) {
@@ -23,14 +30,27 @@ func (s *source) Supports(context.Context, *pbc.SupportsRequest) (*pbc.SupportsR
 }
 
 func (s *source) GetProjectedCost(
-	context.Context,
-	*pbc.GetProjectedCostRequest,
+	_ context.Context,
+	req *pbc.GetProjectedCostRequest,
 ) (*pbc.GetProjectedCostResponse, error) {
 	var result pbc.GetProjectedCostResponse
-	if err := protojson.Unmarshal(response, &result); err != nil {
+	if err := protojson.Unmarshal(responseFor(req.GetResource().GetId()), &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
+}
+
+// responseFor selects the calendar by the resource name at the end of the URN.
+// Anything else keeps the period calendar, including the original ::new resource.
+func responseFor(id string) []byte {
+	switch {
+	case strings.HasSuffix(id, "::years"):
+		return yearsBody
+	case strings.HasSuffix(id, "::unpriced"):
+		return unpricedBody
+	default:
+		return response
+	}
 }
 func main() {
 	logger := zerolog.New(os.Stderr)

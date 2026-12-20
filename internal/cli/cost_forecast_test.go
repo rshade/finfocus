@@ -11,6 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/forecast"
@@ -386,4 +390,75 @@ func TestRunForecast_SupportChangesNDJSONAndPlain(t *testing.T) {
 		assert.InDelta(t, 30, *entry.Change.Delta, 1e-9)
 	}
 	assert.True(t, found, "no support change line in NDJSON output")
+}
+
+func TestRunForecast_SupportChangeLabelsYearAndUnknown(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	year3 := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	extended := time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
+	low, high, standard := 200.0, 346.0, 80.0
+	moves := support.FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+		Phases: []*pbc.SupportPhaseWindow{
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(year3.AddDate(-2, 0, 0)),
+				End:         timestamppb.New(year3),
+				MonthlyCost: &low,
+			},
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(year3),
+				End:         timestamppb.New(year3.AddDate(1, 0, 0)),
+				MonthlyCost: &high,
+			},
+		},
+	})
+	unknown := support.FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(extended), MonthlyCost: &standard},
+		{
+			Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start: timestamppb.New(extended),
+			End:   timestamppb.New(extended.AddDate(2, 0, 0)),
+		},
+		{
+			Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start: timestamppb.New(extended.AddDate(2, 0, 0)),
+			End:   timestamppb.New(extended.AddDate(3, 0, 0)),
+		},
+	}})
+	require.NotNil(t, moves)
+	require.NotNil(t, unknown)
+	costs := []engine.CostResult{
+		{ResourceID: "db", ResourceType: "fixture:DB", Monthly: low, Currency: "EUR", SupportLifecycle: moves},
+		{
+			ResourceID:       "cache",
+			ResourceType:     "fixture:DB",
+			Monthly:          standard,
+			Currency:         "EUR",
+			SupportLifecycle: unknown,
+		},
+	}
+	run := func(output string) string {
+		var buf bytes.Buffer
+		cmd := forecastTestCmd(t, &buf, "--months", "3", "--output", output, "--no-history", "--no-color")
+		require.NoError(t, runForecast(cmd, forecastDeps{
+			now: now, cfg: &config.Config{}, skipPrice: true, skipHistory: true, costs: costs,
+		}))
+		return buf.String()
+	}
+	const (
+		yearLine    = "Support change: db — extended year 3, 2027-03-01 (+146.00 EUR/month)"
+		unknownLine = "Support change: cache — extended years 1-2, 2027-02-01 (price change unknown)"
+	)
+	plain := run("plain")
+	assert.Contains(t, plain, yearLine)
+	assert.Contains(t, plain, unknownLine)
+
+	ndjson := run("ndjson")
+	assert.Contains(t, ndjson, yearLine)
+	assert.Contains(t, ndjson, unknownLine)
+	assert.Contains(t, ndjson, `"phaseLabel":"extended year 3"`)
+	assert.Contains(t, ndjson, `"phaseLabel":"extended years 1-2"`)
 }

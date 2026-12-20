@@ -8,19 +8,19 @@
       "points": [
         {
           "time": "2026-12-01T00:00:00Z",
-          "value": 100
+          "value": 380
         },
         {
           "time": "2027-01-01T00:00:00Z",
-          "value": 130
+          "value": 410
         },
         {
           "time": "2027-02-01T00:00:00Z",
-          "value": 130
+          "value": 410
         },
         {
           "time": "2027-03-01T00:00:00Z",
-          "value": 160
+          "value": 586
         }
       ]
     },
@@ -29,19 +29,19 @@
       "points": [
         {
           "time": "2026-12-01T00:00:00Z",
-          "value": 100
+          "value": 380
         },
         {
           "time": "2027-01-01T00:00:00Z",
-          "value": 130
+          "value": 410
         },
         {
           "time": "2027-02-01T00:00:00Z",
-          "value": 130
+          "value": 410
         },
         {
           "time": "2027-03-01T00:00:00Z",
-          "value": 160
+          "value": 586
         }
       ]
     }
@@ -50,18 +50,33 @@
     {
       "deltaMonthly": 30,
       "phase": "SUPPORT_PHASE_EXTENDED",
+      "phaseLabel": "extended period 1",
       "resourceId": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::new",
       "start": "2027-01-01T00:00:00Z"
     },
     {
+      "phase": "SUPPORT_PHASE_EXTENDED",
+      "phaseLabel": "extended years 1-2",
+      "resourceId": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::unpriced",
+      "start": "2027-02-01T00:00:00Z"
+    },
+    {
       "deltaMonthly": 30,
       "phase": "SUPPORT_PHASE_EXTENDED",
+      "phaseLabel": "extended period 2",
       "resourceId": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::new",
       "start": "2027-02-14T00:00:00Z"
     },
     {
       "phase": "SUPPORT_PHASE_END_OF_LIFE",
       "resourceId": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::new",
+      "start": "2027-03-01T00:00:00Z"
+    },
+    {
+      "deltaMonthly": 146,
+      "phase": "SUPPORT_PHASE_EXTENDED",
+      "phaseLabel": "extended year 3",
+      "resourceId": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::years",
       "start": "2027-03-01T00:00:00Z"
     }
   ],
@@ -94,6 +109,63 @@
         ],
         "product": "fixture-db",
         "version": "14.2"
+      }
+    },
+    {
+      "resourceId": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::unpriced",
+      "supportLifecycle": {
+        "asOf": "2026-12-01T00:00:00Z",
+        "currentPhase": "SUPPORT_PHASE_STANDARD",
+        "phases": [
+          {
+            "end": "2027-02-01T00:00:00Z",
+            "monthlyCost": 80,
+            "phase": "SUPPORT_PHASE_STANDARD"
+          },
+          {
+            "end": "2029-02-01T00:00:00Z",
+            "phase": "SUPPORT_PHASE_EXTENDED",
+            "start": "2027-02-01T00:00:00Z"
+          },
+          {
+            "end": "2030-02-01T00:00:00Z",
+            "phase": "SUPPORT_PHASE_EXTENDED",
+            "start": "2029-02-01T00:00:00Z"
+          },
+          {
+            "phase": "SUPPORT_PHASE_END_OF_LIFE",
+            "start": "2030-02-01T00:00:00Z"
+          }
+        ],
+        "product": "fixture-db",
+        "version": "14"
+      }
+    },
+    {
+      "resourceId": "urn:pulumi:dev::test-stack::aws:ec2/instance:Instance::years",
+      "supportLifecycle": {
+        "asOf": "2026-12-01T00:00:00Z",
+        "currentPhase": "SUPPORT_PHASE_EXTENDED",
+        "phases": [
+          {
+            "end": "2027-03-01T00:00:00Z",
+            "monthlyCost": 200,
+            "phase": "SUPPORT_PHASE_EXTENDED",
+            "start": "2025-03-01T00:00:00Z"
+          },
+          {
+            "end": "2028-03-01T00:00:00Z",
+            "monthlyCost": 346,
+            "phase": "SUPPORT_PHASE_EXTENDED",
+            "start": "2027-03-01T00:00:00Z"
+          },
+          {
+            "phase": "SUPPORT_PHASE_END_OF_LIFE",
+            "start": "2028-03-01T00:00:00Z"
+          }
+        ],
+        "product": "fixture-db",
+        "version": "13"
       }
     }
   ]

@@ -82,12 +82,16 @@ func TestSummaryBoundariesAndUnknownPrices(t *testing.T) {
 		summary.Add(gapped, "EUR", at)
 		summary.Add(gapped, "GBP", at)
 	}
+	notes := summary.Notes()
 	assert.Contains(
 		t,
-		summary.Notes(),
+		notes,
 		"3 resources enter extended within 90 days: +12.50 EUR/month (2 with unknown price change)",
 	)
-	assert.Contains(t, summary.Notes(), "2 resources enter extended within 90 days: GBP (2 with unknown price change)")
+	assert.Contains(t, notes, "2 resources enter extended within 90 days (price change unknown)")
+	for _, note := range notes {
+		assert.NotContains(t, note, "GBP")
+	}
 	assert.Nil(t, FromProto(&pbc.SupportLifecycle{Version: "hint with no product"}))
 	var record Lifecycle
 	require.Error(t, json.Unmarshal([]byte(`{"currentPhase":"INVALID"}`), &record))
@@ -124,4 +128,365 @@ func TestLifecycleDisplayUsesReportedPhaseAndCalendar(t *testing.T) {
 			assert.Empty(t, l.Changes("db", at, at.AddDate(0, 1, 0)))
 		})
 	}
+}
+
+func TestSummaryUnknownOnlyOmitsCurrency(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	start := at.AddDate(0, 0, 30)
+	price := 10.0
+	l := FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(start), MonthlyCost: &price},
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, Start: timestamppb.New(start)},
+	}})
+	require.NotNil(t, l)
+
+	var one Summary
+	one.Add(l, "USD", at)
+	assert.Equal(t, []string{
+		"1 resource enters extended within 90 days (price change unknown)",
+	}, one.Notes())
+
+	var many Summary
+	many.Add(l, "USD", at)
+	many.Add(l, "USD", at)
+	assert.Equal(t, []string{
+		"2 resources enter extended within 90 days (price change unknown)",
+	}, many.Notes())
+}
+
+func TestLifecycleDisplayNamesYearBoundaries(t *testing.T) {
+	t.Parallel()
+	standardEnd := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	year3 := time.Date(2028, 3, 1, 0, 0, 0, 0, time.UTC)
+	eol := time.Date(2029, 3, 1, 0, 0, 0, 0, time.UTC)
+	standardPrice, year12, year3Price := 54.86, 200.0, 346.0
+	l := FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+		Phases: []*pbc.SupportPhaseWindow{
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+				End:         timestamppb.New(standardEnd),
+				MonthlyCost: &standardPrice,
+			},
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(standardEnd),
+				End:         timestamppb.New(year3),
+				MonthlyCost: &year12,
+			},
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(year3),
+				End:         timestamppb.New(eol),
+				MonthlyCost: &year3Price,
+			},
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE, Start: timestamppb.New(eol)},
+		},
+	})
+	require.NotNil(t, l)
+
+	during := time.Date(2027, 6, 1, 0, 0, 0, 0, time.UTC)
+	const year3Cell = "extended years 1-2 → extended year 3, 2028-03-01 (+146.00 USD/month)"
+	assert.Equal(t, year3Cell, l.Display(during, "USD"))
+
+	changes := l.Changes("db", during, year3)
+	require.Len(t, changes, 1)
+	assert.Equal(t,
+		"Support change: db — extended year 3, 2028-03-01 (+146.00 USD/month)",
+		changes[0].Display("USD"),
+	)
+	encoded, err := json.Marshal(changes[0])
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"phaseLabel":"extended year 3"`)
+
+	duringYear3 := time.Date(2028, 6, 1, 0, 0, 0, 0, time.UTC)
+	assert.Equal(t,
+		"extended year 3 → end of life 2029-03-01 (price change unknown)",
+		l.Display(duringYear3, "USD"),
+	)
+
+	// The reported phase is not the window that contains the date, so it stays the plain name.
+	reported := FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+		Phases:       l.record.GetPhases(),
+	})
+	require.NotNil(t, reported)
+	assert.Equal(t,
+		"standard (past support end) → extended year 3, 2028-03-01 (+146.00 USD/month)",
+		reported.Display(during, "USD"),
+	)
+}
+
+func TestLifecycleDisplayNamesUnpricedExtendedRun(t *testing.T) {
+	t.Parallel()
+	extended := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	year3 := time.Date(2029, 3, 1, 0, 0, 0, 0, time.UTC)
+	eol := time.Date(2030, 3, 1, 0, 0, 0, 0, time.UTC)
+	price := 54.86
+	l := FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(extended), MonthlyCost: &price},
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, Start: timestamppb.New(extended), End: timestamppb.New(year3)},
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, Start: timestamppb.New(year3), End: timestamppb.New(eol)},
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE, Start: timestamppb.New(eol)},
+	}})
+	require.NotNil(t, l)
+	at := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	assert.Equal(t,
+		"standard → extended years 1-2, 2027-03-01 (price change unknown)",
+		l.Display(at, "USD"),
+	)
+	var summary Summary
+	summary.Add(l, "USD", at)
+	assert.Equal(t, []string{
+		"1 resource enters extended years 1-2 within 90 days (price change unknown)",
+	}, summary.Notes())
+}
+
+func TestLifecycleDisplayUsesPeriodWhenDatesAreNotWholeYears(t *testing.T) {
+	t.Parallel()
+	first := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	second := time.Date(2027, 2, 14, 0, 0, 0, 0, time.UTC)
+	eol := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	standardPrice, period1, period2 := 100.0, 130.0, 160.0
+	l := FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+		{
+			Phase:       pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+			End:         timestamppb.New(first),
+			MonthlyCost: &standardPrice,
+		},
+		{
+			Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start:       timestamppb.New(first),
+			MonthlyCost: &period1,
+		},
+		{
+			Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start:       timestamppb.New(second),
+			MonthlyCost: &period2,
+		},
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE, Start: timestamppb.New(eol)},
+	}})
+	require.NotNil(t, l)
+	at := time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)
+	got := l.Display(at, "EUR")
+	assert.Equal(t, "extended period 1 → extended period 2, 2027-02-14 (+30.00 EUR/month)", got)
+	assert.NotContains(t, got, "year")
+
+	changes := l.Changes("db", first.Add(-time.Hour), second)
+	require.Len(t, changes, 2)
+	assert.Equal(t, "Support change: db — extended period 1, 2027-01-01 (+30.00 EUR/month)", changes[0].Display("EUR"))
+	assert.Equal(t, "Support change: db — extended period 2, 2027-02-14 (+30.00 EUR/month)", changes[1].Display("EUR"))
+}
+
+func TestLifecycleDisplayUsesPeriodWhenRunHasNoStart(t *testing.T) {
+	t.Parallel()
+	mid := time.Date(2027, 6, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2028, 6, 1, 0, 0, 0, 0, time.UTC)
+	first, second := 10.0, 20.0
+	l := FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, End: timestamppb.New(mid), MonthlyCost: &first},
+		{
+			Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start:       timestamppb.New(mid),
+			End:         timestamppb.New(end),
+			MonthlyCost: &second,
+		},
+	}})
+	require.NotNil(t, l)
+	got := l.Display(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), "EUR")
+	assert.Equal(t, "extended period 1 → extended period 2, 2027-06-01 (+10.00 EUR/month)", got)
+	assert.NotContains(t, got, "year")
+}
+
+func TestLifecycleDisplayKeepsPlainNameForOneWindowPerPhase(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	eol := start.AddDate(1, 0, 0)
+	price, higher := 0.0, 20.0
+	l := FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(start), MonthlyCost: &price},
+		{
+			Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start:       timestamppb.New(start),
+			End:         timestamppb.New(eol),
+			MonthlyCost: &higher,
+		},
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE, Start: timestamppb.New(eol)},
+	}})
+	require.NotNil(t, l)
+	at := start.Add(-time.Hour)
+	got := l.Display(at, "EUR")
+	assert.Equal(t, "standard → extended 2026-12-15 (+20.00 EUR/month)", got)
+	assert.NotContains(t, got, "period")
+	assert.NotContains(t, got, "year")
+
+	changes := l.Changes("db", at, eol)
+	require.Len(t, changes, 2)
+	encoded, err := json.Marshal(changes[0])
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "phaseLabel")
+	assert.Equal(t, "Support change: db — extended 2026-12-15 (+20.00 EUR/month)", changes[0].Display("EUR"))
+	assert.Equal(t, "Support change: db — end of life 2027-12-15 (price change unknown)", changes[1].Display("EUR"))
+}
+
+func TestLifecycleDisplayKeepsPlainNameWhenSamePhaseIsNotConsecutive(t *testing.T) {
+	t.Parallel()
+	first := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mid := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	last := time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC)
+	extended, standard, again := 10.0, 5.0, 20.0
+	l := FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+		{
+			Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start:       timestamppb.New(first),
+			End:         timestamppb.New(mid),
+			MonthlyCost: &extended,
+		},
+		{
+			Phase:       pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+			Start:       timestamppb.New(mid),
+			End:         timestamppb.New(last),
+			MonthlyCost: &standard,
+		},
+		{
+			Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start:       timestamppb.New(last),
+			MonthlyCost: &again,
+		},
+	}})
+	require.NotNil(t, l)
+	got := l.Display(time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), "USD")
+	assert.Equal(t, "extended → standard 2027-01-01 (-5.00 USD/month)", got)
+	assert.NotContains(t, got, "period")
+	assert.NotContains(t, got, "year")
+}
+
+func TestSummarySeparatesSamePhaseMoves(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2027, 12, 15, 0, 0, 0, 0, time.UTC)
+	year12Start := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	year3Start := time.Date(2028, 3, 1, 0, 0, 0, 0, time.UTC)
+	eol := time.Date(2029, 3, 1, 0, 0, 0, 0, time.UTC)
+	year12, year3 := 200.0, 346.0
+	moves := FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+		Phases: []*pbc.SupportPhaseWindow{
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(year12Start),
+				End:         timestamppb.New(year3Start),
+				MonthlyCost: &year12,
+			},
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(year3Start),
+				End:         timestamppb.New(eol),
+				MonthlyCost: &year3,
+			},
+		},
+	})
+	require.NotNil(t, moves)
+
+	enterAt := time.Date(2028, 2, 1, 0, 0, 0, 0, time.UTC)
+	before, after := 0.0, 10.0
+	enters := FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(enterAt), MonthlyCost: &before},
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, Start: timestamppb.New(enterAt), MonthlyCost: &after},
+	}})
+	require.NotNil(t, enters)
+
+	var summary Summary
+	summary.Add(moves, "USD", at)
+	summary.Add(enters, "USD", at)
+	assert.Equal(t, []string{
+		"1 resource enters extended within 90 days: +10.00 USD/month",
+		"1 resource moves to extended year 3 within 90 days: +146.00 USD/month",
+	}, summary.Notes())
+
+	var plural Summary
+	plural.Add(moves, "USD", at)
+	plural.Add(moves, "USD", at)
+	assert.Equal(t, []string{
+		"2 resources move to extended year 3 within 90 days: +292.00 USD/month",
+	}, plural.Notes())
+}
+
+func TestYearLabelsWithoutExplicitEnds(t *testing.T) {
+	t.Parallel()
+	annual := func(firstYear int, prices ...float64) *Lifecycle {
+		var windows []*pbc.SupportPhaseWindow
+		for i := range prices {
+			windows = append(windows, &pbc.SupportPhaseWindow{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(time.Date(firstYear+i, 3, 1, 0, 0, 0, 0, time.UTC)),
+				MonthlyCost: &prices[i],
+			})
+		}
+		windows = append(windows, &pbc.SupportPhaseWindow{
+			Phase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE,
+			Start: timestamppb.New(time.Date(firstYear+len(prices), 3, 1, 0, 0, 0, 0, time.UTC)),
+		})
+		return FromProto(&pbc.SupportLifecycle{Phases: windows})
+	}
+	at := time.Date(2027, 12, 15, 0, 0, 0, 0, time.UTC)
+	toYear3, toYear2 := annual(2026, 100, 110, 130), annual(2027, 100, 110, 130)
+
+	assert.Equal(t, "extended year 2 → extended year 3, 2028-03-01 (+20.00 USD/month)", toYear3.Display(at, "USD"))
+	assert.Equal(t, "extended year 1 → extended year 2, 2028-03-01 (+10.00 USD/month)", toYear2.Display(at, "USD"))
+
+	var summary Summary
+	summary.Add(toYear3, "USD", at)
+	summary.Add(toYear2, "USD", at)
+	assert.Equal(t, []string{
+		"1 resource moves to extended year 2 within 90 days: +10.00 USD/month",
+		"1 resource moves to extended year 3 within 90 days: +20.00 USD/month",
+	}, summary.Notes(), "moves to different windows of one phase stay apart")
+}
+
+func TestLifecycleDisplayYearLabelRequiresTheSameClockTime(t *testing.T) {
+	t.Parallel()
+	anchor := time.Date(2026, 3, 1, 15, 0, 0, 0, time.UTC)
+	sameClock := time.Date(2028, 3, 1, 15, 0, 0, 0, time.UTC)
+	otherClock := time.Date(2028, 3, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2029, 3, 1, 15, 0, 0, 0, time.UTC)
+	low, high := 200.0, 346.0
+	matched := FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+		{
+			Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start:       timestamppb.New(anchor),
+			End:         timestamppb.New(sameClock),
+			MonthlyCost: &low,
+		},
+		{
+			Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start:       timestamppb.New(sameClock),
+			End:         timestamppb.New(end),
+			MonthlyCost: &high,
+		},
+	}})
+	require.NotNil(t, matched)
+	assert.Equal(t,
+		"extended years 1-2 → extended year 3, 2028-03-01 (+146.00 USD/month)",
+		matched.Display(time.Date(2027, 6, 1, 0, 0, 0, 0, time.UTC), "USD"),
+	)
+
+	shifted := FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+		{
+			Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start:       timestamppb.New(anchor),
+			End:         timestamppb.New(otherClock),
+			MonthlyCost: &low,
+		},
+		{
+			Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start:       timestamppb.New(otherClock),
+			End:         timestamppb.New(end),
+			MonthlyCost: &high,
+		},
+	}})
+	require.NotNil(t, shifted)
+	got := shifted.Display(time.Date(2027, 6, 1, 0, 0, 0, 0, time.UTC), "USD")
+	assert.Equal(t, "extended period 1 → extended period 2, 2028-03-01 (+146.00 USD/month)", got)
+	assert.NotContains(t, got, "year")
 }

@@ -1117,6 +1117,15 @@ Diff, forecast, and history:
   `daily_observations` cache filter is v2 for that.
 - `cost forecast` does not change `cost projected` totals. A blank currency is
   USD.
+- Support wording lives only in `internal/support` (`Lifecycle.Display`,
+  `Change.Display`, `Summary.Notes`). Callers print those strings. Consecutive
+  windows of one phase are labeled from their dates and order (`extended years
+  1-2`, `extended year 3`, or `extended period N`). One window per phase keeps
+  the plain name. A 90-day group whose prices are all unknown ends with
+  `(price change unknown)` and prints no currency. A same-phase move says
+  `moves to` and is grouped by that destination label and currency.
+  `Change.phaseLabel` is `omitempty` and empty when the plain name is enough
+  (#2559).
 - Cost history (`internal/history`): files are
   `<project>@<stack>.history.db` and `.daily.db`, separate from the
   resource-observation `history.db`. `internal/history` must not import

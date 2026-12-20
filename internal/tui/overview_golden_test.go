@@ -3,11 +3,13 @@ package tui
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -682,6 +684,134 @@ func TestListViewFooterNamesUpcomingSupportTransition(t *testing.T) {
 
 	later := newListModel(t, rows(time.Now().UTC().AddDate(0, 0, 200))).renderListView()
 	assert.NotContains(t, later, "within 90 days")
+}
+
+// supportUpcoming is a UTC midnight inside the 90-day window. February 29 moves
+// forward so a calendar-year step keeps the same month and day.
+func supportUpcoming(days int) time.Time {
+	at := time.Now().UTC()
+	day := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, days)
+	if day.Month() == time.February && day.Day() == 29 {
+		day = day.AddDate(0, 0, 1)
+	}
+	return day
+}
+
+func yearMoveLifecycle(move time.Time) *support.Lifecycle {
+	low, high := 200.0, 346.0
+	return support.FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+		Phases: []*pbc.SupportPhaseWindow{
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(move.AddDate(-2, 0, 0)),
+				End:         timestamppb.New(move),
+				MonthlyCost: &low,
+			},
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(move),
+				End:         timestamppb.New(move.AddDate(1, 0, 0)),
+				MonthlyCost: &high,
+			},
+		},
+	})
+}
+
+func unpricedExtendedRun(start time.Time) *support.Lifecycle {
+	price := 54.0
+	return support.FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+		{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(start), MonthlyCost: &price},
+		{
+			Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start: timestamppb.New(start),
+			End:   timestamppb.New(start.AddDate(2, 0, 0)),
+		},
+		{
+			Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Start: timestamppb.New(start.AddDate(2, 0, 0)),
+			End:   timestamppb.New(start.AddDate(3, 0, 0)),
+		},
+	}})
+}
+
+func TestListAndDetailNameYearMoveAndUnknownPrice(t *testing.T) {
+	t.Parallel()
+	move := supportUpcoming(40)
+	enter := supportUpcoming(30)
+	rows := []engine.OverviewRow{
+		{
+			URN:    "urn:fixture::pg13",
+			Type:   "fixture:db",
+			Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{
+				MonthlyCost: 200, Currency: "USD", SupportLifecycle: yearMoveLifecycle(move),
+			},
+		},
+		{
+			URN:    "urn:fixture::pg14",
+			Type:   "fixture:db",
+			Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{
+				MonthlyCost: 54, Currency: "USD", SupportLifecycle: unpricedExtendedRun(enter),
+			},
+		},
+	}
+	require.NotNil(t, rows[0].ProjectedCost.SupportLifecycle)
+	require.NotNil(t, rows[1].ProjectedCost.SupportLifecycle)
+	narrow := newListModel(t, rows)
+	list := narrow.renderListView()
+	assert.Contains(t, list, "1 resource moves to extended year 3 within 90 days: +146.00 USD/month")
+	assert.Contains(t, list, "1 resource enters extended years 1-2 within 90 days (price change unknown)")
+	assert.NotContains(t, list, "with unknown price change")
+
+	// listGoldenWidth leaves about 14 columns for Support, which hides the year
+	// number. supportLabelGoldenWidth keeps that number and leaves Resource and Type readable.
+	wide := narrow
+	wide.width = supportLabelGoldenWidth
+	wide.rebuildTable()
+	wideView := wide.renderListView()
+	detail := newGoldenModel(t, rows)
+	detail.height = 40
+	first := detail.renderDetailViewForDay(goldenDayOfMonth)
+	detail.selected = 1
+	second := detail.renderDetailViewForDay(goldenDayOfMonth)
+
+	assert.Contains(t, supportRow(wideView, "pg13"), "year 3")
+	assert.Contains(t, supportRow(wideView, "pg14"), "years 1-2")
+	testGolden(t, "overview_support_year_labels", freezeSupportDates(wideView))
+	assert.Contains(
+		t,
+		first,
+		"extended years 1-2 → extended year 3, "+move.Format(time.DateOnly)+" (+146.00 USD/month)",
+	)
+	assert.Contains(t, second, "standard → extended years 1-2, "+enter.Format(time.DateOnly)+" (price change unknown)")
+	testGolden(t, "overview_detail_support_year_move", freezeSupportDates(first))
+	testGolden(t, "overview_detail_support_unpriced", freezeSupportDates(second))
+}
+
+// supportLabelGoldenWidth is the list width where a year label stays visible.
+const supportLabelGoldenWidth = 160
+
+const frozenSupportDate = "2006-01-02"
+
+// supportDatePattern also matches a date the Support cell cut after the month.
+var supportDatePattern = regexp.MustCompile(`\d{4}-\d{2}-(\d{2})?`)
+
+// freezeSupportDates replaces the real transition dates so the golden stays put.
+func freezeSupportDates(view string) string {
+	return supportDatePattern.ReplaceAllStringFunc(ansi.Strip(view), func(date string) string {
+		return frozenSupportDate[:len(date)]
+	})
+}
+
+func supportRow(view, name string) string {
+	for line := range strings.SplitSeq(ansi.Strip(view), "\n") {
+		if strings.Contains(line, name) {
+			return line
+		}
+	}
+	return ""
 }
 
 // TestGolden_DetailView_BilledCommitment verifies the detail view for a billed
