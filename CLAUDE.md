@@ -1061,6 +1061,12 @@ Actual cost:
   window (`actualRequestStart`, `resourceActualStart`); the result keeps the
   requested window. Imported rows (`External`) are not clamped. A resource
   created at or after `to` gets a local $0 result and no plugin call.
+- A posted bill is a fact, never replaced by an estimate. `SettledCutoff` is the
+  one rule for which days are still posting; the billed basis window ends there
+  too (`billedWindowFor`). A plugin must not use Cost Explorer's `Estimated`
+  flag for this: AWS sets it on every day of an open month.
+- Check an actual-cost change against Cost Explorer on finfocus-demo, not only
+  against an older build: both can be wrong the same way (#2560, #2590).
 - `batchActualCosts` (`actual_batch.go`, `specs/2017-actual-cost-batch/`) is
   the one batch step. Batches are sent per start hour; that is safe only
   because every `batch_cost` plugin prices from recorded billing. A batch

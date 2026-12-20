@@ -217,17 +217,55 @@ graph TD
 
 ### Time Range Processing
 
-#### Date Format Support
+#### Date boundaries
 
-- **Simple dates**: `2025-01-01` (assumes start/end of day)
-- **RFC3339**: `2025-01-01T14:30:00Z` (precise timestamps)
-- **Partial timestamps**: `2025-01-01T14:30:00Z` (timezone aware)
+| You pass | FinFocus uses |
+| --- | --- |
+| `--from 2026-12-07` | 2026-12-07 00:00 UTC |
+| `--to 2026-12-17` | 2026-12-17 00:00 UTC. The end is exclusive, so December 16 is the last day included |
+| An RFC3339 time | That exact instant |
+| No `--to` | The current time |
+| No `--from` in `cost actual` | The creation time of the oldest resource in the Pulumi state. With `--pulumi-json` or `--terraform-state`, `--from` is required |
+| No `--from` in `overview` | Midnight on the first of the month, in your local time zone |
 
-#### Time Zone Handling
+Plain dates always give whole UTC days. To include all of January, pass
+`--to 2026-02-01`.
 
-- All times converted to UTC for consistency
-- Plugin APIs may return data in different time zones
-- Results always include timezone information
+#### Billed days and calculated hours
+
+A posted bill is a fact: FinFocus never replaces it with an estimate. A bill can
+take up to 48 hours to post. When a plugin marks its daily costs as billed, a
+window that runs to now has two parts:
+
+1. **Billed.** The plugin's own days before the cutoff, which is the last UTC
+   midnight at least 48 hours before now.
+2. **Calculated.** FinFocus extends the billed hourly rate from the cutoff to the
+   end of the window and labels that part `calculatedCost`.
+
+Any other cost is the plugin's own total for the whole window, with nothing
+calculated after it.
+
+On December 20, a window from December 7 to now is billed through December 17.
+December 18, 19, and 20 are calculated. A window that ends on or before the
+cutoff has no calculated part.
+
+#### Known limits
+
+- **Cost Explorer keeps 14 days per resource.** If a window starts earlier, the
+  `aws-ce` plugin refuses the whole request. It doesn't yet use the days AWS does
+  have. If no other plugin returns an actual cost, FinFocus estimates one from the
+  list price, and `overview` marks it `estimate`. That needs the resource's
+  creation time and a projected price. Without them, `cost actual` leaves the
+  resource out, or shows $0 with `--fallback-estimate`. The `overview` default
+  starts on the first of the month, so this happens from mid-month. Pass a later
+  `--from` to see the bill.
+- **An EC2 instance's root disk is missing from its actual cost.** AWS bills the
+  disk under its own volume id, which `aws-ce` doesn't look up. Projected cost
+  for a deployed instance includes the disk, so the two differ by its price.
+- **A start time inside a day raises the rate.** Cost Explorer bills whole UTC
+  days, so a window that starts at 06:00 UTC gets that day's full cost but counts
+  only 18 of its hours. Pass plain dates to avoid this. The `overview` default is
+  affected when your time zone isn't UTC.
 
 ### Resource Matching
 
