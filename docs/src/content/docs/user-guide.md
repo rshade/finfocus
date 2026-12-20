@@ -160,17 +160,22 @@ finfocus cost actual --pulumi-json plan.json --from 2025-01-01 --adapter opencos
 finfocus cost actual --pulumi-state state.json --from 2026-12-04 --basis billed
 ```
 
-`--to` still defaults to now. When that end is after the last UTC midnight at
-least 48 hours before now, FinFocus asks plugins only through that midnight.
-It keeps the posted amount and adds the same hourly rate for the hours after
-it. `hourly` and `monthly` come from the posted part. Each affected row's
-`notes` names the billed-through date. Table output prints one warning after
-the table. JSON, NDJSON, and MCP print that warning on stderr.
+`--to` still defaults to now. A bill takes up to 48 hours to post, so for a
+plugin that marks daily costs as billed, FinFocus keeps the days before the last
+UTC midnight at least 48 hours before now. It adds the same hourly rate for the
+hours after it. `hourly` and `monthly` come from the posted part. Each affected
+row's `notes` names the billed-through date. Table output prints one warning
+after the table. JSON, NDJSON, and MCP print that warning on stderr.
 
-A resource with no settled time, such as one created in the last two days,
-keeps its list-price estimate.
+Any other cost is the plugin's own total for the whole window. Its `notes` say
+whether the plugin estimated it, or didn't mark it as a bill or an estimate.
+Only a cost the plugin marks as billed is called billed.
 
-`--basis billed` returns only the posted part, and no estimates. Leaving the
+A billed resource with no settled time, such as one created in the last two
+days, keeps its list-price estimate.
+
+`--basis billed` returns only the cost a plugin marks as billed, and no
+estimates. A warning counts the resources it leaves out. Leaving the
 flag off, or passing `list`, keeps the calculated total.
 `cost.projected.basis` doesn't change this command. The Cost page in FinFocus Web offers the same choice.
 

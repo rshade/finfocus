@@ -648,8 +648,9 @@ type CostResult struct {
 	// DayRate is the billed hourly rate over 24 hours. It is set when DailyCosts
 	// is left out because the plugin sent no one-cost-per-day series.
 	DayRate float64 `json:"dayRate,omitempty"`
-	// BilledCost is the plugin total for the settled part of the window.
-	// CalculatedCost is that part's rate applied after BilledThrough.
+	// BilledCost is the plugin total for the settled part of the window, set
+	// only when the plugin marked that part BILLED. CalculatedCost is that
+	// part's rate applied after BilledThrough.
 	// Both stay zero when the window ends on or before the settled cutoff.
 	BilledCost     float64 `json:"billedCost,omitempty"`
 	CalculatedCost float64 `json:"calculatedCost,omitempty"`
@@ -828,6 +829,12 @@ type DailyObservation struct {
 	// Estimated is set when the plugin marked this bucket ESTIMATED, such as
 	// today's figure ahead of the bill. A billed rate never counts it.
 	Estimated bool `json:"estimated,omitempty"`
+	// Billed is set when the plugin marked this bucket BILLED. A bucket with
+	// neither set came from a plugin that did not say.
+	Billed bool `json:"billed,omitempty"`
+	// Source is the breakdown key this bucket counts under. It is used before
+	// the result is stored, to cut the breakdown with the total.
+	Source string `json:"-"`
 	// CommitmentIDs are the commitments the bucket was billed under.
 	CommitmentIDs []string `json:"commitmentIds,omitempty"`
 }

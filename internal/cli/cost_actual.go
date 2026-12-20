@@ -74,9 +74,10 @@ When using --pulumi-state, costs are estimated based on resource runtime calcula
 from the Created timestamp. The --from date is auto-detected from the earliest
 timestamp if not provided.
 
-A bill can take up to 48 hours to post. Cost after the last UTC midnight at
-least 48 hours before now is calculated from the billed rate, and a warning
-names the last billed day. Use --basis billed for posted cost only. The
+A bill can take up to 48 hours to post. When a plugin marks its daily costs as
+billed, cost after the last UTC midnight at least 48 hours before now is
+calculated from the billed rate, and a warning names the last billed day. Use
+--basis billed for only the cost a plugin marks as billed. The
 cost.projected.basis setting doesn't apply to this command.`
 
 // NewCostActualCmd creates the "actual" subcommand for fetching actual historical costs.

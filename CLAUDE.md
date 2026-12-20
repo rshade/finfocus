@@ -985,7 +985,7 @@ Pricing and plugin calls:
 Cache:
 
 - Anything stored in cached `[]CostResult` JSON or that changes what a key
-  holds needs a key suffix bump (`/pricing-v2`, `/recs-v5`, `/actual-v6`).
+  holds needs a key suffix bump (`/pricing-v2`, `/recs-v5`, `/actual-v7`).
 - Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
   price depends on its own environment must send `expires_at` = now.
 - Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and
@@ -1007,16 +1007,22 @@ Actual cost:
   row error.
 - A calculated actual (#2560, `applyActualSettlement`) is a posted bill plus
   that rate past the settled cutoff: the last UTC midnight at least 48 hours
-  before now (`billingSettledDelay`). It is not a state estimate.
+  before now (`billingSettledDelay`). It is not a state estimate. Only a cost
+  the plugin marked `BILLED` per day is settled (`settlementFor`); an unmarked
+  or `ESTIMATED` cost is the plugin's own whole-window total. Every plugin is
+  asked once, through the requested end, and the bill is cut at the cutoff
+  from its own days (`settledPart`).
   `WarnCalculated` is `calc` (fits the 8-wide Warn column, including `calc+1`),
   stored from `ActualCost.CalculatedCost > 0`, and `deriveWarnings` lists it
   after `new` and before `estimate`. `hourly` and `monthly` come from the
   billed span (`HoursPerMonth` 730, a day is 24 h). A window that ends
   by the cutoff is unchanged; past it the cache adds `settled_cutoff` and
-  `actual_basis` (`settlementChangesResult`), and `/actual-v6` stays. A
-  resource whose time in the window is all after the cutoff takes the state
-  estimate before any plugin (`estimatesUnsettled`). `BilledOnly` skips state
-  estimates. `ExactWindow` (history, billed rates, clusters) ignores the
+  `actual_basis` (`settlementChangesResult`). `/actual-v7` keeps v6 day
+  buckets, which carry no `Billed` mark, from being read. A
+  billed resource whose time in the window is all after the cutoff takes a
+  state estimate above $0 instead of the bill. `BilledOnly` skips state
+  estimates and returns only `BILLED` cost (`BilledBasisWarnings` counts the
+  rest). `ExactWindow` (history, billed rates, clusters) ignores the
   cutoff. `billedThrough` is the last billed UTC day, the day before the
   cutoff. `pulumi:lastSeen` is when a resource that left the stack was last
   observed, not when it was deleted: it stops the calculated tail and never
@@ -1034,7 +1040,7 @@ Actual cost:
 - `GetActualCost*` returns per-resource rows. `--group-by` is display-only
   (`DisplayActualResults` for resource, type, provider, and date;
   `CreateCrossProviderAggregation` for daily and monthly). `group_by` is not
-  part of the actual cache key. The suffix is `/actual-v6`; v5 (#2347) stopped reading
+  part of the actual cache key. The suffix is `/actual-v7`; v5 (#2347) stopped reading
   grouped v4 entries. The web listing groups the unsorted rows, then
   sorts the groups, so a group's currency and period stay those of the first
   fetched row. The web Cost detail request sends the listing's text filter.

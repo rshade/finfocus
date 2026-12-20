@@ -18,9 +18,10 @@ import (
 )
 
 const (
-	// billedWindowDays is how many whole UTC days before today a billed rate
-	// reads. Resource-level daily billing data covers the last 14 days.
-	billedWindowDays = 14
+	// billedWindowDays is how many days before today a billed rate starts.
+	// Resource-level billing data covers the 14 days before now, so the last
+	// midnight a plugin is sure to accept is 13 days before today's.
+	billedWindowDays = 13
 	// minBilledDays is the fewest complete billed days a billed rate needs.
 	minBilledDays = 2
 	// commitmentWarningHorizon is how far ahead a commitment end is a warning.
@@ -74,11 +75,10 @@ type billedRate struct {
 	commitmentIDs []string
 }
 
-// billedWindowFor returns the billed window for now: the billedWindowDays
-// whole UTC days that end at the start of today.
+// billedWindowFor returns the billed window for now. It ends at the settled
+// cutoff: a later day may be partly posted, which reads as a lower rate.
 func billedWindowFor(now time.Time) (time.Time, time.Time) {
-	today := now.UTC().Truncate(hoursPerDay * time.Hour)
-	return today.AddDate(0, 0, -billedWindowDays), today
+	return utcMidnight(now).AddDate(0, 0, -billedWindowDays), SettledCutoff(now)
 }
 
 // billedEligibleFrom is the first UTC day a resource's bill may count. A
@@ -97,24 +97,24 @@ func billedEligibleFrom(from, created time.Time) time.Time {
 }
 
 // billedRateFromObservations computes a billed rate from plugin day buckets.
-// A UTC day is complete only when the plugin marked none of its buckets
-// estimated (the plugin's per-day provenance is the completeness signal), so
-// one estimated bucket drops every bucket of that day. Days outside
-// [from, today) do not count. Buckets on one complete day add up. It needs
+// A UTC day is complete only when the plugin marked all of its buckets BILLED
+// (the plugin's per-day provenance is the completeness signal), so one estimated
+// or unmarked bucket drops every bucket of that day. Days outside
+// [from, end) do not count. Buckets on one complete day add up. It needs
 // minBilledDays distinct days in one currency; otherwise ok is false.
-func billedRateFromObservations(observations []DailyObservation, from, today time.Time) (billedRate, bool) {
+func billedRateFromObservations(observations []DailyObservation, from, end time.Time) (billedRate, bool) {
 	daily := make(map[time.Time]float64)
 	currency := ""
 	var ids []string
 	incomplete := make(map[time.Time]bool)
 	for _, observation := range observations {
-		if observation.Estimated {
+		if !observation.Billed {
 			incomplete[observation.Timestamp.UTC().Truncate(hoursPerDay*time.Hour)] = true
 		}
 	}
 	for _, observation := range observations {
 		day := observation.Timestamp.UTC().Truncate(hoursPerDay * time.Hour)
-		if observation.Estimated || incomplete[day] || day.Before(from) || !day.Before(today) {
+		if incomplete[day] || day.Before(from) || !day.Before(end) {
 			continue
 		}
 		bucketCurrency := observation.Currency
@@ -158,13 +158,13 @@ func billedRateFromObservations(observations []DailyObservation, from, today tim
 func lookupBilledRate(
 	ctx context.Context, lookup actualCostLookup, resource ResourceDescriptor, now time.Time,
 ) (*billedRate, *ErrorDetail) {
-	from, today := billedWindowFor(now)
+	from, end := billedWindowFor(now)
 	ctx, cancel := context.WithTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
 	result, err := lookup.GetActualCostWithOptionsAndErrors(ctx, ActualCostRequest{
 		Resources:               []ResourceDescriptor{resource},
 		From:                    from,
-		To:                      today,
+		To:                      end,
 		SkipStateEstimate:       true,
 		RetainDailyObservations: true,
 		// The bill is the plugin window. A calculated tail must not become a rate.
@@ -181,7 +181,7 @@ func lookupBilledRate(
 		eligible = billedEligibleFrom(from, created)
 	}
 	for i := range result.Results {
-		rate, ok := billedRateFromObservations(result.Results[i].DailyObservations, eligible, today)
+		rate, ok := billedRateFromObservations(result.Results[i].DailyObservations, eligible, end)
 		if ok {
 			rate.adapter = result.Results[i].Adapter
 			return &rate, nil

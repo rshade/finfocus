@@ -97,8 +97,7 @@ func (e *Engine) actualFromPlugin(
 	request ActualCostRequest,
 	perAttempt time.Duration,
 ) (*CostResult, error) {
-	pluginTo := actualQueryEnd(request, resource)
-	billedFrom, existed := resourceActualStart(resource, request.From, pluginTo)
+	billedFrom, existed := resourceActualStart(resource, request.From, request.To)
 	if !existed {
 		return &CostResult{
 			ResourceType: resource.Type,
@@ -112,9 +111,9 @@ func (e *Engine) actualFromPlugin(
 		}, nil
 	}
 	result, err := retryRateLimited(ctx, perAttempt, func(attemptCtx context.Context) (*CostResult, error) {
-		return e.getActualCostFromPlugin(attemptCtx, client, resource, billedFrom, pluginTo)
+		return e.getActualCostFromPlugin(attemptCtx, client, resource, billedFrom, request.To)
 	})
-	applyActualSettlement(result, resource, request, billedFrom, pluginTo)
+	applyActualSettlement(result, resource, request, billedFrom, request.To)
 	return result, err
 }
 

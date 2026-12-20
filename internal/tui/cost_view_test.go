@@ -60,6 +60,17 @@ func TestNewResultTable_TrendColumn(t *testing.T) {
 	assert.Nil(t, NewCostViewModel(context.Background(), results).WithTrends(nil).trends)
 }
 
+func TestCostViewModel_ListViewShowsWarnings(t *testing.T) {
+	t.Parallel()
+
+	results := []engine.CostResult{{ResourceType: "aws:ec2:Instance", ResourceID: "i-1", TotalCost: 4, Currency: "USD"}}
+	warning := "Warning: --basis billed leaves out 2 resources: aws-public does not mark its cost as billed."
+	model := NewCostViewModelFromActual(context.Background(), results, engine.GroupByResource)
+
+	assert.NotContains(t, model.renderListView(), warning)
+	assert.Contains(t, model.WithWarnings([]string{warning}).renderListView(), warning)
+}
+
 func TestRenderCostSummary(t *testing.T) {
 	t.Parallel()
 

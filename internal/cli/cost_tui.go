@@ -108,7 +108,8 @@ func RenderActualCostOutput(
 		); err != nil {
 			return err
 		}
-		printActualCostWarnings(cmd.ErrOrStderr(), resultWithErrors.Results)
+		printLines(cmd.ErrOrStderr(), engine.ActualCostWarnings(resultWithErrors.Results))
+		printLines(cmd.ErrOrStderr(), engine.BilledBasisWarnings(resultWithErrors.Errors))
 		return nil
 	}
 
@@ -122,7 +123,7 @@ func RenderActualCostOutput(
 	if err := renderActualResourceTable(cmd.OutOrStdout(), resultWithErrors.Results, groupBy, opts); err != nil {
 		return err
 	}
-	printActualCostWarnings(cmd.OutOrStdout(), resultWithErrors.Results)
+	printLines(cmd.OutOrStdout(), engine.ActualCostWarnings(resultWithErrors.Results))
 	displayErrorSummary(cmd, resultWithErrors, engine.OutputTable)
 	if resultWithErrors.HistoryImport != nil {
 		_, err := fmt.Fprintf(cmd.OutOrStdout(),
@@ -133,10 +134,10 @@ func RenderActualCostOutput(
 	return nil
 }
 
-// printActualCostWarnings writes one line per billed-through date. Table output
-// uses stdout as a footer. JSON and NDJSON use stderr.
-func printActualCostWarnings(w io.Writer, results []engine.CostResult) {
-	for _, line := range engine.ActualCostWarnings(results) {
+// printLines writes actual-cost warnings. Table output uses stdout as a footer.
+// JSON and NDJSON use stderr.
+func printLines(w io.Writer, lines []string) {
+	for _, line := range lines {
 		fmt.Fprintln(w, line)
 	}
 }
@@ -217,7 +218,9 @@ func runInteractiveActualCostTUI(
 	trends map[string]string,
 	stack string,
 ) error {
-	model := tui.NewCostViewModelFromActual(ctx, resultWithErrors.Results, groupBy).WithTrends(trends)
+	model := tui.NewCostViewModelFromActual(ctx, resultWithErrors.Results, groupBy).
+		WithTrends(trends).
+		WithWarnings(engine.BilledBasisWarnings(resultWithErrors.Errors))
 	if strings.TrimSpace(stack) != "" {
 		model.WithHistoryLoader(costActualHistoryLoader(stack))
 	}

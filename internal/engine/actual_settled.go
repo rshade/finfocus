@@ -4,17 +4,38 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
+	"maps"
+	"math"
+	"slices"
 	"time"
 )
 
 // billingSettledDelay is how long a provider bill takes to post. The settled
 // cutoff is the last UTC midnight at least this long before now. One delay
-// covers every plugin; a plugin cannot name its own.
+// covers every bill; a plugin cannot name its own. Only a cost the plugin marked
+// BILLED has a posting delay.
 const billingSettledDelay = 48 * time.Hour
 
-// noteStillPosting marks a plugin total for a window with no settled time.
-const noteStillPosting = "The bill for these days may still be posting"
+const (
+	// noteStillPosting marks a billed total that holds days still posting.
+	noteStillPosting = "The bill for these days may still be posting"
+	// notePartlyBilled marks a total whose settled days are not all BILLED.
+	notePartlyBilled = "Only part of this is marked as a bill"
+	// notePluginEstimate marks a cost the plugin computed.
+	notePluginEstimate = "Estimated by the plugin, not a bill"
+	// settledTotalTolerance absorbs float noise when day amounts are compared
+	// with the total they add up to.
+	settledTotalTolerance = 1e-6
+)
+
+// errNotMarkedBilled is a cost the billed basis leaves out.
+var errNotMarkedBilled = fmt.Errorf("%w: the plugin did not mark its cost as billed", ErrNoCostData)
+
+func isNotMarkedBilled(err error) bool {
+	return errors.Is(err, errNotMarkedBilled)
+}
 
 // SettledCutoff is the last UTC midnight at least billingSettledDelay before now.
 func SettledCutoff(now time.Time) time.Time {
@@ -23,8 +44,8 @@ func SettledCutoff(now time.Time) time.Time {
 }
 
 // actualSettlement is one plugin total and the window that total covers.
-// Total is the cost of [CoveredFrom, CoveredTo]. A caller that stops the
-// plugin at the cutoff passes that cutoff as CoveredTo; this does not
+// Total is the cost of [CoveredFrom, CoveredTo]. A caller passes a Cutoff only
+// for a bill, with the part of it before that cutoff as Total; this does not
 // re-price a total that already includes time after the cutoff.
 type actualSettlement struct {
 	Total         float64
@@ -197,11 +218,14 @@ func settledDailyCosts(
 		}
 		return nil, nil, hourly * hoursPerDay
 	}
+	// The total holds only the days before the cutoff, so later ones stay out
+	// of the series even when a $0 bill leaves no rate to continue.
+	cutAtCutoff := in.Cutoff.After(coveredFrom)
 	sums := make(map[time.Time]float64, len(in.Observations))
 	estimated := make(map[time.Time]bool)
 	for _, obs := range in.Observations {
 		day := utcMidnight(obs.Timestamp)
-		if calculated && !in.Cutoff.IsZero() && !day.Before(in.Cutoff) {
+		if cutAtCutoff && !day.Before(in.Cutoff) {
 			continue
 		}
 		sums[day] += obs.Cost
@@ -307,35 +331,84 @@ func hasNoSettledTime(request ActualCostRequest, resource ResourceDescriptor) bo
 	return existed && !start.Before(request.SettledCutoff)
 }
 
-// estimatesUnsettled reports whether the state estimate is tried before any
-// plugin: a bill that is still posting would read as a low actual cost. A
-// resource with no creation time has no state estimate and stays in its batch.
-func estimatesUnsettled(request ActualCostRequest, resource ResourceDescriptor) bool {
-	if request.SkipStateEstimate || !hasNoSettledTime(request, resource) {
+// postedResult turns a cost that is not a marked bill into "no cost data" when
+// only posted cost was asked for. A resource that did not exist in the window
+// has no plugin cost to mark: its $0 is core's own.
+func postedResult(
+	request ActualCostRequest, resource ResourceDescriptor, result *CostResult, err error,
+) (*CostResult, error) {
+	if err != nil || !request.BilledOnly || result == nil || isSettledBill(result, request.SettledCutoff) {
+		return result, err
+	}
+	if _, existed := resourceActualStart(resource, request.From, request.To); !existed {
+		return result, nil
+	}
+	return nil, errNotMarkedBilled
+}
+
+// isSettledBill reports whether every settled amount of a result is marked
+// BILLED. Provenance alone is a rank, which one billed row is enough for, so a
+// response that mixes rows is read day by day. Days after the cutoff do not
+// count: a bill may end with the plugin's estimate for today. When no day is
+// before the cutoff there is nothing settled to cut to, so every day counts.
+func isSettledBill(result *CostResult, cutoff time.Time) bool {
+	if result.Provenance != CostProvenanceBilled {
 		return false
 	}
-	created, err := ExtractCreatedTimestamp(resource)
-	return err == nil && !created.IsZero()
+	isSettled := func(day DailyObservation) bool {
+		return cutoff.IsZero() || day.Timestamp.Before(cutoff)
+	}
+	anySettled := slices.ContainsFunc(result.DailyObservations, isSettled)
+	return !slices.ContainsFunc(result.DailyObservations, func(day DailyObservation) bool {
+		return !day.Billed && (!anySettled || isSettled(day))
+	})
 }
 
-// actualQueryEnd is the end to send the plugin: the cutoff when the resource
-// has settled time before it, otherwise the requested end. The last time a
-// removed resource was seen does not shorten it, because the resource can have
-// been billed after that.
-func actualQueryEnd(request ActualCostRequest, resource ResourceDescriptor) time.Time {
-	if !settlementChangesResult(request) || hasNoSettledTime(request, resource) {
-		return request.To
+// settledPart is the part of a bill before the cutoff, added up from the
+// plugin's own days. ok is false when the days do not add up to the total, as
+// for a plugin that sends one amount for the whole window: how much of that is
+// settled is not known.
+func settledPart(result *CostResult, cutoff, coveredFrom, coveredTo time.Time) (float64, bool) {
+	if !realDailySeries(result.DailyObservations, coveredFrom, coveredTo) {
+		return 0, false
 	}
-	return request.SettledCutoff
+	settled, all := 0.0, 0.0
+	for _, day := range result.DailyObservations {
+		all += day.Cost
+		if day.Timestamp.Before(cutoff) {
+			settled += day.Cost
+		}
+	}
+	return settled, math.Abs(all-result.TotalCost) <= settledTotalTolerance*max(1, math.Abs(result.TotalCost))
 }
 
-// postedResult turns a plugin's own estimate into "no cost data" when only
-// posted cost was asked for.
-func postedResult(request ActualCostRequest, result *CostResult, err error) (*CostResult, error) {
-	if err == nil && request.BilledOnly && result != nil && result.Provenance == CostProvenanceEstimated {
-		return nil, ErrNoCostData
+// settledBreakdown is the plugin's own split of the days before the cutoff.
+func settledBreakdown(observations []DailyObservation, cutoff time.Time) map[string]float64 {
+	out := make(map[string]float64)
+	for _, day := range observations {
+		if day.Source != "" && day.Timestamp.Before(cutoff) {
+			out[day.Source] += day.Cost
+		}
 	}
-	return result, err
+	return out
+}
+
+// BilledBasisWarnings says, per plugin, how many resources the billed basis left
+// out because the plugin did not mark their cost as billed. Without it those
+// rows are silently missing from JSON and FinFocus Web.
+func BilledBasisWarnings(details []ErrorDetail) []string {
+	left := map[string]int{}
+	for _, detail := range details {
+		if isNotMarkedBilled(detail.Error) {
+			left[detail.PluginName]++
+		}
+	}
+	lines := make([]string, 0, len(left))
+	for _, plugin := range slices.Sorted(maps.Keys(left)) {
+		lines = append(lines, fmt.Sprintf("Warning: --basis billed leaves out %s: %s does not mark its cost as billed.",
+			countUnit(left[plugin], "resource"), plugin))
+	}
+	return lines
 }
 
 // resourceLastSeen reads pulumi:lastSeen. A missing or unparseable value means
@@ -352,6 +425,44 @@ func resourceLastSeen(resource ResourceDescriptor) time.Time {
 	return seen
 }
 
+// settlementFor picks what settleActualCost works from. A cutoff is returned
+// only for a bill, because only a bill posts late. Any other cost is the
+// plugin's own figure for the whole window and is kept as it is, with a note
+// that says what is not known about it.
+func settlementFor(
+	result *CostResult,
+	resource ResourceDescriptor,
+	request ActualCostRequest,
+	coveredFrom, coveredTo time.Time,
+) (float64, time.Time, string) {
+	switch {
+	case result.Provenance == CostProvenanceEstimated:
+		return result.TotalCost, time.Time{}, notePluginEstimate
+	case !settlementChangesResult(request):
+		return result.TotalCost, time.Time{}, ""
+	case result.Provenance == CostProvenanceUnspecified:
+		return result.TotalCost, time.Time{}, unmarkedNote(request.SettledCutoff)
+	case !isSettledBill(result, request.SettledCutoff):
+		return result.TotalCost, time.Time{}, notePartlyBilled
+	case hasNoSettledTime(request, resource):
+		return result.TotalCost, request.SettledCutoff, ""
+	}
+	settled, ok := settledPart(result, request.SettledCutoff, coveredFrom, coveredTo)
+	if !ok {
+		return result.TotalCost, time.Time{}, noteStillPosting
+	}
+	return settled, request.SettledCutoff, ""
+}
+
+// unmarkedNote is the row sentence for a cost whose plugin did not say whether
+// it is a bill, in a window that runs past the cutoff.
+func unmarkedNote(cutoff time.Time) string {
+	return fmt.Sprintf(
+		"The plugin did not mark this as a bill or an estimate; if it is a bill, costs after %s may still be posting",
+		billedThroughDate(cutoff),
+	)
+}
+
 // applyActualSettlement writes the shared actual-cost figures onto result.
 // Unary and batch paths both call it, and nowhere else derives the tail.
 func applyActualSettlement(
@@ -363,14 +474,9 @@ func applyActualSettlement(
 	if result == nil {
 		return
 	}
-	cutoff := request.SettledCutoff
-	billedOnly := request.BilledOnly
-	if request.ExactWindow {
-		cutoff = time.Time{}
-		billedOnly = false
-	}
+	total, cutoff, note := settlementFor(result, resource, request, coveredFrom, coveredTo)
 	settled := settleActualCost(actualSettlement{
-		Total:         result.TotalCost,
+		Total:         total,
 		Observations:  result.DailyObservations,
 		RequestedFrom: request.From,
 		RequestedTo:   request.To,
@@ -378,13 +484,13 @@ func applyActualSettlement(
 		CoveredTo:     coveredTo,
 		ResourceEnd:   resourceLastSeen(resource),
 		Cutoff:        cutoff,
-		BilledOnly:    billedOnly,
+		BilledOnly:    request.BilledOnly,
 	})
-	if result.Provenance == CostProvenanceEstimated {
-		// The plugin computed this number, so no part of it is a bill.
-		settled.BilledCost, settled.CalculatedCost = 0, 0
-		settled.BilledThrough = time.Time{}
-		settled.Notes = actualWindowNote(request.From, settled.End, time.Time{}, false)
+	if note != "" {
+		settled.Notes += ". " + note
+	}
+	if cutoff.After(coveredFrom) && len(result.Breakdown) > 0 {
+		result.Breakdown = settledBreakdown(result.DailyObservations, cutoff)
 	}
 	result.TotalCost = settled.TotalCost
 	result.BilledCost = settled.BilledCost

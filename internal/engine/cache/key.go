@@ -67,10 +67,12 @@ func BuildProjectedKey(provider, resourceType, region, sku string) string {
 // Version 6 ranks the plugins that answer by provenance, so a bill beats an
 // earlier plugin's estimate. A v5 entry holds the first plugin's answer, which
 // can be an estimate where a bill now wins.
-const actualKeyFormat = "actual-v6"
+// Version 7 keeps a cost the plugin did not mark as billed whole, and its day
+// buckets say which days were. A v6 bucket would read as not billed.
+const actualKeyFormat = "actual-v7"
 
 // BuildActualKey constructs a key for whole-query actual cost caching.
-// Format: actual/{provider}/{types}/{from}/{to}/{filter-hash}/actual-v6
+// Format: actual/{provider}/{types}/{from}/{to}/{filter-hash}/actual-v7
 // Each bound is written in UTC by actualKeyBound, so the time of day is part of
 // the key and equal instants in different zones share an entry.
 // Empty segments use "_" as a placeholder to ensure fixed-position keys

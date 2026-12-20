@@ -71,10 +71,11 @@ hold:
 - It already exists and the plan leaves it unchanged, or the update keeps
   the same cloud identifier and the same list price on both sides. A
   deleted resource's before side also qualifies.
-- A plugin returns at least 2 complete billed days in the 14 whole UTC days
-  before today. One estimated bucket makes its whole day incomplete. Today
-  doesn't count, and neither does the day a resource was created in unless
-  it was created at midnight UTC, because that day is partial.
+- A plugin marks at least 2 complete days as billed. The window starts 13 days
+  before today and ends at the last UTC midnight at least 48 hours before now,
+  which is 11 whole days. A bucket that isn't marked as billed makes its whole
+  day incomplete. The day a resource was created in doesn't count unless it was
+  created at midnight UTC, because that day is partial.
 - Those days share one currency.
 
 The rate is the mean of those days, scaled to a 730-hour month. A new
@@ -248,6 +249,10 @@ A plugin that returns one total for the whole window doesn't produce
 `dailyCosts`. The row has `dayRate` instead, the posted hourly rate over 24
 hours. `--group-by daily` and `--group-by monthly` use that same series. With
 no daily series they show one period labeled with the whole range.
+
+`billedCost`, `calculatedCost`, and `billedThrough` are present only when the
+plugin marks its daily costs as billed. Any other total is the plugin's own
+figure, with nothing calculated after it.
 
 The figures below are a t3.micro whose bill through 2026-12-14 is $2.7456.
 The hours after that day are calculated at the posted rate. `hourly`

@@ -99,71 +99,56 @@ func (e *Engine) actualBatchPlugins(ctx context.Context, request ActualCostReque
 	return groups
 }
 
-// actualBatch is the resources of one plugin that share a batch start and end.
-// The end is part of the key because a resource with no settled time is asked
-// through the requested end and the others through the cutoff.
+// actualBatch is the resources of one plugin that share a batch start.
 type actualBatch struct {
 	start     time.Time
-	end       time.Time
 	resources []indexedResource
 }
 
-// actualBatchGroups splits a plugin's resources by batch start and plugin end,
-// earliest start first. Resources that fail the tag filter or have no time in
-// the window are left out.
+// actualBatchGroups splits a plugin's resources by batch start, earliest
+// first. Resources that fail the tag filter or have no time in the window are
+// left out.
 func actualBatchGroups(resources []indexedResource, request ActualCostRequest) []actualBatch {
 	var groups []actualBatch
 	for _, ir := range resources {
 		if len(request.Tags) > 0 && !MatchesTags(ir.resource, request.Tags) {
 			continue
 		}
-		start, end, ok := actualBatchBounds(ir.resource, request)
+		start, ok := actualBatchStart(ir.resource, request.From, request.To)
 		if !ok {
 			continue
 		}
-		i := slices.IndexFunc(groups, func(g actualBatch) bool {
-			return g.start.Equal(start) && g.end.Equal(end)
-		})
+		i := slices.IndexFunc(groups, func(g actualBatch) bool { return g.start.Equal(start) })
 		if i < 0 {
-			groups = append(groups, actualBatch{start: start, end: end})
+			groups = append(groups, actualBatch{start: start})
 			i = len(groups) - 1
 		}
 		groups[i].resources = append(groups[i].resources, ir)
 	}
-	slices.SortStableFunc(groups, func(a, b actualBatch) int {
-		if c := a.start.Compare(b.start); c != 0 {
-			return c
-		}
-		return a.end.Compare(b.end)
-	})
+	slices.SortStableFunc(groups, func(a, b actualBatch) int { return a.start.Compare(b.start) })
 	return groups
 }
 
-// actualBatchBounds is the window a resource is batched with. The start is the
-// window start, or for a resource created inside the window its creation time
-// truncated to the hour. A stack's resources are created seconds apart, and a
-// unary call would send each exact time; the hour keeps them in one batch at
-// the cost of at most an hour of window for a plugin that prices by elapsed
-// time. The end is actualQueryEnd. ok is false for a resource with no time in
-// the window, which gets a local $0 on the per-resource path, and for one whose
-// state estimate comes first.
-func actualBatchBounds(resource ResourceDescriptor, request ActualCostRequest) (time.Time, time.Time, bool) {
-	if estimatesUnsettled(request, resource) {
-		return time.Time{}, time.Time{}, false
+// actualBatchStart is the start a resource is batched with: the window start,
+// or for a resource created inside the window its creation time truncated to
+// the hour. A stack's resources are created seconds apart, and a unary call
+// would send each exact time; the hour keeps them in one batch at the cost of
+// at most an hour of window for a plugin that prices by elapsed time. ok is
+// false for a resource with no time in the window, which gets a local $0 on
+// the per-resource path.
+func actualBatchStart(resource ResourceDescriptor, from, to time.Time) (time.Time, bool) {
+	billedFrom, existed := resourceActualStart(resource, from, to)
+	if !existed {
+		return time.Time{}, false
 	}
-	end := actualQueryEnd(request, resource)
-	billedFrom, existed := resourceActualStart(resource, request.From, end)
-	if !existed || !end.After(billedFrom) {
-		return time.Time{}, time.Time{}, false
-	}
-	if billedFrom.Equal(request.From) {
-		return request.From, end, true
+	if billedFrom.Equal(from) {
+		return from, true
 	}
 	start := billedFrom.Truncate(time.Hour)
-	if start.Before(request.From) {
-		start = request.From
+	if start.Before(from) {
+		start = from
 	}
-	return start, end, true
+	return start, true
 }
 
 // priceActualBatch sends one start group to a plugin and records a verdict for
@@ -189,7 +174,7 @@ func (e *Engine) priceActualBatch(
 	batchResults, batchErr := e.executeBatchForPlugin(ctx, plugin, group.resources, batchOptions{
 		queryType: pbc.CostQueryType_COST_QUERY_TYPE_ACTUAL,
 		start:     timestamppb.New(group.start),
-		end:       timestamppb.New(group.end),
+		end:       timestamppb.New(request.To),
 	})
 	if batchErr != nil {
 		if ctx.Err() == nil {
@@ -206,13 +191,13 @@ func (e *Engine) priceActualBatch(
 
 	var limitErr error
 	for _, br := range batchResults {
-		resource := request.Resources[br.index]
 		// A validation placeholder and a plugin error keep the notes they
 		// already carry. Settlement is only for a price the plugin returned.
 		if br.err == nil && br.actualResult != nil && br.actualResult.Error == nil {
-			billedFrom, _ := resourceActualStart(resource, request.From, group.end)
+			resource := request.Resources[br.index]
 			// The rate uses creation time, not the hour the batch was grouped on.
-			applyActualSettlement(br.actualResult, resource, request, billedFrom, group.end)
+			billedFrom, _ := resourceActualStart(resource, request.From, request.To)
+			applyActualSettlement(br.actualResult, resource, request, billedFrom, request.To)
 		}
 		verdict, ok := actualVerdictFor(ctx, plugin, br, request)
 		if !ok {
