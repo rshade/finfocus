@@ -1874,3 +1874,91 @@ func TestRenderOverviewAsJSON_KeepsNumericFieldsAndAddsDisplay(t *testing.T) {
 	assert.Contains(t, first, "display")
 	assert.Contains(t, first, "projectedCost")
 }
+
+func TestRenderOverview_NoBaselineNoActualDelta(t *testing.T) {
+	t.Parallel()
+
+	diffs := []PropertyDiff{{Key: "instanceType", OldValue: "m5.large", NewValue: "m5.xlarge"}}
+	rows := []OverviewRow{
+		{
+			URN:           "urn:upd-no-base",
+			Type:          "aws:ec2/instance:Instance",
+			Status:        StatusUpdating,
+			ProjectedCost: &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			PropertyDiffs: diffs,
+		},
+		{
+			URN:           "urn:rep-no-base",
+			Type:          "aws:ec2/instance:Instance",
+			Status:        StatusReplacing,
+			ProjectedCost: &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			PropertyDiffs: diffs,
+		},
+		{
+			URN:                   "urn:upd-priced",
+			Type:                  "aws:ec2/instance:Instance",
+			Status:                StatusUpdating,
+			BaselineProjectedCost: &ProjectedCostData{MonthlyCost: 90, Currency: "USD"},
+			ProjectedCost:         &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			PropertyDiffs:         diffs,
+		},
+	}
+
+	result := ComputeOverviewResult(rows, 14)
+
+	var tableBuf bytes.Buffer
+	err := RenderOverviewAsTable(&tableBuf, result, StackContext{StackName: "dev"})
+	require.NoError(t, err)
+	tableLines := strings.Split(tableBuf.String(), "\n")
+	var foundUpdNoBase, foundRepNoBase, foundUpdPriced bool
+	for _, line := range tableLines {
+		if strings.Contains(line, "upd-no-base") {
+			foundUpdNoBase = true
+			assert.NotContains(t, line, "+$99.00", "updating row without baseline or actual should not show +$99.00")
+			assert.Contains(t, line, " - ", "updating row without baseline or actual should show dash delta")
+		}
+		if strings.Contains(line, "rep-no-base") {
+			foundRepNoBase = true
+			assert.NotContains(t, line, "+$99.00", "replacing row without baseline or actual should not show +$99.00")
+			assert.Contains(t, line, " - ", "replacing row without baseline or actual should show dash delta")
+		}
+		if strings.Contains(line, "upd-priced") {
+			foundUpdPriced = true
+			assert.Contains(t, line, "+$9.00")
+		}
+	}
+	assert.True(t, foundUpdNoBase)
+	assert.True(t, foundRepNoBase)
+	assert.True(t, foundUpdPriced)
+
+	var jsonBuf bytes.Buffer
+	err = RenderOverviewAsJSON(context.Background(), &jsonBuf, result, StackContext{StackName: "dev"}, nil)
+	require.NoError(t, err)
+
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(jsonBuf.Bytes(), &doc))
+	summary, ok := doc["summary"].(map[string]any)
+	require.True(t, ok)
+	assert.InDelta(t, 9.0, summary["projectedDelta"], 1e-9)
+	summaryDisplay, ok := summary["display"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "+$9.00", summaryDisplay["delta"])
+
+	resources, ok := doc["resources"].([]any)
+	require.True(t, ok)
+	require.Len(t, resources, 3)
+
+	for i, name := range []string{"upd-no-base", "rep-no-base"} {
+		res, resOK := resources[i].(map[string]any)
+		require.True(t, resOK)
+		_, hasDelta := res["delta"]
+		assert.False(t, hasDelta, "%s should omit delta when baseline and actual are both absent", name)
+		disp, dispOK := res["display"].(map[string]any)
+		require.True(t, dispOK)
+		assert.Equal(t, "-", disp["delta"], "%s display.delta should be '-'", name)
+	}
+
+	priced, ok := resources[2].(map[string]any)
+	require.True(t, ok)
+	assert.InDelta(t, 9.0, priced["delta"], 1e-9)
+}

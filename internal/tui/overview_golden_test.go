@@ -341,6 +341,45 @@ func TestGolden_ListView_ActualLookupFailed(t *testing.T) {
 	testGolden(t, "overview_actual_lookup_failed", model.renderListView())
 }
 
+// TestGolden_ListView_UpdateNoBaselineNoActual verifies that updating and
+// replacing rows with no baseline projected cost and no actual cost show "-"
+// in the Delta column instead of their full projected cost.
+func TestGolden_ListView_UpdateNoBaselineNoActual(t *testing.T) {
+	t.Parallel()
+
+	diffs := []engine.PropertyDiff{{Key: "instanceType", OldValue: "m5.large", NewValue: "m5.xlarge"}}
+	rows := []engine.OverviewRow{
+		{
+			URN:           "urn:pulumi:prod::myapp::aws:ec2/instance:Instance::upd-no-base",
+			Type:          "aws:ec2/instance:Instance",
+			Status:        engine.StatusUpdating,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 99.00, Currency: "USD"},
+			PropertyDiffs: diffs,
+		},
+		{
+			URN:           "urn:pulumi:prod::myapp::aws:ec2/instance:Instance::rep-no-base",
+			Type:          "aws:ec2/instance:Instance",
+			Status:        engine.StatusReplacing,
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 99.00, Currency: "USD"},
+			PropertyDiffs: diffs,
+		},
+		{
+			URN:                   "urn:pulumi:prod::myapp::aws:ec2/instance:Instance::upd-priced",
+			Type:                  "aws:ec2/instance:Instance",
+			Status:                engine.StatusUpdating,
+			BaselineProjectedCost: &engine.ProjectedCostData{MonthlyCost: 90.00, Currency: "USD"},
+			ProjectedCost:         &engine.ProjectedCostData{MonthlyCost: 99.00, Currency: "USD"},
+			PropertyDiffs:         diffs,
+		},
+	}
+
+	engine.PopulateComputedDeltas(rows, goldenDayOfMonth)
+	model := newListModel(t, rows)
+	model.height = 40
+	model.rebuildTable()
+	testGolden(t, "overview_update_no_baseline_no_actual", model.renderListView())
+}
+
 const blastGoldenPrefix = "urn:pulumi:prod::myapp::"
 
 func blastGoldenRow(kind, name string, monthly float64) engine.OverviewRow {
