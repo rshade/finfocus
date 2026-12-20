@@ -87,7 +87,7 @@ type Server struct {
 	// Cost cache for accumulating costs from Analyze() calls
 	// Used by AnalyzeStack() to generate accurate stack summaries
 	costCacheMu sync.RWMutex
-	costCache   map[string]engine.CostResult // resourceID -> CostResult
+	costCache   map[string]engine.CostResult // URN -> CostResult
 
 	// Configuration for threshold enforcement and summary file
 	cfg *config.Config
@@ -210,17 +210,18 @@ func (s *Server) recordAnalyzerEvent(ctx context.Context, req *pulumirpc.Analyze
 }
 
 // cacheCost stores a cost result in the cache for later use by AnalyzeStack.
-func (s *Server) cacheCost(resourceID string, cost engine.CostResult) {
+// The key is the URN because resources of different types can share a name.
+func (s *Server) cacheCost(urn string, cost engine.CostResult) {
 	s.costCacheMu.Lock()
 	defer s.costCacheMu.Unlock()
-	s.costCache[resourceID] = cost
+	s.costCache[urn] = cost
 }
 
-// cachedCost returns the cost Analyze cached for resourceID.
-func (s *Server) cachedCost(resourceID string) (engine.CostResult, bool) {
+// cachedCost returns the cost Analyze cached for urn.
+func (s *Server) cachedCost(urn string) (engine.CostResult, bool) {
 	s.costCacheMu.RLock()
 	defer s.costCacheMu.RUnlock()
-	cost, ok := s.costCache[resourceID]
+	cost, ok := s.costCache[urn]
 	return cost, ok
 }
 
@@ -262,7 +263,7 @@ func (s *Server) Analyze(
 	if router.IsInternalPulumiType(resourceType) {
 		cost := zeroCostResult(resourceType, resourceID)
 		// Cache the cost for AnalyzeStack summary
-		s.cacheCost(resourceID, cost)
+		s.cacheCost(req.GetUrn(), cost)
 		return &pulumirpc.AnalyzeResponse{
 			Diagnostics: []*pulumirpc.AnalyzeDiagnostic{
 				CostToDiagnostic(cost, req.GetUrn(), s.version),
@@ -298,7 +299,7 @@ func (s *Server) Analyze(
 			Currency:     defaultCurrency,
 			Notes:        "ERROR: " + calcErr.Error(),
 		}
-		s.cacheCost(resourceID, errResult)
+		s.cacheCost(req.GetUrn(), errResult)
 
 		// Return a warning diagnostic if cost calculation fails.
 		// We intentionally return nil error because we want to continue preview
@@ -338,7 +339,7 @@ func (s *Server) Analyze(
 	diagnostics := make([]*pulumirpc.AnalyzeDiagnostic, 0, len(costs))
 	for _, cost := range costs {
 		// Cache the cost for later use by AnalyzeStack
-		s.cacheCost(cost.ResourceID, cost)
+		s.cacheCost(req.GetUrn(), cost)
 		diag := CostToDiagnostic(cost, req.GetUrn(), s.version)
 		diagnostics = append(diagnostics, diag)
 	}
@@ -354,7 +355,7 @@ func (s *Server) Analyze(
 			Notes:        "No pricing information available",
 		}
 		// Cache even zero-cost results so they appear in the summary
-		s.cacheCost(resourceID, cost)
+		s.cacheCost(req.GetUrn(), cost)
 		diagnostics = append(diagnostics, CostToDiagnostic(cost, req.GetUrn(), s.version))
 	}
 
@@ -372,10 +373,12 @@ func (s *Server) Analyze(
 // preview or update. It receives the complete list of resources.
 //
 // Since Analyze() is called for each resource individually and already returns
-// per-resource cost diagnostics, AnalyzeStack() returns the stack-level summary
-// and, for a resource whose cross-resource references changed its price, one
-// corrected diagnostic. That resource shows two cost lines, and the summary
-// uses the second.
+// per-resource cost diagnostics, AnalyzeStack() returns the stack-level summary.
+// A resource that gained cross-resource reference tags is priced again. One
+// corrected diagnostic is added when that line's text differs from the line
+// Analyze printed for the same URN, including when Analyze cached no cost.
+// The summary and the maxMonthlyCost threshold use the repriced cost whether
+// or not the corrected line is printed.
 //
 // All diagnostics use ADVISORY enforcement per FR-005.
 func (s *Server) AnalyzeStack(
@@ -386,7 +389,7 @@ func (s *Server) AnalyzeStack(
 
 	// Analyze prices one resource at a time and cannot see what it references.
 	// A resource whose references resolve over the whole stack is priced again
-	// with its ref.* tags; the stack summary uses that second cost.
+	// with its ref.* tags. The stack summary uses that repriced cost.
 	correctedDiagnostics := s.repriceReferenced(ctx, resolveStackRefs(ctx, req.GetResources()))
 
 	// Use costs cached from individual Analyze() calls for accurate summary

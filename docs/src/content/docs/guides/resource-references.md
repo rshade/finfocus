@@ -51,10 +51,11 @@ these sends the same tags an unfiltered `cost projected` run sends:
   twice.
 - The analyzer prices one resource per `Analyze` call, before it can see the
   rest of the stack. When the stack analysis arrives, a resource whose
-  references resolve is priced again with its tags. It then shows two cost
-  lines in the `pulumi preview` output: the first from `Analyze`, and a
-  corrected one. The stack summary and the `maxMonthlyCost` threshold use the
-  corrected price.
+  references resolve is priced again with its tags. `pulumi preview` prints a
+  second cost line for that resource when the new line differs from the one
+  `Analyze` already printed, such as a different price, currency, notes, spot
+  label, or carbon figure. The stack summary and the `maxMonthlyCost`
+  threshold use the repriced cost whether or not that second line is printed.
 
 ## Region and SKU on the child
 
