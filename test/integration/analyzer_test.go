@@ -32,9 +32,11 @@ func newMockCalculator(costs []engine.CostResult, err error) *mockCostCalculator
 	}
 }
 
+// GetProjectedCost returns only the costs of the resources it is asked about, as
+// the engine does.
 func (m *mockCostCalculator) GetProjectedCost(
 	_ context.Context,
-	_ []engine.ResourceDescriptor,
+	resources []engine.ResourceDescriptor,
 ) ([]engine.CostResult, error) {
 	if m.delay > 0 {
 		time.Sleep(m.delay)
@@ -45,7 +47,15 @@ func (m *mockCostCalculator) GetProjectedCost(
 		default:
 		}
 	}
-	return m.costs, m.err
+	var costs []engine.CostResult
+	for _, resource := range resources {
+		for _, cost := range m.costs {
+			if cost.ResourceID == resource.ID {
+				costs = append(costs, cost)
+			}
+		}
+	}
+	return costs, m.err
 }
 
 func (m *mockCostCalculator) GetRecommendationsForResources(
