@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.17](https://github.com/rshade/finfocus/compare/v0.5.16...v0.5.17) (2026-12-21)
+
+
+### Added
+
+* **cost:** calculate the days the bill has not posted yet ([#2595](https://github.com/rshade/finfocus/issues/2595)) ([e96c368](https://github.com/rshade/finfocus/commit/e96c36863c2457fc27c4c3b15cc894126319a3d7)), refs [#2560](https://github.com/rshade/finfocus/issues/2560)
+
+
+### Fixed
+
+* **analyzer:** print one cost line per resource unless the line changes ([#2592](https://github.com/rshade/finfocus/issues/2592)) ([5ba1f29](https://github.com/rshade/finfocus/commit/5ba1f2996df0917efe8254b5015c619706e9ef75)), refs [#2482](https://github.com/rshade/finfocus/issues/2482)
+* **engine:** count whole billed days in the overview rate ([#2612](https://github.com/rshade/finfocus/issues/2612)) ([df7fbfc](https://github.com/rshade/finfocus/commit/df7fbfc6c9ff3a875bf64a3227e18d12f9f93088)), refs [#2602](https://github.com/rshade/finfocus/issues/2602)
+* **engine:** leave the overview delta empty when an update has no price or actual cost ([#2609](https://github.com/rshade/finfocus/issues/2609)) ([7c155b8](https://github.com/rshade/finfocus/commit/7c155b80eca02373acc90986371d7f1f013ec207))
+* **engine:** make cost actual --group-by tag:key=value read the resource's tags ([#2582](https://github.com/rshade/finfocus/issues/2582)) ([812051e](https://github.com/rshade/finfocus/commit/812051e647b10b0c89a36f922c56ef0518b43bfc)), refs [#2536](https://github.com/rshade/finfocus/issues/2536)
+* **engine:** report when the old side of a projected change has no price ([#2607](https://github.com/rshade/finfocus/issues/2607)) ([bb983a6](https://github.com/rshade/finfocus/commit/bb983a609ed65e5a6b988f945061c2c2cc1efdcb)), refs [#2604](https://github.com/rshade/finfocus/issues/2604)
+* **engine:** settle only costs a plugin marks as billed ([#2599](https://github.com/rshade/finfocus/issues/2599)) ([777cec8](https://github.com/rshade/finfocus/commit/777cec8f452792bba36ffb0f9d5e9d07df735871))
+* **lifecycle:** name same-phase support windows and drop the bare currency ([#2593](https://github.com/rshade/finfocus/issues/2593)) ([b9d5428](https://github.com/rshade/finfocus/commit/b9d5428972fd0d77d46b457a7d43d95e6b09974f)), refs [#2559](https://github.com/rshade/finfocus/issues/2559)
+* **overview:** price updated and replaced rows after an on-demand preview ([#2583](https://github.com/rshade/finfocus/issues/2583)) ([86974f5](https://github.com/rshade/finfocus/commit/86974f534bb77d3b5ea99fc4d31b40109cdaa3c7)), refs [#2547](https://github.com/rshade/finfocus/issues/2547)
+* **overview:** send the resource ARN and mark estimated actual cost ([db88c5f](https://github.com/rshade/finfocus/commit/db88c5f0b9bdbb08de6750ed3da8e2f09ff1db5f)), refs [#2590](https://github.com/rshade/finfocus/issues/2590)
+* **recommendations:** keep anomalies out of savings and report overspend ([#2580](https://github.com/rshade/finfocus/issues/2580)) ([6f0e647](https://github.com/rshade/finfocus/commit/6f0e647815593afef2f6c352568e304dbcad9b29))
+* **skills:** mark an understated stack total in cost-check ([#2598](https://github.com/rshade/finfocus/issues/2598)) ([0d0b277](https://github.com/rshade/finfocus/commit/0d0b277612d5e9d26473ff225eb8cfb5be728a84))
+* **skills:** stop the cost-check hook hiding a real cost increase ([#2606](https://github.com/rshade/finfocus/issues/2606)) ([3bce7ea](https://github.com/rshade/finfocus/commit/3bce7ea37cef750207e1ce1b230247fef3bc2572)), refs [#2603](https://github.com/rshade/finfocus/issues/2603)
+
+
+### Dependencies
+
+* bump finfocus-spec to v0.8.5 ([#2589](https://github.com/rshade/finfocus/issues/2589)) ([2b88a97](https://github.com/rshade/finfocus/commit/2b88a97e6462e7dba5c94ccbc9dc78fca9d013fc)), refs [#2561](https://github.com/rshade/finfocus/issues/2561)
+
+
+### Documentation
+
+* **cost:** explain date boundaries and billed days ([#2600](https://github.com/rshade/finfocus/issues/2600)) ([a31f4b3](https://github.com/rshade/finfocus/commit/a31f4b3806442a9b4596ad853576f6bb21034cc3))
+* record the current projected and recommendation cache suffixes ([#2551](https://github.com/rshade/finfocus/issues/2551)) ([bd69eca](https://github.com/rshade/finfocus/commit/bd69ecad9b7ecc6de3c376ef8275a90f708cb328))
+* rewrite the Business Value page around what FinFocus does ([#2588](https://github.com/rshade/finfocus/issues/2588)) ([7525b11](https://github.com/rshade/finfocus/commit/7525b11ce92f30ac2f4f841669b1d901cb8c19eb))
+* **roadmap:** [#2536](https://github.com/rshade/finfocus/issues/2536) is now in the v0.5.17 milestone ([#2556](https://github.com/rshade/finfocus/issues/2556)) ([b8877ea](https://github.com/rshade/finfocus/commit/b8877ea9dd379f88002b4cf6e097034ee7e11840))
+* **roadmap:** sync after the v0.5.16 release ([#2555](https://github.com/rshade/finfocus/issues/2555)) ([59335ae](https://github.com/rshade/finfocus/commit/59335aebd709904d5f9cc64c02398bdd5b18691f))
+* **roadmap:** sync the v0.5.17 bug-fix run ([#2597](https://github.com/rshade/finfocus/issues/2597)) ([812681b](https://github.com/rshade/finfocus/commit/812681bb899a8c302dc56b1619490c9117a3535a))
+* **roadmap:** sync with the v0.5.17 to v0.5.20 issues ([#2579](https://github.com/rshade/finfocus/issues/2579)) ([fc2328d](https://github.com/rshade/finfocus/commit/fc2328d8c0f0b8d6d1b24e68bfb3d1edf13eb95c))
+* **roadmap:** target finfocus-spec v0.8.5 and record four closed issues ([#2587](https://github.com/rshade/finfocus/issues/2587)) ([085b59b](https://github.com/rshade/finfocus/commit/085b59bef9522dd059d0a370076ffe6123d6f2bf))
+
 ## [0.5.16](https://github.com/rshade/finfocus/compare/v0.5.15...v0.5.16) (2026-12-17)
 
 

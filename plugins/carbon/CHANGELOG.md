@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.9](https://github.com/rshade/finfocus/compare/carbon-v0.1.8...carbon-v0.1.9) (2026-12-21)
+
+
+### Dependencies
+
+* bump finfocus-spec to v0.8.5 ([#2589](https://github.com/rshade/finfocus/issues/2589)) ([2b88a97](https://github.com/rshade/finfocus/commit/2b88a97e6462e7dba5c94ccbc9dc78fca9d013fc)), refs [#2561](https://github.com/rshade/finfocus/issues/2561)
+
 ## [0.1.8](https://github.com/rshade/finfocus/compare/carbon-v0.1.7...carbon-v0.1.8) (2026-12-17)
 
 
