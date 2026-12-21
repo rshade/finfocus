@@ -468,7 +468,7 @@ func (c *Config) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	for _, key := range []string{keyOutput, keyPlugins, keyLogging, keyAnalyzer, keyPluginHost,
-		keyCost, keyRouting, keyScoring, keyOverview, keyESC, keyWeb, keyPluginDir, keyInstalledPlugin,
+		keyCost, keyRouting, keyScoring, keyOverview, keyESC, keyWeb, keyUpdates, keyPluginDir, keyInstalledPlugin,
 		keyPluginRegistries, keyPluginRegistryConfirmations} {
 		delete(keys, key)
 	}
@@ -637,6 +637,8 @@ func (c *Config) Set(key, value string) error {
 		return c.setESCValue(parts[1:], value)
 	case keyWeb:
 		return c.setWebValue(parts[1:], value)
+	case keyUpdates:
+		return c.setUpdatesValue(parts[1:], value)
 	default:
 		return fmt.Errorf("unknown configuration section: %s", parts[0])
 	}
@@ -668,6 +670,8 @@ func (c *Config) Get(key string) (any, error) {
 		return c.getESCValue(parts[1:])
 	case keyWeb:
 		return c.getWebValue(parts[1:])
+	case keyUpdates:
+		return c.getUpdatesValue(parts[1:])
 	case keyPluginRegistries:
 		if len(parts) == 1 {
 			return slices.Clone(c.PluginRegistries), nil
@@ -692,6 +696,7 @@ func (c *Config) List() map[string]any {
 		keyOverview:   c.Overview,
 		keyESC:        c.ESC,
 		keyWeb:        c.Web,
+		keyUpdates:    c.Updates,
 	}
 	if c.PluginRegistries != nil {
 		values[keyPluginRegistries] = slices.Clone(c.PluginRegistries)
@@ -1525,4 +1530,23 @@ func GetOutputFormat(userChoice string) string {
 // UpdateConfig controls automatic plugin release lookups.
 type UpdateConfig struct {
 	Check bool `yaml:"check" json:"check"`
+}
+
+func (c *Config) setUpdatesValue(parts []string, value string) error {
+	if len(parts) != 1 || parts[0] != "check" {
+		return fmt.Errorf("unknown updates setting: %s", strings.Join(parts, "."))
+	}
+	enabled, err := strconv.ParseBool(value)
+	if err != nil {
+		return fmt.Errorf("invalid updates.check %q: %w", value, err)
+	}
+	c.Updates.Check = enabled
+	return nil
+}
+
+func (c *Config) getUpdatesValue(parts []string) (any, error) {
+	if len(parts) != 1 || parts[0] != "check" {
+		return nil, fmt.Errorf("unknown updates setting: %s", strings.Join(parts, "."))
+	}
+	return c.Updates.Check, nil
 }

@@ -24,6 +24,7 @@ const (
 	keyOverview        = "overview"
 	keyESC             = "esc"
 	keyWeb             = "web"
+	keyUpdates         = "updates"
 	keyPluginDir       = "plugin_dir"
 	keyInstalledPlugin = "installed_plugins"
 )
@@ -44,6 +45,7 @@ var knownTopLevelKeys = map[string]bool{
 	keyOverview:   true,
 	keyESC:        true,
 	keyWeb:        true,
+	keyUpdates:    true,
 }
 
 // ShallowMergeYAML loads a Hujson/JSON file (or legacy YAML for backward compatibility)
@@ -132,49 +134,19 @@ func applyCostSection(target *Config, data []byte) error {
 func unmarshalSection(target *Config, key string, data []byte) error {
 	switch key {
 	case keyOutput:
-		var v OutputConfig
-		if err := json.Unmarshal(data, &v); err != nil {
-			return err
-		}
-		target.Output = v
-		return nil
+		return unmarshalValue(data, &target.Output)
 	case keyPlugins:
-		var v map[string]PluginConfig
-		if err := json.Unmarshal(data, &v); err != nil {
-			return err
-		}
-		target.Plugins = v
-		return nil
+		return unmarshalValue(data, &target.Plugins)
 	case keyLogging:
-		var v LoggingConfig
-		if err := json.Unmarshal(data, &v); err != nil {
-			return err
-		}
-		target.Logging = v
-		return nil
+		return unmarshalValue(data, &target.Logging)
 	case keyAnalyzer:
-		var v AnalyzerConfig
-		if err := json.Unmarshal(data, &v); err != nil {
-			return err
-		}
-		target.Analyzer = v
-		return nil
+		return unmarshalValue(data, &target.Analyzer)
 	case keyPluginHost:
-		var v PluginHostConfig
-		if err := json.Unmarshal(data, &v); err != nil {
-			return err
-		}
-		target.PluginHostConfig = v
-		return nil
+		return unmarshalValue(data, &target.PluginHostConfig)
 	case keyCost:
 		return applyCostSection(target, data)
 	case keyRouting:
-		var v RoutingConfig
-		if err := json.Unmarshal(data, &v); err != nil {
-			return err
-		}
-		target.Routing = &v
-		return nil
+		return unmarshalPtr(data, &target.Routing)
 	case keyScoring:
 		return unmarshalPtr(data, &target.Scoring)
 	case keyOverview:
@@ -183,13 +155,23 @@ func unmarshalSection(target *Config, key string, data []byte) error {
 		return unmarshalPtr(data, &target.ESC)
 	case keyWeb:
 		return unmarshalPtr(data, &target.Web)
+	case keyUpdates:
+		return unmarshalValue(data, &target.Updates)
 	default:
-		// Defensive safety net: callers filter keys against knownTopLevelKeys before
-		// calling unmarshalSection, so this branch is effectively unreachable. It exists
-		// to catch future mismatches if a key is added to knownTopLevelKeys without a
-		// corresponding case here.
+		// Callers filter keys against knownTopLevelKeys first. This catches a key
+		// added to that list without a case here.
 		return fmt.Errorf("unknown config key: %s", key)
 	}
+}
+
+// unmarshalValue unmarshals data into a fresh value and stores it at dst.
+func unmarshalValue[T any](data []byte, dst *T) error {
+	var v T
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*dst = v
+	return nil
 }
 
 // unmarshalPtr unmarshals data into a fresh value and points dst at it.

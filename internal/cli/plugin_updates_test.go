@@ -138,3 +138,65 @@ func TestPluginUpdateWebDisabled(t *testing.T) {
 	assert.NotEmpty(t, rows)
 	assert.Zero(t, hits.Load())
 }
+
+func TestPricingUpdatesFollowsConfiguredFormat(t *testing.T) {
+	tests := []struct {
+		format   string
+		wantWarn bool
+	}{
+		{format: "json", wantWarn: false},
+		{format: "ndjson", wantWarn: false},
+		{format: "table", wantWarn: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.format, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("FINFOCUS_HOME", home)
+			t.Setenv("GITHUB_TOKEN", "do-not-send")
+			require.NoError(t, os.WriteFile(filepath.Join(home, "config.hujson"),
+				[]byte(`{"output":{"default_format":"`+tt.format+`"},"updates":{"check":true}}`), 0o600))
+			pluginDir := filepath.Join(home, "plugins", "aws-public", "1.0.0")
+			require.NoError(t, os.MkdirAll(pluginDir, 0o755))
+			name := "finfocus-plugin-aws-public"
+			if runtime.GOOS == "windows" {
+				name += ".exe"
+			}
+			require.NoError(t, os.WriteFile(filepath.Join(pluginDir, name), []byte("#!/bin/sh\nexit 0\n"), 0o755))
+
+			var hits atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				hits.Add(1)
+				ext := "tar.gz"
+				if runtime.GOOS == "windows" {
+					ext = "zip"
+				}
+				fmt.Fprintf(w,
+					`[{"tag_name":"v2.0.0","assets":[{"name":"aws-public_2.0.0_%s_%s.%s"}]}]`,
+					runtime.GOOS, runtime.GOARCH, ext)
+			}))
+			t.Cleanup(server.Close)
+			t.Setenv("FINFOCUS_GITHUB_API", server.URL)
+			config.ResetGlobalConfigForTest()
+			t.Cleanup(config.ResetGlobalConfigForTest)
+
+			cmd := &cobra.Command{Use: "projected"}
+			cmd.Flags().String("output", "", "output format")
+			var stderr bytes.Buffer
+			cmd.SetErr(&stderr)
+			cmd.SetContext(context.Background())
+			ctx := contextWithNoPluginsHint(cmd, false)
+			ctx = context.WithValue(ctx, updatesEnabledKey{}, true)
+			cmd.SetContext(contextWithESCWarn(ctx, newESCWarnSink(cmd)))
+
+			pricingUpdates(cmd)()
+
+			if tt.wantWarn {
+				assert.EqualValues(t, 1, hits.Load())
+				assert.Contains(t, stderr.String(), "aws-public 1.0.0 is out of date")
+				return
+			}
+			assert.Zero(t, hits.Load())
+			assert.Empty(t, stderr.String())
+		})
+	}
+}

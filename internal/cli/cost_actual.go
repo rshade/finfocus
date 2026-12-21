@@ -132,7 +132,7 @@ func NewCostActualCmd() *cobra.Command {
   # Show confidence levels for cost estimates (useful for imported resources)
   finfocus cost actual --pulumi-state state.json --estimate-confidence`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			defer pricingUpdates(cmd.Context())()
+			defer pricingUpdates(cmd)()
 			run := params
 			run.output = resolveOutputFormatWithConfig(cmd, params.output)
 			return executeCostActual(cmd, run)

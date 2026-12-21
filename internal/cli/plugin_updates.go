@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/registry"
 )
@@ -201,8 +203,16 @@ func startPluginUpdates(ctx context.Context, installed []registry.PluginInfo) fu
 	}
 }
 
-func pricingUpdates(ctx context.Context) func() {
-	if ctx.Value(noPluginsHintKey{}) == nil {
+// pricingUpdates warns about outdated plugins on human pricing output.
+// An empty --output flag uses output.default_format. Overview's flag default
+// is "table", so a configured JSON default does not silence overview.
+func pricingUpdates(cmd *cobra.Command) func() {
+	ctx := cmd.Context()
+	if ctx == nil || ctx.Value(noPluginsHintKey{}) == nil {
+		return func() {}
+	}
+	output, err := cmd.Flags().GetString("output")
+	if err == nil && isStructuredOutputFormat(resolveOutputFormatWithConfig(cmd, output)) {
 		return func() {}
 	}
 	finish := startPluginUpdates(ctx, nil)

@@ -140,7 +140,7 @@ Valid action types for filtering:
   # Show exactly what would be sent to the scorer plugin, without sending it
   finfocus cost recommendations --pulumi-json plan.json --scoring-dry-run`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			defer pricingUpdates(cmd.Context())()
+			defer pricingUpdates(cmd)()
 			return executeCostRecommendations(cmd, params)
 		},
 	}

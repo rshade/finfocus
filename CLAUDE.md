@@ -797,6 +797,12 @@ General:
   `unsupportedOutputError` (exit 2). A new command with `--output` goes in
   `outputFormatCases` (`output_validation_test.go`), or `outputIsNotAFormat`
   when the flag is a path.
+- Plugin update warnings follow the resolved output format. Cost commands
+  with an empty `--output` use `output.default_format` and stay quiet for
+  `json` and `ndjson`. Overview's flag default is `table`, so that configured
+  default does not silence overview. `updates` is a normal project-overlay
+  key (`knownTopLevelKeys`); a failed release lookup, including the local
+  two-second budget, stays cached for 24 hours.
 - `config validate` and every `cost` pre-run share `ValidateConfigSource`.
 - Do not put `--plain` on the `cost` parent (`cost history view` has its own).
   Resolve modes with `tui.DetectResolvedOutputMode`, never

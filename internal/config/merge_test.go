@@ -389,6 +389,20 @@ cost:
 	assert.Equal(t, 0, target.Cost.Cache.MaxSizeMB)
 }
 
+func TestShallowMergeYAML_UpdatesCheck(t *testing.T) {
+	t.Parallel()
+
+	target := newDefaultTarget()
+	target.Updates.Check = true
+	overlay := writeOverlay(t, `
+updates:
+  check: false
+`)
+
+	require.NoError(t, config.ShallowMergeYAML(target, overlay))
+	assert.False(t, target.Updates.Check)
+}
+
 func TestShallowMergeYAML_UnknownKeysIgnored(t *testing.T) {
 	t.Parallel()
 

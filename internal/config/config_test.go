@@ -1334,3 +1334,37 @@ func TestPluginConfigJSON(t *testing.T) {
 	var typeErr *json.UnmarshalTypeError
 	assert.ErrorAs(t, err, &typeErr)
 }
+
+func TestConfig_UpdatesCheckGetSet(t *testing.T) {
+	t.Parallel()
+
+	cfg := &Config{Updates: UpdateConfig{Check: true}}
+	got, err := cfg.Get("updates.check")
+	require.NoError(t, err)
+	assert.Equal(t, true, got)
+
+	require.NoError(t, cfg.Set("updates.check", "false"))
+	assert.False(t, cfg.Updates.Check)
+	require.Error(t, cfg.Set("updates.check", "maybe"))
+	_, err = cfg.Get("updates.other")
+	require.Error(t, err)
+}
+
+func TestConfig_UpdatesRoundTripUsesStruct(t *testing.T) {
+	t.Parallel()
+
+	var cfg Config
+	require.NoError(t, json.Unmarshal([]byte(`{"updates":{"check":false}}`), &cfg))
+	assert.Empty(t, cfg.extraKeys, "updates must be a recognized key, not an extra key")
+	cfg.Updates.Check = true
+
+	data, err := json.Marshal(&cfg)
+	require.NoError(t, err)
+	var parsed struct {
+		Updates struct {
+			Check bool `json:"check"`
+		} `json:"updates"`
+	}
+	require.NoError(t, json.Unmarshal(data, &parsed))
+	assert.True(t, parsed.Updates.Check)
+}
