@@ -160,3 +160,5 @@ review.
 | [to-v0.8.3.md](references/to-v0.8.3.md) | Additive; GPU and token usage metrics, allocation `cost_components`, stricter usage rows, `CostEventSourceService` |
 | [to-v0.8.4.md](references/to-v0.8.4.md) | Additive; conformance for a compiled binary or running address |
 | [to-v0.8.5.md](references/to-v0.8.5.md) | Additive; shared rate card format |
+| [to-v0.8.6.md](references/to-v0.8.6.md) | Actual cost receives the descriptor during batch fallback |
+| [to-v0.8.7.md](references/to-v0.8.7.md) | Standalone Go conformance runners and TypeScript servePlugin |
