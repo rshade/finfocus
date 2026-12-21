@@ -28,6 +28,13 @@ or a decision.*
         ([#2608](https://github.com/rshade/finfocus/issues/2608)) [M]
         *v0.5.18 milestone. Follows #2590, which marks only core's own state
         estimate*
+- [ ] **Plugin Freshness**
+  - [ ] Warn when an installed plugin has a newer release
+        ([#2619](https://github.com/rshade/finfocus/issues/2619)) [M]
+        *v0.5.18 milestone. On by default, so it adds a `CONTEXT.md` exception*
+  - [ ] Run the end-to-end tests against a pinned plugin version
+        ([#2620](https://github.com/rshade/finfocus/issues/2620)) [M]
+        *v0.5.19 milestone*
 - [ ] **Shift-Left Quick Wins** *(filed from the 2026-11-16 brainstorm, ideas
       3 and 7 in Future Vision; #2175 shipped 2026-11-16)*
   - [ ] Compare the cost of two stacks of one project
@@ -128,9 +135,6 @@ or a decision.*
   - [ ] `finfocus docs search` and `get`, exposed through `finfocus mcp`
         ([#2184](https://github.com/rshade/finfocus/issues/2184)) [M]
         *v0.5.22 milestone*
-  - [ ] Catch misspellings in code and docs with typos
-        ([#2195](https://github.com/rshade/finfocus/issues/2195)) [S]
-        *v0.5.18 milestone*
   - [ ] Run documented CLI examples with testscript
         ([#2198](https://github.com/rshade/finfocus/issues/2198)) [L]
         *v0.5.19 milestone*
@@ -519,6 +523,8 @@ or a decision.*
 
 ### 2026-Q4
 
+- [x] #2195 `ci`: catch misspellings in code and docs with typos.
+      Closed 2026-12-21. [S]
 - [x] #2605 `overview`: no full-price delta for an update with no old price.
       Closed 2026-12-21. [S]
 - [x] #2183 `docs`: list FinFocus on Context7 with a `context7.json`.
