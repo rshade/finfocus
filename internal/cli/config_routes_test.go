@@ -468,12 +468,12 @@ func TestConfigRoutesTestPatternPluginKeepsProviderMatches(t *testing.T) {
 	assert.Contains(t, output, "automatic")
 }
 
-// TestConfigRoutesTestUncataloguedPatternPluginMatchesOnlyItsPatterns checks
+// TestConfigRoutesTestUncatalogedPatternPluginMatchesOnlyItsPatterns checks
 // that a pattern-only plugin the catalog does not list is simulated by its
 // patterns alone: with no catalog providers, a type outside them matches nothing.
 //
 //nolint:paralleltest // t.Setenv changes the process-wide environment (via setupConfigRoutesTest)
-func TestConfigRoutesTestUncataloguedPatternPluginMatchesOnlyItsPatterns(t *testing.T) {
+func TestConfigRoutesTestUncatalogedPatternPluginMatchesOnlyItsPatterns(t *testing.T) {
 	setupConfigRoutesTest(t, "my-local-plugin")
 
 	cfg := config.New()

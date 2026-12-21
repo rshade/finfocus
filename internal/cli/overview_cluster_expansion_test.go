@@ -170,13 +170,13 @@ func TestIntegration_ClusterExpansion_NoRegression(t *testing.T) {
 	// Table, JSON, and NDJSON output, compared byte for byte.
 	render := func(rows []engine.OverviewRow) []string {
 		stackCtx := expansionStackCtx("state-cluster-expansion", len(rows), nil)
-		var table, js, nd bytes.Buffer
+		var table, js, ndjson bytes.Buffer
 		require.NoError(t, engine.RenderOverviewAsTable(&table, engine.ComputeOverviewResult(rows, 15), stackCtx))
 		require.NoError(t, engine.RenderOverviewAsJSON(
 			context.Background(), &js, engine.ComputeOverviewResult(rows, 15), stackCtx, nil,
 		))
-		require.NoError(t, engine.RenderOverviewAsNDJSON(&nd, engine.ComputeOverviewResult(rows, 15)))
-		return []string{table.String(), js.String(), nd.String()}
+		require.NoError(t, engine.RenderOverviewAsNDJSON(&ndjson, engine.ComputeOverviewResult(rows, 15)))
+		return []string{table.String(), js.String(), ndjson.String()}
 	}
 	want := render(flat)
 	got := render(out)

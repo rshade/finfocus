@@ -425,9 +425,9 @@ func sameStoredValue(before *hujson.Value, encoded any) bool {
 // sameNumber reports whether both values are numbers and whether those numbers
 // are equal. 1e3 and 1000 match. A large integer is not rounded through float64.
 func sameNumber(left, right any) (bool, bool) {
-	l, lok := exactRatio(left)
-	r, rok := exactRatio(right)
-	if !lok || !rok {
+	l, leftOK := exactRatio(left)
+	r, rightOK := exactRatio(right)
+	if !leftOK || !rightOK {
 		return false, false
 	}
 	return l.Cmp(r) == 0, true

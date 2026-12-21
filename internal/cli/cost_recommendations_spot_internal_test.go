@@ -108,10 +108,10 @@ func TestRenderRecommendationsJSON_SpotFields(t *testing.T) {
 	assert.Equal(t, "DYNAMIC", out.Recommendations[1]["pricing_category"])
 	assert.NotContains(t, out.Recommendations[1], "spot_interruption_risk", "unknown risk is omitted")
 
-	var nd bytes.Buffer
-	require.NoError(t, renderRecommendationsNDJSON(&nd, result, nil))
-	ndLines := strings.Split(strings.TrimSpace(nd.String()), "\n")
-	require.Len(t, ndLines, 3)
-	assert.Contains(t, ndLines[1], `"pricing_category":"DYNAMIC"`)
-	assert.Contains(t, ndLines[1], `"spot_interruption_risk":0.12`)
+	var ndjson bytes.Buffer
+	require.NoError(t, renderRecommendationsNDJSON(&ndjson, result, nil))
+	ndjsonLines := strings.Split(strings.TrimSpace(ndjson.String()), "\n")
+	require.Len(t, ndjsonLines, 3)
+	assert.Contains(t, ndjsonLines[1], `"pricing_category":"DYNAMIC"`)
+	assert.Contains(t, ndjsonLines[1], `"spot_interruption_risk":0.12`)
 }
