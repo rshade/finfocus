@@ -74,6 +74,18 @@ function catalog() {
         replacement: 'scorer',
       },
       {
+        name: 'quiet',
+        description: 'Installed, advisory version unknown',
+        providers: [],
+        capabilities: [],
+        securityLevel: 'community',
+        repository: 'example/quiet',
+        inCatalog: true,
+        installedVersions: ['1.0.0'],
+        latestVersion: '',
+        updateAvailable: false,
+      },
+      {
         name: 'local',
         description: '',
         providers: [],
@@ -156,6 +168,7 @@ test('confirm dialog names the plan before install is posted', async () => {
   assert.ok(t.container.querySelector('#plugin-configure-aws'));
   assert.ok(t.container.querySelector('#plugin-remove-local-0-4-0'));
   assert.ok(t.container.querySelector('#plugin-update-aws'));
+  assert.ok(t.container.querySelector('#plugin-update-quiet'));
 
   t.container.querySelector('#plugin-install-recorder').dispatch('click');
   assert.equal(t.calls.at(-1).path, '/api/plugins/recorder/plan');

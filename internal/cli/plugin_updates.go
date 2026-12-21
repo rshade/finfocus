@@ -86,23 +86,33 @@ func latestPluginVersion(ctx context.Context, entry registry.RegistryEntry, path
 	if err != nil {
 		// A caller that stops the lookup, including the two-second budget and
 		// an aborted web request, has not learned that the release is missing.
-		if ctx.Err() == nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		if !lookupStopped(ctx, err) {
 			saveRelease(path, "")
 		}
 		return "", err
 	}
 	version := registry.CanonicalVersion(release.TagName, entry.TagPrefix)
 	if _, err = registry.CompareVersions(version, "0.0.0"); err != nil {
+		saveRelease(path, "")
 		return "", err
 	}
 	saveRelease(path, version)
 	return version, nil
 }
 
+func lookupStopped(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+type customCatalog struct {
+	plugins []registry.CustomPlugin
+	err     error
+}
+
 type updateCatalog struct {
 	builtin map[string]registry.RegistryEntry
 	sources []config.PluginRegistrySource
-	custom  func() []registry.CustomPlugin
+	custom  func() customCatalog
 }
 
 // A warm custom entry avoids fetching the index as well as the release.
@@ -114,15 +124,21 @@ func (c updateCatalog) lookup(ctx context.Context, name string) string {
 	if len(c.sources) == 0 {
 		return ""
 	}
-	path := releasePath(name, c.sources)
-	if version, ok := cachedRelease(path); ok {
+	// An index failure is cached apart from a resolved entry, so a later
+	// repository change does not reuse the previous entry's version.
+	failedPath := releasePath(name, c.sources)
+	if version, ok := cachedRelease(failedPath); ok {
 		return version
 	}
-	for _, plugin := range c.custom() {
+	result := c.custom()
+	for _, plugin := range result.plugins {
 		if plugin.Entry.Name == name {
-			version, _ := latestPluginVersion(ctx, plugin.Entry, path)
+			version, _ := latestPluginVersion(ctx, plugin.Entry, releasePath(name, plugin.Entry))
 			return version
 		}
+	}
+	if result.err != nil && !lookupStopped(ctx, result.err) {
+		saveRelease(failedPath, "")
 	}
 	return ""
 }
@@ -140,9 +156,9 @@ func installedUpdates(ctx context.Context, installed []registry.PluginInfo) []re
 	catalog := updateCatalog{
 		builtin: make(map[string]registry.RegistryEntry, len(entries)),
 		sources: sources,
-		custom: sync.OnceValue(func() []registry.CustomPlugin {
-			plugins, _ := custom.Catalog(ctx)
-			return plugins
+		custom: sync.OnceValue(func() customCatalog {
+			plugins, catalogErr := custom.Catalog(ctx)
+			return customCatalog{plugins: plugins, err: catalogErr}
 		}),
 	}
 	for _, entry := range entries {

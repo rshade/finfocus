@@ -119,6 +119,19 @@ func resolveOutputFormatWithConfig(cmd *cobra.Command, current string) string {
 	return config.GetOutputFormat(resolveOutputFormat(cmd, "output", current))
 }
 
+// resolvedCommandOutput resolves --output and rejects a value this command
+// cannot render. Call it before starting work that should not run for a
+// rejected invocation, including advisory release checks.
+func resolvedCommandOutput(cmd *cobra.Command, current string) (string, error) {
+	resolved := resolveOutputFormatWithConfig(cmd, current)
+	switch resolved {
+	case outputFormatTable, outputFormatJSON, outputFormatNDJSON:
+		return resolved, nil
+	default:
+		return "", unsupportedOutputError(cmd.Context(), resolved, "table, json, ndjson")
+	}
+}
+
 // resolveJSONFlag is resolveOutputFormat for commands that expose a boolean
 // --json flag instead of a string --output flag.
 func resolveJSONFlag(cmd *cobra.Command, flagName string, current bool) bool {

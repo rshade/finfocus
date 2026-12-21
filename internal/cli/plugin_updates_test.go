@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rshade/ax-go"
+	"github.com/rshade/ax-go/axtest"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -160,6 +163,99 @@ func TestPluginUpdateStoppedLookupIsNotCached(t *testing.T) {
 			assert.EqualValues(t, 2, hits.Load())
 		})
 	}
+}
+
+func TestPluginUpdateUnusableVersionIsCached(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("GITHUB_TOKEN", "do-not-send")
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		ext := "tar.gz"
+		if runtime.GOOS == "windows" {
+			ext = "zip"
+		}
+		fmt.Fprintf(w,
+			`[{"tag_name":"not-a-version","assets":[{"name":"aws-public_not-a-version_%s_%s.%s"}]}]`,
+			runtime.GOOS, runtime.GOARCH, ext)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("FINFOCUS_GITHUB_API", server.URL)
+	plugins := []registry.PluginInfo{{Name: "aws-public", Version: "1.0.0"}}
+	assert.Empty(t, installedUpdates(t.Context(), plugins))
+	assert.Empty(t, installedUpdates(t.Context(), plugins))
+	assert.EqualValues(t, 1, hits.Load())
+}
+
+func TestCustomIndexFailureIsCachedWithoutHidingOtherEntries(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("GITHUB_TOKEN", "do-not-send")
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("FINFOCUS_GITHUB_API", server.URL)
+
+	sources := []config.PluginRegistrySource{{Name: "team", URL: "https://example.test/index"}}
+	demo := registry.RegistryEntry{Name: "demo", Repository: "example/demo"}
+	var calls atomic.Int32
+	catalog := updateCatalog{
+		sources: sources,
+		custom: func() customCatalog {
+			calls.Add(1)
+			return customCatalog{
+				plugins: []registry.CustomPlugin{{Entry: demo}},
+				err:     errors.New("other index unavailable"),
+			}
+		},
+	}
+	assert.Empty(t, catalog.lookup(t.Context(), "demo"))
+	_, sourcesCached := cachedRelease(releasePath("demo", sources))
+	assert.False(t, sourcesCached)
+	_, entryCached := cachedRelease(releasePath("demo", demo))
+	assert.True(t, entryCached)
+
+	calls.Store(0)
+	missing := updateCatalog{
+		sources: sources,
+		custom: func() customCatalog {
+			calls.Add(1)
+			return customCatalog{err: errors.New("index unavailable")}
+		},
+	}
+	assert.Empty(t, missing.lookup(t.Context(), "absent"))
+	assert.EqualValues(t, 1, calls.Load())
+	assert.Empty(t, missing.lookup(t.Context(), "absent"))
+	assert.EqualValues(t, 1, calls.Load())
+}
+
+func TestUnsupportedOutputDoesNotCheckReleases(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("FINFOCUS_HOME", home)
+	t.Setenv("GITHUB_TOKEN", "do-not-send")
+	t.Chdir(t.TempDir())
+	pluginDir := filepath.Join(home, "plugins", "aws-public", "1.0.0")
+	require.NoError(t, os.MkdirAll(pluginDir, 0o755))
+	name := "finfocus-plugin-aws-public"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(pluginDir, name), []byte("#!/bin/sh\nexit 0\n"), 0o755))
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("FINFOCUS_GITHUB_API", server.URL)
+	config.ResetGlobalConfigForTest()
+	t.Cleanup(config.ResetGlobalConfigForTest)
+
+	result := axtest.Run(context.Background(), t, NewRootCmd("test"), []string{"cost", "projected", "--output", "xml"})
+	assert.Equal(t, ax.ExitValidation, result.ExitCode, "stderr: %s", result.Stderr)
+	assert.Zero(t, hits.Load())
 }
 
 func TestPluginUpdateDeadline(t *testing.T) {

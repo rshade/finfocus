@@ -75,9 +75,8 @@ func TestNewWithProjectDir_EnvBeatsProject(t *testing.T) {
 
 // TestNewWithProjectDir_EnvBeatsProjectSections covers the overrides that
 // Config.Get cannot address: the cost and analyzer sections.
-//
-//nolint:paralleltest // loadWithProject sets FINFOCUS_HOME
 func TestNewWithProjectDir_ProjectUpdatesCheck(t *testing.T) {
+	t.Setenv("FINFOCUS_UPDATE_CHECK", "")
 	cfg := loadWithProject(t,
 		`{"updates": {"check": true}}`,
 		`{"updates": {"check": false}}`,

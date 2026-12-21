@@ -109,6 +109,11 @@ Examples:
   # Interactive mode
   finfocus cost estimate --interactive`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			output, err := resolvedCommandOutput(cmd, params.Output)
+			if err != nil {
+				return err
+			}
+			params.Output = output
 			defer pricingUpdates(cmd)()
 			return executeCostEstimate(cmd, params)
 		},
