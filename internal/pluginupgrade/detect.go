@@ -196,7 +196,7 @@ func importsSpec(f *ast.File) bool {
 // specVersionLiterals returns the string literals assigned to top-level
 // constants or variables named SpecVersion.
 func specVersionLiterals(f *ast.File) []*ast.BasicLit {
-	var lits []*ast.BasicLit
+	var literals []*ast.BasicLit
 	for _, decl := range f.Decls {
 		gen, ok := decl.(*ast.GenDecl)
 		if !ok || (gen.Tok != token.CONST && gen.Tok != token.VAR) {
@@ -204,22 +204,22 @@ func specVersionLiterals(f *ast.File) []*ast.BasicLit {
 		}
 		for _, spec := range gen.Specs {
 			if vs, isValue := spec.(*ast.ValueSpec); isValue {
-				lits = append(lits, valueSpecLiterals(vs)...)
+				literals = append(literals, valueSpecLiterals(vs)...)
 			}
 		}
 	}
-	return lits
+	return literals
 }
 
 func valueSpecLiterals(vs *ast.ValueSpec) []*ast.BasicLit {
-	var lits []*ast.BasicLit
+	var literals []*ast.BasicLit
 	for i, name := range vs.Names {
 		if name.Name != specVersionName || i >= len(vs.Values) {
 			continue
 		}
 		if lit, isLit := vs.Values[i].(*ast.BasicLit); isLit && lit.Kind == token.STRING {
-			lits = append(lits, lit)
+			literals = append(literals, lit)
 		}
 	}
-	return lits
+	return literals
 }

@@ -359,8 +359,8 @@ func TestRenderAnomaliesRobustMedianFields(t *testing.T) {
 	t.Run("ndjson writes one robust-median line", func(t *testing.T) {
 		t.Parallel()
 		observed := medianFixture + 137.5
-		series := dailyAmounts("urn:nd", "USD", methodBaseline(observed))
-		report := SelectAnomalies([]OverviewRow{{URN: "urn:nd"}}, series, nil)
+		series := dailyAmounts("urn:ndjson", "USD", methodBaseline(observed))
+		report := SelectAnomalies([]OverviewRow{{URN: "urn:ndjson"}}, series, nil)
 
 		var buf strings.Builder
 		require.NoError(t, RenderAnomaliesAsNDJSON(&buf, report))

@@ -274,13 +274,13 @@ func TestHistoryCmd_MergesPluginActorAndCloses(t *testing.T) {
 	assert.Equal(t, before, after)
 
 	ndjson := cli.NewCostRecommendationsCmd()
-	var ndBuf bytes.Buffer
-	ndjson.SetOut(&ndBuf)
+	var ndjsonBuf bytes.Buffer
+	ndjson.SetOut(&ndjsonBuf)
 	ndjson.SetErr(&bytes.Buffer{})
 	ndjson.SetArgs([]string{"history", "rec-merge", "--output", "ndjson"})
 	require.NoError(t, ndjson.Execute())
-	assert.Contains(t, ndBuf.String(), `"actor":"ada@example.com"`)
-	assert.Contains(t, ndBuf.String(), `"recommendation_id":"rec-merge"`)
+	assert.Contains(t, ndjsonBuf.String(), `"actor":"ada@example.com"`)
+	assert.Contains(t, ndjsonBuf.String(), `"recommendation_id":"rec-merge"`)
 }
 
 //nolint:paralleltest // sets FINFOCUS_HOME, the resolved project directory, and the history plugin opener

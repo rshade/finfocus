@@ -46,9 +46,9 @@ func TestExport_FormatsAndFilters(t *testing.T) {
 	assert.Contains(t, csvBody, "800.50")
 	assert.Contains(t, csvBody, "change")
 
-	ndCmd, ndOut := preparedHistoryCmd(t, NewCostHistoryExportCmd(), "--stack", "dev", "--format", "ndjson")
-	require.NoError(t, runExport(ndCmd, dir))
-	lines := strings.Split(strings.TrimSpace(ndOut.String()), "\n")
+	ndjsonCmd, ndjsonOut := preparedHistoryCmd(t, NewCostHistoryExportCmd(), "--stack", "dev", "--format", "ndjson")
+	require.NoError(t, runExport(ndjsonCmd, dir))
+	lines := strings.Split(strings.TrimSpace(ndjsonOut.String()), "\n")
 	require.Len(t, lines, 2)
 	assert.Contains(t, lines[0], `"version":12`)
 	assert.NotContains(t, lines[0], "by_provider")
@@ -105,11 +105,11 @@ func TestExport_AxExecuteWritesCSVAndNDJSON(t *testing.T) {
 		"cost", "history", "export", "--stack", "dev", "--format=ndjson",
 	})
 	require.Zero(t, ndjson.ExitCode, "stderr: %s", ndjson.Stderr)
-	ndOut := string(ndjson.Stdout)
-	assert.Contains(t, ndOut, `"version":12`)
-	assert.Contains(t, ndOut, `"total_monthly":800.5`)
-	assert.NotContains(t, ndOut, "by_provider")
-	assert.NotContains(t, ndOut, "timestamp,version")
+	ndjsonBody := string(ndjson.Stdout)
+	assert.Contains(t, ndjsonBody, `"version":12`)
+	assert.Contains(t, ndjsonBody, `"total_monthly":800.5`)
+	assert.NotContains(t, ndjsonBody, "by_provider")
+	assert.NotContains(t, ndjsonBody, "timestamp,version")
 
 	jsonResult := axtest.Run(context.Background(), t, NewRootCmd("test"), []string{
 		"cost", "history", "export", "--stack", "dev", "--format", "json",

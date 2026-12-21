@@ -13,6 +13,7 @@ MARKDOWNLINT?=markdownlint
 MARKDOWNLINT_CLI2?=markdownlint-cli2
 MARKDOWNLINT_FILES?=AGENTS.md
 ACTIONLINT?=$(HOME)/go/bin/actionlint
+TYPOS?=$(shell mise which typos 2>/dev/null)
 VALE?=$(shell mise which vale 2>/dev/null)
 VALE_FILES?=docs/src/content/docs/
 
@@ -328,6 +329,12 @@ lint-actions:
 		echo "  go install github.com/rhysd/actionlint/cmd/actionlint@latest"; exit 1)
 	find .github/workflows -name '*.yml' -not -name '*.lock.yml' -print0 | xargs -0 $(ACTIONLINT)
 
+.PHONY: typos
+typos:
+	@echo "Running typos..."
+	@test -n "$(TYPOS)" || (echo "typos not found. Install with: mise install"; exit 1)
+	"$(TYPOS)" --config _typos.toml
+
 .PHONY: validate
 validate:
 	@echo "Running validation..."
@@ -531,6 +538,7 @@ help:
 	@echo "  lint-prometheus  - Run golangci-lint on the prometheus plugin module"
 	@echo "  check-plugin-boundaries - Verify plugins/kubernetes, plugins/scorer, and plugins/prometheus do not import finfocus core packages"
 	@echo "  lint-actions     - Run actionlint on GitHub workflows"
+	@echo "  typos            - Check code and docs for misspellings with typos"
 	@echo "  validate         - Run validation (go mod tidy, go vet)"
 	@echo "  tools            - Install toolchain pinned in mise.toml (mise install)"
 	@echo "  ensure           - Install all required dev tools"

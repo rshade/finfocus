@@ -223,9 +223,9 @@ func TestHashRecommendationInputs(t *testing.T) {
 		none := cache.HashRecommendationInputs(base, nil)
 		one := cache.HashRecommendationInputs(base, []string{"rec-1"})
 		ab := cache.HashRecommendationInputs(base, []string{"rec-a", "rec-b"})
-		ba := cache.HashRecommendationInputs(base, []string{"rec-b", "rec-a", "rec-a"})
+		rev := cache.HashRecommendationInputs(base, []string{"rec-b", "rec-a", "rec-a"})
 		assert.NotEqual(t, none, one)
-		assert.Equal(t, ab, ba)
+		assert.Equal(t, ab, rev)
 	})
 
 	t.Run("field boundaries are unambiguous", func(t *testing.T) {

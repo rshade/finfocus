@@ -1,0 +1,42 @@
+# Spell-checking configuration for crate-ci/typos.
+# See https://github.com/crate-ci/typos/blob/master/docs/reference.md
+
+[files]
+extend-exclude = [
+    "go.sum",
+    "**/testdata/**",
+    "specs/**",
+    "vendor/**",
+    "**/*.pb.go",
+    "**/*_generated.go",
+    "docs/dist/**",
+    "docs/node_modules/**",
+    "CHANGELOG.md",
+    # Realistic Terraform state fixtures contain opaque AWS snapshot and resource IDs.
+    "test/fixtures/terraform/**/*.tfstate",
+]
+
+[default]
+extend-ignore-re = [
+    # Logical AND past participle (typos splits ANDed into AN + Ded).
+    '\bANDed\b',
+    # Git commit hash used as a version example in agent-skills/*/SKILL.md.
+    'g3cb7ded',
+    # Intentional misspelling / truncation fixtures in unit and E2E tests.
+    '"(?:idel|ammount|Recomendations|m5\.larg)"',
+    '\\"ammount\\"',
+    'cost\.budgets\.(?:global\.)?ammount',
+    "Unknown field 'ammount'",
+    'policy: unknown field "idel"',
+    'unknown field "idel"',
+    'val=ue',
+    '\{"hel", "lo',
+]
+
+[default.extend-words]
+# Azure Kubernetes Service
+AKS = "AKS"
+# Flexera North America region code
+NAM = "NAM"
+# Widely accepted spelling variant; avoids changing runtime "<unparseable URL>" output
+unparseable = "unparseable"

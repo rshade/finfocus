@@ -173,7 +173,7 @@ class StagedValeTest(unittest.TestCase):
         self.assertIn("base", result.stderr)
 
     @unittest.skipUnless(VALE, "Vale is required")
-    def test_branch_mode_reports_only_the_branchs_own_lines(self):
+    def test_branch_mode_reports_only_its_own_lines(self):
         self.git("branch", "base")
         self.git("checkout", "-q", "-b", "feature")
         self.write(self.doc, "backlogerror\n\nBefore.\n\nstagedsuggestion.\n")
