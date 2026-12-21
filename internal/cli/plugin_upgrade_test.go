@@ -25,6 +25,7 @@ type upgradeOutput struct {
 		RequiredGo string `json:"required_go"`
 		Hops       []struct {
 			To       string `json:"to"`
+			Summary  string `json:"summary"`
 			Guide    string `json:"guide"`
 			GuideURL string `json:"guide_url"`
 		} `json:"hops"`
@@ -92,6 +93,12 @@ func TestPluginUpgradeDryRunJSON(t *testing.T) {
 	assert.Equal(t, "v0.5.7", out.Plan.Hops[0].To)
 	assert.Equal(t, "to-v0.5.7.md", out.Plan.Hops[0].Guide)
 	assert.Contains(t, out.Plan.Hops[0].GuideURL, "agent-skills/finfocus-plugin-upgrade/references/to-v0.5.7.md")
+	summaries := make(map[string]string, len(out.Plan.Hops))
+	for _, hop := range out.Plan.Hops {
+		summaries[hop.To] = hop.Summary
+	}
+	assert.Equal(t, "Batch fallback passes the resource descriptor to GetActualCost", summaries["v0.8.6"])
+	assert.Equal(t, "Standalone Go conformance runners and a TypeScript servePlugin helper", summaries["v0.8.7"])
 	assert.Empty(t, out.Changed)
 
 	after, err := os.ReadFile(filepath.Join(dir, "go.mod"))
