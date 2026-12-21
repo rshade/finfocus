@@ -107,6 +107,61 @@ func TestPluginUpdateUnavailable(t *testing.T) {
 	assert.EqualValues(t, 1, hits.Load())
 }
 
+func TestPluginUpdateStoppedLookupIsNotCached(t *testing.T) {
+	plugins := []registry.PluginInfo{{Name: "aws-public", Version: "1.0.0"}}
+	for _, mode := range []string{"deadline", "cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("FINFOCUS_HOME", t.TempDir())
+			t.Setenv("GITHUB_TOKEN", "do-not-send")
+			started := make(chan struct{})
+			var hits atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if hits.Add(1) == 1 {
+					close(started)
+					<-r.Context().Done()
+					return
+				}
+				ext := "tar.gz"
+				if runtime.GOOS == "windows" {
+					ext = "zip"
+				}
+				fmt.Fprintf(w,
+					`[{"tag_name":"v2.0.0","assets":[{"name":"aws-public_2.0.0_%s_%s.%s"}]}]`,
+					runtime.GOOS, runtime.GOARCH, ext)
+			}))
+			t.Cleanup(server.Close)
+			t.Setenv("FINFOCUS_GITHUB_API", server.URL)
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if mode == "deadline" {
+				var stop context.CancelFunc
+				ctx, stop = context.WithTimeout(t.Context(), 400*time.Millisecond)
+				defer stop()
+			} else {
+				go func() {
+					select {
+					case <-started:
+						cancel()
+					case <-t.Context().Done():
+					}
+				}()
+			}
+
+			assert.Empty(t, installedUpdates(ctx, plugins))
+			files, err := filepath.Glob(filepath.Join(config.ResolveConfigDir(), "cache", "updates", "*"))
+			require.NoError(t, err)
+			assert.Empty(t, files)
+			require.EqualValues(t, 1, hits.Load())
+
+			rows := installedUpdates(t.Context(), plugins)
+			require.Len(t, rows, 1)
+			assert.True(t, rows[0].UpdateAvailable)
+			assert.EqualValues(t, 2, hits.Load())
+		})
+	}
+}
+
 func TestPluginUpdateDeadline(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	host := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {

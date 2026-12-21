@@ -26,6 +26,8 @@ unchanged. Reuse versions for 24 hours, comparing against the newest
 installed version on every run. Missing or corrupt data triggers a retry.
 Unknown and newer local plugins produce no warning. Record only the
 check time for failed release requests to avoid retries for 24 hours.
+A lookup stopped by the caller, including the two-second budget, is not
+a failed request and is not recorded.
 Custom installs use the owning registry’s install command to update.
 
 ## Web UI Fit

@@ -801,8 +801,9 @@ General:
   with an empty `--output` use `output.default_format` and stay quiet for
   `json` and `ndjson`. Overview's flag default is `table`, so that configured
   default does not silence overview. `updates` is a normal project-overlay
-  key (`knownTopLevelKeys`); a failed release lookup, including the local
-  two-second budget, stays cached for 24 hours.
+  key (`knownTopLevelKeys`). A release host that answers with an error is
+  cached for 24 hours. A lookup stopped by the caller, including the local
+  two-second budget and an aborted web request, is not cached.
 - `config validate` and every `cost` pre-run share `ValidateConfigSource`.
 - Do not put `--plain` on the `cost` parent (`cost history view` has its own).
   Resolve modes with `tui.DetectResolvedOutputMode`, never

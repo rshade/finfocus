@@ -84,7 +84,11 @@ func latestPluginVersion(ctx context.Context, entry registry.RegistryEntry, path
 	client := registry.NewAnonymousGitHubClient()
 	release, _, err := client.FindReleaseWithAsset(ctx, owner, repo, "", entry.Name, registry.HintsForEntry(&entry))
 	if err != nil {
-		saveRelease(path, "")
+		// A caller that stops the lookup, including the two-second budget and
+		// an aborted web request, has not learned that the release is missing.
+		if ctx.Err() == nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			saveRelease(path, "")
+		}
 		return "", err
 	}
 	version := registry.CanonicalVersion(release.TagName, entry.TagPrefix)
