@@ -547,3 +547,63 @@ func TestSettleActualCost_MidDayStartPreservesPartialAndHourlyRates(t *testing.T
 		assert.InDelta(t, 2*perDay, got.CalculatedCost, 1e-6)
 	})
 }
+
+func TestApplyActualSettlement_MidDayStartUsesCreationTime(t *testing.T) {
+	t.Parallel()
+
+	dayStart := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	midDay := dayStart.Add(6 * time.Hour)
+	to := dayStart.AddDate(0, 0, 10)
+	const total = testIssueDailyCost * 10
+
+	tests := []struct {
+		name       string
+		properties map[string]any
+		wantHours  float64
+	}{
+		{
+			name:       "created inside the first day counts from creation",
+			properties: map[string]any{PropertyPulumiCreated: midDay.Format(time.RFC3339)},
+			wantHours:  234,
+		},
+		{
+			name: "imported resource ignores its import time",
+			properties: map[string]any{
+				PropertyPulumiCreated:  midDay.Format(time.RFC3339),
+				PropertyPulumiExternal: "true",
+			},
+			wantHours: 240,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			result := &CostResult{TotalCost: total, DailyObservations: makeDailyObservations(dayStart, 10)}
+			applyActualSettlement(result, ResourceDescriptor{Properties: tt.properties},
+				ActualCostRequest{From: midDay, To: to}, midDay, to)
+			assert.InDelta(t, total/tt.wantHours, result.Hourly, 1e-9)
+		})
+	}
+}
+
+func TestSettleActualCost_PartialLastDayIsNotAFullDay(t *testing.T) {
+	t.Parallel()
+
+	const hourlyRate = 0.0104
+	dayStart := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	from := dayStart.Add(6 * time.Hour)
+	to := dayStart.AddDate(0, 0, 2).Add(time.Hour)
+	obs := makeDailyObservations(dayStart, 3)
+	obs[0].Cost = hourlyRate * 18
+	obs[2].Cost = hourlyRate
+
+	got := settleActualCost(actualSettlement{
+		Total:         hourlyRate * 43,
+		Observations:  obs,
+		RequestedFrom: from,
+		RequestedTo:   to,
+		CoveredFrom:   from,
+		CoveredTo:     to,
+	})
+	assert.InDelta(t, hourlyRate, got.Hourly, 1e-9)
+}

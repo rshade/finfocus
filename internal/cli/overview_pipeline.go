@@ -767,7 +767,7 @@ func (p *OverviewPipeline) handleRowUpdate(
 	loadedCount, total int,
 ) {
 	engine.ApplyDismissalDeltaToRow(&update.Row, dismissalRecords)
-	if d, ok := engine.CalculateRowDelta(update.Row, time.Now().UTC().Day()); ok {
+	if d, ok := engine.CalculateRowDelta(update.Row, time.Now().Day()); ok {
 		val := d
 		update.Row.ComputedDelta = &val
 	}

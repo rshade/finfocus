@@ -226,7 +226,10 @@ graph TD
 | An RFC3339 time | That exact instant |
 | No `--to` | The current time |
 | No `--from` in `cost actual` | The creation time of the oldest resource in the Pulumi state. With `--pulumi-json` or `--terraform-state`, `--from` is required |
-| No `--from` in `overview` | Midnight UTC on the first of the month |
+| No `--from` in `overview` | 00:00 UTC on the first of your local month |
+
+`overview` shows the month you are in by your local clock. It asks for whole UTC
+days because providers bill by UTC day.
 
 Plain dates always give whole UTC days. To include all of January, pass
 `--to 2026-02-01`.

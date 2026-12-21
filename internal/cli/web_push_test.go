@@ -261,10 +261,8 @@ func TestWebPushParityWithCLICostPush(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(stdout), &cliRes))
 	cliAnnotation := cloud.annotation
 
-	localDates := engine.DateRange{
-		Start: time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location()),
-		End:   now,
-	}
+	localDates, err := resolveOverviewDateRange("", "", now)
+	require.NoError(t, err)
 	require.NotEqual(t, wantPeriod.Start, localDates.Start.UTC(), "the clock must split local and UTC months")
 
 	cloudWeb := newFakePulumiCloudServer(t, 42, map[string]string{"env": "dev"})

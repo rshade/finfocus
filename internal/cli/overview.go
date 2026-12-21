@@ -344,13 +344,13 @@ func finalizeOverviewOutput(
 	}
 	if overviewUsesTerraform(params) && !result.IsStateOnly && !result.HasChanges {
 		return projectedUnchanged(ctx, cmd, audit, params.output, func() error {
-			empty := engine.ComputeOverviewResult(nil, time.Now().UTC().Day())
+			empty := engine.ComputeOverviewResult(nil, time.Now().Day())
 			return renderOverviewOutput(cmd, params.output, empty, stackCtx, result.Budget)
 		})
 	}
 
 	// Compute all display values once; renderers read the pre-computed result.
-	overviewResult := engine.ComputeOverviewResult(result.Rows, time.Now().UTC().Day())
+	overviewResult := engine.ComputeOverviewResult(result.Rows, time.Now().Day())
 
 	// Render output.
 	renderErr := renderOverviewOutput(cmd, params.output, overviewResult, stackCtx, result.Budget)
@@ -546,16 +546,28 @@ func stdinIsTerminal(r io.Reader) bool {
 	return ok && term.IsTerminal(int(f.Fd()))
 }
 
+// localMonthStart is where the month the user is in begins for a cost query.
+// Providers bill whole UTC days, so it is midnight UTC on the first of the
+// local month: a start inside a UTC day would divide that day's full bill by
+// only some of its hours. East of UTC that midnight has not arrived in the
+// first hours of the month, and local midnight is used until it does.
+func localMonthStart(now time.Time) time.Time {
+	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	if !start.Before(now) {
+		return time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	}
+	return start
+}
+
 // resolveOverviewDateRange parses the from/to strings into a DateRange.
-// If from is empty, defaults to midnight UTC on the 1st of the current UTC month.
-// If to is empty, defaults to now in UTC. The now parameter controls the current
+// If from is empty, defaults to the start of the current local month; see
+// localMonthStart.
+// If to is empty, defaults to now. The now parameter controls the current
 // time used for defaults, enabling deterministic testing.
 func resolveOverviewDateRange(fromStr, toStr string, now time.Time) (engine.DateRange, error) {
-	nowUTC := now.UTC()
 	var from time.Time
 	if fromStr == "" {
-		// Default to 1st of current month in UTC so billed daily windows match across time zones.
-		from = time.Date(nowUTC.Year(), nowUTC.Month(), 1, 0, 0, 0, 0, time.UTC)
+		from = localMonthStart(now)
 	} else {
 		parsed, err := ParseTime(fromStr)
 		if err != nil {
@@ -566,7 +578,7 @@ func resolveOverviewDateRange(fromStr, toStr string, now time.Time) (engine.Date
 
 	var to time.Time
 	if toStr == "" {
-		to = nowUTC
+		to = now
 	} else {
 		parsed, err := ParseTime(toStr)
 		if err != nil {
