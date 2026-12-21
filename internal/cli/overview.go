@@ -122,6 +122,9 @@ for existing state without running a plan.`,
   # Fast cost-only overview (skip pulumi preview)
   finfocus overview --state-only`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if params.output == "" {
+				return unsupportedOutputError(cmd.Context(), params.output, "table, json, ndjson")
+			}
 			output, err := resolvedCommandOutput(cmd, params.output)
 			if err != nil {
 				return err
