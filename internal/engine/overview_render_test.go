@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1910,26 +1911,24 @@ func TestRenderOverview_NoBaselineNoActualDelta(t *testing.T) {
 	err := RenderOverviewAsTable(&tableBuf, result, StackContext{StackName: "dev"})
 	require.NoError(t, err)
 	tableLines := strings.Split(tableBuf.String(), "\n")
-	var foundUpdNoBase, foundRepNoBase, foundUpdPriced bool
-	for _, line := range tableLines {
-		if strings.Contains(line, "upd-no-base") {
-			foundUpdNoBase = true
-			assert.NotContains(t, line, "+$99.00", "updating row without baseline or actual should not show +$99.00")
-			assert.Contains(t, line, " - ", "updating row without baseline or actual should show dash delta")
+	header := tableLines[0]
+	deltaByte, driftByte := strings.Index(header, "DELTA"), strings.Index(header, "DRIFT%")
+	require.True(t, deltaByte >= 0 && driftByte > deltaByte, "table header: %q", header)
+	deltaStart := utf8.RuneCountInString(header[:deltaByte])
+	driftStart := utf8.RuneCountInString(header[:driftByte])
+	deltaCells := map[string]string{}
+	for _, line := range tableLines[overviewRowsStart:] {
+		runes := []rune(line)
+		if len(runes) < driftStart {
+			continue
 		}
-		if strings.Contains(line, "rep-no-base") {
-			foundRepNoBase = true
-			assert.NotContains(t, line, "+$99.00", "replacing row without baseline or actual should not show +$99.00")
-			assert.Contains(t, line, " - ", "replacing row without baseline or actual should show dash delta")
-		}
-		if strings.Contains(line, "upd-priced") {
-			foundUpdPriced = true
-			assert.Contains(t, line, "+$9.00")
+		for _, name := range []string{"upd-no-base", "rep-no-base", "upd-priced"} {
+			if strings.Contains(line, name) {
+				deltaCells[name] = strings.TrimSpace(string(runes[deltaStart:driftStart]))
+			}
 		}
 	}
-	assert.True(t, foundUpdNoBase)
-	assert.True(t, foundRepNoBase)
-	assert.True(t, foundUpdPriced)
+	assert.Equal(t, map[string]string{"upd-no-base": "-", "rep-no-base": "-", "upd-priced": "+$9.00"}, deltaCells)
 
 	var jsonBuf bytes.Buffer
 	err = RenderOverviewAsJSON(context.Background(), &jsonBuf, result, StackContext{StackName: "dev"}, nil)

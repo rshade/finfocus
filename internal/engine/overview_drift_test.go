@@ -856,6 +856,20 @@ func TestCalculateRowDelta_BaselineEnrichDeclinedOrFailedWithoutActual(t *testin
 	ctx := t.Context()
 	resource := ResourceDescriptor{Type: "aws:ec2/instance:Instance", ID: "urn:old"}
 	diffs := []PropertyDiff{{Key: "instanceType", OldValue: "m5.large", NewValue: "m5.xlarge"}}
+	declined := &CostResultWithErrors{Results: []CostResult{{
+		ResourceType: resource.Type,
+		Currency:     "USD",
+		Notes:        noteNoPricingInfo,
+		Declines:     []string{"aws-public"},
+		Error:        &StructuredError{Code: ErrCodeNoCostData, Message: noteNoPricingInfo},
+	}}}
+	failed := &CostResultWithErrors{Results: []CostResult{{
+		ResourceType:  resource.Type,
+		Currency:      "USD",
+		Notes:         noteNoPricingInfo,
+		PluginFailure: &PluginFailure{Plugin: "aws-public", Code: "Unavailable", Error: "connection reset"},
+		Error:         &StructuredError{Code: ErrCodeNoCostData, Message: noteNoPricingInfo},
+	}}}
 
 	tests := []struct {
 		name     string
@@ -863,9 +877,14 @@ func TestCalculateRowDelta_BaselineEnrichDeclinedOrFailedWithoutActual(t *testin
 		enricher *mockEnricher
 	}{
 		{
-			name:     "updating baseline declined",
+			name:     "updating baseline declined with no result",
 			status:   StatusUpdating,
 			enricher: &mockEnricher{},
+		},
+		{
+			name:     "updating baseline declined by the plugin",
+			status:   StatusUpdating,
+			enricher: &mockEnricher{projectedResult: declined},
 		},
 		{
 			name:     "updating baseline failed",
@@ -873,14 +892,29 @@ func TestCalculateRowDelta_BaselineEnrichDeclinedOrFailedWithoutActual(t *testin
 			enricher: &mockEnricher{projectedErr: assert.AnError},
 		},
 		{
-			name:     "replacing baseline declined",
+			name:     "updating baseline plugin call failed",
+			status:   StatusUpdating,
+			enricher: &mockEnricher{projectedResult: failed},
+		},
+		{
+			name:     "replacing baseline declined with no result",
 			status:   StatusReplacing,
 			enricher: &mockEnricher{},
+		},
+		{
+			name:     "replacing baseline declined by the plugin",
+			status:   StatusReplacing,
+			enricher: &mockEnricher{projectedResult: declined},
 		},
 		{
 			name:     "replacing baseline failed",
 			status:   StatusReplacing,
 			enricher: &mockEnricher{projectedErr: assert.AnError},
+		},
+		{
+			name:     "replacing baseline plugin call failed",
+			status:   StatusReplacing,
+			enricher: &mockEnricher{projectedResult: failed},
 		},
 	}
 
