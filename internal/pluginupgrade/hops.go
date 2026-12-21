@@ -282,6 +282,16 @@ var hops = []Hop{
 		Summary: "Additive release; shared rate card format",
 		Guide:   "to-v0.8.5.md",
 	},
+	{
+		To:      "v0.8.6",
+		Summary: "Batch fallback passes the resource descriptor to GetActualCost",
+		Guide:   "to-v0.8.6.md",
+	},
+	{
+		To:      "v0.8.7",
+		Summary: "Standalone Go conformance runners and a TypeScript servePlugin helper",
+		Guide:   "to-v0.8.7.md",
+	},
 }
 
 // Hops returns a copy of the hop table, oldest first, with guide URLs set.

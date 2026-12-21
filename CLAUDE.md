@@ -1401,6 +1401,10 @@ Specs 613-623 hold the details. Invariants:
   runner (#2578) and the `finfocus.v1.capability` method option (n/a: core keeps
   its own table). v0.8.5: the rate card format (`sdk/go/ratecard`; n/a: plugins
   read price lists, core does not).
+- finfocus-spec v0.8.6 forwards the resource descriptor to GetActualCost
+  during batch fallback (SDK fix, no core changes required). v0.8.7 adds
+  Go conformance runners usable outside tests (#2578) and TypeScript
+  `servePlugin` (for plugin authors only). Neither release adds descriptors.
 - `SpecVersion` must be `v`-prefixed, or `GetPluginInfo` returns `Internal`.
 - `plugin.manifest.json` is the flat `registry.Manifest`; `plugin validate`
   needs name and version to match the install dir.
