@@ -52,8 +52,13 @@ type actualSettlement struct {
 	Observations  []DailyObservation
 	RequestedFrom time.Time
 	RequestedTo   time.Time
-	CoveredFrom   time.Time
-	CoveredTo     time.Time
+	// CoveredFrom/CoveredTo bound the interval that Total represents.
+	CoveredFrom time.Time
+	CoveredTo   time.Time
+	// CreatedAt is the resource's creation time when known (zero for external
+	// or unknown resources). A resource created after UTC midnight on its first
+	// day was only billed for the hours it ran, not the whole day.
+	CreatedAt time.Time
 	// ResourceEnd stops the calculated tail, never the billed part. Zero means
 	// the resource is still live through RequestedTo.
 	ResourceEnd time.Time
@@ -96,6 +101,7 @@ func settleActualCost(in actualSettlement) settledActual {
 	if settling {
 		billedEnd = earlierTime(billedEnd, in.Cutoff)
 	}
+	coveredFrom = coveredStartForDailyRows(in, coveredFrom, billedEnd)
 	billedSpan := max(billedEnd.Sub(coveredFrom), 0)
 	hourly := 0.0
 	if billedSpan > 0 {
@@ -267,6 +273,82 @@ func estimatedDayHours(day, cutoff, displayEnd time.Time) float64 {
 		return 0
 	}
 	return hours
+}
+
+// coveredStartForDailyRows widens coveredFrom back to UTC midnight of its day
+// when the plugin returned whole-day rows covering that entire day (such as
+// AWS Cost Explorer). It leaves coveredFrom alone when the resource was created
+// after that midnight, when observations have non-midnight (sub-day) timestamps
+// on the first day, when there are no complete later days to compare against,
+// or when the first day's cost is closer to the partial-day fraction than to a
+// full day's cost.
+func coveredStartForDailyRows(
+	in actualSettlement,
+	coveredFrom, billedEnd time.Time,
+) time.Time {
+	startDay := utcMidnight(coveredFrom)
+	if coveredFrom.UTC().Equal(startDay) {
+		return coveredFrom
+	}
+	if !in.CreatedAt.IsZero() && in.CreatedAt.After(startDay) {
+		return coveredFrom
+	}
+	if !realDailySeries(in.Observations, coveredFrom, billedEnd) {
+		return coveredFrom
+	}
+
+	cutAtCutoff := !in.Cutoff.IsZero() && in.Cutoff.After(coveredFrom)
+	firstDayCost, fullDayCosts, ok := collectWholeDayCosts(in.Observations, startDay, billedEnd, in.Cutoff, cutAtCutoff)
+	if !ok || len(fullDayCosts) == 0 {
+		return coveredFrom
+	}
+	var fullDaySum float64
+	for _, cost := range fullDayCosts {
+		fullDaySum += cost
+	}
+	fullDayAvg := fullDaySum / float64(len(fullDayCosts))
+	if fullDayAvg <= 0 {
+		return coveredFrom
+	}
+	remainingHours := startDay.Add(hoursPerDay * time.Hour).Sub(coveredFrom.UTC()).Hours()
+	partialExpected := fullDayAvg * (remainingHours / hoursPerDay)
+	if math.Abs(firstDayCost-fullDayAvg) < math.Abs(firstDayCost-partialExpected) {
+		return startDay
+	}
+	return coveredFrom
+}
+
+// collectWholeDayCosts sums the start day and each complete later UTC day from
+// observations. It returns ok=false when the start day has no observation or
+// carries a non-midnight (sub-day) timestamp.
+func collectWholeDayCosts(
+	observations []DailyObservation,
+	startDay, billedEnd, cutoff time.Time,
+	cutAtCutoff bool,
+) (float64, map[time.Time]float64, bool) {
+	var firstDayCost float64
+	hasFirstDay := false
+	fullDayCosts := make(map[time.Time]float64)
+
+	for _, obs := range observations {
+		ts := obs.Timestamp.UTC()
+		day := utcMidnight(ts)
+		if cutAtCutoff && !day.Before(cutoff) {
+			continue
+		}
+		if day.Equal(startDay) {
+			if !ts.Equal(startDay) {
+				return 0, nil, false
+			}
+			hasFirstDay = true
+			firstDayCost += obs.Cost
+			continue
+		}
+		if day.After(startDay) && !day.Add(hoursPerDay*time.Hour).After(billedEnd) {
+			fullDayCosts[day] += obs.Cost
+		}
+	}
+	return firstDayCost, fullDayCosts, hasFirstDay
 }
 
 // realDailySeries reports whether observations are one cost per day. A single
@@ -475,6 +557,12 @@ func applyActualSettlement(
 		return
 	}
 	total, cutoff, note := settlementFor(result, resource, request, coveredFrom, coveredTo)
+	var createdAt time.Time
+	if !IsExternalResource(resource) {
+		if created, err := ExtractCreatedTimestamp(resource); err == nil {
+			createdAt = created
+		}
+	}
 	settled := settleActualCost(actualSettlement{
 		Total:         total,
 		Observations:  result.DailyObservations,
@@ -482,6 +570,7 @@ func applyActualSettlement(
 		RequestedTo:   request.To,
 		CoveredFrom:   coveredFrom,
 		CoveredTo:     coveredTo,
+		CreatedAt:     createdAt,
 		ResourceEnd:   resourceLastSeen(resource),
 		Cutoff:        cutoff,
 		BilledOnly:    request.BilledOnly,
