@@ -203,23 +203,61 @@ func TestKubernetesOnlyPlugin_ProbeFlagsLetPricingProbesPass(t *testing.T) {
 	}
 }
 
-func TestPluginProviders_InfoUnavailableKeepsBuiltInProbe(t *testing.T) {
+func TestDiscoverPluginInfo(t *testing.T) {
 	t.Parallel()
-
-	providers := pluginProviders(context.Background(), pricesOnlyNoInfo{})
-
-	assert.Empty(t, providers)
-	assert.Equal(t, probeDefault, resolveProbe(ProbeResource{}, providers).source)
+	for _, tc := range []struct {
+		name    string
+		cfg     SuiteConfig
+		code    codes.Code
+		wantErr bool
+	}{
+		{"success", SuiteConfig{SpecLevel: SpecLevelBasic}, codes.OK, false},
+		{"legacy", SuiteConfig{SpecLevel: SpecLevelBasic}, codes.Unimplemented, false},
+		{"core only", SuiteConfig{}, codes.Unavailable, false},
+		{"spec level", SuiteConfig{SpecLevel: SpecLevelBasic}, codes.Unavailable, true},
+		{"spec category", SuiteConfig{Categories: []Category{CategorySpec}}, codes.Unavailable, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			client := &pluginInfoClient{code: tc.code}
+			info, err := discoverPluginInfo(t.Context(), client, tc.cfg)
+			assert.Equal(t, 1, client.calls)
+			if tc.wantErr {
+				require.ErrorContains(t, err, "GetPluginInfo")
+				assert.Equal(t, tc.code, status.Code(err))
+				return
+			}
+			require.NoError(t, err)
+			if tc.code == codes.OK {
+				assert.Equal(t, []string{"aws"}, info.GetProviders())
+				want := []pbc.PluginCapability{pbc.PluginCapability_PLUGIN_CAPABILITY_ALLOCATION}
+				assert.Equal(t, want, info.GetCapabilities())
+				return
+			}
+			assert.Empty(t, info.GetCapabilities())
+			assert.Equal(t, probeDefault, resolveProbe(ProbeResource{}, info.GetProviders()).source)
+		})
+	}
 }
 
-type pricesOnlyNoInfo struct {
+type pluginInfoClient struct {
 	pbc.CostSourceServiceClient
+
+	code  codes.Code
+	calls int
 }
 
-func (pricesOnlyNoInfo) GetPluginInfo(
+func (c *pluginInfoClient) GetPluginInfo(
 	context.Context,
 	*pbc.GetPluginInfoRequest,
 	...grpc.CallOption,
 ) (*pbc.GetPluginInfoResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "no plugin info")
+	c.calls++
+	if c.code != codes.OK {
+		return nil, status.Error(c.code, "no plugin info")
+	}
+	return &pbc.GetPluginInfoResponse{
+		Providers:    []string{"aws"},
+		Capabilities: []pbc.PluginCapability{pbc.PluginCapability_PLUGIN_CAPABILITY_ALLOCATION},
+	}, nil
 }

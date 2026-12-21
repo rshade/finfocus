@@ -20,6 +20,11 @@ The conformance suite validates that a plugin correctly implements the FinFocus
 gRPC protocol. It tests protocol compliance, error handling, timeout behavior,
 and context cancellation.
 
+Categories for --category are protocol, error, performance, context, and spec.
+The spec category runs the checks of the finfocus-spec conformance suite. Choose
+how many with --level: none (the default), basic, standard, or advanced. With
+"--category spec" and no --level, the level is basic.
+
 Some probes send a resource and depend on its type:
 
   GetProjectedCost_ValidResource, Batch_Handling
@@ -77,15 +82,22 @@ finfocus plugin conformance <plugin-path> [flags]
   # Probe a Kubernetes-only plugin with a resource it prices
   finfocus plugin conformance --provider kubernetes \
     --resource-type kubernetes:apps/v1:Deployment ./plugins/opencost
+
+  # Run both core checks and the finfocus-spec Standard conformance suite
+  finfocus plugin conformance --level standard ./plugins/aws-cost
+
+  # Run only the finfocus-spec conformance checks (defaults to basic level)
+  finfocus plugin conformance --category spec ./plugins/aws-cost
 ```
 
 ## Options
 
 ```text
-      --category strings       Filter by category (repeatable): protocol, error, performance, context
+      --category strings       Run only this category (repeatable)
       --expected-name string   Install name the plugin should report (default: derived from the binary path)
       --filter string          Regex filter for test names
   -h, --help[=true|false]      help for conformance
+      --level string           finfocus-spec suite level (default "none")
       --mode string            Communication mode: tcp, stdio (default "tcp")
       --output string          Output format: table, json, junit (default "table")
       --output-file string     Write output to file (default: stdout)

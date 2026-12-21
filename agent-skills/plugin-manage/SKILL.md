@@ -137,14 +137,17 @@ For plugin developers, not for managing installed plugins:
 
 ```bash
 finfocus plugin conformance ./path/to/plugin [--mode tcp|stdio] \
-  [--category protocol,error,performance,context] [--output table|json|junit] \
+  [--category protocol,error,performance,context,spec] \
+  [--level none|basic|standard|advanced] [--output table|json|junit] \
   [--output-file report.xml] [--filter <regex>] [--timeout 5m]
-finfocus plugin certify ./path/to/plugin [--mode tcp|stdio] [-o report.md]
+finfocus plugin certify ./path/to/plugin [--mode tcp|stdio] \
+  [--level none|basic|standard|advanced] [-o report.md]
 finfocus plugin init my-plugin --author "Name" --providers aws
 finfocus plugin upgrade --dry-run
 ```
 
-`certify` needs 100% of conformance tests to pass. `init` takes the name as a
+`certify` needs 100% of conformance tests to pass. `--level` adds the
+`finfocus-spec` suite. `init` takes the name as a
 positional argument and `--author` is required. Implementation help lives in the
 `finfocus-plugin-dev` and `finfocus-plugin-upgrade` skills.
 

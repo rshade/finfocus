@@ -24,6 +24,7 @@ const (
 //   - --output, -o: path to write the certification report (default: stdout)
 //   - --mode: communication mode, either "tcp" or "stdio" (default: "tcp")
 //   - --timeout: global certification timeout as a duration string (default: "10m")
+//   - --level: finfocus-spec conformance level to require as well (default: "none")
 //
 // The command prints progress and a summary; it exits with a non-zero code when certification is not achieved.
 func NewPluginCertifyCmd() *cobra.Command {
@@ -31,6 +32,7 @@ func NewPluginCertifyCmd() *cobra.Command {
 		outputFile string
 		mode       string
 		timeout    string
+		level      string
 	)
 
 	cmd := &cobra.Command{
@@ -45,7 +47,10 @@ A plugin is certified if:
 - All protocol tests pass (Name, GetProjectedCost, GetActualCost)
 - All error handling tests pass
 - All context/timeout tests pass
-- All performance tests pass`,
+- All performance tests pass
+
+With --level basic, standard, or advanced, the plugin must also pass that level
+of the finfocus-spec conformance suite, and the report records the level.`,
 		Example: `  # Basic certification
   finfocus plugin certify ./plugins/aws-cost
 
@@ -53,10 +58,13 @@ A plugin is certified if:
   finfocus plugin certify --output certification-report.md ./plugins/aws-cost
 
   # Use stdio mode
-  finfocus plugin certify --mode stdio ./plugins/aws-cost`,
+  finfocus plugin certify --mode stdio ./plugins/aws-cost
+
+  # Also require the finfocus-spec Standard conformance level
+  finfocus plugin certify --level standard ./plugins/aws-cost`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runPluginCertifyCmd(cmd, args[0], outputFile, mode, timeout)
+			return runPluginCertifyCmd(cmd, args[0], outputFile, mode, timeout, level)
 		},
 	}
 
@@ -66,6 +74,8 @@ A plugin is certified if:
 	)
 	cmd.Flags().StringVar(&mode, "mode", "tcp", "Communication mode: tcp, stdio")
 	cmd.Flags().StringVar(&timeout, "timeout", "10m", "Global certification timeout")
+	cmd.Flags().StringVar(&level, "level", string(conformance.SpecLevelNone),
+		"finfocus-spec level to require")
 
 	return cmd
 }
@@ -79,6 +89,7 @@ A plugin is certified if:
 // the report is printed to stdout.
 // mode selects the communication mode with the plugin ("tcp" or "stdio").
 // timeout is a duration string (e.g., "10m") that sets the global timeout for the suite.
+// level selects the finfocus-spec conformance level to run as well, or "none".
 //
 // Returns nil on successful certification (all tests passed).
 // Returns a non-nil error if the plugin path does not exist, the timeout cannot be parsed,
@@ -87,7 +98,7 @@ A plugin is certified if:
 // "certification failed" is returned.
 func runPluginCertifyCmd(
 	cmd *cobra.Command,
-	pluginPath, outputFile, mode, timeout string,
+	pluginPath, outputFile, mode, timeout, level string,
 ) error {
 	ctx := cmd.Context()
 
@@ -107,6 +118,10 @@ func runPluginCertifyCmd(
 		return fmt.Errorf("invalid mode %q: must be tcp or stdio", mode)
 	}
 
+	if err = validateSpecLevel(ctx, level); err != nil {
+		return err
+	}
+
 	cmd.Printf("🔍 Certifying plugin at %s...\n", pluginPath)
 
 	// Get logger from context
@@ -121,6 +136,7 @@ func runPluginCertifyCmd(
 		Categories: nil, // Run all categories
 		TestFilter: "",  // No filter - run all tests
 		Logger:     *logger,
+		SpecLevel:  conformance.SpecLevel(level),
 	}
 
 	// Create and run suite

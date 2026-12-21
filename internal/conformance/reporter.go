@@ -38,6 +38,9 @@ func (r *SuiteReport) WriteTable(w io.Writer) error {
 		r.Plugin.ProtocolVersion,
 	)
 	fprintf("Mode:   %s\n", strings.ToUpper(string(r.Plugin.CommMode)))
+	if r.SpecLevel != "" {
+		fprintf("Spec Level: %s\n", r.SpecLevel)
+	}
 	fprintln()
 
 	// Tests
@@ -109,6 +112,7 @@ func (r *SuiteReport) WriteJSON(w io.Writer) error {
 		Summary    Summary         `json:"summary"`
 		DurationMS int64           `json:"duration_ms"`
 		Timestamp  string          `json:"timestamp"`
+		SpecLevel  string          `json:"spec_level,omitempty"`
 	}
 
 	results := make([]jsonResult, len(r.Results))
@@ -130,6 +134,7 @@ func (r *SuiteReport) WriteJSON(w io.Writer) error {
 		Summary:    r.Summary,
 		DurationMS: r.TotalTime.Milliseconds(),
 		Timestamp:  r.Timestamp.Format(time.RFC3339),
+		SpecLevel:  r.SpecLevel,
 	}
 
 	encoder := json.NewEncoder(w)
@@ -246,6 +251,15 @@ func (r *SuiteReport) buildJUnitTestcases() []junitTestcase {
 
 // buildJUnitOutput creates the complete JUnit XML structure.
 func (r *SuiteReport) buildJUnitOutput(testcases []junitTestcase) junitTestsuites {
+	props := []junitProperty{
+		{Name: "plugin.name", Value: r.Plugin.Name},
+		{Name: "plugin.version", Value: r.Plugin.Version},
+		{Name: "protocol.version", Value: r.Plugin.ProtocolVersion},
+	}
+	if r.SpecLevel != "" {
+		props = append(props, junitProperty{Name: "spec.level", Value: r.SpecLevel})
+	}
+
 	return junitTestsuites{
 		Name:     "finfocus-conformance",
 		Tests:    r.Summary.Total,
@@ -261,11 +275,7 @@ func (r *SuiteReport) buildJUnitOutput(testcases []junitTestcase) junitTestsuite
 				Time:      fmt.Sprintf("%.1f", r.TotalTime.Seconds()),
 				Timestamp: r.Timestamp.Format(time.RFC3339),
 				Properties: junitProperties{
-					Properties: []junitProperty{
-						{Name: "plugin.name", Value: r.Plugin.Name},
-						{Name: "plugin.version", Value: r.Plugin.Version},
-						{Name: "protocol.version", Value: r.Plugin.ProtocolVersion},
-					},
+					Properties: props,
 				},
 				Testcases: testcases,
 			},

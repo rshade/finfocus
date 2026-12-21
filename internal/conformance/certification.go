@@ -14,6 +14,7 @@ type CertificationReport struct {
 	CertifiedAt   time.Time `json:"certified_at"`
 	Issues        []string  `json:"issues,omitempty"`
 	SuiteSummary  Summary   `json:"suite_summary"`
+	SpecLevel     string    `json:"spec_level,omitempty"`
 }
 
 // Certify evaluates a SuiteReport and returns a CertificationReport for the specified plugin name and version.
@@ -29,25 +30,25 @@ func Certify(suiteReport *SuiteReport, name, version string) *CertificationRepor
 		PluginVersion: version,
 		CertifiedAt:   time.Now(),
 		SuiteSummary:  suiteReport.Summary,
+		SpecLevel:     suiteReport.SpecLevel,
 	}
 
-	// A skipped probe is unverified, so it blocks certification like a failure.
-	// Warnings are advisory and do not.
-	summary := suiteReport.Summary
-	if summary.Failed > 0 || summary.Errors > 0 || summary.Skipped > 0 {
-		report.Certified = false
-		for _, res := range suiteReport.Results {
-			switch res.Status {
-			case StatusFail, StatusError:
-				report.Issues = append(report.Issues, fmt.Sprintf("%s: %s", res.TestName, res.Error))
-			case StatusSkip:
+	// A skipped required probe is unverified, so it blocks certification like a failure.
+	// Skipped unadvertised optional-service suites and advisory warnings do not.
+	for _, res := range suiteReport.Results {
+		switch res.Status {
+		case StatusFail, StatusError:
+			report.Issues = append(report.Issues, fmt.Sprintf("%s: %s", res.TestName, res.Error))
+		case StatusSkip:
+			if !isOptionalServiceSkip(res) {
 				report.Issues = append(report.Issues, fmt.Sprintf("%s: skipped: %s", res.TestName, res.Error))
-			case StatusPass, StatusWarn:
 			}
+		case StatusPass, StatusWarn:
 		}
-	} else {
-		report.Certified = true
 	}
+	report.Certified = len(report.Issues) == 0 &&
+		suiteReport.Summary.Failed == 0 &&
+		suiteReport.Summary.Errors == 0
 
 	return report
 }
@@ -64,7 +65,11 @@ func (r *CertificationReport) GenerateMarkdown() string {
 	fmt.Fprintf(&sb, "**Plugin**: %s\n", r.PluginName)
 	fmt.Fprintf(&sb, "**Version**: %s\n", r.PluginVersion)
 	fmt.Fprintf(&sb, "**Status**: %s\n", status)
-	fmt.Fprintf(&sb, "**Date**: %s\n\n", r.CertifiedAt.Format(time.RFC1123))
+	fmt.Fprintf(&sb, "**Date**: %s\n", r.CertifiedAt.Format(time.RFC1123))
+	if r.SpecLevel != "" {
+		fmt.Fprintf(&sb, "**Spec Level**: %s\n", r.SpecLevel)
+	}
+	sb.WriteString("\n")
 
 	sb.WriteString("## Summary\n\n")
 	fmt.Fprintf(&sb, "- Total Tests: %d\n", r.SuiteSummary.Total)

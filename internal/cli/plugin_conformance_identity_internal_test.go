@@ -35,9 +35,11 @@ func TestPluginConformance_ExpectedNameFlag(t *testing.T) {
 		"",
 		probeFlags{},
 		"aws-public",
+		"standard",
 	)
 	require.NoError(t, err)
 	assert.Equal(t, "aws-public", cfg.ExpectedName)
+	assert.Equal(t, conformance.SpecLevelStandard, cfg.SpecLevel)
 }
 
 func TestPluginConformance_WarningsKeepExitCode(t *testing.T) {

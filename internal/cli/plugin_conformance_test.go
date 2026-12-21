@@ -37,6 +37,7 @@ func TestPluginConformanceCmd_Flags(t *testing.T) {
 		"output-file",
 		"timeout",
 		"category",
+		"level",
 		"filter",
 		"provider",
 		"resource-type",
@@ -59,6 +60,7 @@ func TestPluginConformanceCmd_FlagDefaults(t *testing.T) {
 	assert.Equal(t, "table", cmd.Flags().Lookup("output").DefValue)
 	assert.Empty(t, cmd.Flags().Lookup("output-file").DefValue)
 	assert.Equal(t, "5m", cmd.Flags().Lookup("timeout").DefValue)
+	assert.Equal(t, "none", cmd.Flags().Lookup("level").DefValue)
 	assert.Empty(t, cmd.Flags().Lookup("filter").DefValue)
 }
 
@@ -235,4 +237,24 @@ func TestPluginConformanceCmd_ProviderNeedsResourceType(t *testing.T) {
 
 	assert.Equal(t, 2, result.ExitCode)
 	assert.Contains(t, string(result.Stderr), "--provider and --resource-type go together")
+}
+
+//nolint:paralleltest // SetResolvedProjectDir sets the process-wide project directory (via NewRootCmd)
+func TestPluginConformanceCmd_InvalidLevel(t *testing.T) {
+	pluginPath := filepath.Join(t.TempDir(), "test-plugin")
+	require.NoError(t, os.WriteFile(pluginPath, []byte("#!/bin/bash\necho test"), 0o755))
+
+	for _, level := range []string{"ultra", ""} {
+		t.Run("--level="+level, func(t *testing.T) {
+			result := axtest.Run(
+				context.Background(),
+				t,
+				cli.NewRootCmd("test"),
+				[]string{"plugin", "conformance", "--level=" + level, pluginPath},
+			)
+
+			assert.Equal(t, 2, result.ExitCode)
+			assert.Contains(t, string(result.Stderr), "invalid level")
+		})
+	}
 }
