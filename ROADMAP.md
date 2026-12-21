@@ -6,26 +6,28 @@ guardrails in `CONTEXT.md`.
 
 ## Table of Contents
 
-- [Immediate Focus (v0.5.17 Bug-Fix Run)](#immediate-focus-v0517-bug-fix-run)
+- [Immediate Focus (v0.5.18 Feature Release)](#immediate-focus-v0518-feature-release)
 - [Near-Term Vision (Forecasting & Profiles)](#near-term-vision-forecasting--profiles)
 - [Future Vision (Later)](#future-vision-later---notifications-integrations--backlog)
 - [Completed Milestones](#completed-milestones)
 - [Cross-Repository Feature Matrix](#cross-repository-feature-matrix)
 - [Boundary Safeguards](#boundary-safeguards)
 
-## Immediate Focus (v0.5.17 Bug-Fix Run)
+## Immediate Focus (v0.5.18 Feature Release)
 
-*v0.5.16 is the latest release (2026-12-17); the v0.5.15 and v0.5.16 runs
-shipped every item they held. Nothing is in flight. The v0.5.17 bug-fix run is
-listed first under Near-Term Vision; v0.5.18 (features) follows it.*
+*v0.5.17 is the latest release (2026-12-21); the run shipped every item it
+held. v0.5.18 (features) is next, then v0.5.19 (bug fixes), v0.5.20, v0.5.22,
+and v0.5.24 (features). Every open issue below names its milestone. The Future
+Enhancements milestone holds nice-to-have work and items that wait on demand
+or a decision.*
 
 ## Near-Term Vision (Forecasting & Profiles)
 
-- [ ] **Bug Backlog — v0.5.17 Bug-Fix Run** *(v0.5.17 milestone)*
-  - [ ] Stop `cost actual` reading the billing data lag as a lower run rate
-        and showing an even split as daily costs
-        ([#2560](https://github.com/rshade/finfocus/issues/2560)) [M]
-        *Cross-Repo: the plugins must report the missing signal*
+- [ ] **Overview Accuracy**
+  - [ ] Mark actual cost that a plugin estimated
+        ([#2608](https://github.com/rshade/finfocus/issues/2608)) [M]
+        *v0.5.18 milestone. Follows #2590, which marks only core's own state
+        estimate*
 - [ ] **Shift-Left Quick Wins** *(filed from the 2026-11-16 brainstorm, ideas
       3 and 7 in Future Vision; #2175 shipped 2026-11-16)*
   - [ ] Compare the cost of two stacks of one project
@@ -36,14 +38,15 @@ listed first under Near-Term Vision; v0.5.18 (features) follows it.*
   - [ ] VS Code extension: owner checks, release confirmation, and
         Windows/.NET locations
         ([#2267](https://github.com/rshade/finfocus/issues/2267)) [L]
-        *Needs people and other editors, not CI*
+        *v0.5.19 milestone. Needs people and other editors, not CI*
 - [ ] **ITAM & Lifecycle Cost — v0.5.18** *(from the 2026-12-03 ITAM and
       lifecycle brainstorm. Support-lifecycle price jumps (#2387) shipped in
       v0.5.16; the rest of Phase 3 is under Future Vision)*
   - [ ] Epic: ITAM and lifecycle cost
         ([#2384](https://github.com/rshade/finfocus/issues/2384)) [L]
-        *The checklist of every piece across spec, core, plugins, and
-        finfocus-action, ordered quick wins, then spec, then spec-dependent*
+        *v0.5.24 milestone. The checklist of every piece across spec, core,
+        plugins, and finfocus-action, ordered quick wins, then spec, then
+        spec-dependent*
   - [ ] Export the stack's resources as an asset register with costs
         ([#2385](https://github.com/rshade/finfocus/issues/2385)) [L]
         *v0.5.18 milestone; #2387 shipped, so the register can carry
@@ -83,52 +86,66 @@ listed first under Near-Term Vision; v0.5.18 (features) follows it.*
 
 - [ ] Refine web resource labels and table layout for shared stack inventory
       ([#1905](https://github.com/rshade/finfocus/issues/1905)) [M]
+      *v0.5.19 milestone*
 - [ ] Per-policy enforcement config, so `cost-threshold` can block a deploy
       ([#2191](https://github.com/rshade/finfocus/issues/2191)) [M]
+      *v0.5.20 milestone*
 - [ ] Opt-in auto-install of the public pricing plugins a plan needs
       ([#2473](https://github.com/rshade/finfocus/issues/2473)) [M]
+      *v0.5.20 milestone*
 - [ ] Opt-in performance telemetry for plugin calls: document the existing
       OTLP path, add a local summary
       ([#2448](https://github.com/rshade/finfocus/issues/2448)) [L]
-      *Gated on whether the constitution allows opt-in telemetry. The docs and
-      verification step can go first*
+      *Future Enhancements milestone. Gated on whether the constitution allows
+      opt-in telemetry. The docs and verification step can go first*
 - [ ] **Docs Prose Lint — Remaining Vale Rules** *(nine Google rules were
       re-enabled 2026-11-19; these are the large ones left)*
   - [ ] Satisfy Google.Acronyms and re-enable it
         ([#2226](https://github.com/rshade/finfocus/issues/2226)) [L]
+        *Future Enhancements milestone*
   - [ ] Satisfy Google.Parens and re-enable it
         ([#2227](https://github.com/rshade/finfocus/issues/2227)) [L]
+        *Future Enhancements milestone*
   - [ ] Satisfy Google.Colons and re-enable it
         ([#2228](https://github.com/rshade/finfocus/issues/2228)) [L]
+        *Future Enhancements milestone*
   - [ ] Satisfy Google.Headings and re-enable it
         ([#2229](https://github.com/rshade/finfocus/issues/2229)) [L]
+        *Future Enhancements milestone*
   - [ ] Restore Google.Spacing and Google.LyHyphens to error
         ([#2230](https://github.com/rshade/finfocus/issues/2230)) [S]
+        *v0.5.19 milestone*
   - [ ] Restore Vale.Spelling and Vale.Terms to error
         ([#2231](https://github.com/rshade/finfocus/issues/2231)) [M]
+        *v0.5.19 milestone*
   - [ ] Restore the Microsoft Vale style and per-directory sections
         ([#2232](https://github.com/rshade/finfocus/issues/2232)) [L]
+        *Future Enhancements milestone*
   - [ ] Diagram node text fails contrast
         ([#2213](https://github.com/rshade/finfocus/issues/2213)) [S]
+        *v0.5.19 milestone*
 - [ ] **Docs & CI Tooling**
-  - [ ] List FinFocus on Context7 with a `context7.json`
-        ([#2183](https://github.com/rshade/finfocus/issues/2183)) [S]
   - [ ] `finfocus docs search` and `get`, exposed through `finfocus mcp`
         ([#2184](https://github.com/rshade/finfocus/issues/2184)) [M]
+        *v0.5.22 milestone*
   - [ ] Catch misspellings in code and docs with typos
         ([#2195](https://github.com/rshade/finfocus/issues/2195)) [S]
+        *v0.5.18 milestone*
   - [ ] Run documented CLI examples with testscript
         ([#2198](https://github.com/rshade/finfocus/issues/2198)) [L]
+        *v0.5.19 milestone*
 - [ ] **External Notifications** *(Slack and webhook shipped in #220; email
       #1702 and PagerDuty #1703 shipped 2026-11-19 and 2026-11-20)*
   - [ ] Attach cost estimates to ServiceNow change requests
         ([#2380](https://github.com/rshade/finfocus/issues/2380)) [L]
-        *ITIL change enablement. Needs a change-estimate event beside budget
-        alerts, and a `CONTEXT.md` exception for opt-in output delivery*
+        *Future Enhancements milestone. ITIL change enablement. Needs a
+        change-estimate event beside budget alerts, and a `CONTEXT.md` exception
+        for opt-in output delivery*
 - [ ] Optional: what-if estimate mode priced as spot
       ([#1841](https://github.com/rshade/finfocus/issues/1841)) [M]
-      *Left the Spot Market Advisor epic (#367) when it closed 2026-11-11.
-      Decide whether spot recommendations (#1839) already cover it.*
+      *Future Enhancements milestone. Left the Spot Market Advisor epic (#367)
+      when it closed 2026-11-11. Decide whether spot recommendations (#1839)
+      already cover it.*
 - [ ] **Markdown "Cost-Change" Report & CI/CD Bridge**
   - *Objective*: Enable automated PR feedback by providing a Git-native
     visualization of cost deltas.
@@ -213,62 +230,73 @@ listed first under Near-Term Vision; v0.5.18 (features) follows it.*
         *v0.5.20 milestone*
   - [ ] Show and group cost by owners and virtual tags from ownership-source
         plugins ([#2575](https://github.com/rshade/finfocus/issues/2575)) [L]
-        *No milestone: waits on
+        *v0.5.22 milestone. Waits on
         [finfocus-spec issue 765](https://github.com/rshade/finfocus-spec/issues/765)*
   - [ ] Show cost and carbon per functional unit from unit-cost fields and
         unit-metric sources
         ([#2576](https://github.com/rshade/finfocus/issues/2576)) [L]
-        *No milestone: waits on
+        *v0.5.22 milestone. Waits on
         [finfocus-spec issue 766](https://github.com/rshade/finfocus-spec/issues/766)
-        and [finfocus-spec issue 767](https://github.com/rshade/finfocus-spec/issues/767)*
+        and
+        [finfocus-spec issue 767](https://github.com/rshade/finfocus-spec/issues/767)*
 - [ ] **Kubernetes Cost Allocation — Additional Usage Sources**
   - [ ] Datadog usage source plugin
         ([#1530](https://github.com/rshade/finfocus/issues/1530)) [L]
+        *Future Enhancements milestone*
   - *Transferred:* the OpenCost plugin returning pre-allocated rows (was
     #1531) now lives in
     [finfocus-plugin-opencost issue 48](https://github.com/rshade/finfocus-plugin-opencost/issues/48)
 - [ ] **Encrypted Support Bundles**
   - [ ] `finfocus support` command for encrypted support bundles
         ([#1981](https://github.com/rshade/finfocus/issues/1981)) [L]
+        *v0.5.24 milestone*
   - [ ] Encrypt support bundles to an embedded maintainer public key
         ([#1983](https://github.com/rshade/finfocus/issues/1983)) [M]
+        *v0.5.24 milestone*
   - [ ] Opt-in upload of encrypted support bundles
         ([#1984](https://github.com/rshade/finfocus/issues/1984)) [L]
+        *Future Enhancements milestone*
 - [ ] **Cost Anomaly Detection**
   - [ ] Robust-median method on `cost anomalies`
         ([#1863](https://github.com/rshade/finfocus/issues/1863)) [M]
-        *Unblocked: `cost anomalies` (#1590) and the daily series (#1862)
-        shipped 2026-10-31 and 2026-11-02. Plugin-reported anomalies (#2379)
-        shipped in v0.5.16*
+        *v0.5.22 milestone. Unblocked: `cost anomalies` (#1590) and the daily
+        series (#1862) shipped 2026-10-31 and 2026-11-02. Plugin-reported
+        anomalies (#2379) shipped in v0.5.16*
 - [ ] **Carbon — One Source for Every Cloud** *(`plugins/carbon` owns carbon
       for every cloud and every cost plugin; see `specs/631-carbon-plugin/`)*
   - [ ] Epic: one carbon source for every cloud and every cost plugin
         ([#2509](https://github.com/rshade/finfocus/issues/2509)) [L]
+        *v0.5.24 milestone*
   - [ ] Decide which estimate wins when a pricing plugin also reports carbon
         ([#2510](https://github.com/rshade/finfocus/issues/2510)) [S]
+        *v0.5.24 milestone*
   - [ ] Cover every EC2 instance type in the CCF dataset
         ([#2511](https://github.com/rshade/finfocus/issues/2511)) [M]
-        *Replaces #2386, closed as not planned*
+        *v0.5.24 milestone. Replaces #2386, closed as not planned*
   - [ ] Estimate Azure and GCP virtual machines from the CCF dataset
         ([#2512](https://github.com/rshade/finfocus/issues/2512)) [M]
+        *v0.5.24 milestone*
   - [ ] Estimate carbon for actual-cost rows
         ([#2513](https://github.com/rshade/finfocus/issues/2513)) [L]
+        *v0.5.24 milestone*
 - [ ] **Cost Coverage Decisions** *(spikes: the deliverable is a decision)*
   - [ ] Decide where the aws-ce account and service forecast appears in the
         CLI, TUI, and web UI
         ([#2497](https://github.com/rshade/finfocus/issues/2497)) [M]
-        *Cross-Repo: the plugin already answers it; no command can ask*
+        *v0.5.22 milestone. Cross-Repo: the plugin already answers it; no
+        command can ask*
   - [ ] Decide how to report spend that no Pulumi resource owns, such as AI
         API tokens ([#2381](https://github.com/rshade/finfocus/issues/2381))
-        *AI services that have cloud resources already price through their
-        plugins*
+        *v0.5.22 milestone. AI services that have cloud resources already price
+        through their plugins*
   - [ ] Decide whether Kubernetes and spot-automation platforms need their
         own plugin, or billing data already covers them
         ([#2382](https://github.com/rshade/finfocus/issues/2382))
+        *Future Enhancements milestone*
   - [ ] Decide what core shows from the FOCUS SKU Price dataset
         (`GetSkuPrices`)
         ([#2577](https://github.com/rshade/finfocus/issues/2577))
-        *Watch: waits on
+        *Future Enhancements milestone. Watch: waits on
         [finfocus-spec issue 768](https://github.com/rshade/finfocus-spec/issues/768),
         not released*
 - [ ] **ITAM & Lifecycle Cost — Phase 3** *(the epic is under Near-Term
@@ -295,7 +323,8 @@ listed first under Near-Term Vision; v0.5.18 (features) follows it.*
         *v0.5.18 milestone. Merges dates with `MergeSupportLifecycle`*
   - [ ] Show license headroom for bring-your-own-license resources
         ([#2393](https://github.com/rshade/finfocus/issues/2393)) [M]
-        *No milestone yet: no plugin supplies license entitlements. Waits on
+        *v0.5.24 milestone. No plugin supplies license entitlements yet. Waits
+        on
         [flexera issue 43](https://github.com/rshade/finfocus-plugin-flexera/issues/43)
         and a plugin that implements `LicenseEntitlementSourceService`*
   - *Cross-Repo Phase 3:* support lifecycle and upgrade recommendations in
@@ -490,12 +519,24 @@ listed first under Near-Term Vision; v0.5.18 (features) follows it.*
 
 ### 2026-Q4
 
+- [x] #2605 `overview`: no full-price delta for an update with no old price.
+      Closed 2026-12-21. [S]
+- [x] #2183 `docs`: list FinFocus on Context7 with a `context7.json`.
+      Closed 2026-12-21. [S]
+- [x] #2604 `engine`: no false increase when an update's old side has no price.
+      Closed 2026-12-20. [M]
+- [x] #2603 `skills`: stop the cost-check hook hiding a real cost increase.
+      Closed 2026-12-20. [S]
+- [x] #2560 `engine`: stop `cost actual` reading billing lag as a lower rate.
+      Closed 2026-12-20. [M]
 - [x] #2590 `overview`: show the bill in Actual MTD and mark estimates.
       Closed 2026-12-20. [M]
 - [x] #2559 `lifecycle`: name same-phase support windows, drop the bare currency.
       Closed 2026-12-20. [S]
 - [x] #2482 `analyzer`: no repeated cost line for an unchanged resource.
       Closed 2026-12-20. [S]
+- [x] #2548 `test`: make four wall-clock-budget unit tests robust on loaded CI.
+      Closed 2026-12-19. [S]
 - [x] #2561 `deps`: bump finfocus-spec to v0.8.5.
       Closed 2026-12-19. [S]
 - [x] #2547 `overview`: price updated and replaced rows after an on-demand preview.
