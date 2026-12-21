@@ -132,6 +132,9 @@ or a decision.*
         ([#2213](https://github.com/rshade/finfocus/issues/2213)) [S]
         *v0.5.19 milestone*
 - [ ] **Docs & CI Tooling**
+  - [ ] Update the actual-cost known limits for aws-ce v0.1.7
+        ([#2617](https://github.com/rshade/finfocus/issues/2617)) [S]
+        *v0.5.19 milestone*
   - [ ] `finfocus docs search` and `get`, exposed through `finfocus mcp`
         ([#2184](https://github.com/rshade/finfocus/issues/2184)) [M]
         *v0.5.22 milestone*
