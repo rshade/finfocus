@@ -41,9 +41,14 @@ finfocus plugin list                  # table
 finfocus plugin list --verbose        # capabilities, spec version, providers
 finfocus plugin list --output json    # array of name, version, path, specVersion,
                                       # runtimeVersion, supportedProviders,
-                                      # capabilities, notes
+                                      # capabilities, notes, latestVersion, updateAvailable
 finfocus plugin list --available      # registry catalog
 ```
+
+Check `updateAvailable` before recommending an update. An empty
+`latestVersion` means the release is unknown. Automatic checks cache
+versions for 24 hours. Set `FINFOCUS_UPDATE_CHECK=false` or
+`updates.check: false` to disable them.
 
 `list` launches each installed plugin (5 s timeout each, concurrently) to read
 runtime metadata. A plugin that cannot start stays in the output with

@@ -82,6 +82,7 @@ var ErrConfigCorrupted = errors.New("configuration file appears corrupted")
 
 // Config represents the complete configuration structure.
 type Config struct {
+	Updates UpdateConfig `yaml:"updates" json:"updates"`
 	// Legacy fields for backward compatibility
 	PluginDir string `yaml:"-" json:"-"`
 	SpecDir   string `yaml:"-" json:"-"`
@@ -281,6 +282,7 @@ func newFromGlobalFile() *Config {
 	finfocusDir := ResolveConfigDir()
 
 	cfg := &Config{
+		Updates: UpdateConfig{Check: true},
 		// Legacy fields
 		PluginDir: filepath.Join(finfocusDir, "plugins"),
 		SpecDir:   filepath.Join(finfocusDir, "specs"),
@@ -374,6 +376,7 @@ func NewStrict() (*Config, error) {
 	finfocusDir := ResolveConfigDir()
 
 	cfg := &Config{
+		Updates: UpdateConfig{Check: true},
 		// Legacy fields
 		PluginDir: filepath.Join(finfocusDir, "plugins"),
 		SpecDir:   filepath.Join(finfocusDir, "specs"),
@@ -1016,6 +1019,9 @@ func (c *Config) resolveEnv(replaced map[string]PluginConfig) {
 //
 //nolint:gocognit // Complexity is inherent to handling multiple env overrides
 func (c *Config) applyEnvOverrides(replaced map[string]PluginConfig) {
+	if enabled, err := strconv.ParseBool(os.Getenv("FINFOCUS_UPDATE_CHECK")); err == nil {
+		c.Updates.Check = enabled
+	}
 	environ := os.Environ()
 	var pluginNames pluginEnvNames
 	if hasPluginEnv(environ) {
@@ -1514,4 +1520,9 @@ func GetOutputFormat(userChoice string) string {
 	// Try to get default from configuration (use singleton to avoid side effects)
 	cfg := GetGlobalConfig()
 	return cfg.Output.DefaultFormat
+}
+
+// UpdateConfig controls automatic plugin release lookups.
+type UpdateConfig struct {
+	Check bool `yaml:"check" json:"check"`
 }

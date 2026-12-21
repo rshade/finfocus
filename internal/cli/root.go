@@ -103,7 +103,12 @@ Projection commands accept --terraform-plan for saved show -json output and
 				}
 			}
 
-			return lifecycle.loadConfig(cmd, projectDirFlag)
+			if err := lifecycle.loadConfig(cmd, projectDirFlag); err != nil {
+				return err
+			}
+			enabled := !lifecycle.hostsMCP(cmd) && config.GetGlobalConfig().Updates.Check
+			cmd.SetContext(context.WithValue(cmd.Context(), updatesEnabledKey{}, enabled))
+			return nil
 		},
 		PersistentPostRunE: func(_ *cobra.Command, _ []string) error {
 			return lifecycle.stopLogging()

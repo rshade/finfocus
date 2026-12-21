@@ -19,6 +19,8 @@ import (
 var skillCalls sync.Map //nolint:gochecknoglobals // shared fake for the package
 
 func TestMain(m *testing.M) {
+	// Keep command tests offline unless a test supplies a local release host.
+	_ = os.Setenv("FINFOCUS_GITHUB_API", "http://127.0.0.1:1")
 	if os.Getenv("FINFOCUS_LANGHOST_TEST_CHILD") == "ignore-sigint" {
 		signal.Ignore(os.Interrupt)
 		fmt.Fprintln(os.Stdout, "ready")

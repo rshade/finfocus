@@ -122,6 +122,7 @@ for existing state without running a plan.`,
   # Fast cost-only overview (skip pulumi preview)
   finfocus overview --state-only`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			defer pricingUpdates(cmd.Context())()
 			return executeOverview(cmd, params)
 		},
 	}

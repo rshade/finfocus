@@ -100,6 +100,7 @@ Use --terraform-plan to read saved show -json output without planning, or
 otherwise cost.terraform.include_workspace applies. Pulumi ignores this setting.`,
 		Example: costProjectedExample,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			defer pricingUpdates(cmd.Context())()
 			return executeCostProjected(cmd, params)
 		},
 	}

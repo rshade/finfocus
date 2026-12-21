@@ -5,6 +5,17 @@
   "description": "Configuration file for FinFocus CLI tool",
   "type": "object",
   "properties": {
+    "updates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check for newer plugin releases once a day."
+        }
+      }
+    },
     "cost": {
       "type": "object",
       "description": "Cost management settings",

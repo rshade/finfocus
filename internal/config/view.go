@@ -435,6 +435,8 @@ func defaultValue(key string) any {
 		return levelInfo
 	case keyLoggingFile:
 		return filepath.Join(ResolveConfigDir(), "logs", "finfocus.log")
+	case "updates.check":
+		return true
 	case "plugin_host.strict_compatibility":
 		return false
 	case keyBudgetGlobalAmount:
@@ -563,6 +565,9 @@ func collectEnv(environ []string, pluginNames pluginEnvNames) map[string]any {
 	putEnvInt(out, "output.precision", env["FINFOCUS_OUTPUT_PRECISION"])
 	putEnvString(out, "logging.level", env[pluginsdk.EnvLogLevel])
 	putEnvString(out, keyLoggingFile, env[pluginsdk.EnvLogFile])
+	if enabled, err := strconv.ParseBool(env["FINFOCUS_UPDATE_CHECK"]); err == nil {
+		out["updates.check"] = enabled
+	}
 	if raw := env["FINFOCUS_STRICT_COMPATIBILITY"]; raw != "" {
 		if value, err := strconv.ParseBool(raw); err == nil {
 			out["plugin_host.strict_compatibility"] = value

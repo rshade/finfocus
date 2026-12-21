@@ -111,6 +111,13 @@ func NewGitHubClient() *GitHubClient {
 	}
 }
 
+// NewAnonymousGitHubClient omits credentials from automatic version requests.
+func NewAnonymousGitHubClient() *GitHubClient {
+	client := NewGitHubClient()
+	client.token = ""
+	return client
+}
+
 // githubAPIBase is https://api.github.com unless FINFOCUS_GITHUB_API names
 // another origin. The dashboard uses that only so tests can serve a stand-in
 // catalog. It is not a supported custom-registry setting.
