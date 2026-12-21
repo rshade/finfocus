@@ -766,6 +766,178 @@ func TestCalculateRowDelta_EarlyMonth_Creating(t *testing.T) {
 	assert.InDelta(t, 75.0, delta, 0.01)
 }
 
+func TestCalculateRowDelta_NoBaselineActualFallback(t *testing.T) {
+	t.Parallel()
+
+	diffs := []PropertyDiff{{Key: "instanceType", OldValue: "m5.large", NewValue: "m5.xlarge"}}
+
+	tests := []struct {
+		name      string
+		status    ResourceStatus
+		baseline  *ProjectedCostData
+		actual    *ActualCostData
+		projected *ProjectedCostData
+		wantOK    bool
+		wantDelta float64
+	}{
+		{
+			name:      "updating with declined baseline and no actual cost has no delta",
+			status:    StatusUpdating,
+			projected: &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			wantOK:    false,
+		},
+		{
+			name:      "replacing with declined baseline and no actual cost has no delta",
+			status:    StatusReplacing,
+			projected: &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			wantOK:    false,
+		},
+		{
+			name:      "updating with priced baseline and no actual cost uses baseline",
+			status:    StatusUpdating,
+			baseline:  &ProjectedCostData{MonthlyCost: 90, Currency: "USD"},
+			projected: &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			wantOK:    true,
+			wantDelta: 9,
+		},
+		{
+			name:      "updating with no baseline falls back to present actual cost",
+			status:    StatusUpdating,
+			actual:    &ActualCostData{MTDCost: 42, Currency: "USD"},
+			projected: &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			wantOK:    true,
+			wantDelta: 9, // day 14: 42 * (30/14) = 90; 99 - 90 = 9
+		},
+		{
+			name:      "updating with no baseline keeps present zero actual cost",
+			status:    StatusUpdating,
+			actual:    &ActualCostData{MTDCost: 0, Currency: "USD"},
+			projected: &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			wantOK:    true,
+			wantDelta: 99,
+		},
+		{
+			name:      "replacing with no baseline keeps present zero actual cost",
+			status:    StatusReplacing,
+			actual:    &ActualCostData{MTDCost: 0, Currency: "USD"},
+			projected: &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			wantOK:    true,
+			wantDelta: 99,
+		},
+		{
+			name:      "updating with no baseline, zero actual, and zero projected has no delta",
+			status:    StatusUpdating,
+			actual:    &ActualCostData{MTDCost: 0, Currency: "USD"},
+			projected: &ProjectedCostData{MonthlyCost: 0, Currency: "USD"},
+			wantOK:    false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			row := OverviewRow{
+				Status:                tt.status,
+				BaselineProjectedCost: tt.baseline,
+				ActualCost:            tt.actual,
+				ProjectedCost:         tt.projected,
+				PropertyDiffs:         diffs,
+			}
+			delta, ok := CalculateRowDelta(row, 14)
+			assert.Equal(t, tt.wantOK, ok)
+			assert.InDelta(t, tt.wantDelta, delta, 1e-9)
+		})
+	}
+}
+
+func TestCalculateRowDelta_BaselineEnrichDeclinedOrFailedWithoutActual(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	resource := ResourceDescriptor{Type: "aws:ec2/instance:Instance", ID: "urn:old"}
+	diffs := []PropertyDiff{{Key: "instanceType", OldValue: "m5.large", NewValue: "m5.xlarge"}}
+	declined := &CostResultWithErrors{Results: []CostResult{{
+		ResourceType: resource.Type,
+		Currency:     "USD",
+		Notes:        noteNoPricingInfo,
+		Declines:     []string{"aws-public"},
+		Error:        &StructuredError{Code: ErrCodeNoCostData, Message: noteNoPricingInfo},
+	}}}
+	failed := &CostResultWithErrors{Results: []CostResult{{
+		ResourceType:  resource.Type,
+		Currency:      "USD",
+		Notes:         noteNoPricingInfo,
+		PluginFailure: &PluginFailure{Plugin: "aws-public", Code: "Unavailable", Error: "connection reset"},
+		Error:         &StructuredError{Code: ErrCodeNoCostData, Message: noteNoPricingInfo},
+	}}}
+
+	tests := []struct {
+		name     string
+		status   ResourceStatus
+		enricher *mockEnricher
+	}{
+		{
+			name:     "updating baseline declined with no result",
+			status:   StatusUpdating,
+			enricher: &mockEnricher{},
+		},
+		{
+			name:     "updating baseline declined by the plugin",
+			status:   StatusUpdating,
+			enricher: &mockEnricher{projectedResult: declined},
+		},
+		{
+			name:     "updating baseline failed",
+			status:   StatusUpdating,
+			enricher: &mockEnricher{projectedErr: assert.AnError},
+		},
+		{
+			name:     "updating baseline plugin call failed",
+			status:   StatusUpdating,
+			enricher: &mockEnricher{projectedResult: failed},
+		},
+		{
+			name:     "replacing baseline declined with no result",
+			status:   StatusReplacing,
+			enricher: &mockEnricher{},
+		},
+		{
+			name:     "replacing baseline declined by the plugin",
+			status:   StatusReplacing,
+			enricher: &mockEnricher{projectedResult: declined},
+		},
+		{
+			name:     "replacing baseline failed",
+			status:   StatusReplacing,
+			enricher: &mockEnricher{projectedErr: assert.AnError},
+		},
+		{
+			name:     "replacing baseline plugin call failed",
+			status:   StatusReplacing,
+			enricher: &mockEnricher{projectedResult: failed},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			row := OverviewRow{
+				URN:           "urn:old",
+				Type:          "aws:ec2/instance:Instance",
+				Status:        tt.status,
+				ProjectedCost: &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+				PropertyDiffs: diffs,
+			}
+			enrichBaselineProjectedCost(ctx, &row, tt.enricher, resource)
+			assert.Nil(t, row.BaselineProjectedCost)
+
+			delta, ok := CalculateRowDelta(row, 14)
+			assert.False(t, ok)
+			assert.InDelta(t, 0, delta, 1e-9)
+		})
+	}
+}
+
 // ---------------------------------------------------------------------------
 // ForceExtrapolateActual
 // ---------------------------------------------------------------------------

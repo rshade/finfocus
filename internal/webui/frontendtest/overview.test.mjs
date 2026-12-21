@@ -237,6 +237,23 @@ test('the detail panel shows the server basis label and note', async () => {
   t.mounted.unmount();
 });
 
+test('an update with no server delta shows the unstyled server placeholder, not its new price', async () => {
+  const t = await setup();
+  t.calls[0].resolve(page([
+    row('upd-no-base', { statusDisplay: 'updating', projectedDisplay: '$99.00', deltaDisplay: '-' }),
+    row('upd-priced', { statusDisplay: 'updating', projectedDisplay: '$99.00', deltaDisplay: '+$9.00' }),
+    row('upd-cheaper', { statusDisplay: 'updating', projectedDisplay: '$81.00', deltaDisplay: '-$9.00' }),
+  ], { totals: { totalDeltaDisplay: '+$9.00' } })); await flush();
+  const cell = (urn) => t.container.querySelector(`tr[data-urn="${urn}"]`).querySelectorAll('td')[5];
+  assert.equal(cell('upd-no-base').textContent, '-');
+  assert.equal(cell('upd-no-base').className, 'col-num');
+  assert.equal(cell('upd-priced').textContent, '+$9.00');
+  assert.equal(cell('upd-priced').className, 'col-num delta-up');
+  assert.equal(cell('upd-cheaper').className, 'col-num delta-down');
+  assert.deepEqual(t.container.querySelectorAll('.totals-item').map((node) => node.textContent), ['Delta: +$9.00']);
+  t.mounted.unmount();
+});
+
 test('server-formatted totals render verbatim without browser currency formatting', async () => {
   const t = await setup();
   t.calls[0].resolve(page([row('alpha')], { totals: { totalActual: 12.345, totalActualDisplay: '$12.35', totalProjectedDisplay: '$25.00', totalDeltaDisplay: '+$12.65', totalSavingsDisplay: '$2.00', currency: 'USD' } }));

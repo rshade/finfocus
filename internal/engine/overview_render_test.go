@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1873,4 +1874,104 @@ func TestRenderOverviewAsJSON_KeepsNumericFieldsAndAddsDisplay(t *testing.T) {
 	require.True(t, ok)
 	assert.Contains(t, first, "display")
 	assert.Contains(t, first, "projectedCost")
+}
+
+func TestRenderOverview_NoBaselineNoActualDelta(t *testing.T) {
+	t.Parallel()
+
+	diffs := []PropertyDiff{{Key: "instanceType", OldValue: "m5.large", NewValue: "m5.xlarge"}}
+	rows := []OverviewRow{
+		{
+			URN:           "urn:upd-no-base",
+			Type:          "aws:ec2/instance:Instance",
+			Status:        StatusUpdating,
+			ProjectedCost: &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			PropertyDiffs: diffs,
+		},
+		{
+			URN:           "urn:rep-no-base",
+			Type:          "aws:ec2/instance:Instance",
+			Status:        StatusReplacing,
+			ProjectedCost: &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			PropertyDiffs: diffs,
+		},
+		{
+			URN:                   "urn:upd-priced",
+			Type:                  "aws:ec2/instance:Instance",
+			Status:                StatusUpdating,
+			BaselineProjectedCost: &ProjectedCostData{MonthlyCost: 90, Currency: "USD"},
+			ProjectedCost:         &ProjectedCostData{MonthlyCost: 99, Currency: "USD"},
+			PropertyDiffs:         diffs,
+		},
+	}
+
+	result := ComputeOverviewResult(rows, 14)
+
+	var tableBuf bytes.Buffer
+	err := RenderOverviewAsTable(&tableBuf, result, StackContext{StackName: "dev"})
+	require.NoError(t, err)
+	tableLines := strings.Split(tableBuf.String(), "\n")
+	header := tableLines[0]
+	deltaByte, driftByte := strings.Index(header, "DELTA"), strings.Index(header, "DRIFT%")
+	require.True(t, deltaByte >= 0 && driftByte > deltaByte, "table header: %q", header)
+	deltaStart := utf8.RuneCountInString(header[:deltaByte])
+	driftStart := utf8.RuneCountInString(header[:driftByte])
+	deltaCells := map[string]string{}
+	for _, line := range tableLines[overviewRowsStart:] {
+		runes := []rune(line)
+		if len(runes) < driftStart {
+			continue
+		}
+		for _, name := range []string{"upd-no-base", "rep-no-base", "upd-priced"} {
+			if strings.Contains(line, name) {
+				deltaCells[name] = strings.TrimSpace(string(runes[deltaStart:driftStart]))
+			}
+		}
+	}
+	assert.Equal(t, map[string]string{"upd-no-base": "-", "rep-no-base": "-", "upd-priced": "+$9.00"}, deltaCells)
+
+	var jsonBuf bytes.Buffer
+	err = RenderOverviewAsJSON(context.Background(), &jsonBuf, result, StackContext{StackName: "dev"}, nil)
+	require.NoError(t, err)
+
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(jsonBuf.Bytes(), &doc))
+	summary, ok := doc["summary"].(map[string]any)
+	require.True(t, ok)
+	assert.InDelta(t, 9.0, summary["projectedDelta"], 1e-9)
+	summaryDisplay, ok := summary["display"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "+$9.00", summaryDisplay["delta"])
+
+	resources, ok := doc["resources"].([]any)
+	require.True(t, ok)
+	require.Len(t, resources, 3)
+
+	for i, name := range []string{"upd-no-base", "rep-no-base"} {
+		res, resOK := resources[i].(map[string]any)
+		require.True(t, resOK)
+		_, hasDelta := res["delta"]
+		assert.False(t, hasDelta, "%s should omit delta when baseline and actual are both absent", name)
+		disp, dispOK := res["display"].(map[string]any)
+		require.True(t, dispOK)
+		assert.Equal(t, "-", disp["delta"], "%s display.delta should be '-'", name)
+	}
+
+	priced, ok := resources[2].(map[string]any)
+	require.True(t, ok)
+	assert.InDelta(t, 9.0, priced["delta"], 1e-9)
+
+	var ndjsonBuf bytes.Buffer
+	require.NoError(t, RenderOverviewAsNDJSON(&ndjsonBuf, result))
+	lines := strings.Split(strings.TrimSpace(ndjsonBuf.String()), "\n")
+	require.Len(t, lines, 3)
+	for i, name := range []string{"upd-no-base", "rep-no-base"} {
+		var line map[string]any
+		require.NoError(t, json.Unmarshal([]byte(lines[i]), &line))
+		_, hasDelta := line["delta"]
+		assert.False(t, hasDelta, "%s NDJSON line should omit delta when baseline and actual are both absent", name)
+	}
+	var pricedLine map[string]any
+	require.NoError(t, json.Unmarshal([]byte(lines[2]), &pricedLine))
+	assert.InDelta(t, 9.0, pricedLine["delta"], 1e-9)
 }

@@ -1,0 +1,34 @@
+ Resource      Type             Status        Actual        Projected     Delta         Drift%    Recs       Warn     
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ upd-no-base   aws:ec2/instan…  ~ updating    -             $99.00        -             -         -          -        
+ rep-no-base   aws:ec2/instan…  ↻ replacing   -             $99.00        -             -         -          -        
+ upd-priced    aws:ec2/instan…  ~ updating    -             $99.00        +$9.00        -         -          -        
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+                                                                                                                      
+Sort: Cost | Press 's' to cycle, '/' to filter, 'q' to quit                                                           
+[w] web dashboard · finfocus --web                                                                                    

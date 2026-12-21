@@ -248,8 +248,8 @@ func ForceExtrapolateActual(row OverviewRow, dayOfMonth int) float64 {
 // the delta represents the cost impact of the change. For updating/replacing
 // rows, this prefers projected(after) - projected(current) when baseline
 // projected data is available; otherwise it falls back to
-// projected(after) - extrapolated actual. A failed lookup on a side the delta
-// needs leaves no delta.
+// projected(after) - extrapolated actual when actual cost is present. A missing
+// or failed lookup on a side the delta needs leaves no delta.
 //
 // For active resources, CostDrift.Delta is used if available.
 //
@@ -296,7 +296,7 @@ func changeRowDelta(row OverviewRow, dayOfMonth int) (float64, bool) {
 		}
 		return projected - baseline, true
 	}
-	if row.ActualLookupFailed() {
+	if row.ActualCost == nil || row.ActualLookupFailed() {
 		return 0, false
 	}
 	actual := ForceExtrapolateActual(row, dayOfMonth)
