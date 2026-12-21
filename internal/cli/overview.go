@@ -344,13 +344,13 @@ func finalizeOverviewOutput(
 	}
 	if overviewUsesTerraform(params) && !result.IsStateOnly && !result.HasChanges {
 		return projectedUnchanged(ctx, cmd, audit, params.output, func() error {
-			empty := engine.ComputeOverviewResult(nil, time.Now().Day())
+			empty := engine.ComputeOverviewResult(nil, time.Now().UTC().Day())
 			return renderOverviewOutput(cmd, params.output, empty, stackCtx, result.Budget)
 		})
 	}
 
 	// Compute all display values once; renderers read the pre-computed result.
-	overviewResult := engine.ComputeOverviewResult(result.Rows, time.Now().Day())
+	overviewResult := engine.ComputeOverviewResult(result.Rows, time.Now().UTC().Day())
 
 	// Render output.
 	renderErr := renderOverviewOutput(cmd, params.output, overviewResult, stackCtx, result.Budget)
@@ -547,14 +547,15 @@ func stdinIsTerminal(r io.Reader) bool {
 }
 
 // resolveOverviewDateRange parses the from/to strings into a DateRange.
-// If from is empty, defaults to the 1st of the current month.
-// If to is empty, defaults to now. The now parameter controls the current
+// If from is empty, defaults to midnight UTC on the 1st of the current UTC month.
+// If to is empty, defaults to now in UTC. The now parameter controls the current
 // time used for defaults, enabling deterministic testing.
 func resolveOverviewDateRange(fromStr, toStr string, now time.Time) (engine.DateRange, error) {
+	nowUTC := now.UTC()
 	var from time.Time
 	if fromStr == "" {
-		// Default to 1st of current month
-		from = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+		// Default to 1st of current month in UTC so billed daily windows match across time zones.
+		from = time.Date(nowUTC.Year(), nowUTC.Month(), 1, 0, 0, 0, 0, time.UTC)
 	} else {
 		parsed, err := ParseTime(fromStr)
 		if err != nil {
@@ -565,7 +566,7 @@ func resolveOverviewDateRange(fromStr, toStr string, now time.Time) (engine.Date
 
 	var to time.Time
 	if toStr == "" {
-		to = now
+		to = nowUTC
 	} else {
 		parsed, err := ParseTime(toStr)
 		if err != nil {

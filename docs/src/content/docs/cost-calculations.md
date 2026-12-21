@@ -226,7 +226,7 @@ graph TD
 | An RFC3339 time | That exact instant |
 | No `--to` | The current time |
 | No `--from` in `cost actual` | The creation time of the oldest resource in the Pulumi state. With `--pulumi-json` or `--terraform-state`, `--from` is required |
-| No `--from` in `overview` | Midnight on the first of the month, in your local time zone |
+| No `--from` in `overview` | Midnight UTC on the first of the month |
 
 Plain dates always give whole UTC days. To include all of January, pass
 `--to 2026-02-01`.
@@ -262,10 +262,6 @@ cutoff has no calculated part.
 - **An EC2 instance's root disk is missing from its actual cost.** AWS bills the
   disk under its own volume id, which `aws-ce` doesn't look up. Projected cost
   for a deployed instance includes the disk, so the two differ by its price.
-- **A start time inside a day raises the rate.** Cost Explorer bills whole UTC
-  days, so a window that starts at 06:00 UTC gets that day's full cost but counts
-  only 18 of its hours. Pass plain dates to avoid this. The `overview` default is
-  affected when your time zone isn't UTC.
 
 ### Resource Matching
 

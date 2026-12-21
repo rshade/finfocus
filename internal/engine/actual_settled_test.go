@@ -399,3 +399,151 @@ func TestSettleActualCost_EstimatedPluginDayIsMarked(t *testing.T) {
 	assert.False(t, got.DailyCostEstimated[0])
 	assert.True(t, got.DailyCostEstimated[1])
 }
+
+const testIssueDailyCost = 0.2496
+
+func makeDailyObservations(start time.Time, days int) []DailyObservation {
+	obs := make([]DailyObservation, 0, days)
+	for i := range days {
+		obs = append(obs, DailyObservation{
+			Timestamp: start.AddDate(0, 0, i),
+			Cost:      testIssueDailyCost,
+			Currency:  "USD",
+			Billed:    true,
+		})
+	}
+	return obs
+}
+
+func TestSettleActualCost_MidDayStartWithWholeDayRows(t *testing.T) {
+	t.Parallel()
+
+	// Issue #2602 evidence: finfocus-demo dev demo-instance, --to 2026-12-17, aws-ce v0.1.6.
+	// 10 whole UTC days (Dec 7..16) at $0.2496/day = $2.496 total, $0.0104/hr, $7.592/month.
+	dayStart := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	const perDay = testIssueDailyCost
+	const total = perDay * 10
+	const wantHourly = 0.0104
+	const wantMonthly = 7.592
+	obs := makeDailyObservations(dayStart, 10)
+	created := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name string
+		from time.Time
+	}{
+		{name: "midnight UTC", from: dayStart},
+		{name: "06:00 UTC (US Central midnight)", from: dayStart.Add(6 * time.Hour)},
+		{name: "18:00 UTC", from: dayStart.Add(18 * time.Hour)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := settleActualCost(actualSettlement{
+				Total:         total,
+				Observations:  obs,
+				RequestedFrom: tt.from,
+				RequestedTo:   to,
+				CoveredFrom:   tt.from,
+				CoveredTo:     to,
+				CreatedAt:     created,
+			})
+			assert.InDelta(t, wantHourly, got.Hourly, 1e-6)
+			assert.InDelta(t, wantMonthly, got.Monthly, 1e-3)
+			assert.InDelta(t, total, got.TotalCost, 1e-9)
+		})
+	}
+}
+
+func TestSettleActualCost_MidDayStartPreservesPartialAndHourlyRates(t *testing.T) {
+	t.Parallel()
+
+	dayStart := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	midDay := dayStart.Add(6 * time.Hour)
+	const perDay = testIssueDailyCost
+	const hourlyRate = 0.0104
+	const wantMonthly = 7.592
+
+	t.Run("resource created inside first UTC day", func(t *testing.T) {
+		t.Parallel()
+		firstDayPartial := hourlyRate * 18 // only ran 18 hours on Dec 7
+		obs := append(
+			[]DailyObservation{{Timestamp: dayStart, Cost: firstDayPartial, Currency: "USD", Billed: true}},
+			makeDailyObservations(dayStart.AddDate(0, 0, 1), 9)...,
+		)
+		got := settleActualCost(actualSettlement{
+			Total:         firstDayPartial + 9*perDay,
+			Observations:  obs,
+			RequestedFrom: dayStart,
+			RequestedTo:   to,
+			CoveredFrom:   midDay,
+			CoveredTo:     to,
+			CreatedAt:     midDay,
+		})
+		assert.InDelta(t, hourlyRate, got.Hourly, 1e-6)
+		assert.InDelta(t, wantMonthly, got.Monthly, 1e-3)
+	})
+
+	t.Run("resource without createdAt but partial first day", func(t *testing.T) {
+		t.Parallel()
+		firstDayPartial := hourlyRate * 18
+		obs := append(
+			[]DailyObservation{{Timestamp: dayStart, Cost: firstDayPartial, Currency: "USD", Billed: true}},
+			makeDailyObservations(dayStart.AddDate(0, 0, 1), 9)...,
+		)
+		got := settleActualCost(actualSettlement{
+			Total:         firstDayPartial + 9*perDay,
+			Observations:  obs,
+			RequestedFrom: midDay,
+			RequestedTo:   to,
+			CoveredFrom:   midDay,
+			CoveredTo:     to,
+		})
+		assert.InDelta(t, hourlyRate, got.Hourly, 1e-6)
+		assert.InDelta(t, wantMonthly, got.Monthly, 1e-3)
+	})
+
+	t.Run("hourly plugin timestamps starting at mid-day", func(t *testing.T) {
+		t.Parallel()
+		// First day billed hourly starting at 06:00Z, even if total equals a full day.
+		obs := []DailyObservation{
+			{Timestamp: midDay, Cost: perDay, Currency: "USD", Billed: true},
+			{Timestamp: dayStart.AddDate(0, 0, 1), Cost: perDay, Currency: "USD", Billed: true},
+			{Timestamp: dayStart.AddDate(0, 0, 2), Cost: perDay, Currency: "USD", Billed: true},
+		}
+		threeDayEnd := dayStart.AddDate(0, 0, 3)
+		got := settleActualCost(actualSettlement{
+			Total:         3 * perDay,
+			Observations:  obs,
+			RequestedFrom: midDay,
+			RequestedTo:   threeDayEnd,
+			CoveredFrom:   midDay,
+			CoveredTo:     threeDayEnd,
+		})
+		wantHourly := (3 * perDay) / threeDayEnd.Sub(midDay).Hours()
+		assert.InDelta(t, wantHourly, got.Hourly, 1e-9)
+	})
+
+	t.Run("mid-day start past cutoff uses full-day rate for calculated tail", func(t *testing.T) {
+		t.Parallel()
+		cutoff := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+		tailTo := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+		obs := makeDailyObservations(dayStart, 8) // Dec 7..14
+		const billed = 8 * perDay
+		got := settleActualCost(actualSettlement{
+			Total:         billed,
+			Observations:  obs,
+			RequestedFrom: midDay,
+			RequestedTo:   tailTo,
+			CoveredFrom:   midDay,
+			CoveredTo:     cutoff,
+			Cutoff:        cutoff,
+		})
+		assert.InDelta(t, hourlyRate, got.Hourly, 1e-6)
+		assert.InDelta(t, wantMonthly, got.Monthly, 1e-3)
+		assert.InDelta(t, 2*perDay, got.CalculatedCost, 1e-6)
+	})
+}
