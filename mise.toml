@@ -43,7 +43,7 @@ actionlint = "1.7.12"
 
 # `make typos` checks code and docs for misspellings. Keep in sync with the
 # crate-ci/typos pin in .github/workflows/ci.yml.
-"aqua:crate-ci/typos" = "1.52.2"
+"aqua:crate-ci/typos" = "1.53.0"
 
 # `make docs-vale` lints docs prose. The vale job in
 # .github/workflows/docs-validate.yml reads this version.
