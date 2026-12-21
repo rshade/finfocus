@@ -349,6 +349,9 @@ func runSetup(cmd *cobra.Command, opts *SetupOptions, runner *SetupRunner) error
 		}
 	}
 
+	if !opts.SkipPlugins {
+		printPluginUpdates(cmd, startPluginUpdates(ctx, nil)())
+	}
 	// Compute aggregate status
 	computeAggregateStatus(result)
 
@@ -687,4 +690,15 @@ func setupRetryHint(pluginName string, err error) string {
 		return ""
 	}
 	return "\n  Try later: finfocus plugin install " + pluginName
+}
+
+func printPluginUpdates(cmd *cobra.Command, rows []registry.CatalogPlugin) {
+	for _, row := range rows {
+		marker := ""
+		if row.UpdateAvailable {
+			marker = " (update available)"
+		}
+		current := row.InstalledVersions[len(row.InstalledVersions)-1]
+		cmd.Printf("%s %s, latest %s%s\n", row.Name, current, row.LatestVersion, marker)
+	}
 }

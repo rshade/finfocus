@@ -27,11 +27,16 @@ type escWarnSink struct {
 
 func newESCWarnSink(cmd *cobra.Command) *escWarnSink {
 	return &escWarnSink{emit: func(text string) {
-		cmd.PrintErrln("Warning: " + text)
+		cmd.PrintErrln(text)
 	}}
 }
 
 func (s *escWarnSink) Warn(text string) {
+	s.writeLine("Warning: " + text)
+}
+
+// writeLine queues a fully formatted warning while the overview TUI owns stderr.
+func (s *escWarnSink) writeLine(text string) {
 	if s == nil {
 		return
 	}
@@ -153,7 +158,7 @@ func analyzerESCContext(ctx context.Context, cmd *cobra.Command) context.Context
 		Budget:   escOpenBudget,
 		Warn: func(text string) {
 			if cmd != nil {
-				cmd.PrintErrln("Warning: " + text)
+				cmd.PrintErrln(text)
 			}
 		},
 	}

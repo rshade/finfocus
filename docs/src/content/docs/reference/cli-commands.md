@@ -762,13 +762,31 @@ default listing.
 
 ```text
 $ finfocus plugin list --all
-Name        Version  Active  Providers
-----        -------  ------  ---------
-aws-public  0.2.0    yes     aws
-aws-public  0.1.9    no      -
-aws-public  0.1.5    no      -
-recorder    0.1.0    yes     test
+Name        Version  Active  Providers  Latest
+----        -------  ------  ---------  ------
+aws-public  0.2.0    yes     aws        v0.2.1 (update available)
+aws-public  0.1.9    no      -          v0.2.1 (update available)
+aws-public  0.1.5    no      -          v0.2.1 (update available)
+recorder    0.1.0    yes     test       -
 ```
+
+### Check for plugin updates
+
+The `Latest` column shows the newest stable release for your platform.
+The update marker compares that release with the newest installed version.
+JSON includes `latestVersion` and `updateAvailable`. An empty version or
+a dash means FinFocus couldn’t verify a release. Setup also reports
+versions after the plugin step.
+
+By default, FinFocus checks release metadata over HTTPS and caches
+versions for 24 hours. It doesn’t send stack, account, or usage data.
+Set `FINFOCUS_UPDATE_CHECK=false` or set `updates.check` to `false` in
+your configuration to turn off automatic checks.
+
+The `overview`, `cost projected`, `cost actual`, `cost estimate`, and
+`cost recommendations` commands print update advice on stderr.
+JSON and NDJSON output modes suppress these warnings.
+Run `finfocus plugin update aws-public` to update that plugin.
 
 ## plugin inspect
 

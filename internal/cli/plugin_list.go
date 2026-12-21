@@ -131,6 +131,8 @@ type enrichedPluginInfo struct {
 	registry.PluginInfo
 
 	// Metadata
+	LatestVersion      string
+	UpdateAvailable    bool
 	SpecVersion        string   `json:"specVersion"`
 	RuntimeVersion     string   `json:"runtimeVersion"`
 	SupportedProviders []string `json:"supportedProviders,omitempty"`
@@ -196,7 +198,16 @@ func runPluginListCmd(cmd *cobra.Command, verbose, listAll bool, output string) 
 		return nil
 	}
 
+	finish := startPluginUpdates(cmd.Context(), plugins)
 	enriched := enrichPlugins(cmd.Context(), plugins, active.paths, verbose)
+	for _, row := range finish() {
+		for i := range enriched {
+			if enriched[i].Name == row.Name {
+				enriched[i].LatestVersion = row.LatestVersion
+				enriched[i].UpdateAvailable = row.UpdateAvailable
+			}
+		}
+	}
 
 	// Name, then semver, then path. Completion order must not change the rows.
 	sort.Slice(enriched, func(i, j int) bool {
@@ -453,7 +464,7 @@ func pluginHeader(verbose, showActive, hasNotes bool) []string {
 	if hasNotes {
 		header = append(header, "Notes")
 	}
-	return header
+	return append(header, "Latest")
 }
 
 func pluginCells(plugin enrichedPluginInfo, verbose, showActive, hasNotes bool) []string {
@@ -470,7 +481,13 @@ func pluginCells(plugin enrichedPluginInfo, verbose, showActive, hasNotes bool) 
 	if hasNotes {
 		cells = append(cells, plugin.Notes)
 	}
-	return cells
+	latest := plugin.LatestVersion
+	if latest == "" {
+		latest = "-"
+	} else if plugin.UpdateAvailable {
+		latest += " (update available)"
+	}
+	return append(cells, latest)
 }
 
 func writePluginTable(w *tabwriter.Writer, plugins []enrichedPluginInfo, verbose, showActive bool) error {
@@ -514,6 +531,8 @@ func formatCapabilities(capabilities []string) string {
 // PluginJSONEntry is the JSON-serializable representation of a plugin for
 // the --output json format. It matches the plugin-list-json contract schema.
 type PluginJSONEntry struct {
+	LatestVersion      string   `json:"latestVersion"`
+	UpdateAvailable    bool     `json:"updateAvailable"`
 	Name               string   `json:"name"`
 	Version            string   `json:"version"`
 	Path               string   `json:"path"`
@@ -544,6 +563,8 @@ func renderPluginsJSON(w io.Writer, plugins []enrichedPluginInfo) error {
 			}
 		}
 		entries = append(entries, PluginJSONEntry{
+			LatestVersion:      p.LatestVersion,
+			UpdateAvailable:    p.UpdateAvailable,
 			Name:               p.Name,
 			Version:            p.Version,
 			Path:               p.Path,

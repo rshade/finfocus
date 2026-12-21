@@ -60,6 +60,7 @@ func KnownSettings() []Setting {
 	ten := 10.0
 	one := 1.0
 	return []Setting{
+		{Key: "updates.check", Kind: KindBool, Help: "Check for plugin updates once a day"},
 		{
 			Key:  "output.default_format",
 			Kind: KindEnum,

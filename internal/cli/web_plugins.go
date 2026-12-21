@@ -99,13 +99,18 @@ func pluginCatalog(ctx context.Context, custom *registry.CustomRegistryService) 
 		return nil, err
 	}
 	sources := appendCustomCatalog(ctx, custom, &entries)
-	merged := registry.MergeCatalog(entries, installed, func(entry registry.RegistryEntry) (string, error) {
-		release, _, releaseErr := resolveCatalogRelease(ctx, &entry, "")
-		if releaseErr != nil {
-			return "", releaseErr
+	var latest func(registry.RegistryEntry) (string, error)
+	if config.GetGlobalConfig().Updates.Check {
+		registries, _ := custom.List(ctx)
+		latest = func(entry registry.RegistryEntry) (string, error) {
+			path := releasePath(entry.Name, entry)
+			if sources[entry.Name] != "" {
+				path = releasePath(entry.Name, registries)
+			}
+			return latestPluginVersion(ctx, entry, path)
 		}
-		return registry.CanonicalVersion(release.TagName, entry.TagPrefix), nil
-	})
+	}
+	merged := registry.MergeCatalog(entries, installed, latest)
 	rows := make([]webui.PluginCatalogRow, 0, len(merged))
 	for _, row := range merged {
 		rows = append(rows, webui.PluginCatalogRow{

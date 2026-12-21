@@ -56,6 +56,8 @@ func TestNewWithProjectDir_EnvBeatsProject(t *testing.T) {
 		{"legacy plugin setting",
 			map[string]string{"FINFOCUS_COMPAT": "1", "PULUMICOST_PLUGIN_CUSTOM_BILLING_REGION": "legacy"},
 			`{"plugins": {"custom-billing": {"region": "file"}}}`, "plugins.custom-billing.region", "legacy"},
+		{"update check", map[string]string{"FINFOCUS_UPDATE_CHECK": "true"},
+			`{"updates": {"check": false}}`, "updates.check", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -73,6 +75,19 @@ func TestNewWithProjectDir_EnvBeatsProject(t *testing.T) {
 
 // TestNewWithProjectDir_EnvBeatsProjectSections covers the overrides that
 // Config.Get cannot address: the cost and analyzer sections.
+func TestNewWithProjectDir_ProjectUpdatesCheck(t *testing.T) {
+	t.Setenv("FINFOCUS_UPDATE_CHECK", "")
+	cfg := loadWithProject(t,
+		`{"updates": {"check": true}}`,
+		`{"updates": {"check": false}}`,
+	)
+
+	assert.False(t, cfg.Updates.Check)
+	got, err := cfg.Get("updates.check")
+	require.NoError(t, err)
+	assert.Equal(t, false, got)
+}
+
 func TestNewWithProjectDir_EnvBeatsProjectSections(t *testing.T) {
 	const project = `{
   "logging": {"format": "json"},

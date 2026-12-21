@@ -96,3 +96,13 @@ func TestUnsupportedOutputCoversEveryCommand(t *testing.T) {
 	}
 	walk(root)
 }
+
+func TestOverviewRejectsEmptyOutput(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+
+	result := axtest.Run(context.Background(), t, cli.NewRootCmd("test-version"),
+		[]string{"overview", "--output", ""})
+	assert.Equal(t, ax.ExitValidation, result.ExitCode)
+	assert.Contains(t, string(result.Stderr), "unsupported output format")
+}

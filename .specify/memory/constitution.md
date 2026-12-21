@@ -1,4 +1,12 @@
 <!--
+Sync Impact Report - Constitution v1.9.0
+Expanded permitted stores for #2619. Caching release versions limits
+outbound requests without making commands depend on prior state.
+Existing persistence checks in the plan template still apply.
+CONTEXT.md documents the cache and opt-out.
+-->
+
+<!--
 Sync Impact Report - Constitution v1.8.1 (Pulumi Cloud Import Cache)
 ==================================================================
 
@@ -461,6 +469,7 @@ correct results without any prior local state. However, finfocus uses
 
 | Store | Path | Purpose | Delete-Safe? |
 |-------|------|---------|-------------|
+| Plugin release cache | `~/.finfocus/cache/updates/` | Release versions and check times only | Yes — checked again on demand |
 | Cost cache | `~/.finfocus/cache/cache.db` | Avoids redundant plugin queries | Yes — rebuilds on next run |
 | Resource history | `~/.finfocus/history/history.db` | Tracks resource identity across billing periods | Yes — accuracy degrades for past periods |
 | Pulumi Cloud import cache | `history.db`: `pulumi_cloud_updates`, `pulumi_cloud_snapshots` | Update metadata and extracted identity only; never raw exports or resource properties | Yes — enabled import rebuilds it |
@@ -541,4 +550,4 @@ When using the Pulumi SDK (`github.com/pulumi/pulumi/sdk/v3`):
 - Earlier versions may have different package structures or missing types
 - This ensures compatibility with the current Pulumi Analyzer protocol
 
-**Version**: 1.8.1 | **Ratified**: 2025-11-06 | **Last Amended**: 2026-10-27
+**Version**: 1.9.0 | **Ratified**: 2025-11-06 | **Last Amended**: 2026-12-20

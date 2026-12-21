@@ -58,5 +58,14 @@ Accuracy and data ownership are distributed as follows:
     *   Static text/table output.
     *   Interactive terminal UI (TUI) for data exploration.
 
+### Plugin update checks
+
+By default, FinFocus can read release metadata over HTTPS for installed
+catalog plugins and consult configured custom registry indexes. These
+requests send no stack, account or usage data. Set
+`FINFOCUS_UPDATE_CHECK=false` or `updates.check: false` to disable checks.
+The disposable files in `~/.finfocus/cache/updates/` store check times
+and release versions for 24 hours. Deleting them forces a fresh check.
+
 ## Verification
 Any proposed feature that introduces provider-specific API clients, persistent databases, or direct infrastructure modification should be rejected as a violation of this project's core boundaries. The Pulumi Cloud cost metadata exception above covers only what it names.

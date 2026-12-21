@@ -469,7 +469,9 @@ export function mount(container, { api }) {
         startPlan(plugin, 'install', plugin.latestVersion || '', button)
       )));
     }
-    if (inCatalog && plugin.updateAvailable && installed.length > 0) {
+    // An empty latest version is an unknown advisory result. The explicit
+    // plan still resolves the release, including when checks are off.
+    if (inCatalog && installed.length > 0 && (plugin.updateAvailable || !plugin.latestVersion)) {
       actions.push(actionButton(`plugin-update-${plugin.name}`, 'Update', (button) => (
         startPlan(plugin, 'update', plugin.latestVersion || '', button)
       )));

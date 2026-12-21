@@ -69,6 +69,17 @@ func TestPluginManageSkillDocumentsLiveFlags(t *testing.T) {
 	assert.Contains(t, docs, "FINFOCUS_STRICT_COMPATIBILITY")
 }
 
+func TestPluginManageSkillDocumentsUpdateFields(t *testing.T) {
+	t.Parallel()
+
+	docs := readPluginManageSkill(t, "SKILL.md")
+	keys := jsonKeys(t, PluginJSONEntry{LatestVersion: "v1.2.3", UpdateAvailable: true})
+	for _, key := range []string{"latestVersion", "updateAvailable"} {
+		assert.Contains(t, keys, key)
+		assert.Contains(t, docs, key)
+	}
+}
+
 func TestPluginManageSkillListsEmbeddedRegistry(t *testing.T) {
 	t.Parallel()
 
