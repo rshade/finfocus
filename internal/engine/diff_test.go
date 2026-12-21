@@ -733,3 +733,44 @@ func TestGetProjectedCostDiffSendsEachSidesAttributes(t *testing.T) {
 		assert.Equal(t, []string{"old"}, sizesSeen(plugin))
 	})
 }
+
+func TestProjectedDiffUnavailableBaseline(t *testing.T) {
+	t.Parallel()
+	for _, op := range []string{DiffOperationUpdate, "replace"} {
+		t.Run(op, func(t *testing.T) {
+			t.Parallel()
+			plugin := newSKUPricePlugin(map[string]float64{"m5.large": 110}, nil)
+			resource := diffResource("server", op, "m5.large", "")
+			resource.BaselineUnavailable = true
+			diff, err := diffEngine(plugin).GetProjectedCostDiff(t.Context(), []ResourceDescriptor{resource})
+			require.NoError(t, err)
+			require.Len(t, diff.Entries, 1)
+			assert.Equal(t, 1, diff.Summary.Updates)
+			assert.InDelta(t, 110, diff.Summary.TotalAfter, 1e-9)
+			assert.Equal(t, 1, plugin.calls)
+			for _, format := range []OutputFormat{OutputJSON, OutputNDJSON, OutputTable} {
+				var out bytes.Buffer
+				require.NoError(t, RenderProjectedDiff(&out, format, diff, false))
+				if format == OutputTable {
+					assert.Contains(t, out.String(), "unknown")
+					assert.NotContains(t, out.String(), "+110.00")
+					continue
+				}
+				var doc map[string]any
+				require.NoError(t, json.Unmarshal(out.Bytes(), &doc))
+				if format == OutputJSON {
+					plan := doc["finfocus"].(map[string]any)
+					summary := plan["diff"].(map[string]any)
+					assert.Contains(t, summary, "totalDelta")
+					assert.Nil(t, summary["totalDelta"])
+					assert.Nil(t, summary["totalBefore"])
+					doc = plan["resources"].([]any)[0].(map[string]any)
+					assert.Nil(t, doc["beforeMonthly"])
+				}
+				assert.Contains(t, doc, "deltaMonthly")
+				assert.Nil(t, doc["deltaMonthly"])
+				assert.NotNil(t, doc["beforeError"])
+			}
+		})
+	}
+}

@@ -119,7 +119,7 @@ func enrichProjection(
 	wg.Go(func() {
 		projectedErr = enrichProjectedCost(ctx, row, eng, projected)
 	})
-	if row.Status == StatusUpdating || row.Status == StatusReplacing {
+	if !row.BaselineUnavailable && (row.Status == StatusUpdating || row.Status == StatusReplacing) {
 		wg.Go(func() {
 			enrichBaselineProjectedCost(ctx, row, eng, current)
 		})

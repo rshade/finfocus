@@ -3,6 +3,8 @@
 
 package engine
 
+import "encoding/json"
+
 // Pulumi plan operations that cost diff knows how to price.
 const (
 	// DiffOperationCreate is a new resource, including an empty operation.
@@ -17,14 +19,15 @@ const (
 
 // DiffEntry is the before/after projected cost of one resource.
 type DiffEntry struct {
-	Operation    string           `json:"operation"`
-	ResourceType string           `json:"resourceType"`
-	ResourceID   string           `json:"resourceId"`
-	Before       *CostResult      `json:"before,omitempty"`
-	After        *CostResult      `json:"after,omitempty"`
-	DeltaMonthly float64          `json:"deltaMonthly"`
-	Currency     string           `json:"currency,omitempty"`
-	PricingSpec  *PricingSpecView `json:"pricing_spec,omitempty"`
+	BaselineUnavailable bool             `json:"-"`
+	Operation           string           `json:"operation"`
+	ResourceType        string           `json:"resourceType"`
+	ResourceID          string           `json:"resourceId"`
+	Before              *CostResult      `json:"before,omitempty"`
+	After               *CostResult      `json:"after,omitempty"`
+	DeltaMonthly        float64          `json:"deltaMonthly"`
+	Currency            string           `json:"currency,omitempty"`
+	PricingSpec         *PricingSpecView `json:"pricing_spec,omitempty"`
 	// stackAfter is After repriced against the full inventory, set only when a
 	// plan resource's references resolve differently there. After stays
 	// plan-scoped for the plan totals and budgets.
@@ -46,6 +49,7 @@ func (e *DiffEntry) beforeError() *StructuredError {
 
 // DiffSummary is the plan-level before, after, and delta totals.
 type DiffSummary struct {
+	BaselineUnavailable bool `json:"-"`
 	// StackTotal includes the plan and unchanged state inventory, each resource once.
 	StackTotal float64 `json:"-"`
 	// StackCurrency is the common currency of plan and state entries, or empty
@@ -200,4 +204,33 @@ func monthlyOf(cost *CostResult) float64 {
 		return 0
 	}
 	return cost.Monthly
+}
+
+// MarshalJSON preserves the native schema and writes null for an unknown change.
+func (e *DiffEntry) MarshalJSON() ([]byte, error) {
+	type entry DiffEntry
+	if !e.BaselineUnavailable {
+		return json.Marshal(entry(*e))
+	}
+	return json.Marshal(struct {
+		entry
+
+		Delta       *float64         `json:"deltaMonthly"`
+		Before      *CostResult      `json:"before"`
+		BeforeError *StructuredError `json:"beforeError"`
+	}{entry: entry(*e), BeforeError: e.beforeError()})
+}
+
+// MarshalJSON withholds totals that require an unavailable baseline.
+func (s DiffSummary) MarshalJSON() ([]byte, error) {
+	type summary DiffSummary
+	if !s.BaselineUnavailable {
+		return json.Marshal(summary(s))
+	}
+	return json.Marshal(struct {
+		summary
+
+		Before *float64 `json:"totalBefore"`
+		Delta  *float64 `json:"totalDelta"`
+	}{summary: summary(s)})
 }

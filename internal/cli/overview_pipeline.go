@@ -125,6 +125,7 @@ type OverviewPipelineLoader func(ctx context.Context, p *OverviewPipeline) (*Ove
 // behavior (nil seams) is the production wiring; the function seams exist so
 // tests can drive the pipeline deterministically.
 type overviewPipelineConfig struct {
+	parser    *costProjectedParams
 	cmd       *cobra.Command
 	params    overviewParams
 	dateRange engine.DateRange
@@ -317,6 +318,14 @@ func (p *OverviewPipeline) Run(ctx context.Context) error {
 	defer cancelRun()
 	opened := p.startPluginOpen(ctx, cancelRun)
 
+	if target := p.cfg.parser; target != nil {
+		p.emitPhase(OverviewPhaseLoadStackState, "Loading parser input...")
+		return p.finishLoaded(
+			ctx,
+			opened,
+			&OverviewPipelineData{StackName: filepath.Base(target.inputPath), ProjectDir: target.inputPath},
+		)
+	}
 	pw, passphraseErr := p.resolvePassphrase(runCtx)
 	if passphraseErr != nil {
 		return p.finishEarly(opened, passphraseErr, OverviewPhaseLoadStackState)
@@ -345,6 +354,16 @@ func (p *OverviewPipeline) finishLoaded(
 		pluginCleanup()
 		p.emitError(&PhaseError{Phase: OverviewPhaseStartPlugins, Err: pluginErr})
 		return pluginErr
+	}
+
+	if target := p.cfg.parser; target != nil {
+		rows, err := p.loadParserRows(ctx, *target, clients)
+		if err != nil {
+			pluginCleanup()
+			p.emitError(&PhaseError{Phase: OverviewPhaseLoadStackState, Err: err})
+			return err
+		}
+		data.Rows = rows
 	}
 
 	// Capture the stack identity early so RunPreview works while enrichment

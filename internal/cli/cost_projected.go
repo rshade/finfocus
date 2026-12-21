@@ -44,10 +44,15 @@ func displayErrorSummary(
 
 // costProjectedParams holds the parameters for the projected cost command execution.
 type costProjectedParams struct {
+	openPlugins         projectedPluginOpener
 	pulumiJSONPath      string
 	terraformPlan       string
 	pulumiState         string
 	terraformState      string
+	inputPath           string
+	detectedFile        string
+	inputFormat         string
+	parseOptions        []string
 	specDir             string
 	adapter             string
 	output              string
@@ -82,7 +87,13 @@ type costProjectedParams struct {
 //
 // The returned command is ready to be added to the application's command tree.
 func NewCostProjectedCmd() *cobra.Command {
-	var params costProjectedParams
+	return newCostProjectedCmd(openPlugins)
+}
+
+type projectedPluginOpener func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error)
+
+func newCostProjectedCmd(open projectedPluginOpener) *cobra.Command {
+	params := costProjectedParams{openPlugins: open}
 
 	cmd := &cobra.Command{
 		Use:   "projected",
@@ -97,7 +108,13 @@ In a Terraform directory, runs OpenTofu plan and show without init.
 Use --terraform-plan to read saved show -json output without planning, or
 --terraform-state to price an existing state file. Inputs are mutually exclusive.
 --include-workspace includes the workspace in Terraform history for this run;
-otherwise cost.terraform.include_workspace applies. Pulumi ignores this setting.`,
+otherwise cost.terraform.include_workspace applies. Pulumi ignores this setting.
+
+For other projects, finfocus detects CloudFormation, Bicep, Helm and Kustomize
+inputs and uses an installed parser plugin. Use --input to select a file or
+directory and --input-format to specify a plugin format. When an update or
+replacement lacks previous properties, the previous price and change are
+unknown (null in JSON).`,
 		Example: costProjectedExample,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return executeCostProjected(cmd, params)
@@ -115,6 +132,12 @@ otherwise cost.terraform.include_workspace applies. Pulumi ignores this setting.
 		"Path to tofu show -json output; does not run tofu")
 	cmd.Flags().StringVar(&params.terraformState, "terraform-state", "",
 		"Path to a Terraform state file (terraform.tfstate); mutually exclusive with --pulumi-json")
+	cmd.Flags().StringVar(&params.inputPath, "input", "",
+		"Path to a file or directory to parse via a CostParseService parser plugin (use --input-format if detection fails)")
+	cmd.Flags().StringVar(&params.inputFormat, "input-format", "",
+		"Format identifier advertised by a CostParseService parser plugin (e.g., cfn, bicep, helm, kustomize)")
+	cmd.Flags().StringArrayVar(&params.parseOptions, "parse-option", []string{},
+		"Format-specific parser option as key=value (dot-separated keys nest, e.g., parameters.AWS::Region=us-east-1)")
 	cmd.Flags().
 		StringVar(&params.specDir, "spec-dir", "", "Directory containing pricing spec files")
 	cmd.Flags().StringVar(&params.adapter, "adapter", "", "Use only the specified adapter plugin")
@@ -175,9 +198,9 @@ func validateCostProjectedParams(params costProjectedParams) error {
 	}
 
 	// A Pulumi preview and state file combine, as they do for overview.
-	pulumiOnly := params.terraformPlan == "" && params.terraformState == ""
+	pulumiOnly := params.terraformPlan == "" && params.terraformState == "" && params.inputPath == ""
 	if err := validateInputPaths(
-		params.terraformPlan, params.pulumiJSONPath, params.pulumiState, params.terraformState,
+		params.terraformPlan, params.pulumiJSONPath, params.pulumiState, params.terraformState, params.inputPath,
 	); err != nil && !pulumiOnly {
 		return err
 	}
@@ -350,7 +373,8 @@ func projectedLoadError(
 ) error {
 	audit.logFailure(ctx, err)
 	userInput := errors.Is(err, ErrNoProjectMarker) ||
-		params.terraformState != "" || params.pulumiJSONPath != "" || params.terraformPlan != "" || params.pulumiState != ""
+		params.terraformState != "" || params.pulumiJSONPath != "" || params.terraformPlan != "" ||
+		params.pulumiState != "" || params.inputPath != ""
 	if userInput {
 		return toValidationError(ctx, err)
 	}
@@ -374,10 +398,11 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 
 	audit := newCostProjectedAudit(ctx, params)
 
-	resources, unchanged, snapshot, err := loadProjectedInventory(ctx, cmd, params, audit)
+	resources, unchanged, snapshot, clients, cleanup, err := loadProjectedWithPlugins(ctx, cmd, params, audit)
 	if err != nil {
-		return projectedLoadError(ctx, params, audit, err)
+		return err
 	}
+	defer cleanup()
 	if unchanged {
 		return projectedUnchanged(ctx, cmd, audit, params.output, func() error {
 			return renderProjectedDiff(cmd, params.output, unchangedProjectedDiff(), false)
@@ -393,13 +418,11 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 
 	cfg, specDir := projectedPricingConfig(params.specDir)
 
-	clients, cleanup, err := openPlugins(ctx, params.adapter, audit)
+	clients, cleanup, err = ensurePlugins(ctx, cmd, params, audit, clients)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
-
-	warnNoTypeResolvingPlugin(cmd, params.terraformState, clients)
 
 	eng, cacheStore, cacheCleanup := newEngineWithCache(
 		ctx,
@@ -454,6 +477,9 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 func newCostProjectedAudit(ctx context.Context, params costProjectedParams) *auditContext {
 	auditParams := map[string]string{auditKeyOutput: params.output}
 	switch {
+	case params.inputPath != "":
+		auditParams["input"] = params.inputPath
+		auditParams["input_format"] = params.inputFormat
 	case params.terraformState != "":
 		auditParams["terraform_state"] = params.terraformState
 	case params.pulumiJSONPath != "":

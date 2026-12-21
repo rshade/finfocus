@@ -1,0 +1,249 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: CloudFormation equivalent of finfocus-demo (21 AWS resources)
+
+Parameters:
+  AmiId:
+    Type: String
+    Default: ami-03d34309a549afaf1
+  ArmAmiId:
+    Type: String
+    Default: ami-0a15e136c1aadffe3
+  Environment:
+    Type: String
+    Default: dev
+  InstanceType:
+    Type: String
+    Default: t3.micro
+
+Resources:
+  DemoVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub finfocus-demo-vpc-${Environment}
+
+  DemoSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref DemoVpc
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Sub ${AWS::Region}a
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-subnet
+
+  DemoSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref DemoVpc
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: !Sub ${AWS::Region}b
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-subnet-b
+
+  DemoSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Demo HTTP security group
+      VpcId: !Ref DemoVpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress:
+        - IpProtocol: '-1'
+          FromPort: 0
+          ToPort: 0
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-sg
+
+  DemoVolume:
+    Type: AWS::EC2::Volume
+    Properties:
+      AvailabilityZone: !Sub ${AWS::Region}a
+      Size: 20
+      VolumeType: gp3
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-volume
+
+  DemoInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: !Ref InstanceType
+      ImageId: !Ref AmiId
+      SubnetId: !Ref DemoSubnetA
+      SecurityGroupIds:
+        - !Ref DemoSecurityGroup
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-instance
+
+  LegacyVolume:
+    Type: AWS::EC2::Volume
+    Properties:
+      AvailabilityZone: !Sub ${AWS::Region}a
+      Size: 8
+      VolumeType: gp2
+      Tags:
+        - Key: Name
+          Value: finfocus-legacy-volume
+
+  LegacyInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t2.micro
+      ImageId: !Ref AmiId
+      SubnetId: !Ref DemoSubnetA
+      SecurityGroupIds:
+        - !Ref DemoSecurityGroup
+      Tags:
+        - Key: Name
+          Value: finfocus-legacy-instance
+
+  DemoDbSubnets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Demo DB subnet group
+      SubnetIds:
+        - !Ref DemoSubnetA
+        - !Ref DemoSubnetB
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-db-subnets
+
+  DemoDb:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: postgres
+      EngineVersion: '17'
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: 20
+      StorageType: gp3
+      DBName: demo
+      MasterUsername: demo
+      ManageMasterUserPassword: true
+      DBSubnetGroupName: !Ref DemoDbSubnets
+      VPCSecurityGroups:
+        - !Ref DemoSecurityGroup
+      PubliclyAccessible: false
+      BackupRetentionPeriod: 0
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-db
+
+  DemoAlb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internal
+      Type: application
+      SecurityGroups:
+        - !Ref DemoSecurityGroup
+      Subnets:
+        - !Ref DemoSubnetA
+        - !Ref DemoSubnetB
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-alb
+
+  DemoEip:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-ip
+
+  SharedNameInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t4g.nano
+      ImageId: !Ref ArmAmiId
+      SubnetId: !Ref DemoSubnetA
+      SecurityGroupIds:
+        - !Ref DemoSecurityGroup
+      Tags:
+        - Key: Name
+          Value: finfocus-shared-name-instance
+
+  SharedNameVolume:
+    Type: AWS::EC2::Volume
+    Properties:
+      AvailabilityZone: !Sub ${AWS::Region}a
+      Size: 1
+      VolumeType: gp3
+      Tags:
+        - Key: Name
+          Value: finfocus-shared-name-volume
+
+  StoppedInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t4g.nano
+      ImageId: !Ref ArmAmiId
+      SubnetId: !Ref DemoSubnetA
+      SecurityGroupIds:
+        - !Ref DemoSecurityGroup
+      Tags:
+        - Key: Name
+          Value: finfocus-stopped-instance
+
+  WestVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.1.0.0/16
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-west-vpc
+
+  WestSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref WestVpc
+      CidrBlock: 10.1.1.0/24
+      AvailabilityZone: !Sub ${AWS::Region}a
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-west-subnet
+
+  WestInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t4g.nano
+      ImageId: !Ref ArmAmiId
+      SubnetId: !Ref WestSubnet
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-west-instance
+
+  DemoBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      Tags:
+        - Key: Name
+          Value: finfocus-demo-bucket
+
+  ExtraNestedStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: https://s3.amazonaws.com/example/nested.yaml
+
+  DemoQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: finfocus-demo-queue
+
+Outputs:
+  InstanceId:
+    Value: !Ref DemoInstance
+  VpcId:
+    Value: !Ref DemoVpc
+  BucketName:
+    Value: !Ref DemoBucket

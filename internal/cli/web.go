@@ -271,7 +271,7 @@ func checkWebProjectSource(ctx context.Context, params overviewParams) (string, 
 	if err != nil {
 		return "", toValidationError(ctx, fmt.Errorf("find Pulumi or Terraform project: %w", err))
 	}
-	if source.Kind == ProjectKindTerraform {
+	if source.Kind == ProjectKindTerraform || source.Kind == ProjectKindParse {
 		return "", nil
 	}
 	_, stack, err := detectPulumiProject(ctx, params.stack)

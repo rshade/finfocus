@@ -503,7 +503,7 @@ var capabilityUses = map[pbc.PluginCapability]capabilityUse{
 	pbc.PluginCapability_PLUGIN_CAPABILITY_CONTRACT_COMMITMENTS:    {name: CapabilityContractCommitments},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_INVOICE_DATA:            {skipped: "#2571"},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_SCORING:  {name: CapabilityRecommendationScoring},
-	pbc.PluginCapability_PLUGIN_CAPABILITY_COST_PARSE:              {skipped: "#2572"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_COST_PARSE:              {name: CapabilityCostParse},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_HISTORICAL_CARBON:       {name: CapabilityHistoricalCarbon},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_LIFECYCLE_SOURCE:        {skipped: "#2566"},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS:    {skipped: "#2393"},

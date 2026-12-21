@@ -55,6 +55,8 @@ type ResourceDescriptor struct {
 	// operation (older tools) and cost diff treats it as create. Terraform state
 	// sets "same", because it describes existing infrastructure.
 	Operation string `json:"operation,omitempty"`
+	// BaselineUnavailable marks a change whose source cannot supply the previous descriptor.
+	BaselineUnavailable bool `json:"-"`
 	// OldProperties is the previous property map for update, replace, and
 	// delete: the step's outputs merged under its old inputs, the same way
 	// Properties merges outputs under the new inputs. Nil when the plan step has
