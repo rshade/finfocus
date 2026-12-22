@@ -81,15 +81,20 @@ func (e *Engine) estimateSelectedFallback(
 	if baseline.Currency != modified.Currency {
 		return nil, errCurrencyMismatch
 	}
+	err = e.enrichEstimateSources(ctx, *request.Resource, modifiedResource.Properties, baseline, modified)
+	if err != nil {
+		return nil, err
+	}
 	change := modified.Monthly - baseline.Monthly
 	return &EstimateResult{
-		Resource:       request.Resource,
-		Baseline:       baseline,
-		Modified:       modified,
-		TotalChange:    change,
-		Deltas:         buildCostDeltas(request.PropertyOverrides, request.Resource.Properties, change),
-		UsedFallback:   true,
-		FallbackReason: unimplementedFallbackReason,
+		Resource:          request.Resource,
+		Baseline:          baseline,
+		Modified:          modified,
+		TotalChange:       change,
+		Deltas:            buildCostDeltas(request.PropertyOverrides, request.Resource.Properties, change),
+		UsedFallback:      true,
+		FallbackReason:    unimplementedFallbackReason,
+		SupportTransition: compareSupportTransition(baseline, modified, request, change),
 	}, nil
 }
 

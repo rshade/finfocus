@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"os"
 	"strings"
 
@@ -23,6 +24,9 @@ var yearsBody []byte
 //go:embed unpriced.json
 var unpricedBody []byte
 
+//go:embed estimates.json
+var estimatesBody []byte
+
 type source struct{ *pluginsdk.BasePlugin }
 
 func (s *source) Supports(context.Context, *pbc.SupportsRequest) (*pbc.SupportsResponse, error) {
@@ -35,6 +39,28 @@ func (s *source) GetProjectedCost(
 ) (*pbc.GetProjectedCostResponse, error) {
 	var result pbc.GetProjectedCostResponse
 	if err := protojson.Unmarshal(responseFor(req.GetResource().GetId()), &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// EstimateCost prices a database by its engine version. A version the fixture
+// does not list has a price and no support calendar.
+func (s *source) EstimateCost(
+	_ context.Context,
+	req *pbc.EstimateCostRequest,
+) (*pbc.EstimateCostResponse, error) {
+	var byVersion map[string]json.RawMessage
+	if err := json.Unmarshal(estimatesBody, &byVersion); err != nil {
+		return nil, err
+	}
+	version := req.GetAttributes().GetFields()["engineVersion"].GetStringValue()
+	body, ok := byVersion[version]
+	if !ok {
+		return &pbc.EstimateCostResponse{Currency: "USD", CostMonthly: 100}, nil
+	}
+	var result pbc.EstimateCostResponse
+	if err := protojson.Unmarshal(body, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
@@ -61,7 +87,10 @@ func main() {
 			PluginInfo: pluginsdk.NewPluginInfo(
 				"lifecycle",
 				"v0.1.0",
-				pluginsdk.WithCapabilities(pbc.PluginCapability_PLUGIN_CAPABILITY_PROJECTED_COSTS),
+				pluginsdk.WithCapabilities(
+					pbc.PluginCapability_PLUGIN_CAPABILITY_PROJECTED_COSTS,
+					pbc.PluginCapability_PLUGIN_CAPABILITY_ESTIMATE_COST,
+				),
 			),
 			Logger: &logger,
 		},

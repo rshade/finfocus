@@ -2,6 +2,7 @@ package support
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 	"time"
 
@@ -489,4 +490,325 @@ func TestLifecycleDisplayYearLabelRequiresTheSameClockTime(t *testing.T) {
 	got := shifted.Display(time.Date(2027, 6, 1, 0, 0, 0, 0, time.UTC), "USD")
 	assert.Equal(t, "extended period 1 → extended period 2, 2028-03-01 (+146.00 USD/month)", got)
 	assert.NotContains(t, got, "year")
+}
+
+func TestCompareAndTransitionDisplay(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	later := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	muchLater := time.Date(2029, 3, 1, 0, 0, 0, 0, time.UTC)
+	saving := -30.0
+	increase := 30.0
+	zero := 0.0
+	tiny := -0.001
+
+	extendedNow := FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+	})
+	standardNow := FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+	})
+	standardThenExtended := FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+		Phases: []*pbc.SupportPhaseWindow{
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(later)},
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, Start: timestamppb.New(later)},
+		},
+	})
+	standardThenExtendedLater := FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+		Phases: []*pbc.SupportPhaseWindow{
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(muchLater)},
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, Start: timestamppb.New(muchLater)},
+		},
+	})
+	standardThenEOL := FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+		Phases: []*pbc.SupportPhaseWindow{
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(later)},
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE, Start: timestamppb.New(later)},
+		},
+	})
+	extendedThenEOF := FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+		Phases: []*pbc.SupportPhaseWindow{
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, End: timestamppb.New(later)},
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE, Start: timestamppb.New(later)},
+		},
+	})
+
+	standardPrice, extendedPrice := 100.0, 140.0
+	pricedExtended := FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+		Phases: []*pbc.SupportPhaseWindow{
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(later), MonthlyCost: &standardPrice},
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(later),
+				MonthlyCost: &extendedPrice,
+			},
+		},
+	})
+
+	standardThenGap := FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+		Phases: []*pbc.SupportPhaseWindow{
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(later.AddDate(0, -2, 0))},
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, Start: timestamppb.New(muchLater)},
+		},
+	})
+	barelyMore := 100.001
+	tinyIncrease := FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+		Phases: []*pbc.SupportPhaseWindow{
+			{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(later), MonthlyCost: &standardPrice},
+			{
+				Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+				Start:       timestamppb.New(later),
+				MonthlyCost: &barelyMore,
+			},
+		},
+	})
+	firstPrice, secondPrice := 100.0, 140.0
+	twoExtendedPeriods := func(second, end time.Time) *Lifecycle {
+		return FromProto(&pbc.SupportLifecycle{
+			CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+			Phases: []*pbc.SupportPhaseWindow{
+				{
+					Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+					End:         timestamppb.New(second),
+					MonthlyCost: &firstPrice,
+				},
+				{
+					Phase:       pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+					Start:       timestamppb.New(second),
+					End:         timestamppb.New(end),
+					MonthlyCost: &secondPrice,
+				},
+				{Phase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE, Start: timestamppb.New(end)},
+			},
+		})
+	}
+
+	ended := at.AddDate(0, -1, 0)
+	pastStandard := func(eol time.Time) *Lifecycle {
+		return FromProto(&pbc.SupportLifecycle{
+			CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+			Phases: []*pbc.SupportPhaseWindow{
+				{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, End: timestamppb.New(ended)},
+				{
+					Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+					Start: timestamppb.New(ended),
+					End:   timestamppb.New(eol),
+				},
+				{Phase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE, Start: timestamppb.New(eol)},
+			},
+		})
+	}
+
+	var nilTransition *Transition
+	assert.Empty(t, nilTransition.Display())
+
+	cases := []struct {
+		name         string
+		before       *Lifecycle
+		after        *Lifecycle
+		currency     string
+		monthlyDelta *float64
+		wantNil      bool
+		wantDisplay  string
+		wantChanged  bool
+	}{
+		{name: "both nil", wantNil: true},
+		{name: "before nil", after: standardNow, wantNil: true},
+		{name: "after nil", before: extendedNow, wantNil: true},
+		{
+			name:         "unchanged",
+			before:       standardNow,
+			after:        standardNow,
+			currency:     "USD",
+			monthlyDelta: &zero,
+			wantNil:      true,
+		},
+		{
+			name:        "same date with another destination",
+			before:      standardThenExtended,
+			after:       standardThenEOL,
+			currency:    "USD",
+			wantDisplay: "Support: standard (next change 2027-03-01: extended → end of life)",
+		},
+		{
+			name:         "extended to standard saving USD",
+			before:       extendedNow,
+			after:        standardNow,
+			currency:     "USD",
+			monthlyDelta: &saving,
+			wantChanged:  true,
+			wantDisplay:  "Support: extended → standard, saves $30.00/month",
+		},
+		{
+			name:         "extended to standard saving EUR",
+			before:       extendedNow,
+			after:        standardNow,
+			currency:     "EUR",
+			monthlyDelta: &saving,
+			wantChanged:  true,
+			wantDisplay:  "Support: extended → standard, saves 30.00 EUR/month",
+		},
+		{
+			name:         "extended with next date to standard with next date",
+			before:       extendedThenEOF,
+			after:        standardThenExtendedLater,
+			currency:     "USD",
+			monthlyDelta: &saving,
+			wantChanged:  true,
+			wantDisplay:  "Support: extended → standard, saves $30.00/month (next change 2029-03-01)",
+		},
+		{
+			name:         "standard to extended adds USD",
+			before:       standardNow,
+			after:        extendedNow,
+			currency:     "USD",
+			monthlyDelta: &increase,
+			wantChanged:  true,
+			wantDisplay:  "Support: standard → extended, adds $30.00/month",
+		},
+		{
+			name:         "phase unchanged next date shifted",
+			before:       standardThenExtended,
+			after:        standardThenExtendedLater,
+			currency:     "USD",
+			monthlyDelta: &zero,
+			wantChanged:  false,
+			wantDisplay:  "Support: standard (next change 2027-03-01 → 2029-03-01)",
+		},
+		{
+			name:         "same phase avoids the baseline's priced extended support",
+			before:       pricedExtended,
+			after:        standardThenExtendedLater,
+			currency:     "USD",
+			monthlyDelta: &saving,
+			wantDisplay: "Support: standard, avoids $40.00/month from 2027-03-01" +
+				" (next change 2027-03-01 → 2029-03-01)",
+		},
+		{
+			name:        "a calendar with no next date does not prove the increase is avoided",
+			before:      pricedExtended,
+			after:       standardNow,
+			currency:    "USD",
+			wantDisplay: "Support: standard (next change 2027-03-01 → unknown)",
+		},
+		{
+			name:         "a move into the phase the increase starts avoids nothing",
+			before:       pricedExtended,
+			after:        extendedNow,
+			currency:     "USD",
+			monthlyDelta: &increase,
+			wantChanged:  true,
+			wantDisplay:  "Support: standard → extended, adds $30.00/month",
+		},
+		{
+			name:        "a move into the later period of one phase avoids nothing",
+			before:      twoExtendedPeriods(later, muchLater),
+			after:       twoExtendedPeriods(at.AddDate(0, -1, 0), muchLater),
+			currency:    "USD",
+			wantChanged: true,
+			wantDisplay: "Support: extended period 1 → extended period 2 (next change 2029-03-01)",
+		},
+		{
+			name:     "the same period of one phase avoids the next one's price",
+			before:   twoExtendedPeriods(later, muchLater),
+			after:    twoExtendedPeriods(later.AddDate(1, 0, 0), muchLater),
+			currency: "USD",
+			wantDisplay: "Support: extended period 1, avoids $40.00/month from 2027-03-01" +
+				" (next change 2027-03-01 → 2028-03-01)",
+		},
+		{
+			name:         "a baseline past its reported phase moves to that phase",
+			before:       pastStandard(later),
+			after:        standardThenExtendedLater,
+			currency:     "USD",
+			monthlyDelta: &saving,
+			wantChanged:  true,
+			wantDisplay: "Support: standard (past support end) → standard, saves $30.00/month" +
+				" (next change 2029-03-01)",
+		},
+		{
+			name:        "a move to a side past its reported phase avoids nothing",
+			before:      pricedExtended,
+			after:       pastStandard(muchLater),
+			currency:    "USD",
+			wantChanged: true,
+			wantDisplay: "Support: standard → standard (past support end) (next change 2029-03-01)",
+		},
+		{
+			name:         "a saving under half a cent is not printed",
+			before:       extendedNow,
+			after:        standardNow,
+			currency:     "USD",
+			monthlyDelta: &tiny,
+			wantChanged:  true,
+			wantDisplay:  "Support: extended → standard",
+		},
+		{
+			name:        "an avoided increase under half a cent is not printed",
+			before:      tinyIncrease,
+			after:       standardThenExtendedLater,
+			currency:    "USD",
+			wantDisplay: "Support: standard (next change 2027-03-01 → 2029-03-01)",
+		},
+		{
+			name:        "a gap in the calendar at the increase does not prove it is avoided",
+			before:      pricedExtended,
+			after:       standardThenGap,
+			currency:    "USD",
+			wantDisplay: "Support: standard (next change 2027-03-01 → 2029-03-01)",
+		},
+		{
+			name:         "phase unchanged next date unknown",
+			before:       standardThenExtended,
+			after:        standardNow,
+			currency:     "USD",
+			monthlyDelta: &tiny,
+			wantChanged:  false,
+			wantDisplay:  "Support: standard (next change 2027-03-01 → unknown)",
+		},
+		{
+			name:         "phase unchanged next date added",
+			before:       standardNow,
+			after:        standardThenExtendedLater,
+			currency:     "USD",
+			monthlyDelta: &zero,
+			wantChanged:  false,
+			wantDisplay:  "Support: standard (next change 2029-03-01)",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := Compare(tc.before, tc.after, at, tc.currency, tc.monthlyDelta)
+			if tc.wantNil {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, tc.wantChanged, got.PhaseChanged)
+			assert.Equal(t, tc.wantDisplay, got.Display())
+		})
+	}
+}
+
+func TestCompareDropsNonFiniteAmounts(t *testing.T) {
+	t.Parallel()
+
+	extended := FromProto(&pbc.SupportLifecycle{CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED})
+	standard := FromProto(&pbc.SupportLifecycle{CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD})
+	for _, amount := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		transition := Compare(extended, standard, time.Now(), "USD", &amount)
+		require.NotNil(t, transition)
+		assert.Nil(t, transition.MonthlyDelta)
+		_, err := json.Marshal(transition)
+		require.NoError(t, err)
+	}
 }

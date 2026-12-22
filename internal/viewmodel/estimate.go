@@ -62,8 +62,11 @@ type EstimateDisplay struct {
 	ModifiedSpot string `json:"modifiedSpot,omitempty"`
 	// BaselineBreakdown and ModifiedBreakdown carry plugin-reported cost
 	// components sorted by key; omitted when empty.
-	BaselineBreakdown []CostBreakdown    `json:"baselineBreakdown,omitempty"`
-	ModifiedBreakdown []CostBreakdown    `json:"modifiedBreakdown,omitempty"`
+	BaselineBreakdown []CostBreakdown `json:"baselineBreakdown,omitempty"`
+	ModifiedBreakdown []CostBreakdown `json:"modifiedBreakdown,omitempty"`
+	// SupportTransition summarizes the support lifecycle change between baseline
+	// and modified states, empty when absent or unchanged.
+	SupportTransition string             `json:"supportTransition,omitempty"`
 	Properties        []EstimateProperty `json:"properties"`
 	// Details is read-only identity metadata, sorted by key.
 	Details []EstimateDetail `json:"details"`
@@ -137,6 +140,9 @@ func BuildEstimateDisplay(
 	delta := FormatEstimateDelta(result.TotalChange)
 	display.Change = delta.Text
 	display.Arrow = delta.Arrow
+	if result.SupportTransition != nil {
+		display.SupportTransition = result.SupportTransition.Display()
+	}
 	if resource == nil {
 		return display
 	}

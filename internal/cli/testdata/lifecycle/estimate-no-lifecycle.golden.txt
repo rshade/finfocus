@@ -1,0 +1,11 @@
+What-If Cost Analysis
+=====================
+
+Total Baseline:  $100.00/mo
+Total Modified:  $100.00/mo
+Total Change:    $0.00/mo
+
+Resource Details:
+-----------------
+  urn:pulumi:dev::lifecycle::aws:rds/instance:Instance::unversioned: $0.00/mo
+    engineVersion: 9 -> 10 ($0.00)

@@ -3,6 +3,7 @@ package support
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -174,29 +175,18 @@ func (l *Lifecycle) Display(at time.Time, currency string) string {
 	if l == nil {
 		return ""
 	}
-	reported, implied, mismatch := pluginsdk.SupportPhaseMismatch(l.record, at)
-	phase := reported
-	if phase == pbc.SupportPhase_SUPPORT_PHASE_UNSPECIFIED {
-		phase = implied
-	}
-	label := "phase unknown"
-	if phase != pbc.SupportPhase_SUPPORT_PHASE_UNSPECIFIED {
-		label = l.phaseAt(at, phase)
-	}
-	if mismatch && implied > reported {
-		label += " (past support end)"
-	}
-	if change, ok := l.next("", at); ok {
+	_, label := l.currentPhase(at)
+	if change, ok := l.next(at); ok {
 		label += " → " + change.description(currency)
 	}
 	return label
 }
 
-func (l *Lifecycle) next(id string, at time.Time) (Change, bool) {
+func (l *Lifecycle) next(at time.Time) (Change, bool) {
 	if l != nil {
 		for i, w := range l.record.GetPhases() {
 			if s := w.GetStart(); s != nil && s.AsTime().After(at) {
-				return l.changeAt(id, i), true
+				return l.changeAt("", i), true
 			}
 		}
 	}
@@ -248,7 +238,7 @@ type Summary struct{ groups map[group]totals }
 
 // Add counts one resource if its next dated transition is within 90 days.
 func (s *Summary) Add(l *Lifecycle, currency string, at time.Time) {
-	c, ok := l.next("", at)
+	c, ok := l.next(at)
 	if !ok || c.Start.After(at.UTC().AddDate(0, 0, upcomingDays)) {
 		return
 	}
@@ -325,6 +315,11 @@ func (l *Lifecycle) containingWindow(at time.Time) (int, bool) {
 		index, seen = i, true
 	}
 	return index, seen
+}
+
+func (l *Lifecycle) covers(at time.Time) bool {
+	_, ok := l.containingWindow(at)
+	return ok
 }
 
 func containsAt(windows []*pbc.SupportPhaseWindow, i int, at time.Time) bool {
@@ -415,4 +410,163 @@ func wholeYearsAfter(anchor, at time.Time) (int, bool) {
 		return 0, false
 	}
 	return b.Year() - a.Year(), true
+}
+
+// Transition describes the support lifecycle change between a baseline and
+// modified resource state (for example, after a version upgrade in What-If).
+type Transition struct {
+	BeforePhase string     `json:"beforePhase"`
+	AfterPhase  string     `json:"afterPhase"`
+	BeforeNext  *time.Time `json:"beforeNextDate,omitempty"`
+	AfterNext   *time.Time `json:"afterNextDate,omitempty"`
+	// BeforeNextPhase and AfterNextPhase name the phase each next date starts.
+	BeforeNextPhase string `json:"beforeNextPhase,omitempty"`
+	AfterNextPhase  string `json:"afterNextPhase,omitempty"`
+	// MonthlyDelta is today's price difference. It is set only when the phase
+	// changed and the caller could attribute the difference to one property.
+	MonthlyDelta *float64 `json:"monthlyDelta,omitempty"`
+	// AvoidedMonthly is the increase the baseline's own calendar prices at
+	// BeforeNext, when the modified side's next change is dated later and its
+	// calendar covers that date. A side with no next date may be incomplete, so
+	// it proves nothing, and a move to a later or an unknown phase, or to
+	// another period of the same phase, avoids nothing.
+	AvoidedMonthly *float64 `json:"avoidedMonthly,omitempty"`
+	Currency       string   `json:"currency,omitempty"`
+	PhaseChanged   bool     `json:"phaseChanged"`
+}
+
+// currentPhase returns the phase at the given time and its label. The label
+// names the reported phase. When the dates are already past that phase, it says
+// so, and the returned phase is the later one the dates imply.
+func (l *Lifecycle) currentPhase(at time.Time) (pbc.SupportPhase, string) {
+	reported, implied, mismatch := pluginsdk.SupportPhaseMismatch(l.record, at)
+	phase := reported
+	if phase == pbc.SupportPhase_SUPPORT_PHASE_UNSPECIFIED {
+		phase = implied
+	}
+	if phase == pbc.SupportPhase_SUPPORT_PHASE_UNSPECIFIED {
+		return pbc.SupportPhase_SUPPORT_PHASE_UNSPECIFIED, "phase unknown"
+	}
+	label := l.phaseAt(at, phase)
+	if mismatch && implied > reported {
+		return implied, label + " (past support end)"
+	}
+	return phase, label
+}
+
+// Compare compares baseline and modified support lifecycles at the given time.
+// It returns nil when either lifecycle is nil or when neither the current phase
+// nor the next dated transition changed. monthlyDelta is today's price
+// difference, or nil when it covers more than the property that changed.
+func Compare(
+	before, after *Lifecycle,
+	at time.Time,
+	currency string,
+	monthlyDelta *float64,
+) *Transition {
+	if before == nil || after == nil {
+		return nil
+	}
+	beforePhase, beforeLabel := before.currentPhase(at)
+	afterPhase, afterLabel := after.currentPhase(at)
+	t := &Transition{
+		BeforePhase:  beforeLabel,
+		AfterPhase:   afterLabel,
+		Currency:     currency,
+		PhaseChanged: beforePhase != afterPhase || beforeLabel != afterLabel,
+	}
+	beforeNext, hasBeforeNext := before.next(at)
+	if hasBeforeNext {
+		start := beforeNext.Start.UTC()
+		t.BeforeNext, t.BeforeNextPhase = &start, beforeNext.destination()
+	}
+	if afterNext, ok := after.next(at); ok {
+		start := afterNext.Start.UTC()
+		t.AfterNext, t.AfterNextPhase = &start, afterNext.destination()
+	}
+	if !t.PhaseChanged && t.sameNextDate() && t.BeforeNextPhase == t.AfterNextPhase {
+		return nil
+	}
+	if t.PhaseChanged {
+		t.MonthlyDelta = finiteCopy(monthlyDelta)
+	}
+	noWorse := afterPhase != pbc.SupportPhase_SUPPORT_PHASE_UNSPECIFIED &&
+		(afterPhase < beforePhase || !t.PhaseChanged)
+	if hasBeforeNext && noWorse && t.AfterNext != nil && t.AfterNext.After(*t.BeforeNext) &&
+		after.covers(*t.BeforeNext) {
+		if increase := finiteCopy(beforeNext.Delta); increase != nil && *increase > 0 {
+			t.AvoidedMonthly = increase
+		}
+	}
+	return t
+}
+
+func finiteCopy(value *float64) *float64 {
+	if value == nil || math.IsNaN(*value) || math.IsInf(*value, 0) {
+		return nil
+	}
+	return new(*value)
+}
+
+// minShownAmount is the smallest amount that does not print as 0.00.
+const minShownAmount = 0.005
+
+// Display formats a summary line for the transition, or "" if t is nil. Today's
+// price difference is never dated; only an increase the baseline's calendar
+// prices has a start date.
+func (t *Transition) Display() string {
+	if t == nil {
+		return ""
+	}
+	var b strings.Builder
+	if t.PhaseChanged {
+		fmt.Fprintf(&b, "Support: %s → %s", t.BeforePhase, t.AfterPhase)
+	} else {
+		fmt.Fprintf(&b, "Support: %s", t.AfterPhase)
+	}
+	if t.MonthlyDelta != nil && math.Abs(*t.MonthlyDelta) >= minShownAmount {
+		verb := "adds"
+		if *t.MonthlyDelta < 0 {
+			verb = "saves"
+		}
+		fmt.Fprintf(&b, ", %s %s", verb, formatMonthlyAmount(*t.MonthlyDelta, t.Currency))
+	}
+	if t.AvoidedMonthly != nil && t.BeforeNext != nil && *t.AvoidedMonthly >= minShownAmount {
+		fmt.Fprintf(&b, ", avoids %s from %s",
+			formatMonthlyAmount(*t.AvoidedMonthly, t.Currency), t.BeforeNext.UTC().Format(time.DateOnly))
+	}
+	b.WriteString(t.nextChange())
+	return b.String()
+}
+
+func (t *Transition) sameNextDate() bool {
+	if t.BeforeNext == nil || t.AfterNext == nil {
+		return t.BeforeNext == t.AfterNext
+	}
+	return t.BeforeNext.Equal(*t.AfterNext)
+}
+
+func (t *Transition) nextChange() string {
+	switch {
+	case t.AfterNext != nil && !t.PhaseChanged && t.sameNextDate():
+		return fmt.Sprintf(" (next change %s: %s → %s)",
+			t.AfterNext.UTC().Format(time.DateOnly), t.BeforeNextPhase, t.AfterNextPhase)
+	case t.AfterNext != nil && t.BeforeNext != nil && !t.PhaseChanged:
+		return fmt.Sprintf(" (next change %s → %s)",
+			t.BeforeNext.UTC().Format(time.DateOnly), t.AfterNext.UTC().Format(time.DateOnly))
+	case t.AfterNext != nil:
+		return fmt.Sprintf(" (next change %s)", t.AfterNext.UTC().Format(time.DateOnly))
+	case t.BeforeNext != nil && !t.PhaseChanged:
+		return fmt.Sprintf(" (next change %s → unknown)", t.BeforeNext.UTC().Format(time.DateOnly))
+	default:
+		return ""
+	}
+}
+
+func formatMonthlyAmount(amount float64, currency string) string {
+	abs := math.Abs(amount)
+	if currency == "" || currency == "USD" {
+		return fmt.Sprintf("$%.2f/month", abs)
+	}
+	return fmt.Sprintf("%.2f %s/month", abs, currency)
 }

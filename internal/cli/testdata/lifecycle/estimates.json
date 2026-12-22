@@ -1,0 +1,42 @@
+{
+  "13": {
+    "currency": "USD",
+    "costMonthly": 130,
+    "supportLifecycle": {
+      "product": "postgresql",
+      "version": "13",
+      "currentPhase": "SUPPORT_PHASE_EXTENDED",
+      "phases": [
+        {
+          "phase": "SUPPORT_PHASE_EXTENDED",
+          "start": "2000-01-01T00:00:00Z",
+          "end": "2098-03-01T00:00:00Z"
+        },
+        {
+          "phase": "SUPPORT_PHASE_END_OF_LIFE",
+          "start": "2098-03-01T00:00:00Z"
+        }
+      ]
+    }
+  },
+  "16": {
+    "currency": "USD",
+    "costMonthly": 100,
+    "supportLifecycle": {
+      "product": "postgresql",
+      "version": "16",
+      "currentPhase": "SUPPORT_PHASE_STANDARD",
+      "phases": [
+        {
+          "phase": "SUPPORT_PHASE_STANDARD",
+          "start": "2000-01-01T00:00:00Z",
+          "end": "2099-03-01T00:00:00Z"
+        },
+        {
+          "phase": "SUPPORT_PHASE_EXTENDED",
+          "start": "2099-03-01T00:00:00Z"
+        }
+      ]
+    }
+  }
+}
