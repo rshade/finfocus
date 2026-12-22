@@ -2152,3 +2152,28 @@ circle.history-plot {
     font-weight: 600;
   }
 }
+
+.parser-source:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin: 0 0 1rem;
+  overflow-wrap: anywhere;
+}
+
+.parser-format {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  font-weight: 600;
+  padding: 0.15rem 0.5rem;
+}
+
+.parser-plugin {
+  color: var(--fg-muted);
+}
+
+.parser-warning {
+  flex-basis: 100%;
+}

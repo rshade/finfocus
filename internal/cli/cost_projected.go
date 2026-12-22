@@ -17,6 +17,7 @@ import (
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/spec"
 	"github.com/rshade/finfocus/internal/stackload"
+	"github.com/rshade/finfocus/internal/webui"
 )
 
 // getBudgetScopeFilter returns the budget-scope flag value or empty string if not set.
@@ -45,6 +46,7 @@ func displayErrorSummary(
 // costProjectedParams holds the parameters for the projected cost command execution.
 type costProjectedParams struct {
 	openPlugins         projectedPluginOpener
+	reportParser        func(webui.ParserSource)
 	pulumiJSONPath      string
 	terraformPlan       string
 	pulumiState         string

@@ -94,7 +94,7 @@ func (p *OverviewPipeline) loadParserRows(
 		return loadParsedInput(ctx, p.cfg.cmd, target, clients)
 	})
 	if err != nil {
-		return nil, err
+		return nil, parserLoadError{err}
 	}
 	return validateAndApplyOverviewFilters(rows, p.cfg.params.filter)
 }
@@ -159,8 +159,13 @@ func loadParsedInput(
 	}
 
 	parser := pluginhost.SelectParserPlugin(clients, params.inputFormat, mode)
+	params.publishParserSource(parser, 0)
 	if parser == nil {
-		return nil, fmt.Errorf("%w: %w", errParseInput, noParserPluginError(clients, params.inputFormat, mode))
+		return nil, fmt.Errorf(
+			"%w: %w",
+			errParseInput,
+			missingParserError{noParserPluginError(clients, params.inputFormat, mode)},
+		)
 	}
 
 	opts, err := ingest.BuildParseOptions(params.parseOptions)
@@ -192,6 +197,9 @@ func loadParsedInput(
 			parser.Name, params.inputFormat, params.inputPath, err)
 	}
 
+	if warnings := countParseWarnings(resp.GetWarnings()); warnings > 0 {
+		params.publishParserSource(parser, warnings)
+	}
 	printParseWarnings(cmd, resp.GetWarnings())
 	return ingest.AdaptParseResponse(resp), nil
 }
@@ -244,6 +252,17 @@ func noParserPluginError(clients []*pluginhost.Client, format, mode string) erro
 		format,
 		mode,
 	)
+}
+
+// countParseWarnings counts the entries printParseWarnings labels WARNING.
+func countParseWarnings(warnings []*pbc.ParseWarning) int {
+	count := 0
+	for _, w := range warnings {
+		if w != nil && w.GetSeverity() != pbc.ParseWarningSeverity_PARSE_WARNING_SEVERITY_INFO {
+			count++
+		}
+	}
+	return count
 }
 
 func printParseWarnings(cmd *cobra.Command, warnings []*pbc.ParseWarning) {

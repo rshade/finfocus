@@ -299,6 +299,7 @@ export class OverviewStream {
       Object.assign(snapshot, mergeRunStatus(snapshot, data));
       if (typeof data.footnote === 'string') snapshot.footnote = data.footnote;
       if (typeof data.sourceWarning === 'string') snapshot.sourceWarning = data.sourceWarning;
+      if (data.parserSource) snapshot.parserSource = data.parserSource;
       if (data.previewLoaded) snapshot.footnote = '';
     } else if (event === 'error') {
       snapshot.errors = [...(snapshot.errors ?? []).filter((error) => error.phase !== data.phase), data];

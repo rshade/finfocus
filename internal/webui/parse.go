@@ -30,3 +30,27 @@ func LoadParsedOverview(
 	}
 	return rows, nil
 }
+
+// ParserSource identifies a locally selected input without exposing its full
+// path, options, or the plugin's raw warning text.
+type ParserSource struct {
+	Format   string `json:"format"`
+	Input    string `json:"input"`
+	Plugin   string `json:"plugin,omitempty"`
+	Warnings int    `json:"warnings,omitempty"`
+}
+
+// SetParserSource sends parser metadata to live and reconnecting dashboards.
+func (s *Session) SetParserSource(source ParserSource) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.parserSource = &source
+	s.publishLocked("run_status", s.runStatusLocked())
+}
+
+func overviewDeltaDisplay(t engine.OverviewTotals, display string) string {
+	if t.BaselineUnavailable {
+		return "Unknown"
+	}
+	return display
+}

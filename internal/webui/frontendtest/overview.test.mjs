@@ -1803,3 +1803,31 @@ test('resource detail lists the support transition after pricing and omits it wh
   assert.ok(!detailTerms().some((node) => node.tagName === 'dt' && node.textContent === 'Support'));
   t.mounted.unmount();
 });
+
+test('parser overview keeps the source, action and estimate visible with an unknown change', async () => {
+  const t = await setup();
+  const source = { format: 'cfn', input: 'demo.yaml', plugin: 'example-parser', warnings: 1 };
+  const banner = t.container.querySelector('.parser-source');
+  assert.equal(banner.hidden, true);
+  t.stream.emit('run_status', { parserSource: source });
+  assert.equal(banner.hidden, false);
+  assert.equal(banner.querySelector('.parser-format').textContent, 'CloudFormation');
+  assert.equal(banner.querySelector('code').textContent, 'demo.yaml');
+  assert.match(banner.textContent, /example-parser/);
+  assert.match(banner.textContent, /1 parser warning\./);
+  assert.equal(t.stream.snapshot.parserSource.input, 'demo.yaml');
+  t.calls[0].resolve(page([row('WebServer', { statusDisplay: 'replacing', deltaDisplay: 'Unknown' })],
+    { totals: { totalProjectedDisplay: '$25.00', totalDeltaDisplay: 'Unknown', baselineUnavailable: true } }));
+  await flush();
+  const resource = t.container.querySelector('tr[data-urn="WebServer"]');
+  assert.match(resource.textContent, /WebServer/);
+  assert.match(resource.textContent, /replacing/);
+  assert.match(resource.textContent, /\$25\.00/);
+  assert.match(resource.textContent, /Unknown/);
+  assert.match(t.container.querySelector('.totals-note').textContent, /total change is unknown/);
+  t.stream.emit('snapshot', { phases: [], rows: [], parserSource: source });
+  assert.equal(banner.hidden, false);
+  t.stream.emit('snapshot', { phases: [], rows: [] });
+  assert.equal(banner.hidden, true);
+  t.mounted.unmount();
+});
