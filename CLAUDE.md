@@ -1363,8 +1363,10 @@ Specs 613-623 hold the details. Invariants:
   register with `Register*Handler` on a `connect.Server`.
   `ClientConfig.ConnectOptions` is `[]connecthttp.Option`. Core dials plugins
   with the gRPC clients, so those call sites stay as they are (n/a).
-  `capabilityUses` skips the v0.8.0 lifecycle and vulnerability (#2566) and
-  license (#2393) capabilities, because core has no caller for those services.
+  `capabilityUses` skips the v0.8.0 license capability (#2393), because core
+  has no caller for that service. Lifecycle and vulnerability sources run in
+  `enrichProjectedSources` after pricing: their answers are never cached with a
+  price, never change one, and a failed source is only a log line (#2566).
   v0.7.13 adds `ActualCostResult.provenance` (`BILLED`, then `UNSPECIFIED`,
   then `ESTIMATED`), which actual-cost ranking reads (#2341).
 - finfocus-spec v0.8.1 is additive: `PolicySourceService`

@@ -27,6 +27,62 @@ func FromProto(record *pbc.SupportLifecycle) *Lifecycle {
 	return &Lifecycle{record: record}
 }
 
+// ProductHint returns the pricing plugin's product and version hints, or empty
+// strings when no lifecycle record is present.
+func (l *Lifecycle) ProductHint() (string, string) {
+	if l == nil || l.record == nil {
+		return "", ""
+	}
+	return l.record.GetProduct(), l.record.GetVersion()
+}
+
+// IsComplete reports whether the lifecycle already carries at least one phase
+// window, a start date on every window, an end date (or following start) on
+// every non-last window, and an END_OF_LIFE window. Incomplete lifecycles are
+// eligible to be filled by a lifecycle source plugin.
+func (l *Lifecycle) IsComplete() bool {
+	if l == nil || l.record == nil {
+		return false
+	}
+	windows := l.record.GetPhases()
+	if len(windows) == 0 {
+		return false
+	}
+	hasEOL := false
+	for i, w := range windows {
+		if w.GetStart() == nil {
+			return false
+		}
+		if i < len(windows)-1 && w.GetEnd() == nil && windows[i+1].GetStart() == nil {
+			return false
+		}
+		if w.GetPhase() == pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE {
+			hasEOL = true
+		}
+	}
+	return hasEOL
+}
+
+// MergeProto fills missing support dates from source using
+// pluginsdk.MergeSupportLifecycle. The pricing plugin's current phase and
+// per-window monthly costs are preserved; source values never override a price
+// or phase. It reports whether anything was skipped during merging.
+func MergeProto(plugin *Lifecycle, source *pbc.SupportLifecycle) (*Lifecycle, bool) {
+	if source == nil {
+		return plugin, false
+	}
+	var pluginProto *pbc.SupportLifecycle
+	if plugin != nil {
+		pluginProto = plugin.record
+	}
+	merged, warns := pluginsdk.MergeSupportLifecycle(pluginProto, source)
+	validated := FromProto(merged)
+	if validated == nil {
+		return plugin, true
+	}
+	return validated, warns
+}
+
 // MarshalJSON uses timestamps and symbolic enum names from the wire contract.
 func (l *Lifecycle) MarshalJSON() ([]byte, error) { return protojson.Marshal(l.record) }
 
