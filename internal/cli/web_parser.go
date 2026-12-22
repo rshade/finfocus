@@ -56,8 +56,12 @@ func parsedInputHasFile(target costProjectedParams, name string) bool {
 	if target.detectedFile != "" {
 		return filepath.Base(target.detectedFile) == name
 	}
+	root := target.inputPath
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
+	}
 	found := false
-	_ = filepath.WalkDir(target.inputPath, func(_ string, entry fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(root, func(_ string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return nil //nolint:nilerr // An unreadable entry is not the named file.
 		}
