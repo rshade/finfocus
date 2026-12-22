@@ -279,6 +279,11 @@ type Recommendation struct {
 	// scorer was unavailable, or this recommendation could not be scored. Scores
 	// order and route recommendations; they never dismiss or apply one.
 	Scores *RecommendationScores `json:"scores,omitempty"`
+
+	// SupportWarning flags when a commitment recommendation's term runs past
+	// the standard-support end date of one or more covered stack resources.
+	// Empty when not applicable or when no lifecycle data matches.
+	SupportWarning string `json:"supportWarning,omitempty"`
 }
 
 // IsAnomaly reports whether r is an ANOMALY recommendation. Its

@@ -278,6 +278,7 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 
 	completeRecommendations(ctx, "cost_recommendations", params.includeDismissed,
 		mergeDismissedRecommendations, snapshot, result)
+	warnAboutCommitmentSupport(ctx, eng, resources, resources, result)
 
 	filteredResult, filteredRecommendations, paginationMeta, err := buildRecommendationsView(ctx, result, params)
 	if err != nil {
@@ -371,6 +372,27 @@ func completeRecommendations(
 		log.Warn().Ctx(ctx).Err(err).Str("component", "cli").Str("operation", operation).
 			Msg("recommendation locations unavailable")
 	}
+}
+
+// warnAboutCommitmentSupport flags commitments that outlast the standard
+// support of the stack resources they cover. Only a commitment with a term it
+// can read needs the resources priced; a pricing failure only costs the warning.
+func warnAboutCommitmentSupport(
+	ctx context.Context,
+	eng *engine.Engine,
+	inventory, selected []engine.ResourceDescriptor,
+	result *engine.RecommendationsResult,
+) {
+	if result == nil || !engine.HasCommitmentTerm(result.Recommendations) {
+		return
+	}
+	found, err := eng.ResourceSupport(ctx, inventory, selected)
+	if err != nil {
+		logging.FromContext(ctx).Warn().Ctx(ctx).Err(err).Str("component", "cli").
+			Msg("support data unavailable; commitments are not checked against it")
+		return
+	}
+	engine.AnnotateCommitmentSupportWarnings(result.Recommendations, found, time.Now())
 }
 
 // newCostRecommendationsAudit records the selected input and recommendation filters.
@@ -945,19 +967,21 @@ func failedPluginsPhrase(count int) string {
 }
 
 type recommendationColumns struct {
-	status  bool
-	pricing bool
-	impact  bool
-	scores  bool
+	status   bool
+	pricing  bool
+	impact   bool
+	scores   bool
+	warnings bool
 }
 
 // recommendationColumnsFor turns on each optional column that some row fills.
 func recommendationColumnsFor(recs []engine.Recommendation) recommendationColumns {
 	return recommendationColumns{
-		status:  hasStatusAnnotations(recs),
-		pricing: hasSpotRecommendations(recs),
-		impact:  hasImpactMetrics(recs),
-		scores:  hasScores(recs),
+		status:   hasStatusAnnotations(recs),
+		pricing:  hasSpotRecommendations(recs),
+		impact:   hasImpactMetrics(recs),
+		scores:   hasScores(recs),
+		warnings: hasSupportWarnings(recs),
 	}
 }
 
@@ -980,6 +1004,10 @@ func (c recommendationColumns) header() (string, string) {
 		header += "\tRISK\tFALSE POS\tWORTH\tPRIORITY\tREVIEW\tGROUP"
 		rule += "\t----\t---------\t-----\t--------\t------\t-----"
 	}
+	if c.warnings {
+		header += "\tWARNING"
+		rule += "\t-------"
+	}
 	return header, rule
 }
 
@@ -991,6 +1019,10 @@ func hasImpactMetrics(recs []engine.Recommendation) bool {
 	return slices.ContainsFunc(recs, func(r engine.Recommendation) bool {
 		return r.ImpactDetail.HasImpactMetrics()
 	})
+}
+
+func hasSupportWarnings(recs []engine.Recommendation) bool {
+	return slices.ContainsFunc(recs, func(r engine.Recommendation) bool { return r.SupportWarning != "" })
 }
 
 // writeRecommendationRow writes a single recommendation row to the tabwriter.
@@ -1024,6 +1056,9 @@ func writeRecommendationRow(tw *tabwriter.Writer, rec engine.Recommendation, col
 	}
 	if cols.scores {
 		row += "\t" + scoreCells(rec.Scores)
+	}
+	if cols.warnings {
+		row += "\t" + rec.SupportWarning
 	}
 	fmt.Fprintln(tw, row)
 }
@@ -1278,6 +1313,7 @@ type recommendationJSON struct {
 
 	PricingCategory      string  `json:"pricing_category,omitempty"`
 	SpotInterruptionRisk float64 `json:"spot_interruption_risk,omitempty"`
+	SupportWarning       string  `json:"support_warning,omitempty"`
 }
 
 type impactMetricJSON struct {
@@ -1350,6 +1386,7 @@ func newRecommendationJSON(rec engine.Recommendation) recommendationJSON {
 
 		PricingCategory:      string(rec.PricingCategory),
 		SpotInterruptionRisk: rec.SpotInterruptionRisk,
+		SupportWarning:       rec.SupportWarning,
 	}
 
 	if d := rec.ImpactDetail; d != nil {

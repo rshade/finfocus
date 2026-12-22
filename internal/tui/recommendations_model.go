@@ -695,6 +695,9 @@ func RenderRecommendationDetail(rec engine.Recommendation, width int) string {
 		fmt.Fprintf(&sb, "Impact:      %s\n", impact)
 	}
 	fmt.Fprintf(&sb, "Description: %s\n", rec.Description)
+	if rec.SupportWarning != "" {
+		fmt.Fprintf(&sb, "Warning:     %s\n", rec.SupportWarning)
+	}
 	writeScoreDetail(&sb, rec.Scores)
 	_, _ = sb.WriteString("\n[Esc] Back to list  [q] Quit")
 

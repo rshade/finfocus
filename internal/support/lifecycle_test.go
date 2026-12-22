@@ -812,3 +812,127 @@ func TestCompareDropsNonFiniteAmounts(t *testing.T) {
 		require.NoError(t, err)
 	}
 }
+
+func TestStandardSupportEnd(t *testing.T) {
+	t.Parallel()
+	t1 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	t2 := time.Date(2027, 6, 30, 0, 0, 0, 0, time.UTC)
+	t3 := time.Date(2028, 6, 30, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name      string
+		lifecycle *Lifecycle
+		wantEnd   time.Time
+		wantOK    bool
+	}{
+		{
+			name:      "nil lifecycle",
+			lifecycle: nil,
+			wantOK:    false,
+		},
+		{
+			name: "explicit standard end",
+			lifecycle: FromProto(&pbc.SupportLifecycle{
+				Phases: []*pbc.SupportPhaseWindow{
+					{
+						Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+						Start: timestamppb.New(t1),
+						End:   timestamppb.New(t2),
+					},
+					{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, Start: timestamppb.New(t2)},
+				},
+			}),
+			wantEnd: t2,
+			wantOK:  true,
+		},
+		{
+			name: "implicit standard end from next window start",
+			lifecycle: FromProto(&pbc.SupportLifecycle{
+				Phases: []*pbc.SupportPhaseWindow{
+					{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, Start: timestamppb.New(t1)},
+					{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, Start: timestamppb.New(t2)},
+				},
+			}),
+			wantEnd: t2,
+			wantOK:  true,
+		},
+		{
+			name: "a later standard window with an unknown end leaves the end unknown",
+			lifecycle: FromProto(&pbc.SupportLifecycle{
+				Phases: []*pbc.SupportPhaseWindow{
+					{
+						Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+						Start: timestamppb.New(t1),
+						End:   timestamppb.New(t2),
+					},
+					{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, Start: timestamppb.New(t2)},
+					{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED},
+				},
+			}),
+			wantOK: false,
+		},
+		{
+			name: "multiple standard windows uses latest end",
+			lifecycle: FromProto(&pbc.SupportLifecycle{
+				Phases: []*pbc.SupportPhaseWindow{
+					{
+						Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+						Start: timestamppb.New(t1),
+						End:   timestamppb.New(t2),
+					},
+					{
+						Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+						Start: timestamppb.New(t2),
+						End:   timestamppb.New(t3),
+					},
+					{Phase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE, Start: timestamppb.New(t3)},
+				},
+			}),
+			wantEnd: t3,
+			wantOK:  true,
+		},
+		{
+			name: "open-ended standard window returns false",
+			lifecycle: FromProto(&pbc.SupportLifecycle{
+				Phases: []*pbc.SupportPhaseWindow{
+					{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, Start: timestamppb.New(t1)},
+				},
+			}),
+			wantOK: false,
+		},
+		{
+			name: "no standard window returns false",
+			lifecycle: FromProto(&pbc.SupportLifecycle{
+				Phases: []*pbc.SupportPhaseWindow{
+					{
+						Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
+						Start: timestamppb.New(t1),
+						End:   timestamppb.New(t2),
+					},
+				},
+			}),
+			wantOK: false,
+		},
+		{
+			name: "undated standard window followed by undated window returns false",
+			lifecycle: FromProto(&pbc.SupportLifecycle{
+				Phases: []*pbc.SupportPhaseWindow{
+					{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD},
+					{Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED},
+				},
+			}),
+			wantOK: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := tc.lifecycle.StandardSupportEnd()
+			assert.Equal(t, tc.wantOK, ok)
+			if tc.wantOK {
+				assert.Equal(t, tc.wantEnd, got)
+			}
+		})
+	}
+}
