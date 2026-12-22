@@ -11,10 +11,11 @@ import (
 
 // Runner executes individual conformance test cases.
 type Runner struct {
-	logger    zerolog.Logger
-	verbosity Verbosity
-	probe     probePlan
-	identity  PluginIdentity
+	logger       zerolog.Logger
+	verbosity    Verbosity
+	probe        probePlan
+	identity     PluginIdentity
+	manifestSpec ManifestSpecVersion
 }
 
 // NewRunner creates a new test runner with the given logger and verbosity.
@@ -76,6 +77,7 @@ func (r *Runner) RunTest(ctx context.Context, tc TestCase, client any) *TestResu
 		Timeout:      timeout,
 		Probe:        r.probe.resource,
 		Identity:     r.identity,
+		ManifestSpec: r.manifestSpec,
 	}
 
 	// Record start time

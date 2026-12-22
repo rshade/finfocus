@@ -174,6 +174,7 @@ func (s *Suite) registerDefaultTests() {
 		},
 	}
 	s.testCases = append(s.testCases, nameTestCases()...)
+	s.testCases = append(s.testCases, specVersionTestCases()...)
 }
 
 // nameTestCases are the advisory plugin name checks. They only pass or warn.
@@ -288,6 +289,7 @@ func (s *Suite) Run(ctx context.Context) (*SuiteReport, error) {
 	runner := NewRunner(s.logger, s.config.Verbosity)
 	runner.probe = resolveProbe(s.config.Probe, providers)
 	runner.identity = ResolveExpectedName(s.config.PluginPath, s.config.ExpectedName)
+	runner.manifestSpec = ResolveManifestSpecVersion(s.config.PluginPath)
 
 	// Run tests with restart support
 	results := runner.RunTests(suiteCtx, testCases, connectFn)

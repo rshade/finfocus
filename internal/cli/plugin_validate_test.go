@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/rshade/ax-go/axtest"
 
 	"github.com/rshade/finfocus/internal/cli"
 	"github.com/rshade/finfocus/internal/registry"
@@ -448,4 +451,42 @@ func TestPluginValidateCmd_NonExecutable(t *testing.T) {
 	output := out.String()
 	// Registry filters out non-executable files during discovery, so no plugins found
 	assert.Contains(t, output, "No plugins")
+}
+
+// TestPluginValidateCmd_SpecVersionWarning tests that a manifest spec_version that
+// cannot be checked is a warning on a valid plugin in both formats.
+//
+//nolint:paralleltest // t.Setenv changes the process-wide environment (via setupTestEnv)
+func TestPluginValidateCmd_SpecVersionWarning(t *testing.T) {
+	setupTestEnv(t)
+	dir := filepath.Join(os.Getenv("FINFOCUS_HOME"), "plugins", "kubecost", "v0.1.0")
+	require.NoError(t, os.MkdirAll(dir, 0755))
+	createMockPluginBinary(t, dir, "finfocus-plugin-kubecost")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "plugin.manifest.json"),
+		[]byte(`{"name":"kubecost","version":"v0.1.0","spec_version":"0.8.1"}`), 0600))
+
+	run := func(args ...string) string {
+		result := axtest.Run(
+			context.Background(),
+			t,
+			cli.NewRootCmd("test"),
+			append([]string{"plugin", "validate"}, args...),
+		)
+		require.Equal(t, 0, result.ExitCode, "stderr: %s", result.Stderr)
+		return string(result.Stdout)
+	}
+	const warning = "could not check manifest spec_version"
+	assert.Contains(t, run(), "Validating kubecost v0.1.0... OK (WARNING: "+warning)
+
+	var report struct {
+		Plugins []struct {
+			Valid    bool     `json:"valid"`
+			Warnings []string `json:"warnings"`
+		} `json:"plugins"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(run("--format", "json")), &report))
+	require.Len(t, report.Plugins, 1)
+	assert.True(t, report.Plugins[0].Valid)
+	require.Len(t, report.Plugins[0].Warnings, 1)
+	assert.Contains(t, report.Plugins[0].Warnings[0], warning)
 }

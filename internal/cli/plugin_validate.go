@@ -10,8 +10,13 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 	"github.com/rshade/finfocus/internal/config"
+	"github.com/rshade/finfocus/internal/conformance"
+	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/registry"
 )
 
@@ -243,6 +248,43 @@ func sameManifestVersion(manifestVersion, dirVersion string) bool {
 	return strings.TrimPrefix(manifestVersion, "v") == strings.TrimPrefix(dirVersion, "v")
 }
 
+// manifestSpecVersionWarning returns a warning message when the plugin's
+// manifest declares a spec_version that disagrees with GetPluginInfo().
+// It returns "" when no manifest or no spec_version is present, when
+// GetPluginInfo is Unimplemented, or when the versions match (ignoring one
+// leading "v" on each side).
+func manifestSpecVersionWarning(
+	ctx context.Context, launcher pluginhost.Launcher, plugin registry.PluginInfo,
+) string {
+	manifest := conformance.ResolveManifestSpecVersion(plugin.Path)
+	if manifest.Err != nil || manifest.Version == "" {
+		return ""
+	}
+
+	probeCtx, cancel := context.WithTimeout(ctx, pluginProbeTimeout)
+	defer cancel()
+
+	conn, closeFn, err := launcher.Start(probeCtx, plugin.Path)
+	if err != nil {
+		return fmt.Sprintf("could not check manifest spec_version %q against binary: %v", manifest.Version, err)
+	}
+	defer func() { _ = closeFn() }()
+
+	client := pbc.NewCostSourceServiceClient(conn)
+	info, err := client.GetPluginInfo(probeCtx, &pbc.GetPluginInfoRequest{})
+	if err != nil {
+		if status.Code(err) == codes.Unimplemented {
+			return ""
+		}
+		return fmt.Sprintf("could not check manifest spec_version %q: GetPluginInfo failed: %v", manifest.Version, err)
+	}
+
+	if cmpErr := conformance.CompareSpecVersions(manifest.Version, info.GetSpecVersion()); cmpErr != nil {
+		return cmpErr.Error()
+	}
+	return ""
+}
+
 // validateSinglePlugin validates the given plugin and reports progress to the provided command output.
 // It prints a per-plugin status line, prints any validation error, and a success message on success.
 //
@@ -268,17 +310,23 @@ func validateSinglePlugin(
 		return false
 	}
 
+	if warning := manifestSpecVersionWarning(ctx, pluginhost.NewProcessLauncher(), plugin); warning != "" {
+		cmd.Printf("OK (WARNING: %s)\n", warning)
+		return true
+	}
+
 	cmd.Println("OK")
 	return true
 }
 
 // pluginValidationResult is the machine-readable validation outcome for one plugin.
 type pluginValidationResult struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
-	Path    string `json:"path"`
-	Valid   bool   `json:"valid"`
-	Error   string `json:"error,omitempty"`
+	Name     string   `json:"name"`
+	Version  string   `json:"version"`
+	Path     string   `json:"path"`
+	Valid    bool     `json:"valid"`
+	Error    string   `json:"error,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // pluginValidationReport is the machine-readable result of plugin validate.
@@ -303,6 +351,8 @@ func runValidationJSON(ctx context.Context, cmd *cobra.Command, plugins []regist
 		if err := ValidatePlugin(ctx, plugin); err != nil {
 			result.Valid = false
 			result.Error = err.Error()
+		} else if warning := manifestSpecVersionWarning(ctx, pluginhost.NewProcessLauncher(), plugin); warning != "" {
+			result.Warnings = []string{warning}
 		}
 		results = append(results, result)
 	}
