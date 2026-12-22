@@ -289,7 +289,9 @@ no daily series they show one period labeled with the whole range.
 
 `billedCost`, `calculatedCost`, and `billedThrough` are present only when the
 plugin marks its daily costs as billed. Any other total is the plugin's own
-figure, with nothing calculated after it.
+figure, with nothing calculated after it. When the plugin marks part or all of
+the cost as estimated, `estimatedCost` holds the estimated sum (with
+`billedCost` set for any billed days in a mixed result).
 
 The figures below are a t3.micro whose bill through 2026-12-14 is $2.7456.
 The hours after that day are calculated at the posted rate. `hourly`

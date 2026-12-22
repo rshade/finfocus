@@ -43,10 +43,11 @@ pins the flags and field names.
 | `errors[]` | Fetch errors: `urn`, `errorType`, `message`, `retryable`. |
 | `resources[]` | One row per resource: `urn`, `type`, `status`. |
 | `resources[].actualCost.mtdCost` | Actual spend over the window. |
+| `resources[].actualCost.billedCost`, `.calculatedCost`, `.estimatedCost` | Optional split of `mtdCost` for billed, calculated, and plugin-estimated portions. |
 | `resources[].projectedCost.monthlyCost` | Projected monthly cost. |
 | `resources[].costDrift` | `extrapolatedMonthly`, `projected`, `delta`, `percentDrift`, `isWarning`. Present only for a drift above 10%. |
 | `resources[].warnings[]` | Values such as `drift`, `error`, `new`, `calc`, `estimate`. |
-| `resources[].estimateReason` | The plugin's reason the actual cost is a state estimate. Omitted when there is none. |
+| `resources[].estimateReason` | The reason the actual cost is an estimate: the plugin's status message for a state estimate, or `"Estimated by the plugin, not a bill"` for a plugin estimate. Omitted when there is none. |
 
 `costDrift` is left out when the drift is at most 10%, when the resource has
 actual spend but no projection or the reverse, when both are zero, and when

@@ -432,7 +432,7 @@ ASCII table with the following columns:
 | `Delta` | How this row changes the monthly bill. The plain table prints a positive amount as `+$` and a negative amount as `-$`. Updating or replacing: new projected monthly cost minus the current projected cost. Without a current projected cost, the extrapolated actual is subtracted instead. A row that also lacks an actual cost shows `-`. Creating: the new projected cost. Deleting: minus the extrapolated actual being removed. Active: the drift delta when drift is shown, otherwise `-` |
 | `Drift%` | Calendar-month extrapolation of month-to-date spend compared with the projected monthly cost, scaled to the month's length. It's the drift `Delta` divided by that scaled projection, so it isn't the `Delta` column divided by the `Projected` column. `-` when drift isn't shown (fewer than two days have elapsed, at or under 10%, or nothing to compare). A shown value is above 10% and ends with a warning mark |
 | `Recs` | Open recommendation count. `N(-M)` when M of them are dismissed. `-` when there are none |
-| `Warn` | Conditions for this resource, comma-separated in derivation order: `drift`, `error`, `new`, `calc`, `estimate`. `-` when none apply. A shown drift stays in `Drift%` and is also listed here. `calc` means the actual cost is the bill plus its own rate for the days that haven't posted yet. `estimate` means no bill was available and the actual cost is a state estimate. The TUI column keeps that list when it fits, and otherwise shows the first name plus `+N` for the rest. `stale` is reserved and isn't shown |
+| `Warn` | Conditions for this resource, comma-separated in derivation order: `drift`, `error`, `new`, `calc`, `estimate`. `-` when none apply. A shown drift stays in `Drift%` and is also listed here. `calc` means the actual cost is the bill plus its own rate for the days that haven't posted yet. `estimate` means the actual cost is a state estimate or the plugin marked part or all of it as estimated. The TUI column keeps that list when it fits, and otherwise shows the first name plus `+N` for the rest. `stale` is reserved and isn't shown |
 
 Plain output (`--plain`) from the table renderer. Amounts are sample data, and
 the drift percentages assume a 30-day month.
@@ -567,10 +567,12 @@ costs $0. `spotShare` is absent when the total is zero.
 Each resource object includes `warnings` when a condition applies. The values
 are `drift`, `error`, `new`, `calc`, and `estimate`, in that order. An empty list is
 omitted. For `calc`, `actualCost` has `billedCost`,
-`calculatedCost`, and `billedThrough`, the last billed UTC day.
-`estimateReason`, when present, is the plugin's reason the actual cost
-fell back to a state estimate. The row is not failed. NDJSON uses the same
-resource object.
+`calculatedCost`, and `billedThrough`, the last billed UTC day. For a
+plugin-estimated result, `actualCost` has `estimatedCost` (and `billedCost`
+when days are mixed between billed and estimated).
+`estimateReason`, when present, is the plugin's status message for a state
+estimate, or `"Estimated by the plugin, not a bill"` for a plugin estimate.
+The row isn't failed. NDJSON uses the same resource object.
 
 `error` marks a failed cost fetch: the engine returned an error, or a plugin
 reported one for that resource, such as a timeout, a failed call, or a

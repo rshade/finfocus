@@ -31,7 +31,11 @@
     "resources[].location.column": "number",
     "resources[].modifiedAt": "string",
     "resources[].projectedCost": "object",
-    "resources[].projectedCost.monthlyCost": "number"
+    "resources[].projectedCost.monthlyCost": "number",
+    "resources[].actualCost": "object",
+    "resources[].actualCost.estimatedCost": "number",
+    "resources[].estimateReason": "string",
+    "resources[].warnings": "array"
   },
   "failure": {
     "error_code": "string",

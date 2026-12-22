@@ -833,6 +833,25 @@ func TestAggregateResults_KeepsTheCalculatedPart(t *testing.T) {
 	assert.InDelta(t, 18, mixed.DayRate, 1e-12)
 }
 
+func TestAggregateResults_KeepsThePluginEstimate(t *testing.T) {
+	t.Parallel()
+
+	bill := CostResult{TotalCost: 2, BilledCost: 2}
+	estimate := CostResult{TotalCost: 3, EstimatedCost: 3, PluginEstimated: true}
+	free := CostResult{PluginEstimated: true}
+
+	group := AggregateResultsInternal([]CostResult{bill, estimate, estimate}, "aws")
+	assert.InDelta(t, 6, group.EstimatedCost, 1e-12)
+	assert.True(t, group.PluginEstimated)
+
+	assert.True(
+		t,
+		AggregateResultsInternal([]CostResult{bill, free}, "aws").PluginEstimated,
+		"a $0 estimate keeps the mark",
+	)
+	assert.False(t, AggregateResultsInternal([]CostResult{bill, bill}, "aws").PluginEstimated)
+}
+
 func TestGetWindowCost_IsNotCalculated(t *testing.T) {
 	t.Parallel()
 

@@ -156,11 +156,12 @@ func finishOverviewRow(
 }
 
 // deriveWarnings fills row.Warnings from drift, fetch errors, creating status,
-// a calculated actual cost, and a state estimate. estimate is last because the
-// TUI shows only the first name plus a count, and "estimate+1" does not fit
-// its column. calc is before it: "calc" and "calc+1" both fit. stale stays
-// unset until cache age exists. The estimate flag and the calculated amount
-// are stored on the row: this clears the list, and a preview calls it again.
+// a calculated actual cost, and a state or plugin estimate. estimate is last
+// because the TUI shows only the first name plus a count, and "estimate+1" does
+// not fit its column. calc is before it: "calc" and "calc+1" both fit. stale
+// stays unset until cache age exists. The estimate flag and the calculated
+// amount are stored on the row: this clears the list, and a preview calls it
+// again.
 func deriveWarnings(row *OverviewRow) {
 	if row == nil {
 		return
@@ -301,6 +302,19 @@ func actualRequestStart(row *OverviewRow, dateRange DateRange) time.Time {
 	return dateRange.Start
 }
 
+// markEstimatedActual records that a row's actual cost is an estimate, core's
+// own from state or the plugin's, and why.
+func markEstimatedActual(row *OverviewRow, cost CostResult, errs []ErrorDetail) {
+	switch {
+	case cost.Adapter == adapterEstimate:
+		row.actualFromEstimate = true
+		row.EstimateReason = stateEstimateReason(errs)
+	case cost.PluginEstimated:
+		row.actualFromEstimate = true
+		row.EstimateReason = notePluginEstimate
+	}
+}
+
 // enrichActualCost fetches actual cost data for a row. It writes to
 // row.ActualCost directly and returns any classified error instead of
 // writing to row.Error, enabling the caller to merge errors
@@ -350,6 +364,7 @@ func enrichActualCost(
 			Period:         dateRange,
 			BilledCost:     costResult.BilledCost,
 			CalculatedCost: costResult.CalculatedCost,
+			EstimatedCost:  costResult.EstimatedCost,
 			BilledThrough:  costResult.BilledThrough,
 		}
 		if row.ActualCost.Currency == "" {
@@ -358,10 +373,7 @@ func enrichActualCost(
 		if request.From.After(dateRange.Start) {
 			row.ActualCost.BilledDays = request.To.Sub(request.From).Hours() / hoursPerDay
 		}
-		if costResult.Adapter == adapterEstimate {
-			row.actualFromEstimate = true
-			row.EstimateReason = stateEstimateReason(result.Errors)
-		}
+		markEstimatedActual(row, costResult, result.Errors)
 	}
 
 	return nil

@@ -191,10 +191,11 @@ type ActualCostData struct {
 	// means MTDCost covers the whole window.
 	BilledDays float64 `json:"-"`
 	// BilledCost is the posted part of MTDCost. CalculatedCost is the rate of
-	// that part applied after BilledThrough. All three stay empty when the
-	// window did not run past the settled cutoff.
+	// that part applied after BilledThrough. EstimatedCost is the sum of days
+	// the plugin marked ESTIMATED when core did not settle the bill.
 	BilledCost     float64 `json:"billedCost,omitempty"`
 	CalculatedCost float64 `json:"calculatedCost,omitempty"`
+	EstimatedCost  float64 `json:"estimatedCost,omitempty"`
 	BilledThrough  string  `json:"billedThrough,omitempty"`
 }
 
@@ -324,7 +325,7 @@ type OverviewWarning string
 const (
 	// WarnDrift means calendar-month drift is above the warning threshold.
 	WarnDrift OverviewWarning = "drift"
-	// WarnEstimate means the actual cost is a state estimate, not a bill.
+	// WarnEstimate means the actual cost is a state or plugin estimate, not a bill.
 	WarnEstimate OverviewWarning = "estimate"
 	// WarnCalculated means part of the actual cost is the billed rate applied
 	// after the settled cutoff. It is not a state estimate. The name is short
@@ -392,11 +393,13 @@ type OverviewRow struct {
 	// BasisError is a failed billed-rate lookup. The row keeps its list price,
 	// or stays unpriced when it had none, and is not marked failed.
 	BasisError string `json:"basisError,omitempty"`
-	// actualFromEstimate records that ActualCost came from the state estimate.
-	// deriveWarnings reads it after clearing Warnings, including after a preview.
+	// actualFromEstimate records that ActualCost came from a state estimate or
+	// a plugin-estimated result. deriveWarnings reads it after clearing
+	// Warnings, including after a preview.
 	actualFromEstimate bool `json:"-"`
-	// EstimateReason is the plugin's message for that fallback. It is empty when
-	// no plugin refused the row. The row is not marked failed.
+	// EstimateReason is the plugin's message for a state estimate, or the fixed
+	// note for a plugin-estimated result. It is empty when no plugin refused
+	// the row and the result was not estimated. The row is not marked failed.
 	EstimateReason string `json:"estimateReason,omitempty"`
 	// listProjected is the list-price ProjectedCost behind a billed one, nil
 	// when no plugin priced the row. Read it through ListProjectedCost.

@@ -557,6 +557,7 @@ func applyActualSettlement(
 		return
 	}
 	total, cutoff, note := settlementFor(result, resource, request, coveredFrom, coveredTo)
+	billedPart, estimatedPart, pluginEstimated := pluginEstimateSplit(result, cutoff)
 	var createdAt time.Time
 	if !IsExternalResource(resource) {
 		if created, err := ExtractCreatedTimestamp(resource); err == nil {
@@ -584,6 +585,11 @@ func applyActualSettlement(
 	result.TotalCost = settled.TotalCost
 	result.BilledCost = settled.BilledCost
 	result.CalculatedCost = settled.CalculatedCost
+	result.EstimatedCost = estimatedPart
+	result.PluginEstimated = pluginEstimated
+	if pluginEstimated && result.BilledCost == 0 {
+		result.BilledCost = billedPart
+	}
 	result.Hourly = settled.Hourly
 	result.Monthly = settled.Monthly
 	result.DayRate = settled.DayRate
@@ -600,14 +606,34 @@ func applyActualSettlement(
 	}
 }
 
-// aggregateSettlement adds the billed and calculated parts and the daily series
-// of results to a group. The series is kept only when every row with a cost has
-// one; a partial series would add up to less than the group's total.
+// pluginEstimateSplit reports whether a plugin marked any included part of
+// result as ESTIMATED, and returns the billed and estimated sums. When cutoff
+// is non-zero, core settled the bill and discarded days at or after cutoff, so
+// the result is not a plugin estimate.
+func pluginEstimateSplit(result *CostResult, cutoff time.Time) (float64, float64, bool) {
+	if !cutoff.IsZero() {
+		return 0, 0, false
+	}
+	if result.Provenance == CostProvenanceEstimated {
+		return 0, result.TotalCost, true
+	}
+	if !result.marked.HasEstimated {
+		return 0, 0, false
+	}
+	return result.marked.Billed, result.marked.Estimated, true
+}
+
+// aggregateSettlement adds the billed, calculated, and estimated parts and the
+// daily series of results to a group. The series is kept only when every row
+// with a cost has one; a partial series would add up to less than the group's
+// total.
 func aggregateSettlement(group *CostResult, results []CostResult) {
 	complete, hasRate := true, false
 	for _, result := range results {
 		group.BilledCost += result.BilledCost
 		group.CalculatedCost += result.CalculatedCost
+		group.EstimatedCost += result.EstimatedCost
+		group.PluginEstimated = group.PluginEstimated || result.PluginEstimated
 		if result.BilledThrough != "" && (group.BilledThrough == "" || result.BilledThrough < group.BilledThrough) {
 			group.BilledThrough = result.BilledThrough
 		}
