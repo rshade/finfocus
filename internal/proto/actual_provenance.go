@@ -50,3 +50,27 @@ func provenanceRank(p pbc.CostProvenance) int {
 		return provenanceRankUnspecified
 	}
 }
+
+// MarkedCosts adds up a response by what the plugin marked each bucket. It
+// covers buckets with no timestamp or several days, which count in the total
+// but never become an observation.
+type MarkedCosts struct {
+	Billed       float64
+	Estimated    float64
+	HasEstimated bool
+}
+
+func markedCosts(results []*pbc.ActualCostResult) MarkedCosts {
+	var marked MarkedCosts
+	for _, result := range results {
+		switch pluginsdk.ActualCostProvenance(result) {
+		case pbc.CostProvenance_COST_PROVENANCE_BILLED:
+			marked.Billed += result.GetCost()
+		case pbc.CostProvenance_COST_PROVENANCE_ESTIMATED:
+			marked.Estimated += result.GetCost()
+			marked.HasEstimated = true
+		case pbc.CostProvenance_COST_PROVENANCE_UNSPECIFIED:
+		}
+	}
+	return marked
+}

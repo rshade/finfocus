@@ -236,6 +236,11 @@ func TestCostSkillsDocumentLiveJSONFields(t *testing.T) {
 	}
 	assert.Contains(t, drift, "actualCost.mtdCost")
 	assert.Contains(t, drift, "projectedCost.monthlyCost")
+	actual := jsonKeys(t, engine.ActualCostData{BilledCost: 1, CalculatedCost: 1, EstimatedCost: 1})
+	for _, key := range []string{"billedCost", "calculatedCost", "estimatedCost"} {
+		assert.Contains(t, actual, key)
+		assert.Contains(t, drift, key+"`")
+	}
 	assert.Contains(t, drift, "metadata.timeWindow")
 }
 

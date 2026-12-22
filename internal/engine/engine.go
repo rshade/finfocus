@@ -2330,6 +2330,7 @@ func (e *Engine) getActualCostFromPlugin(
 		Sustainability:    sustainability,
 		ExpiresAt:         result.ExpiresAt,
 		Provenance:        costProvenanceFromProto(result.Provenance),
+		marked:            result.Marked,
 	}
 	// The caller passes the plugin window. actualFromPlugin applies the
 	// requested window, including a calculated tail, on top of this.

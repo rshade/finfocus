@@ -792,6 +792,7 @@ func mapProtoActualCostResultToEngine(
 		Breakdown:      result.CostBreakdown,
 		Sustainability: make(map[string]SustainabilityMetric),
 		Provenance:     costProvenanceFromProto(result.Provenance),
+		marked:         result.Marked,
 	}
 
 	engineResult.ExpiresAt = result.ExpiresAt

@@ -638,6 +638,8 @@ type ActualCostResult struct {
 	// Provenance is the most authoritative ActualCostResult.provenance in the
 	// plugin response. A mixed response that includes a bill ranks as billed.
 	Provenance pbc.CostProvenance
+	// Marked is what the plugin marked over every bucket, dated or not.
+	Marked MarkedCosts
 }
 
 // GetActualCostResponse contains the results of actual cost queries.
@@ -1348,6 +1350,7 @@ func MapBatchActualResults(resp *pbc.BatchCostResponse) []BatchMappedResult {
 			ExpiresAt:      earliestExpiresAt(pbcResults),
 			Observations:   actualCostObservations(pbcResults),
 			Provenance:     bestActualProvenance(pbcResults),
+			Marked:         markedCosts(pbcResults),
 		}
 
 		aggregateImpactMetrics(result, pbcResults)
@@ -1751,6 +1754,7 @@ func (c *clientAdapter) GetActualCost(
 			Sustainability: make(map[string]SustainabilityMetric),
 			Observations:   actualCostObservations(resp.GetResults()),
 			Provenance:     bestActualProvenance(resp.GetResults()),
+			Marked:         markedCosts(resp.GetResults()),
 		}
 
 		result.ExpiresAt = earliestExpiresAt(resp.GetResults())

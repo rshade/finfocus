@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/rshade/finfocus/internal/proto"
 	"github.com/rshade/finfocus/internal/sourcepos"
 	"github.com/rshade/finfocus/internal/spec"
 	"github.com/rshade/finfocus/internal/support"
@@ -651,11 +652,15 @@ type CostResult struct {
 	// is left out because the plugin sent no one-cost-per-day series.
 	DayRate float64 `json:"dayRate,omitempty"`
 	// BilledCost is the plugin total for the settled part of the window, set
-	// only when the plugin marked that part BILLED. CalculatedCost is that
-	// part's rate applied after BilledThrough.
-	// Both stay zero when the window ends on or before the settled cutoff.
-	BilledCost     float64 `json:"billedCost,omitempty"`
-	CalculatedCost float64 `json:"calculatedCost,omitempty"`
+	// when the plugin marked that part BILLED. CalculatedCost is that part's
+	// rate applied after BilledThrough. EstimatedCost is the sum of amounts the
+	// plugin marked ESTIMATED when core did not settle the bill.
+	// PluginEstimated is true whenever the plugin marked any included part
+	// ESTIMATED, including a $0 estimate with no day buckets.
+	BilledCost      float64 `json:"billedCost,omitempty"`
+	CalculatedCost  float64 `json:"calculatedCost,omitempty"`
+	EstimatedCost   float64 `json:"estimatedCost,omitempty"`
+	PluginEstimated bool    `json:"pluginEstimated,omitempty"`
 	// BilledThrough is the UTC date the bill runs through, YYYY-MM-DD.
 	BilledThrough string `json:"billedThrough,omitempty"`
 	// DailyObservations are the plugin's timestamped buckets. A nil slice means
@@ -714,6 +719,9 @@ type CostResult struct {
 	// stored in the cache and not shown to users: the winner is chosen before
 	// the row is cached, and a cache hit is not ranked again.
 	Provenance CostProvenance `json:"-"`
+
+	// marked splits TotalCost by what the plugin marked, for settlement only.
+	marked proto.MarkedCosts
 
 	// ProjectedBasis is "list" or "billed" on a projected comparison or an
 	// Overview projection. Only those set it, on their own copies, so the

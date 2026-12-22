@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/rshade/finfocus/internal/proto"
 )
 
 // issueActualWindow is the run checked by hand in issue 2560:
@@ -606,4 +608,132 @@ func TestSettleActualCost_PartialLastDayIsNotAFullDay(t *testing.T) {
 		CoveredTo:     to,
 	})
 	assert.InDelta(t, hourlyRate, got.Hourly, 1e-9)
+}
+
+func TestApplyActualSettlement_PluginEstimateSplit(t *testing.T) {
+	t.Parallel()
+
+	day1 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	day2 := day1.AddDate(0, 0, 1)
+	day3 := day1.AddDate(0, 0, 2)
+	cutoff := day3
+	to := day3.AddDate(0, 0, 1)
+
+	tests := []struct {
+		name              string
+		result            CostResult
+		cutoff            time.Time
+		wantEstimated     float64
+		wantBilled        float64
+		wantCalculated    float64
+		wantPluginEstFlag bool
+	}{
+		{
+			name: "plugin estimated full row without observations",
+			result: CostResult{
+				TotalCost:  14.10,
+				Provenance: CostProvenanceEstimated,
+			},
+			cutoff:            cutoff,
+			wantEstimated:     14.10,
+			wantPluginEstFlag: true,
+		},
+		{
+			name: "plugin estimated zero dollar row without observations",
+			result: CostResult{
+				TotalCost:  0,
+				Provenance: CostProvenanceEstimated,
+			},
+			cutoff:            cutoff,
+			wantEstimated:     0,
+			wantPluginEstFlag: true,
+		},
+		{
+			name: "mixed billed and estimated days past cutoff",
+			result: CostResult{
+				TotalCost:  3.0,
+				Provenance: CostProvenanceBilled,
+				marked:     proto.MarkedCosts{Billed: 1.0, Estimated: 2.0, HasEstimated: true},
+				DailyObservations: []DailyObservation{
+					{Timestamp: day1, Cost: 1.0, Billed: true},
+					{Timestamp: day2, Cost: 2.0, Estimated: true},
+				},
+			},
+			cutoff:            cutoff,
+			wantBilled:        1.0,
+			wantEstimated:     2.0,
+			wantPluginEstFlag: true,
+		},
+		{
+			name: "mixed billed and estimated days before cutoff",
+			result: CostResult{
+				TotalCost:  3.0,
+				Provenance: CostProvenanceBilled,
+				marked:     proto.MarkedCosts{Billed: 1.25, Estimated: 1.75, HasEstimated: true},
+				DailyObservations: []DailyObservation{
+					{Timestamp: day1, Cost: 1.25, Billed: true},
+					{Timestamp: day2, Cost: 1.75, Estimated: true},
+				},
+			},
+			wantBilled:        1.25,
+			wantEstimated:     1.75,
+			wantPluginEstFlag: true,
+		},
+		{
+			name: "fully billed settled days with estimated day after cutoff is not plugin estimated",
+			result: CostResult{
+				TotalCost:  2.5,
+				Provenance: CostProvenanceBilled,
+				marked:     proto.MarkedCosts{Billed: 2.0, Estimated: 0.5, HasEstimated: true},
+				DailyObservations: []DailyObservation{
+					{Timestamp: day1, Cost: 1.0, Billed: true},
+					{Timestamp: day2, Cost: 1.0, Billed: true},
+					{Timestamp: day3, Cost: 0.5, Estimated: true},
+				},
+			},
+			cutoff:            cutoff,
+			wantBilled:        2.0,
+			wantCalculated:    1.0,
+			wantEstimated:     0,
+			wantPluginEstFlag: false,
+		},
+		{
+			name: "estimated bucket that never became a day",
+			result: CostResult{
+				TotalCost:  5.0,
+				Provenance: CostProvenanceBilled,
+				marked:     proto.MarkedCosts{Billed: 3.0, Estimated: 2.0, HasEstimated: true},
+			},
+			cutoff:            cutoff,
+			wantBilled:        3.0,
+			wantEstimated:     2.0,
+			wantPluginEstFlag: true,
+		},
+		{
+			name: "unspecified provenance without estimated days",
+			result: CostResult{
+				TotalCost:  5.0,
+				Provenance: CostProvenanceUnspecified,
+			},
+			cutoff:            cutoff,
+			wantEstimated:     0,
+			wantPluginEstFlag: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			res := tt.result
+			applyActualSettlement(&res, ResourceDescriptor{}, ActualCostRequest{
+				From:          day1,
+				To:            to,
+				SettledCutoff: tt.cutoff,
+			}, day1, to)
+			assert.Equal(t, tt.wantPluginEstFlag, res.PluginEstimated)
+			assert.InDelta(t, tt.wantEstimated, res.EstimatedCost, 1e-9)
+			assert.InDelta(t, tt.wantBilled, res.BilledCost, 1e-9)
+			assert.InDelta(t, tt.wantCalculated, res.CalculatedCost, 1e-9)
+		})
+	}
 }

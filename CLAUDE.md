@@ -1031,7 +1031,7 @@ Pricing and plugin calls:
 Cache:
 
 - Anything stored in cached `[]CostResult` JSON or that changes what a key
-  holds needs a key suffix bump (`/pricing-v2`, `/recs-v5`, `/actual-v7`).
+  holds needs a key suffix bump (`/pricing-v2`, `/recs-v5`, `/actual-v8`).
 - Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
   price depends on its own environment must send `expires_at` = now.
 - Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and
@@ -1063,8 +1063,8 @@ Actual cost:
   after `new` and before `estimate`. `hourly` and `monthly` come from the
   billed span (`HoursPerMonth` 730, a day is 24 h). A window that ends
   by the cutoff is unchanged; past it the cache adds `settled_cutoff` and
-  `actual_basis` (`settlementChangesResult`). `/actual-v7` keeps v6 day
-  buckets, which carry no `Billed` mark, from being read. A
+  `actual_basis` (`settlementChangesResult`). `/actual-v8` keeps v7 entries,
+  which lack `estimatedCost` and `pluginEstimated`, from being read. A
   billed resource whose time in the window is all after the cutoff takes a
   state estimate above $0 instead of the bill. `BilledOnly` skips state
   estimates and returns only `BILLED` cost (`BilledBasisWarnings` counts the
@@ -1092,7 +1092,7 @@ Actual cost:
 - `GetActualCost*` returns per-resource rows. `--group-by` is display-only
   (`DisplayActualResults` for resource, type, provider, and date;
   `CreateCrossProviderAggregation` for daily and monthly). `group_by` is not
-  part of the actual cache key. The suffix is `/actual-v7`; v5 (#2347) stopped reading
+  part of the actual cache key. The suffix is `/actual-v8`; v5 (#2347) stopped reading
   grouped v4 entries. The web listing groups the unsorted rows, then
   sorts the groups, so a group's currency and period stay those of the first
   fetched row. The web Cost detail request sends the listing's text filter.
