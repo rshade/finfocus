@@ -89,6 +89,29 @@ func awsResourceRegion(properties map[string]string) string {
 	return firstNonEmptyValue(properties, ProviderRegionProperty)
 }
 
+// declaredRegion is the region the resource or its provider names. It never
+// reads the process environment.
+func declaredRegion(cloud string, properties map[string]string) string {
+	switch cloud {
+	case awsProvider:
+		return awsResourceRegion(properties)
+	case "azure":
+		return mapping.ExtractAzureRegion(properties)
+	case "gcp":
+		return mapping.ExtractGCPRegion(properties)
+	default:
+		return mapping.ExtractRegion(properties)
+	}
+}
+
+// DeclaredRegion is the region the resource or its provider names, or "" when
+// neither does or Pulumi does not know it yet. Unlike ResolveSKUAndRegion it
+// does not fall back to AWS_REGION, so a caller can tell a resource with no
+// region from one in the shell's region.
+func DeclaredRegion(provider string, properties map[string]string) string {
+	return declaredRegion(resourcetype.NormalizeProvider(provider), knownTags(properties))
+}
+
 // ErrorDetail captures information about a failed resource cost calculation.
 type ErrorDetail struct {
 	ResourceType string
@@ -1374,17 +1397,14 @@ func resolveSKUAndRegion(
 			// (e.g., EKS clusters have $0.10/hr but no SKU property in state)
 			sku = skus.ResolveSKU(provider, resourceType, properties)
 		}
-		region = awsResourceRegion(properties)
 	case "azure":
 		sku = mapping.ExtractAzureSKU(properties)
-		region = mapping.ExtractAzureRegion(properties)
 	case "gcp":
 		sku = mapping.ExtractGCPSKU(properties)
-		region = mapping.ExtractGCPRegion(properties)
 	default:
 		sku = mapping.ExtractSKU(properties)
-		region = mapping.ExtractRegion(properties)
 	}
+	region = declaredRegion(cloud, properties)
 
 	// Fallback to AWS environment variables for region if still empty
 	// IMPORTANT: Only apply AWS-specific env vars to AWS resources to avoid

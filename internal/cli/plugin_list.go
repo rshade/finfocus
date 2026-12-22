@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/logging"
 	"github.com/rshade/finfocus/internal/pluginhost"
@@ -133,11 +134,12 @@ type enrichedPluginInfo struct {
 	// Metadata
 	LatestVersion      string
 	UpdateAvailable    bool
-	SpecVersion        string   `json:"specVersion"`
-	RuntimeVersion     string   `json:"runtimeVersion"`
-	SupportedProviders []string `json:"supportedProviders,omitempty"`
-	Capabilities       []string `json:"capabilities,omitempty"` // Inferred from plugin methods
-	Notes              string   `json:"notes,omitempty"`        // Error or status notes
+	SpecVersion        string                            `json:"specVersion"`
+	RuntimeVersion     string                            `json:"runtimeVersion"`
+	SupportedProviders []string                          `json:"supportedProviders,omitempty"`
+	SupportedResources map[string]*pbc.ProviderResources `json:"supportedResources,omitempty"`
+	Capabilities       []string                          `json:"capabilities,omitempty"` // Inferred from plugin methods
+	Notes              string                            `json:"notes,omitempty"`        // Error or status notes
 	// Active is true when this row is the version core opens.
 	Active bool `json:"active"`
 	// probed is true when this process was started to read metadata.
@@ -404,6 +406,9 @@ func fetchSinglePluginMetadata(
 	if len(client.Metadata.SupportedProviders) > 0 {
 		result.SupportedProviders = client.Metadata.SupportedProviders
 	}
+	if len(client.Metadata.SupportedResources) > 0 {
+		result.SupportedResources = client.Metadata.SupportedResources
+	}
 
 	// Read capabilities from plugin metadata
 	if len(client.Metadata.Capabilities) > 0 {
@@ -531,16 +536,17 @@ func formatCapabilities(capabilities []string) string {
 // PluginJSONEntry is the JSON-serializable representation of a plugin for
 // the --output json format. It matches the plugin-list-json contract schema.
 type PluginJSONEntry struct {
-	LatestVersion      string   `json:"latestVersion"`
-	UpdateAvailable    bool     `json:"updateAvailable"`
-	Name               string   `json:"name"`
-	Version            string   `json:"version"`
-	Path               string   `json:"path"`
-	SpecVersion        string   `json:"specVersion"`
-	RuntimeVersion     string   `json:"runtimeVersion"`
-	SupportedProviders []string `json:"supportedProviders"`
-	Capabilities       []string `json:"capabilities"`
-	Notes              string   `json:"notes,omitempty"`
+	LatestVersion      string                            `json:"latestVersion"`
+	UpdateAvailable    bool                              `json:"updateAvailable"`
+	Name               string                            `json:"name"`
+	Version            string                            `json:"version"`
+	Path               string                            `json:"path"`
+	SpecVersion        string                            `json:"specVersion"`
+	RuntimeVersion     string                            `json:"runtimeVersion"`
+	SupportedProviders []string                          `json:"supportedProviders"`
+	SupportedResources map[string]*pbc.ProviderResources `json:"supportedResources,omitempty"`
+	Capabilities       []string                          `json:"capabilities"`
+	Notes              string                            `json:"notes,omitempty"`
 	// Active reports whether this is the version core opens.
 	Active bool `json:"active"`
 }
@@ -571,6 +577,7 @@ func renderPluginsJSON(w io.Writer, plugins []enrichedPluginInfo) error {
 			SpecVersion:        p.SpecVersion,
 			RuntimeVersion:     p.RuntimeVersion,
 			SupportedProviders: providers,
+			SupportedResources: p.SupportedResources,
 			Capabilities:       capabilities,
 			Notes:              p.Notes,
 			Active:             p.Active,
