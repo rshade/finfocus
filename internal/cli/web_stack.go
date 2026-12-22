@@ -50,7 +50,8 @@ func newWebStack(
 		withStores(stores)
 	pipeCtx = data.bindStackESC(pipeCtx)
 	pipe := newOverviewPipeline(overviewPipelineConfig{
-		cmd: cmd, params: data.params, dateRange: dateRange, audit: audit, loader: autoDetectOverviewLoader,
+		parser: webParseTarget(params),
+		cmd:    cmd, params: data.params, dateRange: dateRange, audit: audit, loader: autoDetectOverviewLoader,
 		passphrases: passphrases, wantBudget: true, budgetLive: true, budgetFallback: true, dismissalRows: true,
 		retryPassphrase: true, transientPassphrase: true, newEngine: data.newEngine, stores: stores,
 	})

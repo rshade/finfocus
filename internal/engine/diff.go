@@ -139,7 +139,9 @@ func splitDiffOrigins(resources []ResourceDescriptor, result *DiffResult, stackA
 	for _, entry := range entries {
 		addDiffSummary(&result.Summary, entry)
 	}
-	result.Summary.TotalDelta = result.Summary.TotalAfter - result.Summary.TotalBefore
+	if !result.Summary.BaselineUnavailable {
+		result.Summary.TotalDelta = result.Summary.TotalAfter - result.Summary.TotalBefore
+	}
 	result.Summary.Currency = summaryCurrency(entries)
 	result.Summary.StackTotal = result.Summary.TotalAfter + stackAdjustment
 	result.Summary.StackResources = len(entries) + len(result.StackUnchanged)
@@ -195,8 +197,10 @@ func planDiffPricing(ctx context.Context, resources []ResourceDescriptor) diffPr
 			plan.beforeAt = append(plan.beforeAt, i)
 			continue
 		case DiffOperationUpdate:
-			plan.before = append(plan.before, descriptorForDiff(resource, resource.OldProperties, refTags[i]))
-			plan.beforeAt = append(plan.beforeAt, i)
+			if !resource.BaselineUnavailable {
+				plan.before = append(plan.before, descriptorForDiff(resource, resource.OldProperties, refTags[i]))
+				plan.beforeAt = append(plan.beforeAt, i)
+			}
 		}
 		plan.after = append(plan.after, descriptorForDiff(resource, resource.Properties, refTags[i]))
 		plan.afterAt = append(plan.afterAt, i)
@@ -346,7 +350,9 @@ func assembleDiff(
 		result.Entries = append(result.Entries, entry)
 		addDiffSummary(&result.Summary, entry)
 	}
-	result.Summary.TotalDelta = result.Summary.TotalAfter - result.Summary.TotalBefore
+	if !result.Summary.BaselineUnavailable {
+		result.Summary.TotalDelta = result.Summary.TotalAfter - result.Summary.TotalBefore
+	}
 	result.Summary.Currency = summaryCurrency(result.Entries)
 	return result
 }
@@ -371,6 +377,16 @@ func costsByResource(indexes []int, costs []*CostResult, n int) []*CostResult {
 }
 
 func buildDiffEntry(resource ResourceDescriptor, op string, before, after *CostResult) DiffEntry {
+	if resource.BaselineUnavailable && op == DiffOperationUpdate {
+		entry := finishDiffEntry(resource, op, nil, after, 0)
+		entry.Before.Error = &StructuredError{
+			Code:         ErrCodeNoCostData,
+			ResourceType: resource.Type,
+			Message:      "Previous resource properties unavailable",
+		}
+		entry.BaselineUnavailable = true
+		return entry
+	}
 	if op == DiffOperationSame && after != nil {
 		copied := *after
 		before = &copied
@@ -400,6 +416,7 @@ func finishDiffEntry(
 }
 
 func addDiffSummary(summary *DiffSummary, entry DiffEntry) {
+	summary.BaselineUnavailable = summary.BaselineUnavailable || entry.BaselineUnavailable
 	summary.TotalBefore += monthlyOf(entry.Before)
 	summary.TotalAfter += monthlyOf(entry.After)
 	switch entry.Operation {

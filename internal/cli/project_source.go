@@ -17,12 +17,16 @@ const (
 	ProjectKindPulumi ProjectKind = "pulumi"
 	// ProjectKindTerraform means a Terraform root is the nearer marker.
 	ProjectKindTerraform ProjectKind = "terraform"
+	// ProjectKindParse means a parser-plugin input marker (CFN, Helm, Kustomize, Bicep) was detected.
+	ProjectKindParse ProjectKind = "parse"
 )
 
 // ProjectSource is the project marker selected for a working directory.
 type ProjectSource struct {
-	Kind ProjectKind
-	Dir  string
+	Kind   ProjectKind
+	Dir    string
+	Format string
+	File   string
 }
 
 // ErrNoProjectMarker is returned when the working directory has neither a
@@ -55,4 +59,27 @@ func DetectProjectSource(dir string) (ProjectSource, error) {
 		return ProjectSource{Kind: ProjectKindPulumi, Dir: pulumiDir}, nil
 	}
 	return ProjectSource{}, ErrNoProjectMarker
+}
+
+// DetectProjectOrParseSource is DetectProjectSource for the commands that can
+// price parser-plugin input: with no Pulumi or Terraform marker it detects a
+// CloudFormation, Bicep, Helm, or Kustomize project in dir. Other commands use
+// DetectProjectSource, which never returns ProjectKindParse.
+func DetectProjectOrParseSource(dir string) (ProjectSource, error) {
+	source, err := DetectProjectSource(dir)
+	if !errors.Is(err, ErrNoProjectMarker) {
+		return source, err
+	}
+	absDir, absErr := filepath.Abs(dir)
+	if absErr != nil {
+		return ProjectSource{}, fmt.Errorf("resolving project directory: %w", absErr)
+	}
+	parsed, parseErr := detectParseSource(absDir)
+	if parseErr != nil {
+		return ProjectSource{}, parseErr
+	}
+	if parsed.Format == "" {
+		return ProjectSource{}, ErrNoProjectMarker
+	}
+	return parsed, nil
 }

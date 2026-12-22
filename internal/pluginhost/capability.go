@@ -10,7 +10,7 @@ import (
 // AdvertisesCapability reports whether core may ask the plugin for capability.
 // A plugin with no metadata, or one that listed no capability at all, predates
 // GetPluginInfo capabilities and is treated as advertising every capability. A
-// plugin that listed only capabilities core drops (COST_PARSE) made a
+// plugin that listed only capabilities core drops made a
 // declaration and advertises none of the cost features.
 // UNSPECIFIED, and a capability core has no name for, ask nothing and return
 // true. Listed names are compared after normalization, so a legacy feature
@@ -66,6 +66,8 @@ func capabilityFromName(name string) (pbc.PluginCapability, bool) {
 		return pbc.PluginCapability_PLUGIN_CAPABILITY_BATCH_COST, true
 	case "PricingSpec", "pricing_spec":
 		return pbc.PluginCapability_PLUGIN_CAPABILITY_PRICING_SPEC, true
+	case "CostParse", CapabilityCostParse:
+		return pbc.PluginCapability_PLUGIN_CAPABILITY_COST_PARSE, true
 	default:
 		return pbc.PluginCapability_PLUGIN_CAPABILITY_UNSPECIFIED, false
 	}

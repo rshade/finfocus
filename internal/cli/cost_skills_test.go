@@ -195,6 +195,30 @@ func TestCostSkillsDocumentLiveJSONFields(t *testing.T) {
 		assert.Containsf(t, string(body), "`finfocus.stack.errors[]`", "%s names the stack pricing failures", file)
 		assert.Containsf(t, string(body), "beforeError`", "%s names the missing old price", file)
 	}
+	var unknown bytes.Buffer
+	require.NoError(t, engine.RenderProjectedDiff(&unknown, engine.OutputJSON, &engine.DiffResult{
+		Entries: []engine.DiffEntry{{
+			Operation: engine.DiffOperationUpdate, BaselineUnavailable: true, After: &engine.CostResult{Monthly: 99},
+		}},
+		Summary: engine.DiffSummary{BaselineUnavailable: true, TotalAfter: 99},
+	}, false))
+	var unknownChange struct {
+		FinFocus struct {
+			Resources []map[string]json.RawMessage `json:"resources"`
+			Diff      map[string]json.RawMessage   `json:"diff"`
+		} `json:"finfocus"`
+	}
+	require.NoError(t, json.Unmarshal(unknown.Bytes(), &unknownChange))
+	require.Len(t, unknownChange.FinFocus.Resources, 1)
+	for _, key := range []string{"beforeMonthly", "deltaMonthly"} {
+		assert.JSONEqf(t, "null", string(unknownChange.FinFocus.Resources[0][key]), "an unknown %s is null", key)
+	}
+	for _, key := range []string{"totalBefore", "totalDelta"} {
+		assert.JSONEqf(t, "null", string(unknownChange.FinFocus.Diff[key]), "an unknown diff.%s is null", key)
+	}
+	contract, err := os.ReadFile(filepath.Join(costSkillDir(t, "cost-check"), "references", "cli-contract.md"))
+	require.NoError(t, err)
+	assert.Contains(t, string(contract), "`diff.totalDelta` are `null`", "the skill says an unknown change is null")
 	emptyPlan := regexp.MustCompile("(?m)^\\| `empty-plan` .*$").FindString(check)
 	assert.Contains(t, emptyPlan, "`finfocus.stack.errors[]`", "an empty plan still reports stack pricing failures")
 

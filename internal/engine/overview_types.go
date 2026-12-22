@@ -342,6 +342,7 @@ const (
 // Each row combines state, plan, actual costs, projected costs, drift, and
 // recommendations for a resource.
 type OverviewRow struct {
+	BaselineUnavailable bool `json:"-"`
 	// Provider preserves the ingestion routing provider; empty derives it from Type.
 	Provider   string         `json:"-"`
 	URN        string         `json:"urn"`

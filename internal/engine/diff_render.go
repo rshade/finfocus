@@ -125,13 +125,21 @@ func writeDiffSummary(tw io.Writer, diff *DiffResult) {
 	fmt.Fprintf(tw, "Profile: %s\n", displayedProfile(diff.Profile))
 	fmt.Fprintf(tw, "Basis: %s\n", BasisChoiceDisplay(diff.Basis))
 	fmt.Fprintln(tw, "COST DIFF")
-	fmt.Fprintf(tw, "Before\t%.2f %s\n", diff.Summary.TotalBefore, diff.Summary.Currency)
+	if diff.Summary.BaselineUnavailable {
+		fmt.Fprintln(tw, "Before\tunknown")
+	} else {
+		fmt.Fprintf(tw, "Before\t%.2f %s\n", diff.Summary.TotalBefore, diff.Summary.Currency)
+	}
 	if note := BeforeBasisMixNote(diff.BeforeCosts()); note != "" {
 		fmt.Fprintf(tw, "\t%s\n", note)
 	}
 	fmt.Fprintf(tw, "After\t%.2f %s\n", diff.Summary.TotalAfter, diff.Summary.Currency)
-	fmt.Fprintf(tw, "Change\t%+.2f %s%s\n",
-		diff.Summary.TotalDelta, diff.Summary.Currency, missingOldPriceNote(diff.Entries))
+	if diff.Summary.BaselineUnavailable {
+		fmt.Fprintln(tw, "Change\tunknown (previous resource properties unavailable)")
+	} else {
+		fmt.Fprintf(tw, "Change\t%+.2f %s%s\n",
+			diff.Summary.TotalDelta, diff.Summary.Currency, missingOldPriceNote(diff.Entries))
+	}
 	if note := BasisMixNote(diff.AfterCosts()); note != "" {
 		fmt.Fprintf(tw, "\t%s\n", note)
 	}
@@ -210,12 +218,17 @@ func writeDiffRow(w io.Writer, entry *DiffEntry, showBreakdown bool, support *su
 	if support.present {
 		suffix = "\t" + support.cell(entry.After, entry.supportCurrency())
 	}
-	fmt.Fprintf(w, "%s\t%s\t%.2f\t%.2f\t%+.2f\t%s%s\n",
+	before, delta := fmt.Sprintf("%.2f", monthlyOf(entry.Before)), fmt.Sprintf("%+.2f", entry.DeltaMonthly)
+	if entry.BaselineUnavailable {
+		const unknownPrice = "unknown"
+		before, delta = unknownPrice, unknownPrice
+	}
+	fmt.Fprintf(w, "%s\t%s\t%s\t%.2f\t%s\t%s%s\n",
 		diffOpSymbol(entry.Operation),
 		formatResourceName(entry.ResourceType, entry.ResourceID),
-		monthlyOf(entry.Before),
+		before,
 		monthlyOf(entry.After),
-		entry.DeltaMonthly,
+		delta,
 		entry.Currency, suffix,
 	)
 	if note := diffRowNote(entry); note != "" {
@@ -312,15 +325,15 @@ func writeDiffErrors(w io.Writer, errs []ErrorDetail) error {
 type projectedDiffResource struct {
 	CostResult
 
-	Operation     string  `json:"operation"`
-	BeforeMonthly float64 `json:"beforeMonthly"`
+	Operation     string   `json:"operation"`
+	BeforeMonthly *float64 `json:"beforeMonthly"`
 	// BeforeError says why the old side of an update or delete has no price.
-	// BeforeMonthly is then 0 and DeltaMonthly is not the real change.
+	// Both amounts are null when the parser cannot supply old properties.
 	BeforeError *StructuredError `json:"beforeError,omitempty"`
 	// BeforeSustainability is the before side's plugin metrics, units
 	// unchanged. Absent means no data, never zero.
 	BeforeSustainability map[string]SustainabilityMetric `json:"beforeSustainability,omitempty"`
-	DeltaMonthly         float64                         `json:"deltaMonthly"`
+	DeltaMonthly         *float64                        `json:"deltaMonthly"`
 	PricingSpec          *PricingSpecView                `json:"pricing_spec,omitempty"`
 	// BeforeBasis, BeforeBilledWindow, and BeforeCommitments describe the
 	// before side's own pricing. The embedded fields describe the after side,
@@ -403,10 +416,12 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 	for i := range diff.Entries {
 		entry := &diff.Entries[i]
 		resource := projectedDiffResource{
-			Operation:     entry.Operation,
-			BeforeMonthly: monthlyOf(entry.Before),
-			BeforeError:   entry.beforeError(),
-			DeltaMonthly:  entry.DeltaMonthly,
+			Operation:   entry.Operation,
+			BeforeError: entry.beforeError(),
+		}
+		if !entry.BaselineUnavailable {
+			resource.BeforeMonthly = new(monthlyOf(entry.Before))
+			resource.DeltaMonthly = &entry.DeltaMonthly
 		}
 		if entry.Before != nil {
 			resource.BeforeSustainability = entry.Before.Sustainability
@@ -463,7 +478,7 @@ func diffErrorsJSON(errs []ErrorDetail) []diffErrorJSON {
 func renderDiffNDJSON(w io.Writer, entries []DiffEntry) error {
 	encoder := json.NewEncoder(w)
 	for i := range entries {
-		if err := encoder.Encode(entries[i]); err != nil {
+		if err := encoder.Encode(&entries[i]); err != nil {
 			return err
 		}
 	}

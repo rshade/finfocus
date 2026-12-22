@@ -24,7 +24,7 @@ func validateInputPaths(paths ...string) error {
 	}
 	if count > 1 {
 		return errors.New(
-			"--terraform-plan, --pulumi-json, --pulumi-state, and --terraform-state are mutually exclusive; use only one",
+			"--terraform-plan, --pulumi-json, --pulumi-state, --terraform-state, and --input are mutually exclusive; use only one",
 		)
 	}
 	return nil
