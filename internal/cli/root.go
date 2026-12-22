@@ -205,14 +205,13 @@ func rootRunE(
 }
 
 // runRootDefault delegates to the overview command inside a Pulumi or Terraform project
-// (searched from projectDir, or the working directory) and prints help otherwise,
-// including for parser projects, which have no CLI overview.
+// (searched from projectDir, or the working directory) and prints help otherwise.
 func runRootDefault(cmd *cobra.Command, args []string, projectDir string) error {
 	searchDir := projectDir
 	if searchDir == "" {
 		searchDir = "."
 	}
-	if source, err := DetectProjectSource(searchDir); err == nil && source.Kind != ProjectKindParse {
+	if _, err := DetectProjectSource(searchDir); err == nil {
 		return runOverviewDelegation(cmd, args)
 	}
 	return cmd.Help()

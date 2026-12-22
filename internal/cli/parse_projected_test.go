@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/rshade/ax-go/axtest"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -377,4 +378,34 @@ func (parserTestPrices) Supports(
 	...grpc.CallOption,
 ) (*pbc.SupportsResponse, error) {
 	return &pbc.SupportsResponse{Supported: true}, nil
+}
+
+// The command's exit code and rendered message for parser failures: input the
+// user can fix exits 2, a plugin that fails exits 1.
+func TestCostProjectedParserFailureOutput(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_LOG_LEVEL", "error")
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("template.yaml", []byte("AWSTemplateFormatVersion: '2010-09-09'\n"), 0o600))
+	fake := &cliFakeParseServer{err: status.Error(codes.Unavailable, "parser crashed")}
+	parser := newFakeParserClient(t, fake)
+	for _, tc := range []struct { //nolint:paralleltest // The parent sets the environment and working directory.
+		name    string
+		clients []*pluginhost.Client
+		code    int
+		message string
+	}{
+		{"no parser plugin", nil, 2, `no installed plugin advertises cost_parse capability for format \"cfn\"`},
+		{"parser unavailable", []*pluginhost.Client{parser}, 1, "parser crashed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
+				return tc.clients, func() {}, nil
+			}
+			result := axtest.Run(t.Context(), t, newCostProjectedCmd(open),
+				[]string{"--input", "template.yaml", "--input-format", "cfn"})
+			assert.Equal(t, tc.code, result.ExitCode)
+			assert.Contains(t, string(result.Stdout)+string(result.Stderr), tc.message)
+		})
+	}
 }

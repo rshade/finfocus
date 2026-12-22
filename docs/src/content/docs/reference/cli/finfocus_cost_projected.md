@@ -28,7 +28,9 @@ otherwise cost.terraform.include_workspace applies. Pulumi ignores this setting.
 
 For other projects, finfocus detects CloudFormation, Bicep, Helm and Kustomize
 inputs and uses an installed parser plugin. Use --input to select a file or
-directory and --input-format to specify a plugin format. When an update or
+directory and --input-format to specify a plugin format (cfn, bicep, helm,
+kustomize). --parse-option key=value passes a format-specific option; dotted
+keys nest, as in parameters.AWS::Region=us-east-1. When an update or
 replacement lacks previous properties, the previous price and change are
 unknown (null in JSON).
 ```
@@ -79,12 +81,12 @@ finfocus cost projected [flags]
   -h, --help[=true|false]                    help for projected
       --high-contrast[=true|false]           Use brighter colors in the budget box (the cost diff table is always plain text)
       --include-workspace[=true|false]       Include the Terraform workspace in history identity (ignored for Pulumi)
-      --input string                         Path to a file or directory to parse via a CostParseService parser plugin (use --input-format if detection fails)
-      --input-format string                  Format identifier advertised by a CostParseService parser plugin (e.g., cfn, bicep, helm, kustomize)
+      --input string                         File or directory to parse
+      --input-format string                  Parser format, e.g. cfn or helm
   -j, --jobs int                             Number of parallel workers (0 = auto based on CPU count)
       --no-color[=true|false]                Disable colored budget output (the cost diff table is always plain text)
       --output string                        Output format: table, json, or ndjson (default from output.default_format, else table)
-      --parse-option stringArray             Format-specific parser option as key=value (dot-separated keys nest, e.g., parameters.AWS::Region=us-east-1)
+      --parse-option stringArray             Parser option as key=value
       --plain[=true|false]                   Plain budget output without colors or borders (the cost diff table is always plain text)
       --pricing-spec-fallback[=true|false]   Price from plugin GetPricingSpec before local YAML when projected cost is missing
       --pulumi-json string                   Path to Pulumi preview JSON output (optional; auto-detected from Pulumi project if omitted)

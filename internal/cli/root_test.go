@@ -499,3 +499,17 @@ func TestRootDefaultParserProjectShowsHelp(t *testing.T) {
 	assert.Equal(t, 0, result.ExitCode)
 	assert.Contains(t, string(result.Stdout), "Available Commands:")
 }
+
+// Commands that read only Pulumi or Terraform keep their missing-project error
+// in a parser-only directory.
+func TestCostActualParserProjectIsMissingProject(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_LOG_LEVEL", "error")
+	project := t.TempDir()
+	template := []byte("AWSTemplateFormatVersion: '2010-09-09'\nResources: {}\n")
+	require.NoError(t, os.WriteFile(filepath.Join(project, "template.yaml"), template, 0o600))
+	t.Chdir(project)
+	result := axtest.Run(context.Background(), t, cli.NewRootCmd("test"), []string{"cost", "actual"})
+	assert.Equal(t, 2, result.ExitCode)
+	assert.Contains(t, string(result.Stdout)+string(result.Stderr), "no Pulumi project or Terraform root found")
+}

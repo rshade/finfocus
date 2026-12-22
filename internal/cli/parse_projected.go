@@ -54,7 +54,7 @@ func resolveParseTarget(params costProjectedParams) (costProjectedParams, bool) 
 		params.pulumiJSONPath != "" || params.pulumiState != "" {
 		return params, false
 	}
-	source, err := DetectProjectSource(".")
+	source, err := DetectProjectOrParseSource(".")
 	if err != nil || source.Kind != ProjectKindParse {
 		return params, false
 	}
@@ -77,7 +77,7 @@ func webParseTarget(params overviewParams) *costProjectedParams {
 		params.terraformPlan != "" {
 		return nil
 	}
-	source, err := DetectProjectSource(params.projectDir)
+	source, err := DetectProjectOrParseSource(params.projectDir)
 	if err != nil || source.Kind != ProjectKindParse {
 		return nil
 	}

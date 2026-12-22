@@ -112,7 +112,9 @@ otherwise cost.terraform.include_workspace applies. Pulumi ignores this setting.
 
 For other projects, finfocus detects CloudFormation, Bicep, Helm and Kustomize
 inputs and uses an installed parser plugin. Use --input to select a file or
-directory and --input-format to specify a plugin format. When an update or
+directory and --input-format to specify a plugin format (cfn, bicep, helm,
+kustomize). --parse-option key=value passes a format-specific option; dotted
+keys nest, as in parameters.AWS::Region=us-east-1. When an update or
 replacement lacks previous properties, the previous price and change are
 unknown (null in JSON).`,
 		Example: costProjectedExample,
@@ -133,11 +135,11 @@ unknown (null in JSON).`,
 	cmd.Flags().StringVar(&params.terraformState, "terraform-state", "",
 		"Path to a Terraform state file (terraform.tfstate); mutually exclusive with --pulumi-json")
 	cmd.Flags().StringVar(&params.inputPath, "input", "",
-		"Path to a file or directory to parse via a CostParseService parser plugin (use --input-format if detection fails)")
+		"File or directory to parse")
 	cmd.Flags().StringVar(&params.inputFormat, "input-format", "",
-		"Format identifier advertised by a CostParseService parser plugin (e.g., cfn, bicep, helm, kustomize)")
+		"Parser format, e.g. cfn or helm")
 	cmd.Flags().StringArrayVar(&params.parseOptions, "parse-option", []string{},
-		"Format-specific parser option as key=value (dot-separated keys nest, e.g., parameters.AWS::Region=us-east-1)")
+		"Parser option as key=value")
 	cmd.Flags().
 		StringVar(&params.specDir, "spec-dir", "", "Directory containing pricing spec files")
 	cmd.Flags().StringVar(&params.adapter, "adapter", "", "Use only the specified adapter plugin")

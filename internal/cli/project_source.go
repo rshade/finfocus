@@ -58,12 +58,28 @@ func DetectProjectSource(dir string) (ProjectSource, error) {
 	if pulumiErr == nil {
 		return ProjectSource{Kind: ProjectKindPulumi, Dir: pulumiDir}, nil
 	}
-	source, parseErr := detectParseSource(absDir)
+	return ProjectSource{}, ErrNoProjectMarker
+}
+
+// DetectProjectOrParseSource is DetectProjectSource for the commands that can
+// price parser-plugin input: with no Pulumi or Terraform marker it detects a
+// CloudFormation, Bicep, Helm, or Kustomize project in dir. Other commands use
+// DetectProjectSource, which never returns ProjectKindParse.
+func DetectProjectOrParseSource(dir string) (ProjectSource, error) {
+	source, err := DetectProjectSource(dir)
+	if !errors.Is(err, ErrNoProjectMarker) {
+		return source, err
+	}
+	absDir, absErr := filepath.Abs(dir)
+	if absErr != nil {
+		return ProjectSource{}, fmt.Errorf("resolving project directory: %w", absErr)
+	}
+	parsed, parseErr := detectParseSource(absDir)
 	if parseErr != nil {
 		return ProjectSource{}, parseErr
 	}
-	if source.Format != "" {
-		return source, nil
+	if parsed.Format == "" {
+		return ProjectSource{}, ErrNoProjectMarker
 	}
-	return ProjectSource{}, ErrNoProjectMarker
+	return parsed, nil
 }
