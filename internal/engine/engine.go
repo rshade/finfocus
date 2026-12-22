@@ -23,6 +23,7 @@ import (
 
 	"github.com/rshade/finfocus-spec/sdk/go/pluginsdk"
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+	"github.com/rshade/finfocus-spec/sdk/go/registry"
 
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine/batch"
@@ -506,6 +507,13 @@ func (e *Engine) filterUnsupportedPlugins(
 		if match.Client == nil || !advertisesFeature(match.Client, feature) {
 			continue
 		}
+		if asksForPrice(feature) && !clientAdvertisesSupportedResource(match.Client, resource) {
+			declines = append(declines, pluginDecline{
+				plugin: match.Client.Name,
+				reason: pluginhost.SupportedResourcesSkipReason,
+			})
+			continue
+		}
 		supported, reason := e.checkPluginSupports(ctx, match.Client, resource, feature)
 		if supported {
 			filtered = append(filtered, match)
@@ -514,6 +522,53 @@ func (e *Engine) filterUnsupportedPlugins(
 		declines = append(declines, pluginDecline{plugin: match.Client.Name, reason: reason})
 	}
 	return filtered, declines
+}
+
+// asksForPrice reports whether feature is a price lookup. The
+// supported_resources hint lists what a plugin prices, so it does not decide
+// whether the plugin has carbon data or recommendations for a resource.
+func asksForPrice(feature string) bool {
+	return feature != carbonFeature && feature != recommendationsFeature
+}
+
+// clientAdvertisesSupportedResource checks the plugin's supported_resources
+// hint (type, region, and billing mode) before calling Supports. It returns
+// true when no hint applies (nil metadata, empty map, missing cloud key, or
+// omitted dimension). A resource that names no region is not judged by the
+// shell's AWS_REGION. The check belongs here and not in the router: an empty
+// route falls back to every client that advertises the provider, including ones
+// the routing configuration excluded. Supports remains the final authority.
+func clientAdvertisesSupportedResource(client *pluginhost.Client, resource ResourceDescriptor) bool {
+	if client == nil || client.Metadata == nil || len(client.Metadata.SupportedResources) == 0 {
+		return true
+	}
+	provider := resourcetype.ExtractProvider(resource.Type)
+	if provider == "" {
+		provider = resourcetype.NormalizeProvider(resource.Provider)
+	}
+	region := proto.DeclaredRegion(provider, ConvertToProto(resource.Properties))
+	billingMode := extractManifestBillingMode(resource.Properties)
+	return client.AdvertisesResource(provider, resource.Type, region, billingMode)
+}
+
+// extractManifestBillingMode returns a manifest billing mode from the
+// resource's billing_mode or billingMode property, or "" when absent or not a
+// recognized manifest billing mode.
+func extractManifestBillingMode(props map[string]any) string {
+	for _, key := range []string{"billing_mode", "billingMode"} {
+		val, ok := props[key]
+		if !ok {
+			continue
+		}
+		mode, isStr := val.(string)
+		if !isStr || mode == "" {
+			continue
+		}
+		if registry.IsValidManifestBillingMode(mode) {
+			return mode
+		}
+	}
+	return ""
 }
 
 // advertisesFeature reports whether client may be offered feature: it must

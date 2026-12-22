@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 	"github.com/rshade/finfocus/internal/registry"
 )
 
@@ -129,9 +130,16 @@ func TestPluginListRowsUseInstallVersion(t *testing.T) {
 			SpecVersion:        "v0.7.6",
 			RuntimeVersion:     "0.2.0",
 			SupportedProviders: []string{"aws"},
-			Capabilities:       []string{"projected_costs"},
-			Active:             true,
-			probed:             true,
+			SupportedResources: map[string]*pbc.ProviderResources{"aws": {
+				ResourceTypes: []string{
+					"aws:ec2/*",
+				},
+				Regions:      []string{"us-east-1"},
+				BillingModes: []string{"per_hour"},
+			}},
+			Capabilities: []string{"projected_costs"},
+			Active:       true,
+			probed:       true,
 		},
 		{
 			PluginInfo: registry.PluginInfo{
@@ -152,6 +160,11 @@ func TestPluginListRowsUseInstallVersion(t *testing.T) {
 	assert.Equal(t, "v0.2.0", entries[0].Version)
 	assert.Equal(t, "0.2.0", entries[0].RuntimeVersion)
 	assert.Equal(t, []string{"aws"}, entries[0].SupportedProviders)
+	require.Contains(t, entries[0].SupportedResources, "aws")
+	assert.Equal(t, []string{"aws:ec2/*"}, entries[0].SupportedResources["aws"].GetResourceTypes())
+	assert.Equal(t, []string{"us-east-1"}, entries[0].SupportedResources["aws"].GetRegions())
+	assert.Equal(t, []string{"per_hour"}, entries[0].SupportedResources["aws"].GetBillingModes())
+	assert.Empty(t, entries[1].SupportedResources)
 	assert.Equal(t, "v0.1.9", entries[1].Version)
 	assert.Equal(t, notAvailable, entries[1].RuntimeVersion)
 	assert.Nil(t, entries[1].SupportedProviders)

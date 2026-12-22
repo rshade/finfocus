@@ -550,6 +550,7 @@ func cloneMetadata(metadata *proto.PluginMetadata) *proto.PluginMetadata {
 	}
 	clone := *metadata
 	clone.SupportedProviders = slices.Clone(metadata.SupportedProviders)
+	clone.SupportedResources = cloneSupportedResources(metadata.SupportedResources)
 	clone.Metadata = maps.Clone(metadata.Metadata)
 	clone.Capabilities = slices.Clone(metadata.Capabilities)
 	return &clone

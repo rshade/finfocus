@@ -391,13 +391,13 @@ func connectPlugin(
 
 func pluginMetadata(info *pbc.GetPluginInfoResponse) *proto.PluginMetadata {
 	return &proto.PluginMetadata{
-		Name:               info.GetName(),
-		Version:            info.GetVersion(),
-		SpecVersion:        info.GetSpecVersion(),
-		SupportedProviders: info.GetProviders(),
-		Metadata:           info.GetMetadata(),
-		Capabilities:       ConvertCapabilities(info.GetCapabilities()),
-
+		Name:                 info.GetName(),
+		Version:              info.GetVersion(),
+		SpecVersion:          info.GetSpecVersion(),
+		SupportedProviders:   info.GetProviders(),
+		SupportedResources:   cloneSupportedResources(info.GetSupportedResources()),
+		Metadata:             info.GetMetadata(),
+		Capabilities:         ConvertCapabilities(info.GetCapabilities()),
 		CapabilitiesDeclared: len(info.GetCapabilities()) > 0,
 	}
 }
