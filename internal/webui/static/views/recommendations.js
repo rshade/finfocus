@@ -55,6 +55,7 @@ export function mount(container, { api, stream }) {
       const detail = await api.get(`/api/recommendations/item?id=${encodeURIComponent(item.id || item.resourceId)}&key=${encodeURIComponent(key || '')}`, { signal: detailAbort.signal });
       if (!alive || current !== detailVersion || !dialog.open) return;
       detailContent.replaceChildren(el('p', { text: detail.item.description }), el('p', { text: `Action: ${detail.actionDisplay}` }), el('p', { text: `Potential savings: ${detail.savingsDisplay}` }));
+      if (detail.impactDisplay) detailContent.append(el('p', { text: `Impact: ${detail.impactDisplay}` }));
       if (detail.spotDisplay) {
         detailContent.append(el('p', { text: 'Pricing:' }, spotBadge(detail.spotDisplay)),
           el('p', { class: 'detail-note', text: SPOT_RISK_NOTE + (detail.scoreDisplay?.length ? SCORER_RISK_NOTE : '') }));

@@ -167,3 +167,48 @@ func newUtilizationJSON(u *engine.RecommendationUtilizationInfo) *recommendation
 		CustomMetrics:  u.CustomMetrics,
 	}
 }
+
+func newImpactMetricJSON(m *engine.ImpactMetric) *impactMetricJSON {
+	if m == nil {
+		return nil
+	}
+	return &impactMetricJSON{
+		Kind:       m.Kind,
+		Value:      m.Value,
+		Unit:       m.Unit,
+		Provenance: m.Provenance,
+	}
+}
+
+func newImpactMetricsJSON(metrics []engine.ImpactMetric) []impactMetricJSON {
+	if len(metrics) == 0 {
+		return nil
+	}
+	out := make([]impactMetricJSON, len(metrics))
+	for i, m := range metrics {
+		out[i] = impactMetricJSON{
+			Kind:       m.Kind,
+			Value:      m.Value,
+			Unit:       m.Unit,
+			Provenance: m.Provenance,
+		}
+	}
+	return out
+}
+
+func newImpactMetricChangesJSON(changes []engine.ImpactMetricChange) []impactMetricChangeJSON {
+	if len(changes) == 0 {
+		return nil
+	}
+	out := make([]impactMetricChangeJSON, len(changes))
+	for i, c := range changes {
+		out[i] = impactMetricChangeJSON{
+			Kind:      c.Kind,
+			Unit:      c.Unit,
+			Current:   newImpactMetricJSON(c.Current),
+			Projected: newImpactMetricJSON(c.Projected),
+			Delta:     c.Delta,
+		}
+	}
+	return out
+}

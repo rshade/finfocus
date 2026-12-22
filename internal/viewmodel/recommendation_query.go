@@ -31,6 +31,7 @@ type RecommendationPage struct {
 	ItemActions      []string               `json:"itemActions"`
 	ItemSavings      []string               `json:"itemSavings"`
 	ItemSpot         []string               `json:"itemSpot"`
+	ItemImpact       []string               `json:"itemImpact,omitempty"`
 	Actions          []ActionSummary        `json:"actions"`
 	Scoring          *engine.ScoringSummary `json:"scoring,omitempty"`
 	Page             int                    `json:"page"`
@@ -76,12 +77,22 @@ func BuildRecommendationPage(
 	var start, end int
 	page.Page, page.TotalPages, start, end = PageBounds(len(items), requested)
 	page.Items = append([]engine.Recommendation{}, items[start:end]...)
+	hasImpact := false
 	for _, rec := range page.Items {
 		page.ItemNames = append(page.ItemNames, engine.ExtractResourceDisplayName(rec.ResourceID))
 		page.ItemActions = append(page.ItemActions, proto.ActionTypeLabelFromString(rec.Type))
 		page.ItemSavings = append(page.ItemSavings, RecommendationSavingsDisplay(rec))
 		page.ItemSpot = append(page.ItemSpot, rec.SpotDisplay())
 		page.ItemKeys = append(page.ItemKeys, RecommendationDetailKey(rec))
+		if rec.ImpactDetail.HasImpactMetrics() {
+			hasImpact = true
+		}
+	}
+	if hasImpact {
+		page.ItemImpact = make([]string, len(page.Items))
+		for i, rec := range page.Items {
+			page.ItemImpact[i] = rec.ImpactDetail.ImpactDisplay()
+		}
 	}
 	actions := make([]string, 0, len(summary.CountByActionType))
 	for action := range summary.CountByActionType {

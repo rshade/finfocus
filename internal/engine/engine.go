@@ -3753,12 +3753,14 @@ func convertProtoRecommendation(rec *proto.Recommendation) Recommendation {
 		engineRec.EstimatedSavings = rec.Impact.EstimatedSavings
 		engineRec.Currency = rec.Impact.Currency
 		engineRec.ImpactDetail = &RecommendationImpactDetail{
-			ProjectionPeriod:     rec.Impact.ProjectionPeriod,
-			CurrentCost:          rec.Impact.CurrentCost,
-			ProjectedCost:        rec.Impact.ProjectedCost,
-			SavingsPercentage:    rec.Impact.SavingsPercentage,
-			ImplementationCost:   rec.Impact.ImplementationCost,
-			MigrationEffortHours: rec.Impact.MigrationEffortHours,
+			ProjectionPeriod:       rec.Impact.ProjectionPeriod,
+			CurrentCost:            rec.Impact.CurrentCost,
+			ProjectedCost:          rec.Impact.ProjectedCost,
+			SavingsPercentage:      rec.Impact.SavingsPercentage,
+			ImplementationCost:     rec.Impact.ImplementationCost,
+			MigrationEffortHours:   rec.Impact.MigrationEffortHours,
+			CurrentImpactMetrics:   convertProtoImpactMetrics(rec.Impact.CurrentImpactMetrics),
+			ProjectedImpactMetrics: convertProtoImpactMetrics(rec.Impact.ProjectedImpactMetrics),
 		}
 	}
 
@@ -4120,7 +4122,8 @@ func (e *Engine) recommendationsCacheKey(
 // carry Pulumi's unknown placeholder as a tag, which a plugin could read as an
 // id or ARN. /recs-v5 retires entries that held ANOMALY recommendations
 // without their anomaly detail, which cost anomalies would count as skipped.
-const recommendationsCacheFormat = "/recs-v5"
+// /recs-v6 retires entries stored without their sustainability impact metrics.
+const recommendationsCacheFormat = "/recs-v6"
 
 // recommendationTarget is a plugin together with the resources routed to it.
 type recommendationTarget struct {

@@ -223,6 +223,17 @@ test('a spot recommendation shows the server-built badge in the action cell and 
  assert.equal(detailBadge.textContent,'SPOT · risk unknown');assert.match(dialog.textContent,/Pricing:/);t.mounted.unmount();
 });
 
+test('the recommendation detail shows the server-built impact only when there is one',async()=>{
+ for(const impactDisplay of ['carbon -400 gCO2e (billed->estimated)',undefined]){
+  const t=await setup('recommendations');t.calls[0].resolve(recPage('vm'));await flush();
+  t.container.querySelector('.detail-button').dispatch('click');
+  t.calls.at(-1).resolve({item:{id:'vm',description:'Resize'},actionDisplay:'Resize',savingsDisplay:'$1.00 USD',impactDisplay});await flush();
+  const text=t.container.querySelector('dialog').textContent;
+  if(impactDisplay)assert.ok(text.includes(`Impact: ${impactDisplay}`));else assert.doesNotMatch(text,/Impact:/);
+  t.mounted.unmount();
+ }
+});
+
 test('the action cell keeps the badge with its label and the resource shows the server-built name',async()=>{
  const t=await setup('recommendations');const page=recPage('urn:pulumi:dev::p::aws:ec2/instance:Instance::web');
  page.itemNames=['web'];page.itemActions=['Modify'];page.itemSpot=['SPOT · risk 0.12'];t.calls[0].resolve(page);await flush();
