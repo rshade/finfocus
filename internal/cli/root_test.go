@@ -486,3 +486,16 @@ func TestRootDefaultTerraformDelegatesToOverview(t *testing.T) {
 	assert.Contains(t, string(result.Stderr), "tofu")
 	assert.NotContains(t, string(result.Stdout), "Available Commands:")
 }
+
+// A parser-only project has no CLI overview, so the bare command shows help.
+func TestRootDefaultParserProjectShowsHelp(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_LOG_LEVEL", "error")
+	project := t.TempDir()
+	template := []byte("AWSTemplateFormatVersion: '2010-09-09'\nResources: {}\n")
+	require.NoError(t, os.WriteFile(filepath.Join(project, "template.yaml"), template, 0o600))
+	t.Chdir(project)
+	result := axtest.Run(context.Background(), t, cli.NewRootCmd("test"), nil)
+	assert.Equal(t, 0, result.ExitCode)
+	assert.Contains(t, string(result.Stdout), "Available Commands:")
+}
