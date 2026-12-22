@@ -213,6 +213,26 @@ export function mount(container, ctx) {
 
   const heading = el('h2', { tabindex: '-1', text: 'Cost Overview' });
 
+  const parserSource = el('div', { class: 'parser-source', role: 'status' });
+  parserSource.hidden = true;
+
+  function renderParserSource(source) {
+    parserSource.hidden = !source;
+    parserSource.replaceChildren();
+    if (!source) return;
+    const names = { cfn: 'CloudFormation', helm: 'Helm', kustomize: 'Kustomize', bicep: 'Bicep' };
+    parserSource.append(
+      el('span', { class: 'parser-format', text: names[source.format] ?? source.format }),
+      el('code', { text: source.input }),
+    );
+    if (source.plugin) parserSource.append(el('span', { class: 'parser-plugin', text: `Parser: ${source.plugin}` }));
+    if (source.warnings) {
+      const count = source.warnings;
+      parserSource.append(el('span', { class: 'parser-warning',
+        text: `${count} parser warning${count === 1 ? '' : 's'}. Check the terminal for details before relying on this estimate.` }));
+    }
+  }
+
   const errorBanner = el('div', { class: 'error-banner', role: 'alert' });
   errorBanner.hidden = true;
 
@@ -344,6 +364,7 @@ export function mount(container, ctx) {
   container.append(
     el('section', { class: 'overview-view', 'aria-labelledby': 'overview-heading' },
       heading,
+      parserSource,
       errorBanner,
       unlockPrompt,
       checklist,
@@ -437,6 +458,10 @@ export function mount(container, ctx) {
     }
     const t = state.totals;
     const noteNodes = (Array.isArray(t.notes) ? t.notes : []).map(note => el('span', { class: 'totals-note', text: String(note) }));
+    if (t.baselineUnavailable) {
+      noteNodes.push(el('span', { class: 'totals-note',
+        text: 'The parser did not supply previous properties for one or more changes. Projected prices are shown, but the total change is unknown.' }));
+    }
     if (t.mixedCurrencies) {
       totalsContent.replaceChildren(el('p', { role: 'status', text: t.unavailableReason }), ...noteNodes);
       totalsContent.hidden = false;
@@ -644,6 +669,7 @@ export function mount(container, ctx) {
   }
   function applyRunStatus(data) {
     if (!data || typeof data !== 'object') return;
+    if (data.parserSource) renderParserSource(data.parserSource);
     state.runStatus = mergeRunStatus(state.runStatus, data);
     state.footnote = typeof data.footnote === 'string' ? data.footnote : state.footnote;
     state.sourceWarning = typeof data.sourceWarning === 'string' ? data.sourceWarning : state.sourceWarning;
@@ -1389,6 +1415,7 @@ export function mount(container, ctx) {
       passphraseDialog.close();
       renderUnlockPrompt();
     }
+    if (!data.parserSource) renderParserSource(null);
     applyRunStatus(data);
     applyPushSnapshot(data);
     runQuery();

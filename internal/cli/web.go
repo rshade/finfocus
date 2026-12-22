@@ -382,6 +382,9 @@ func bindWebPipeline(
 	}
 	pipe.OnStateOnly = func(detectErrMsg string) { session.SetStateOnly(detectErrMsg != "") }
 	pipe.OnSourceWarning = session.SetSourceWarning
+	if pipe.cfg.parser != nil {
+		pipe.cfg.parser.reportParser = session.SetParserSource
+	}
 	pipe.OnRow = session.Row
 	pipe.OnProgress = session.Progress
 	pipe.OnBudget = session.Budget
@@ -391,7 +394,9 @@ func bindWebPipeline(
 	pipe.OnError = func(phase int, runErr error) {
 		// Pulumi errors can include subprocess stderr. Publish and log safe labels.
 		message := "Overview loading failed"
-		if rejectedPassphrase(runErr) {
+		if pipe.cfg.parser != nil && phase == OverviewPhaseLoadStackState {
+			message = parserFailureMessage(*pipe.cfg.parser, runErr)
+		} else if rejectedPassphrase(runErr) {
 			message = "Unable to decrypt stack. Try the passphrase again."
 		}
 		session.Error(phase, message)

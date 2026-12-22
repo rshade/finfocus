@@ -138,6 +138,7 @@ type Session struct {
 	presentedSet  bool
 	runStatus     RunStatus
 	sourceWarning string
+	parserSource  *ParserSource
 	// expansionNotes are the last cluster-expansion footnotes, kept so a note
 	// such as why live expansion was skipped survives readiness and reconnects.
 	expansionNotes []string
@@ -163,8 +164,9 @@ type RunStatus struct {
 type RunStatusEvent struct {
 	RunStatus
 
-	Footnote      string `json:"footnote"`
-	SourceWarning string `json:"sourceWarning,omitempty"`
+	Footnote      string        `json:"footnote"`
+	SourceWarning string        `json:"sourceWarning,omitempty"`
+	ParserSource  *ParserSource `json:"parserSource,omitempty"`
 }
 
 // Marked reports whether projected costs are still at current state.
@@ -232,12 +234,13 @@ type OverviewSnapshot struct {
 	PassphraseRequired bool                       `json:"passphraseRequired"`
 	// Failed is Session.Failed: the pipeline ended with a recorded failure. A
 	// single-stack page has no stack list, so its tab reads this instead.
-	Failed        bool         `json:"failed"`
-	Stack         string       `json:"stack"`
-	Preview       PreviewEvent `json:"preview"`
-	Errors        []ErrorEvent `json:"errors"`
-	Footnote      string       `json:"footnote,omitempty"`
-	SourceWarning string       `json:"sourceWarning,omitempty"`
+	Failed        bool          `json:"failed"`
+	Stack         string        `json:"stack"`
+	Preview       PreviewEvent  `json:"preview"`
+	Errors        []ErrorEvent  `json:"errors"`
+	Footnote      string        `json:"footnote,omitempty"`
+	SourceWarning string        `json:"sourceWarning,omitempty"`
+	ParserSource  *ParserSource `json:"parserSource,omitempty"`
 	// ExpansionNotes are the cluster-expansion footnotes (the `†` notes).
 	ExpansionNotes []string `json:"expansionNotes,omitempty"`
 }
@@ -288,7 +291,7 @@ func totalsPayload(t engine.OverviewTotals, ready bool) OverviewTotalsPayload {
 			OverviewTotals:        t,
 			TotalActualDisplay:    engine.FormatOverviewCurrency(t.TotalActual),
 			TotalProjectedDisplay: engine.FormatOverviewCurrency(t.TotalProjected),
-			TotalDeltaDisplay:     engine.FormatOverviewDelta(t.TotalDelta),
+			TotalDeltaDisplay:     overviewDeltaDisplay(t, engine.FormatOverviewDelta(t.TotalDelta)),
 			TotalSavingsDisplay:   engine.FormatOverviewCurrency(t.TotalSavings),
 		}
 	}
@@ -297,7 +300,7 @@ func totalsPayload(t engine.OverviewTotals, ready bool) OverviewTotalsPayload {
 		OverviewTotals:        t,
 		TotalActualDisplay:    display.Actual,
 		TotalProjectedDisplay: display.Projected,
-		TotalDeltaDisplay:     display.Delta,
+		TotalDeltaDisplay:     overviewDeltaDisplay(t, display.Delta),
 		TotalSavingsDisplay:   display.Savings,
 		Notes:                 display.Notes,
 		UnpricedLink:          t.UnpricedLink(),
@@ -668,6 +671,7 @@ func (s *Session) snapshotLocked() OverviewSnapshot {
 		RunStatus:          s.runStatus,
 		Footnote:           s.stateOnlyFootnoteLocked(),
 		SourceWarning:      s.sourceWarning,
+		ParserSource:       s.parserSource,
 		ExpansionNotes:     slices.Clone(s.expansionNotes),
 		PushState:          s.pushStateLocked(),
 	}
@@ -752,6 +756,7 @@ func (s *Session) SetStateOnly(detectFailed bool) {
 func (s *Session) runStatusLocked() RunStatusEvent {
 	return RunStatusEvent{
 		RunStatus: s.runStatus, Footnote: s.stateOnlyFootnoteLocked(), SourceWarning: s.sourceWarning,
+		ParserSource: s.parserSource,
 	}
 }
 

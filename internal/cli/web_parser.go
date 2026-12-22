@@ -1,0 +1,54 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"regexp"
+
+	"google.golang.org/grpc/status"
+
+	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/webui"
+)
+
+type missingParserError struct{ error }
+
+// parserFailureMessage exposes only the location of a parser diagnostic.
+// Error text can include source lines, absolute paths and provider secrets.
+func parserFailureMessage(target costProjectedParams, err error) string {
+	if _, ok := errors.AsType[missingParserError](err); ok {
+		return fmt.Sprintf(
+			"No compatible parser for %s. Install a plugin supporting this format and input mode, then restart finfocus --web.",
+			target.inputFormat,
+		)
+	}
+	message := "Could not parse the project. Check the input and the parser plugin."
+	rpc, ok := status.FromError(err)
+	if !ok {
+		return message
+	}
+	location := regexp.MustCompile(
+		`(?:^|[[:space:]/\\])([A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}\.(?:ya?ml|json|template|bicep)):([1-9][0-9]{0,8})\b`,
+	)
+	parts := location.FindStringSubmatch(rpc.Message())
+	if parts == nil {
+		return message
+	}
+	if target.detectedFile != "" && filepath.Base(target.detectedFile) != parts[1] {
+		return message
+	}
+	return fmt.Sprintf("Could not parse %s at line %s. Check the input and retry.", parts[1], parts[2])
+}
+
+// publishParserSource reports the actual input after content/path negotiation.
+func (p costProjectedParams) publishParserSource(parser *pluginhost.Client, warnings int) {
+	if p.reportParser == nil {
+		return
+	}
+	source := webui.ParserSource{Format: p.inputFormat, Input: filepath.Base(p.inputPath), Warnings: warnings}
+	if parser != nil {
+		source.Plugin = parser.Name
+	}
+	p.reportParser(source)
+}

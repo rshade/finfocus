@@ -25,6 +25,7 @@ import (
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/proto"
+	"github.com/rshade/finfocus/internal/webui"
 )
 
 type cliFakeParseServer struct {
@@ -218,13 +219,16 @@ func TestLoadParsedInput_ContentAndPathDispatch(t *testing.T) {
 	cmd.SetErr(&stderr)
 
 	// Content (file) mode with options.
+	var source webui.ParserSource
 	got, err := loadParsedInput(t.Context(), cmd, costProjectedParams{
+		reportParser: func(data webui.ParserSource) { source = data },
 		inputPath:    filePath,
 		inputFormat:  "cfn",
 		parseOptions: []string{"parameters.AWS::Region=us-east-1"},
 	}, []*pluginhost.Client{client})
 	require.NoError(t, err)
 	require.Len(t, got, 1)
+	assert.Equal(t, webui.ParserSource{Input: "stack.yaml", Format: "cfn", Plugin: "fake-parser", Warnings: 1}, source)
 	assert.Equal(t, "WebServer", got[0].ID)
 	assert.Equal(t, "us-east-1", got[0].Properties["region"])
 	assert.Equal(t, "t3.micro", got[0].Properties["sku"])

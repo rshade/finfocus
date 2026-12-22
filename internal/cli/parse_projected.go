@@ -159,8 +159,13 @@ func loadParsedInput(
 	}
 
 	parser := pluginhost.SelectParserPlugin(clients, params.inputFormat, mode)
+	params.publishParserSource(parser, 0)
 	if parser == nil {
-		return nil, fmt.Errorf("%w: %w", errParseInput, noParserPluginError(clients, params.inputFormat, mode))
+		return nil, fmt.Errorf(
+			"%w: %w",
+			errParseInput,
+			missingParserError{noParserPluginError(clients, params.inputFormat, mode)},
+		)
 	}
 
 	opts, err := ingest.BuildParseOptions(params.parseOptions)
@@ -192,6 +197,9 @@ func loadParsedInput(
 			parser.Name, params.inputFormat, params.inputPath, err)
 	}
 
+	if len(resp.GetWarnings()) > 0 {
+		params.publishParserSource(parser, len(resp.GetWarnings()))
+	}
 	printParseWarnings(cmd, resp.GetWarnings())
 	return ingest.AdaptParseResponse(resp), nil
 }

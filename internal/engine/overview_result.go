@@ -98,12 +98,13 @@ type OverviewRowResult struct {
 // are the settled totals form for the web payloads (T014a).
 // Computed once by ComputeOverviewResult and shared by every renderer.
 type OverviewTotals struct {
-	SupportNotes   []string `json:"-"`
-	TotalActual    float64  `json:"totalActual"`
-	TotalProjected float64  `json:"totalProjected"`
-	TotalDelta     float64  `json:"totalDelta"`
-	TotalSavings   float64  `json:"totalSavings"`
-	Currency       string   `json:"currency"`
+	BaselineUnavailable bool     `json:"baselineUnavailable,omitempty"`
+	SupportNotes        []string `json:"-"`
+	TotalActual         float64  `json:"totalActual"`
+	TotalProjected      float64  `json:"totalProjected"`
+	TotalDelta          float64  `json:"totalDelta"`
+	TotalSavings        float64  `json:"totalSavings"`
+	Currency            string   `json:"currency"`
 	// Errors collects per-row errors for the JSON errors array.
 	Errors []OverviewRowError `json:"errors,omitempty"`
 	// MixedCurrencies is set when rows carry different non-empty currencies.
@@ -228,6 +229,10 @@ func computeOverviewRowAt(row OverviewRow, at time.Time) OverviewRowResult {
 	}
 
 	res.computeDisplayStrings()
+	if row.BaselineUnavailable {
+		res.Delta = nil
+		res.DeltaDisplay = "Unknown"
+	}
 	return res
 }
 
@@ -318,7 +323,10 @@ func summarizeOverviewRows(rows []OverviewRow) OverviewTotals {
 	var s OverviewTotals
 	savings := NewSavingsGrouper()
 	for i := range rows {
-		if rows[i].ComputedDelta != nil {
+		if rows[i].BaselineUnavailable {
+			s.BaselineUnavailable = true
+		}
+		if rows[i].ComputedDelta != nil && !rows[i].BaselineUnavailable {
 			s.TotalDelta += *rows[i].ComputedDelta
 		}
 		if err := s.accumulateRow(&rows[i], savings); err != nil {
