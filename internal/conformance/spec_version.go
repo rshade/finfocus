@@ -64,10 +64,9 @@ func ResolveManifestSpecVersion(binPath string) ManifestSpecVersion {
 }
 
 // readManifestSpecVersion prefers the finfocus-spec schema and falls back to the
-// flat registry manifest. A document only the registry parser accepts still
-// fails when it names no flat spec_version, so a malformed specification is
-// reported instead of read as undeclared. A finfocus-spec document that names no
-// version need not fit the registry shape.
+// flat registry manifest. A malformed specification is reported, even beside a
+// flat spec_version. A finfocus-spec document that names no version need not fit
+// the registry shape.
 func readManifestSpecVersion(path string) (string, error) {
 	specManifest, specErr := pluginsdk.LoadManifest(path)
 	if specErr == nil {
@@ -82,13 +81,10 @@ func readManifestSpecVersion(path string) (string, error) {
 		}
 		return "", fmt.Errorf("loading manifest %s: %w", filepath.Base(path), flatErr)
 	}
-	if flat.SpecVersion != "" {
-		return flat.SpecVersion, nil
-	}
 	if specErr != nil && declaresSpecification(path) {
 		return "", fmt.Errorf("loading manifest %s: %w", filepath.Base(path), specErr)
 	}
-	return "", nil
+	return flat.SpecVersion, nil
 }
 
 // declaresSpecification reports whether the manifest has a specification

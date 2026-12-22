@@ -490,3 +490,25 @@ func TestPluginValidateCmd_SpecVersionWarning(t *testing.T) {
 	require.Len(t, report.Plugins[0].Warnings, 1)
 	assert.Contains(t, report.Plugins[0].Warnings[0], warning)
 }
+
+// TestPluginValidateCmd_CanceledContext tests that the spec_version probe stops
+// with the command instead of running to its own timeout.
+//
+//nolint:paralleltest // t.Setenv changes the process-wide environment (via setupTestEnv)
+func TestPluginValidateCmd_CanceledContext(t *testing.T) {
+	setupTestEnv(t)
+	dir := filepath.Join(os.Getenv("FINFOCUS_HOME"), "plugins", "kubecost", "v0.1.0")
+	require.NoError(t, os.MkdirAll(dir, 0755))
+	createMockPluginBinary(t, dir, "finfocus-plugin-kubecost")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "plugin.manifest.json"),
+		[]byte(`{"name":"kubecost","version":"v0.1.0","spec_version":"0.8.1"}`), 0600))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	cmd := cli.NewPluginValidateCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs(nil)
+	_ = cmd.ExecuteContext(ctx)
+	assert.Contains(t, out.String(), context.Canceled.Error())
+}

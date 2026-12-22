@@ -122,7 +122,7 @@ func ValidatePlugin(_ context.Context, plugin registry.PluginInfo) error {
 //     if listing plugins fails (wrapped), or if filtering plugins fails. Returns nil when validation is performed or when
 //     there are no plugins to validate and no specific target was requested.
 func runPluginValidateCmd(cmd *cobra.Command, targetPlugin string) error {
-	ctx := context.Background()
+	ctx := cmd.Context()
 	jsonOutput := machineOutputRequested(cmd)
 
 	cfg := config.New()
@@ -249,7 +249,8 @@ func sameManifestVersion(manifestVersion, dirVersion string) bool {
 }
 
 // manifestSpecVersionWarning returns a warning message when the plugin's
-// manifest declares a spec_version that disagrees with GetPluginInfo().
+// manifest declares a spec_version that disagrees with GetPluginInfo(), or one
+// that cannot be read or checked.
 // It returns "" when no manifest or no spec_version is present, when
 // GetPluginInfo is Unimplemented, or when the versions match (ignoring one
 // leading "v" on each side).
@@ -257,7 +258,10 @@ func manifestSpecVersionWarning(
 	ctx context.Context, launcher pluginhost.Launcher, plugin registry.PluginInfo,
 ) string {
 	manifest := conformance.ResolveManifestSpecVersion(plugin.Path)
-	if manifest.Err != nil || manifest.Version == "" {
+	if manifest.Err != nil {
+		return fmt.Sprintf("could not read manifest spec_version: %v", manifest.Err)
+	}
+	if manifest.Version == "" {
 		return ""
 	}
 

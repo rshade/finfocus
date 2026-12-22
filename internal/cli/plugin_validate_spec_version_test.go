@@ -29,6 +29,11 @@ func TestManifestSpecVersionWarning(t *testing.T) {
 	}{
 		{name: "mismatch names both versions", manifest: `{"spec_version":"0.8.1"}`, want: []string{"0.8.1", "v0.8.2"}},
 		{name: "match ignores a leading v", manifest: `{"spec_version":"0.8.2"}`},
+		{
+			name:     "malformed version is reported",
+			manifest: `{"name":"demo","version":"0.1.0","specification":{"spec_version":123}}`,
+			want:     []string{"could not read manifest spec_version", "plugin.manifest.json"},
+		},
 		{name: "undeclared version is silent", manifest: `{"name":"demo"}`},
 	}
 

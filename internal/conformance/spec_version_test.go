@@ -79,6 +79,12 @@ func TestResolveManifestSpecVersion(t *testing.T) {
 			wantErr:  true,
 		},
 		{
+			name:     "malformed specification is reported beside a flat spec_version",
+			fileName: "plugin.manifest.json",
+			content:  `{"spec_version":"0.8.2","specification":{"spec_version":123}}`,
+			wantErr:  true,
+		},
+		{
 			name:     "malformed specification is not read as undeclared",
 			fileName: "plugin.manifest.json",
 			content:  `{"name":"demo","version":"0.1.0","specification":{"spec_version":123}}`,
