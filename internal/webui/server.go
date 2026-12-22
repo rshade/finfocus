@@ -29,6 +29,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/logging"
 )
 
@@ -82,6 +83,9 @@ type Options struct {
 	// AllowPush enables publishing deployed stack costs to Pulumi Cloud from the
 	// Overview view when true (opt-in via --allow-push).
 	AllowPush bool
+	// CompareStacks computes a comparison between two activated, ready stacks
+	// for GET /api/stacks/compare on the multi-stack root server.
+	CompareStacks func(ctx context.Context, a, b string) (engine.StackComparison, error)
 }
 
 // Server is the localhost-only web UI HTTP server. A per-session token,
@@ -114,12 +118,13 @@ type Server struct {
 	parent *Server
 	prefix string
 
-	stacksMu     sync.RWMutex
-	stacks       map[string]*Server
-	stackOrder   []string
-	stacksClosed bool
-	stackName    string
-	allowPush    bool
+	stacksMu      sync.RWMutex
+	stacks        map[string]*Server
+	stackOrder    []string
+	stacksClosed  bool
+	stackName     string
+	allowPush     bool
+	compareStacks func(ctx context.Context, a, b string) (engine.StackComparison, error)
 
 	// activate and activated belong to a stack's child server (see
 	// StackOptions.Activate and activateStack).
@@ -145,11 +150,12 @@ func New(opts Options) (*Server, error) {
 		session: opts.Session,
 		reqPort: opts.Port,
 
-		allowedHosts: hosts,
-		trustedProxy: opts.TrustedProxy,
-		allowedUsers: users,
-		stackName:    opts.StackName,
-		allowPush:    opts.AllowPush,
+		allowedHosts:  hosts,
+		trustedProxy:  opts.TrustedProxy,
+		allowedUsers:  users,
+		stackName:     opts.StackName,
+		allowPush:     opts.AllowPush,
+		compareStacks: opts.CompareStacks,
 	}
 	if opts.Logs != nil && !isNilLogSource(opts.Logs) {
 		s.logs = opts.Logs

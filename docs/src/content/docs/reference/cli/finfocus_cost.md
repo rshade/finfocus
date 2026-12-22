@@ -47,6 +47,8 @@ Cost calculation commands
   List resources whose month-to-date run-rate diverged from the projection
 - [`finfocus cost cluster`](./finfocus_cost_cluster.md) -
   Break down Kubernetes cluster cost by namespace, controller, pod, node, or label
+- [`finfocus cost compare`](./finfocus_cost_compare.md) -
+  Compare the cost of two stacks in the same project
 - [`finfocus cost estimate`](./finfocus_cost_estimate.md) -
   Estimate costs for what-if scenarios
 - [`finfocus cost forecast`](./finfocus_cost_forecast.md) -

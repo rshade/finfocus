@@ -105,12 +105,18 @@ func validateStackList(ctx context.Context, flags *webFlagValues, names []string
 	if flags.pulumiJSON != "" || flags.pulumiState != "" {
 		return toValidationError(ctx, errStackListNeedsProject)
 	}
+	return validateProjectStacks(ctx, names, errStackListNeedsProject)
+}
+
+// validateProjectStacks requires the working directory's Pulumi project to have
+// every named stack. notPulumi is the error for any other kind of project.
+func validateProjectStacks(ctx context.Context, names []string, notPulumi error) error {
 	source, err := DetectProjectSource(".")
 	if err != nil {
 		return toValidationError(ctx, fmt.Errorf("find Pulumi or Terraform project: %w", err))
 	}
 	if source.Kind != ProjectKindPulumi {
-		return toValidationError(ctx, errStackListNeedsProject)
+		return toValidationError(ctx, notPulumi)
 	}
 	if _, _, err = detectPulumiProject(ctx, names[0]); err != nil {
 		return fmt.Errorf("auto-detecting Pulumi project: %w", err)
@@ -147,9 +153,26 @@ func runWebStacks(
 	stacks, stopStacks := newWebStacks(ctx, cmd, names, params, dateRange, audit, stores, flags.allowPush)
 	defer stopStacks()
 
+	stackMap := make(map[string]*webStack, len(names))
+	for i, name := range names {
+		stackMap[name] = stacks[i]
+	}
+	compareStacks := func(_ context.Context, a, b string) (engine.StackComparison, error) {
+		stackA, okA := stackMap[a]
+		stackB, okB := stackMap[b]
+		if !okA || !okB {
+			return engine.StackComparison{}, fmt.Errorf("%w: unknown stack", engine.ErrCompareValidation)
+		}
+		return engine.CompareStacks(stackA.session.Rows(), stackB.session.Rows(), engine.CompareOptions{
+			StackA: a,
+			StackB: b,
+			Basis:  engine.CompareBasisProjected,
+		})
+	}
+
 	root := webui.NewSession(ctx, webui.SessionOptions{})
 	defer root.Close()
-	srv, err := listenAndPrintWeb(ctx, cmd, flags, root, "", audit)
+	srv, err := listenAndPrintWeb(ctx, cmd, flags, root, "", audit, compareStacks)
 	if err != nil {
 		return err
 	}

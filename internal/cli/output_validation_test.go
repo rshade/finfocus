@@ -26,6 +26,7 @@ func outputFormatCases() []struct {
 		message string
 	}{
 		{[]string{"cost", "forecast"}, unsupportedXML},
+		{[]string{"cost", "compare", "dev", "prod"}, unsupportedXML},
 		{[]string{"cost", "push"}, unsupportedXML},
 		{[]string{"cost", "projected"}, unsupportedXML},
 		{[]string{"cost", "actual"}, unsupportedXML},

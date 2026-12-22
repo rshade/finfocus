@@ -78,6 +78,28 @@ func StackFromURN(urn string) string {
 	return stack
 }
 
+// StacklessURN returns a Pulumi URN with only its stack segment removed so
+// resources from two stacks of the same project share a pairing key. Parent
+// chains in the type segment (e.g. `pkg:mod:Parent$pkg:mod:Child`) and the
+// resource name are kept verbatim. A malformed URN (missing the `urn:pulumi:`
+// prefix, an empty stack segment, or missing project/type/name segments) is
+// returned as "".
+func StacklessURN(urn string) string {
+	if !strings.HasPrefix(urn, urnPrefix) {
+		return ""
+	}
+	rest := strings.TrimPrefix(urn, urnPrefix)
+	stack, remainder, found := strings.Cut(rest, urnSeparator)
+	if !found || stack == "" || remainder == "" {
+		return ""
+	}
+	parts := strings.Split(remainder, urnSeparator)
+	if len(parts) < urnMinParts || parts[0] == "" || parts[1] == "" || parts[len(parts)-1] == "" {
+		return ""
+	}
+	return urnPrefix + urnSeparator + remainder
+}
+
 // ProjectFromFileName returns the project and stack encoded in a
 // `<project>@<stack>.history.db` name, and false for a legacy name.
 func ProjectFromFileName(name string) (string, string, bool) {

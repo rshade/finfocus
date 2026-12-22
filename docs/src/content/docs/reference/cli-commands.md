@@ -19,6 +19,7 @@ doesn't cover. Task guides are under Commands, for example the
 | Cost | [`cost`](./cli/finfocus_cost.md): [`projected`](./cli/finfocus_cost_projected.md), [`actual`](./cli/finfocus_cost_actual.md), [`estimate`](./cli/finfocus_cost_estimate.md), [`forecast`](./cli/finfocus_cost_forecast.md), [`anomalies`](./cli/finfocus_cost_anomalies.md), [`cluster`](./cli/finfocus_cost_cluster.md), [`push`](./cli/finfocus_cost_push.md) |
 | Recommendations | [`cost recommendations`](./cli/finfocus_cost_recommendations.md): [`dismiss`](./cli/finfocus_cost_recommendations_dismiss.md), [`snooze`](./cli/finfocus_cost_recommendations_snooze.md), [`undismiss`](./cli/finfocus_cost_recommendations_undismiss.md), [`history`](./cli/finfocus_cost_recommendations_history.md) |
 | Asset register | [`asset`](./cli/finfocus_asset.md): [`export`](./cli/finfocus_asset_export.md) |
+| Compare stacks | [`cost compare`](./cli/finfocus_cost_compare.md) |
 | Cost history | [`cost history`](./cli/finfocus_cost_history.md): [`collect`](./cli/finfocus_cost_history_collect.md), [`collect-daily`](./cli/finfocus_cost_history_collect-daily.md), [`view`](./cli/finfocus_cost_history_view.md), [`list`](./cli/finfocus_cost_history_list.md), [`diff`](./cli/finfocus_cost_history_diff.md), [`export`](./cli/finfocus_cost_history_export.md), [`prune`](./cli/finfocus_cost_history_prune.md) |
 | Carbon | [`carbon`](./cli/finfocus_carbon.md): [`actual`](./cli/finfocus_carbon_actual.md) |
 | Configuration | [`config`](./cli/finfocus_config.md): [`init`](./cli/finfocus_config_init.md), [`set`](./cli/finfocus_config_set.md), [`get`](./cli/finfocus_config_get.md), [`list`](./cli/finfocus_config_list.md), [`validate`](./cli/finfocus_config_validate.md), [`routes`](./cli/finfocus_config_routes.md), [`routes list`](./cli/finfocus_config_routes_list.md), [`routes test`](./cli/finfocus_config_routes_test.md) |
@@ -343,6 +344,31 @@ has a header and one row per snapshot. `ndjson` is one snapshot per line.
 `cost projected` and `cost actual` add a Trend column when that stack's history
 file exists. The interactive detail view in `finfocus overview` and
 `cost actual` reads that same file when you open a resource.
+
+### cost compare
+
+`cost compare` shows which resources make one stack of a Pulumi project cost more
+than another, pairing them by URN without the stack name. Both stacks have to come
+from the same project.
+
+```bash
+finfocus cost compare dev prod
+finfocus cost compare dev prod --top 10 --threshold 5
+finfocus cost compare dev prod --basis actual --from 2026-01-01 --to 2026-02-01
+```
+
+- `--basis projected` (the default) compares monthly list prices. `--basis actual`
+  compares one date range for both stacks, from the first of the month unless
+  you pass `--from` and `--to`.
+- **CUM SHARE** is the running share of every difference between the stacks,
+  including resources that only one of them has.
+- A resource that one stack can't price is listed as unpriced and left out of both
+  totals, so a total can be lower than the same stack's `overview`.
+- `--threshold` and `--top` shorten the list. They don't change the totals.
+
+`--output json` writes one document. `--output ndjson` writes one object per line,
+each with a `kind` (`summary`, `paired`, `only_in_a`, `only_in_b`, or `unpriced`)
+and its `data`.
 
 ### asset export
 

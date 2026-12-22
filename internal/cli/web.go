@@ -230,7 +230,7 @@ func runWebSession(cmd *cobra.Command, flags *webFlagValues) error {
 	stack := newWebStack(ctx, cmd, params, dateRange, audit, stores, flags.allowPush)
 	defer stack.cancel()
 	defer stack.session.Close()
-	srv, err := listenAndPrintWeb(ctx, cmd, flags, stack.session, projectStack, audit)
+	srv, err := listenAndPrintWeb(ctx, cmd, flags, stack.session, projectStack, audit, nil)
 	if err != nil {
 		return err
 	}
@@ -414,16 +414,18 @@ func listenAndPrintWeb(
 	session *webui.Session,
 	stackName string,
 	audit *auditContext,
+	compareStacks func(ctx context.Context, a, b string) (engine.StackComparison, error),
 ) (*webui.Server, error) {
 	srv, err := webui.New(webui.Options{
-		Port:         flags.port,
-		Session:      session,
-		Logs:         weblog.HubFromContext(ctx),
-		AllowedHosts: flags.allowedHosts,
-		TrustedProxy: flags.trustedProxy,
-		AllowedUsers: flags.allowedUsers,
-		StackName:    stackName,
-		AllowPush:    flags.allowPush,
+		Port:          flags.port,
+		Session:       session,
+		Logs:          weblog.HubFromContext(ctx),
+		AllowedHosts:  flags.allowedHosts,
+		TrustedProxy:  flags.trustedProxy,
+		AllowedUsers:  flags.allowedUsers,
+		StackName:     stackName,
+		AllowPush:     flags.allowPush,
+		CompareStacks: compareStacks,
 	})
 	if err != nil {
 		return nil, toValidationError(ctx, err)
