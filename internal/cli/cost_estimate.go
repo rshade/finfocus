@@ -786,7 +786,9 @@ func renderEstimateResultTable(w io.Writer, result *engine.EstimateResult) error
 	}
 
 	fmt.Fprintf(w, "Baseline:  $%.2f/mo (%s)%s\n", baselineMonthly, currency, spotSuffix(result.Baseline.SpotDisplay()))
+	writeEstimateBreakdown(w, "  ", result.Baseline)
 	fmt.Fprintf(w, "Modified:  $%.2f/mo (%s)%s\n", modifiedMonthly, currency, spotSuffix(result.Modified.SpotDisplay()))
+	writeEstimateBreakdown(w, "  ", result.Modified)
 	fmt.Fprintln(w)
 
 	// Total change with color indication
@@ -825,6 +827,17 @@ func renderEstimateResultTable(w io.Writer, result *engine.EstimateResult) error
 	}
 
 	return nil
+}
+
+// writeEstimateBreakdown lists the monthly components a plugin reported for
+// one side of an estimate, sorted by name.
+func writeEstimateBreakdown(w io.Writer, indent string, side *engine.CostResult) {
+	breakdown := side.PluginBreakdown()
+	for _, name := range slices.Sorted(maps.Keys(breakdown)) {
+		if name != "" {
+			fmt.Fprintf(w, "%s%s: $%.2f/mo\n", indent, name, breakdown[name])
+		}
+	}
 }
 
 func spotSuffix(display string) string {
@@ -910,6 +923,11 @@ func writeEstimateResourceDetail(w io.Writer, result *engine.EstimateResult) {
 	)
 	for _, reason := range result.UnpricedReasons() {
 		fmt.Fprintf(w, "    %s\n", reason)
+	}
+
+	if len(result.Modified.PluginBreakdown()) > 0 {
+		fmt.Fprintln(w, "    Modified cost:")
+		writeEstimateBreakdown(w, "      ", result.Modified)
 	}
 
 	for _, delta := range result.Deltas {

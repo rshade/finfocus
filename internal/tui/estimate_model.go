@@ -457,6 +457,8 @@ func (m *EstimateModel) renderEditingView() string {
 		m.baselineCost, m.modifiedCost, m.currency,
 		m.baselinePricing.display(), m.modifiedPricing.display(),
 	)
+	output += renderSideBreakdown("Baseline cost", m.baselinePricing.breakdown, m.currency)
+	output += renderSideBreakdown("Modified cost", m.modifiedPricing.breakdown, m.currency)
 	output += "\n\n"
 
 	output += m.renderPropertySection()

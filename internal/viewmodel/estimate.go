@@ -58,9 +58,13 @@ type EstimateDisplay struct {
 	Change   string `json:"change"`
 	Arrow    string `json:"arrow"`
 	// BaselineSpot and ModifiedSpot are engine.SpotDisplay for each side, empty when not spot.
-	BaselineSpot string             `json:"baselineSpot,omitempty"`
-	ModifiedSpot string             `json:"modifiedSpot,omitempty"`
-	Properties   []EstimateProperty `json:"properties"`
+	BaselineSpot string `json:"baselineSpot,omitempty"`
+	ModifiedSpot string `json:"modifiedSpot,omitempty"`
+	// BaselineBreakdown and ModifiedBreakdown carry plugin-reported cost
+	// components sorted by key; omitted when empty.
+	BaselineBreakdown []CostBreakdown    `json:"baselineBreakdown,omitempty"`
+	ModifiedBreakdown []CostBreakdown    `json:"modifiedBreakdown,omitempty"`
+	Properties        []EstimateProperty `json:"properties"`
 	// Details is read-only identity metadata, sorted by key.
 	Details []EstimateDetail `json:"details"`
 	// Curated is true when the type has reviewed pricing inputs present.
@@ -119,10 +123,16 @@ func BuildEstimateDisplay(
 		}
 		display.Baseline = FormatEstimateMonthly(result.Baseline.Monthly, currency)
 		display.BaselineSpot = result.Baseline.SpotDisplay()
+		if breakdown := result.Baseline.PluginBreakdown(); breakdown != nil {
+			display.BaselineBreakdown = EstimateBreakdownDisplay(breakdown, currency)
+		}
 	}
 	if result.Modified != nil {
 		display.Modified = FormatEstimateMonthly(result.Modified.Monthly, currency)
 		display.ModifiedSpot = result.Modified.SpotDisplay()
+		if breakdown := result.Modified.PluginBreakdown(); breakdown != nil {
+			display.ModifiedBreakdown = EstimateBreakdownDisplay(breakdown, currency)
+		}
 	}
 	delta := FormatEstimateDelta(result.TotalChange)
 	display.Change = delta.Text

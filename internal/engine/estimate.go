@@ -345,6 +345,9 @@ func estimateResponseToCostResult(resp *pbc.EstimateCostResponse, resource *Reso
 	result.applyOnDemandEquivalent(
 		proto.OnDemandEquivalent(resp.GetPricingCategory(), resp.OnDemandEquivalentMonthlyCost))
 
+	result.Breakdown = proto.ReportedBreakdown(resp.GetCostBreakdown())
+	result.BreakdownReported = result.Breakdown != nil
+
 	if ts := resp.GetExpiresAt(); ts.IsValid() {
 		expiresAt := ts.AsTime()
 		result.ExpiresAt = &expiresAt

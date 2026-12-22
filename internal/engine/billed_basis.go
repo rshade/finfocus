@@ -284,6 +284,7 @@ func billedCost(
 		out = *list
 		out.Notes = ""
 		out.Breakdown = nil
+		out.BreakdownReported = false
 		out.OnDemandEquivalentMonthly = nil
 		out.SpotSavingsPercent = nil
 	}
