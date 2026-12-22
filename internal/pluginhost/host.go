@@ -45,6 +45,10 @@ type Client struct {
 	// registry, so a config written before a rename keeps matching.
 	Aliases  []string
 	Metadata *proto.PluginMetadata
+	// PluginInfo retains the raw GetPluginInfo response so capability-specific
+	// coverage helpers (e.g. AdvertisesLifecycle, AdvertisesVulnerabilities) can
+	// read the full proto maps without widening PluginMetadata.
+	PluginInfo *pbc.GetPluginInfoResponse
 	// Conn is the plugin connection. A holder of a pooled process that reads
 	// per-request credentials gets one that attaches its own to every call.
 	Conn  grpc.ClientConnInterface
@@ -195,6 +199,7 @@ func launchClient(
 		return client, outcome, nil
 	}
 
+	client.PluginInfo = started.info
 	client.Metadata = pluginMetadata(started.info)
 	if compatErr := checkVersionCompatibility(ctx, client.Name, started.info.GetSpecVersion()); compatErr != nil {
 		if closeErr := client.Close(); closeErr != nil {
@@ -467,6 +472,12 @@ const (
 	// CapabilityContractCommitments is the normalized capability name of a
 	// plugin that serves SupplementalDatasetService.GetContractCommitments.
 	CapabilityContractCommitments = "contract_commitments"
+	// CapabilityLifecycleSource is the normalized capability name of a plugin
+	// that serves SupportLifecycleSourceService.GetSupportLifecycles.
+	CapabilityLifecycleSource = "lifecycle_source"
+	// CapabilityVulnerabilitySource is the normalized capability name of a plugin
+	// that serves VulnerabilitySourceService.GetVulnerabilities.
+	CapabilityVulnerabilitySource = "vulnerability_source"
 )
 
 // capabilityUse is core's decision about one PluginCapability. A capability
@@ -505,9 +516,9 @@ var capabilityUses = map[pbc.PluginCapability]capabilityUse{
 	pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_SCORING:  {name: CapabilityRecommendationScoring},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_COST_PARSE:              {name: CapabilityCostParse},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_HISTORICAL_CARBON:       {name: CapabilityHistoricalCarbon},
-	pbc.PluginCapability_PLUGIN_CAPABILITY_LIFECYCLE_SOURCE:        {skipped: "#2566"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_LIFECYCLE_SOURCE:        {name: CapabilityLifecycleSource},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS:    {skipped: "#2393"},
-	pbc.PluginCapability_PLUGIN_CAPABILITY_VULNERABILITY_SOURCE:    {skipped: "#2566"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_VULNERABILITY_SOURCE:    {name: CapabilityVulnerabilitySource},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE:           {skipped: "#2501"},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY: {
 		skipped: "n/a: core calls GetRecommendationHistory on every plugin and treats Unimplemented as no history",

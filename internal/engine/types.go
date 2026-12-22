@@ -615,7 +615,8 @@ const (
 
 // CostResult contains the calculated cost information for a single resource.
 type CostResult struct {
-	SupportLifecycle *support.Lifecycle `json:"supportLifecycle,omitempty"`
+	SupportLifecycle *support.Lifecycle            `json:"supportLifecycle,omitempty"`
+	Vulnerabilities  *support.VulnerabilitySummary `json:"vulnerabilities,omitempty"`
 	// HistoryImport reports incomplete opted-in identity imports.
 	HistoryImport *HistoryImportStatus `json:"historyImport,omitempty"`
 	ResourceType  string               `json:"resourceType"`

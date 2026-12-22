@@ -1127,9 +1127,17 @@ func (e *Engine) GetProjectedCost(
 	})
 
 	var results []CostResult
+	var resultResources []ResourceDescriptor
 	for _, cr := range collectedResults {
-		results = append(results, cr.results...)
+		for _, r := range cr.results {
+			results = append(results, r)
+			resultResources = append(resultResources, resources[cr.index])
+		}
 	}
+
+	// Before the cancellation check, so a context that ends during a source
+	// lookup is reported like one that ends during pricing.
+	e.enrichProjectedSources(ctx, resultResources, results)
 
 	if ctx.Err() != nil {
 		return results, fmt.Errorf("projected cost calculation cancelled: %w", ctx.Err())
@@ -1299,10 +1307,16 @@ func (e *Engine) GetProjectedCostWithErrors(
 		Errors:  []ErrorDetail{},
 	}
 
+	var resultResources []ResourceDescriptor
 	for _, cr := range collectedResults {
-		finalResult.Results = append(finalResult.Results, cr.results...)
+		for _, r := range cr.results {
+			finalResult.Results = append(finalResult.Results, r)
+			resultResources = append(resultResources, resources[cr.index])
+		}
 		finalResult.Errors = append(finalResult.Errors, cr.errors...)
 	}
+
+	e.enrichProjectedSources(ctx, resultResources, finalResult.Results)
 
 	if ctx.Err() != nil {
 		return finalResult, ctx.Err()
