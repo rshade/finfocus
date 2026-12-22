@@ -15,18 +15,35 @@ import (
 	"github.com/rshade/finfocus/internal/weblog"
 )
 
-// consoleLine renders one event through zerolog.ConsoleWriter configured the
-// way the default logger writes its file: colour on, RFC3339 timestamps.
+// consoleLine renders plain console output regardless of the host's NO_COLOR
+// setting. TestConsoleLineColour covers ANSI sequences explicitly.
 func consoleLine(t *testing.T, emit func(logger zerolog.Logger)) string {
 	t.Helper()
 	var buf bytes.Buffer
-	logger := zerolog.New(zerolog.ConsoleWriter{Out: &buf, TimeFormat: time.RFC3339, NoColor: false}).
+	logger := zerolog.New(zerolog.ConsoleWriter{Out: &buf, TimeFormat: time.RFC3339, NoColor: true}).
 		Level(zerolog.TraceLevel).With().Timestamp().Logger()
 	emit(logger)
 	line := strings.TrimRight(buf.String(), "\n")
 	require.NotEmpty(t, line)
-	require.Contains(t, line, "\x1b[", "the default logger writes colour escapes")
+	require.NotContains(t, line, "\x1b[")
 	return line
+}
+
+func TestConsoleLineColour(t *testing.T) {
+	t.Parallel()
+	// zerolog honours NO_COLOR even with NoColor set to false. Supply the
+	// escape sequences directly so CI always exercises the colour decoder.
+	const stamp = "2026-11-03T07:00:02-06:00"
+	plain := stamp + " INF configured api_token=" + leakedToken + " component=cli"
+	coloured := "\x1b[90m" + stamp + "\x1b[0m \x1b[32mINF\x1b[0m configured " +
+		"\x1b[36mapi_token=\x1b[0m" + leakedToken + " \x1b[36mcomponent=\x1b[0mcli"
+
+	expected := weblog.NewEntry([]byte(plain), "", fixedNow)
+	assert.False(t, expected.Raw)
+	assert.Equal(t, "configured", expected.Message)
+	assert.Equal(t, "cli", expected.Source)
+	assert.Equal(t, "[redacted]", expected.Fields["api_token"])
+	assert.Equal(t, expected, weblog.NewEntry([]byte(coloured), "", fixedNow))
 }
 
 func TestConsoleLineIsDecodedLikeItsJSONForm(t *testing.T) {
