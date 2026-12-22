@@ -1356,7 +1356,8 @@ Specs 613-623 hold the details. Invariants:
   version; never regenerate it, and delete a stale line by hand. A new
   `PluginCapability` also needs a `capabilityUses` entry in
   `internal/pluginhost/host.go` (a name, or `skipped` with an issue or `n/a`;
-  `TestCapabilityUses` and `exhaustive` check it). SDK-only additions and new
+  `TestCapabilityUses` and `exhaustive` check it) and a row in
+  `TestConvertCapabilities_EveryValue`. SDK-only additions and new
   meanings of existing string fields (v0.8.3's GPU and token usage metrics)
   add no descriptor, so only the table catches them.
 - finfocus-spec v0.8.0 moves Connect to `connectrpc.com/connect/v2`.
@@ -1410,6 +1411,12 @@ Specs 613-623 hold the details. Invariants:
   during batch fallback (SDK fix, no core changes required). v0.8.7 adds
   Go conformance runners usable outside tests (#2578) and TypeScript
   `servePlugin` (for plugin authors only). Neither release adds descriptors.
+- finfocus-spec v0.8.8 is additive, and core calls none of it yet:
+  `OwnershipSourceService` and `AllocationRow.lineage` (#2575),
+  `ScopedCostSourceService` (#2497; its amounts stay outside resource totals),
+  `UnitMetricSourceService` and the `UnitCost` and `SciMetric` fields on scoped
+  rows (#2576), and `SupplementalDatasetService.GetSkuPrices` (#2577). Their
+  four capabilities are skipped in `capabilityUses`.
 - `SpecVersion` must be `v`-prefixed, or `GetPluginInfo` returns `Internal`.
 - `plugin.manifest.json` is the flat `registry.Manifest`; `plugin validate`
   needs name and version to match the install dir.

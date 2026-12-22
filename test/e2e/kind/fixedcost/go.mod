@@ -4,17 +4,18 @@ go 1.27.4
 
 require (
 	github.com/rs/zerolog v1.35.1
-	github.com/rshade/finfocus-spec v0.8.7
+	github.com/rshade/finfocus-spec v0.8.8
 	github.com/stretchr/testify v1.12.1
-	google.golang.org/grpc v1.85.1
+	google.golang.org/grpc v1.86.0
 )
 
 require (
-	connectrpc.com/connect/v2 v2.1.0 // indirect
+	connectrpc.com/connect/v2 v2.2.0 // indirect
 	connectrpc.com/grpchealth/v2 v2.1.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/coder/websocket v1.8.15 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect

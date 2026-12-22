@@ -4,9 +4,9 @@ go 1.27.4
 
 require (
 	github.com/rs/zerolog v1.35.1
-	github.com/rshade/finfocus-spec v0.8.7
+	github.com/rshade/finfocus-spec v0.8.8
 	github.com/stretchr/testify v1.12.1
-	google.golang.org/grpc v1.86.0-dev
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	k8s.io/api v0.37.4
 	k8s.io/apimachinery v0.37.4
@@ -14,11 +14,12 @@ require (
 )
 
 require (
-	connectrpc.com/connect/v2 v2.1.0 // indirect
+	connectrpc.com/connect/v2 v2.2.0 // indirect
 	connectrpc.com/grpchealth/v2 v2.1.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/coder/websocket v1.8.15 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/emicklei/go-restful/v3 v3.14.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
