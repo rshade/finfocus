@@ -45,6 +45,13 @@
       "enabled": false
     },
     {
+      "description": "@vscode/test-cli 0.0.16 and later need mocha 12, which loads an ES module with require(). VS Code 1.90, the oldest version the extension supports, cannot do that, so every editor test run fails with ERR_REQUIRE_ESM (#2557). Lift this when engines.vscode moves to a version that can.",
+      "matchPackageNames": [
+        "@vscode/test-cli"
+      ],
+      "allowedVersions": "<0.0.16"
+    },
+    {
       "description": "gh-aw generates .github/workflows/*.lock.yml via 'gh aw compile'. Their pinned action SHAs and container tags are managed by gh-aw (recompiling bumps them), so Renovate must not touch them: edits would be reverted on the next compile and can break the gh-aw integrity manifest.",
       "matchFileNames": [
         ".github/workflows/*.lock.yml"

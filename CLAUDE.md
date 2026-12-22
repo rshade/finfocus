@@ -119,6 +119,8 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   `@types/vscode` must not be newer than `engines.vscode` (`vsce package`
   fails with "greater than engines.vscode", #2431 broke the VSIX build on
   main), so Renovate is off for it: raise both together by hand.
+  `@vscode/test-cli` stays below 0.0.16 for the same VS Code minimum: 0.0.16
+  needs mocha 12, which VS Code 1.90 cannot load (`ERR_REQUIRE_ESM`, #2557).
 - VS Code extension process ownership (`packages/vscode-finfocus/src/shutdown.js`,
   `processTree.js`): `node --test "test/integration/*.test.js"` runs real process trees
   (needs `bash` for job control, Linux or macOS); `real_cli_shutdown.test.js`
