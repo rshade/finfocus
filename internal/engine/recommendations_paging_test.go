@@ -441,7 +441,7 @@ func TestGetRecommendationsForResources_CachedEntryWithErrorsIsBypassed(t *testi
 
 	excluded := loadExcludedRecommendationIDs(ctx, eng.dismissalStore)
 	key := eng.recommendationsCacheKey(resources, excluded, false)
-	require.True(t, strings.HasSuffix(key, "/recs-v6"))
+	require.True(t, strings.HasSuffix(key, "/recs-v7"))
 	stale, err := json.Marshal(RecommendationsResult{
 		Currency:        "USD",
 		Recommendations: []Recommendation{{ID: "stale"}},
@@ -473,8 +473,8 @@ func TestGetRecommendationsForResources_IgnoresLegacyRecsV4CacheEntry(t *testing
 
 	excluded := loadExcludedRecommendationIDs(ctx, eng.dismissalStore)
 	key := eng.recommendationsCacheKey(resources, excluded, false)
-	require.True(t, strings.HasSuffix(key, "/recs-v6"))
-	legacyKey := strings.TrimSuffix(key, "/recs-v6") + "/recs-v5"
+	require.True(t, strings.HasSuffix(key, "/recs-v7"))
+	legacyKey := strings.TrimSuffix(key, "/recs-v7") + "/recs-v6"
 	legacy, err := json.Marshal(RecommendationsResult{
 		Currency:        "USD",
 		Recommendations: []Recommendation{{ID: "rec-1"}},
@@ -490,5 +490,5 @@ func TestGetRecommendationsForResources_IgnoresLegacyRecsV4CacheEntry(t *testing
 
 	cached, err := store.Get(key)
 	require.NoError(t, err)
-	require.NotNil(t, cached, "the fresh result is stored under the /recs-v6 key")
+	require.NotNil(t, cached, "the fresh result is stored under the /recs-v7 key")
 }

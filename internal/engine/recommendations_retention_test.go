@@ -19,6 +19,7 @@ import (
 	"github.com/rshade/finfocus/internal/engine/cache"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/proto"
+	"github.com/rshade/finfocus/internal/support"
 )
 
 type recordingRecClient struct {
@@ -117,6 +118,10 @@ func TestConvertProtoRecommendation_RetainsFullRecord(t *testing.T) {
 	score := 0.7
 	implCost := 12.0
 	effort := 3.0
+	endOfLife := support.FromProto(&pbc.SupportLifecycle{
+		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE,
+	})
+	noneCritical := &support.VulnerabilitySummary{Critical: new(int32(0))}
 
 	got := convertProtoRecommendation(&proto.Recommendation{
 		ID:          "rec-1",
@@ -156,6 +161,8 @@ func TestConvertProtoRecommendation_RetainsFullRecord(t *testing.T) {
 				NetworkOutMbps: 2,
 				CustomMetrics:  map[string]float64{"iops": 100},
 			},
+			SupportLifecycle: endOfLife,
+			Vulnerabilities:  noneCritical,
 		},
 		PrimaryReason:    "RECOMMENDATION_REASON_OVER_PROVISIONED",
 		SecondaryReasons: []string{"RECOMMENDATION_REASON_IDLE"},
@@ -208,6 +215,8 @@ func TestConvertProtoRecommendation_RetainsFullRecord(t *testing.T) {
 	assert.InDelta(t, 1.0, got.ResourceInfo.Utilization.NetworkInMbps, 1e-9)
 	assert.InDelta(t, 2.0, got.ResourceInfo.Utilization.NetworkOutMbps, 1e-9)
 	assert.Equal(t, map[string]float64{"iops": 100}, got.ResourceInfo.Utilization.CustomMetrics)
+	assert.Equal(t, endOfLife, got.ResourceInfo.SupportLifecycle)
+	assert.Equal(t, noneCritical, got.ResourceInfo.Vulnerabilities)
 
 	assert.Equal(t, "RECOMMENDATION_REASON_OVER_PROVISIONED", got.PrimaryReason)
 	assert.Equal(t, []string{"RECOMMENDATION_REASON_IDLE"}, got.SecondaryReasons)
@@ -432,7 +441,13 @@ func TestGetRecommendationsForResources_CachedResultKeepsFullRecord(t *testing.T
 				ResourceID:      "i-1",
 				Priority:        "RECOMMENDATION_PRIORITY_HIGH",
 				ConfidenceScore: &score,
-				Resource:        &proto.RecommendationResource{Name: "web", Tags: map[string]string{"env": "prod"}},
+				Resource: &proto.RecommendationResource{
+					Name: "web", Tags: map[string]string{"env": "prod"},
+					SupportLifecycle: support.FromProto(&pbc.SupportLifecycle{
+						CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE,
+					}),
+					Vulnerabilities: &support.VulnerabilitySummary{Critical: new(int32(0))},
+				},
 			}}
 		},
 	}
@@ -455,6 +470,10 @@ func TestGetRecommendationsForResources_CachedResultKeepsFullRecord(t *testing.T
 	assert.InDelta(t, 0.9, *rec.ConfidenceScore, 1e-9)
 	require.NotNil(t, rec.ResourceInfo)
 	assert.Equal(t, map[string]string{"env": "prod"}, rec.ResourceInfo.Tags)
+	assert.Equal(t, pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE,
+		rec.ResourceInfo.SupportLifecycle.ToProto().GetCurrentPhase())
+	require.NotNil(t, rec.ResourceInfo.Vulnerabilities)
+	assert.Equal(t, new(int32(0)), rec.ResourceInfo.Vulnerabilities.Critical, "a known zero is not unknown")
 }
 
 func TestGetRecommendationsForResources_UsesRouter(t *testing.T) {

@@ -3773,12 +3773,14 @@ func convertProtoRecommendation(rec *proto.Recommendation) Recommendation {
 
 func convertProtoRecommendationResource(res *proto.RecommendationResource) *RecommendationResourceInfo {
 	info := &RecommendationResourceInfo{
-		Name:         res.Name,
-		Provider:     res.Provider,
-		ResourceType: res.ResourceType,
-		Region:       res.Region,
-		SKU:          res.SKU,
-		Tags:         res.Tags,
+		Name:             res.Name,
+		Provider:         res.Provider,
+		ResourceType:     res.ResourceType,
+		Region:           res.Region,
+		SKU:              res.SKU,
+		Tags:             res.Tags,
+		SupportLifecycle: res.SupportLifecycle,
+		Vulnerabilities:  res.Vulnerabilities,
 	}
 	if res.Utilization != nil {
 		info.Utilization = convertProtoRecommendationUtilization(res.Utilization)
@@ -4123,7 +4125,9 @@ func (e *Engine) recommendationsCacheKey(
 // id or ARN. /recs-v5 retires entries that held ANOMALY recommendations
 // without their anomaly detail, which cost anomalies would count as skipped.
 // /recs-v6 retires entries stored without their sustainability impact metrics.
-const recommendationsCacheFormat = "/recs-v6"
+// /recs-v7 retires entries that dropped the resource's support lifecycle and
+// vulnerability counts, which a scorer would read as unknown.
+const recommendationsCacheFormat = "/recs-v7"
 
 // recommendationTarget is a plugin together with the resources routed to it.
 type recommendationTarget struct {

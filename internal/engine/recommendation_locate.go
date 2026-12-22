@@ -10,27 +10,12 @@ package engine
 // the preview's current declaration wins over the deployed one. A row being
 // deleted keeps its URN but gets no location, because its code is gone.
 func LocateRecommendations(recs []Recommendation, rows []OverviewRow) {
-	byURN := make(map[string]int, len(rows))
-	byCloudID := make(map[string]int, len(rows))
-	sharedCloudIDs := make(map[string]bool)
-	for i, row := range rows {
-		if row.URN != "" {
-			byURN[row.URN] = i
-		}
-		if row.ResourceID == "" {
-			continue
-		}
-		if _, seen := byCloudID[row.ResourceID]; seen {
-			sharedCloudIDs[row.ResourceID] = true
-			continue
-		}
-		byCloudID[row.ResourceID] = i
-	}
+	index := newResourceIndex(len(rows), func(i int) (string, string) { return rows[i].URN, rows[i].ResourceID })
 
 	for i := range recs {
 		recs[i].URN = ""
 		recs[i].Location = nil
-		row, ok := matchRecommendationRow(recs[i].ResourceID, byURN, byCloudID, sharedCloudIDs)
+		row, ok := index.match(recs[i].ResourceID)
 		if !ok {
 			continue
 		}
@@ -41,20 +26,45 @@ func LocateRecommendations(recs []Recommendation, rows []OverviewRow) {
 	}
 }
 
-func matchRecommendationRow(
-	id string,
-	byURN, byCloudID map[string]int,
-	sharedCloudIDs map[string]bool,
-) (int, bool) {
+// resourceIndex finds the one stack resource a plugin's resource ID names.
+type resourceIndex struct {
+	byURN, byCloudID map[string]int
+	sharedCloudIDs   map[string]bool
+}
+
+// newResourceIndex indexes n resources; ids returns the URN and cloud ID of
+// the i-th one, either of which may be empty.
+func newResourceIndex(n int, ids func(i int) (urn, cloudID string)) resourceIndex {
+	x := resourceIndex{
+		byURN: make(map[string]int, n), byCloudID: make(map[string]int, n), sharedCloudIDs: make(map[string]bool),
+	}
+	for i := range n {
+		urn, cloudID := ids(i)
+		if urn != "" {
+			x.byURN[urn] = i
+		}
+		if cloudID == "" {
+			continue
+		}
+		if _, seen := x.byCloudID[cloudID]; seen {
+			x.sharedCloudIDs[cloudID] = true
+			continue
+		}
+		x.byCloudID[cloudID] = i
+	}
+	return x
+}
+
+func (x resourceIndex) match(id string) (int, bool) {
 	if id == "" {
 		return 0, false
 	}
-	if row, ok := byURN[id]; ok {
-		return row, true
+	if i, ok := x.byURN[id]; ok {
+		return i, true
 	}
-	if sharedCloudIDs[id] {
+	if x.sharedCloudIDs[id] {
 		return 0, false
 	}
-	row, ok := byCloudID[id]
-	return row, ok
+	i, ok := x.byCloudID[id]
+	return i, ok
 }

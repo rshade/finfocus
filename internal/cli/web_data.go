@@ -50,7 +50,7 @@ type webData struct {
 	fetchRecommendations func(context.Context, *cobra.Command, *engine.Engine,
 		[]engine.ResourceDescriptor, bool) (*engine.RecommendationsResult, error)
 	scoreRecommendations func(context.Context, *cobra.Command, costRecommendationsParams,
-		config.ResolvedScoring, []*pluginhost.Client, cache.Cache, *auditContext,
+		config.ResolvedScoring, []*pluginhost.Client, cache.Cache, *auditContext, scoringStack,
 		*engine.RecommendationsResult) (bool, func(), error)
 	mergeDismissed func(context.Context, *engine.RecommendationsResult) error
 	loadDismissals func(context.Context) map[string]*config.DismissalRecord
@@ -496,11 +496,11 @@ func (d *webData) recommendations(ctx context.Context, include bool) (*engine.Re
 		return nil, err
 	}
 	defer unlock()
-	resources, err := d.liveResources()
+	inventory, err := d.liveResources()
 	if err != nil {
 		return nil, err
 	}
-	resources, err = ApplyFilters(ctx, resources, d.params.filter)
+	resources, err := ApplyFilters(ctx, inventory, d.params.filter)
 	if err != nil {
 		return nil, err
 	}
@@ -524,6 +524,7 @@ func (d *webData) recommendations(ctx context.Context, include bool) (*engine.Re
 		d.clients,
 		d.cache,
 		d.audit,
+		scoringStack{eng: d.eng, inventory: inventory, selected: resources},
 		result,
 	)
 	defer cleanup()

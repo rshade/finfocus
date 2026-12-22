@@ -35,7 +35,7 @@ func TestWebDataAnomalyRecommendationsSkipsScorerAndDismissals(t *testing.T) {
 			return nil, errors.New("unexpected recommendations fetch")
 		},
 		scoreRecommendations: func(context.Context, *cobra.Command, costRecommendationsParams,
-			config.ResolvedScoring, []*pluginhost.Client, cache.Cache, *auditContext,
+			config.ResolvedScoring, []*pluginhost.Client, cache.Cache, *auditContext, scoringStack,
 			*engine.RecommendationsResult) (bool, func(), error) {
 			assert.Fail(t, "the anomalies fetch must never run the scorer")
 			return false, func() {}, nil

@@ -190,6 +190,35 @@ func resolveScorerClient(
 	return c, "", cleanup
 }
 
+// scoringStack is what the scoring step prices to find support data. inventory is
+// the whole stack, which decides whether a cloud ID names one resource; only the
+// selected resources are priced.
+type scoringStack struct {
+	eng                 *engine.Engine
+	inventory, selected []engine.ResourceDescriptor
+}
+
+// withScoringSupport returns recs with support data from the stack, for the scorer
+// alone: recs itself is not changed, so no output shows data its plugin did not
+// send. It prices nothing when the allowlist withholds the data. A pricing failure
+// only costs the scorer that context.
+func withScoringSupport(
+	ctx context.Context, stack scoringStack, cfg config.ResolvedScoring, recs []engine.Recommendation,
+) []engine.Recommendation {
+	if stack.eng == nil || len(recs) == 0 || !scoring.SendsResourceSupport(cfg.FieldAllowlist) {
+		return recs
+	}
+	found, err := stack.eng.ResourceSupport(ctx, stack.inventory, stack.selected)
+	if err != nil {
+		logging.FromContext(ctx).Warn().Ctx(ctx).Err(err).Str("component", "scoring").
+			Msg("support data unavailable; scoring without it")
+		return recs
+	}
+	recs = slices.Clone(recs)
+	engine.AttachResourceSupport(recs, found)
+	return recs
+}
+
 // runScoringStep runs the optional scoring step when scoring is enabled. done is true when a
 // dry run printed its requests and the command should stop. The returned cleanup is always
 // safe to call.
@@ -201,6 +230,7 @@ func runScoringStep(
 	clients []*pluginhost.Client,
 	store cache.Cache,
 	audit *auditContext,
+	stack scoringStack,
 	result *engine.RecommendationsResult,
 ) (bool, func(), error) {
 	noop := func() {}
@@ -223,7 +253,7 @@ func runScoringStep(
 
 	done, err := scoreRecommendations(
 		ctx, cmd.OutOrStdout(), pbc.NewRecommendationScorerServiceClient(scorer.Conn),
-		cfg, store, scorerVersion(scorer), scorer.DeliveredDigest, result, params.scoringDryRun,
+		cfg, store, scorerVersion(scorer), scorer.DeliveredDigest, stack, result, params.scoringDryRun,
 	)
 	if err != nil || done {
 		return done, cleanup, err
@@ -250,13 +280,15 @@ func scoreRecommendations(
 	cfg config.ResolvedScoring,
 	store cache.Cache,
 	version, settingsDigest string,
+	stack scoringStack,
 	result *engine.RecommendationsResult,
 	dryRun bool,
 ) (bool, error) {
 	opts := scoring.OptionsFromConfig(cfg, store, version)
 	opts.SettingsDigest = settingsDigest
 	svc := scoring.New(scorer, opts)
-	outcome, err := svc.Score(ctx, result.Recommendations, dryRun)
+	scored := withScoringSupport(ctx, stack, cfg, result.Recommendations)
+	outcome, err := svc.Score(ctx, scored, dryRun)
 	if err != nil {
 		logging.FromContext(ctx).Warn().Ctx(ctx).Err(err).Str("component", "scoring").
 			Msg("scoring step failed; recommendations left unscored")
@@ -267,6 +299,9 @@ func scoreRecommendations(
 			Warnings:  []string{"scoring failed: " + err.Error()},
 		}
 		return false, nil
+	}
+	for i := range scored {
+		result.Recommendations[i].Scores = scored[i].Scores
 	}
 	result.Scoring = outcome.Summary
 	if !dryRun {

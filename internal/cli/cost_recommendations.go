@@ -268,7 +268,9 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 	annotateActiveStatus(result)
 
 	// Optional scoring step: rates active recommendations, never dismisses or hides any
-	done, scorerCleanup, scoreErr := runScoringStep(ctx, cmd, params, scoringCfg, clients, cacheStore, audit, result)
+	stack := scoringStack{eng: eng, inventory: resources, selected: resources}
+	done, scorerCleanup, scoreErr := runScoringStep(
+		ctx, cmd, params, scoringCfg, clients, cacheStore, audit, stack, result)
 	defer scorerCleanup()
 	if scoreErr != nil || done {
 		return scoreErr

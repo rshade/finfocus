@@ -63,8 +63,10 @@ Opt in per scorer in `config.hujson`:
 
 Valid `field_allowlist` names are `category`, `action_type`, `resource`, `impact`, `priority`, `confidence_score`,
 `description`, `reasoning`, `source`, `created_at`, `metadata`, `action_detail`, `primary_reason`,
-`secondary_reasons`, `pricing_category` and `spot_interruption_risk_score`. The `resource` field carries tags and
-utilization. The `action_detail` field carries the provider-specific action detail (right-size targets, termination detail,
+`secondary_reasons`, `pricing_category`, `spot_interruption_risk_score`, `support_lifecycle` and `vulnerabilities`. The
+`resource` field has tags and usage. The last two are part of `resource`, so list `resource` too: they add the
+resource's product, version, and support phases with their dates and prices, and its known vulnerability counts by
+severity. The `action_detail` field has the provider-specific action detail (right-size targets, termination detail,
 commitment terms, Kubernetes adjustments or config changes).
 The recommendation id is always sent, as an opaque value (see [Data handling](#data-handling)).
 
@@ -189,11 +191,13 @@ omitted`, scorers usually can't group.
 Scoring is the one place where core sends recommendation content to a plugin that might forward it off the host, for
 example to a hosted model. Treat the scorer as you would any service that receives your infrastructure metadata.
 
-**What's sent.** A `ScoreRecommendations` request carries the recommendations as plugins returned them, limited by
-`field_allowlist`: category, action type, impact and cost detail, resource information (provider, type, region, SKU, tags,
-utilization), description, reasoning, source, metadata, priority, confidence, creation time, the provider-specific
-`action_detail`, the `primary_reason` and `secondary_reasons` codes, and, for a move to spot, the target
-`pricing_category` and `spot_interruption_risk_score`.
+**What's sent.** A `ScoreRecommendations` request contains the recommendations as plugins returned them. When a plugin
+didn't send support or vulnerability data, FinFocus adds what it finds on the priced resource. `field_allowlist` limits the
+fields: category, action type, impact and cost detail, resource information (provider, type, region, SKU, tags, usage,
+product and version, support phases with their dates and prices, vulnerability counts, and when that data was checked),
+description, reasoning, source, metadata, priority, confidence, creation time, the provider-specific `action_detail`,
+the `primary_reason` and `secondary_reasons` codes, and, for a move to spot, the target `pricing_category` and
+`spot_interruption_risk_score`.
 
 **Identifiers.** Core applies `identifier_mode` before the request leaves the host, so a scorer never has to be trusted
 to do it:
@@ -210,6 +214,7 @@ In `pseudonymized` and `omitted` modes core also:
   resource ids.
 - Replaces occurrences of the raw resource id and name inside the description, reasoning, tags and metadata values, and
   inside free text in `action_detail` (such as a termination reason or modify config values).
+- Leaves out the support data's product or version when it contains the raw resource id or name.
 - Applies the same mode to identifiers inside `action_detail`: a Kubernetes `cluster_id`, `namespace`,
   `controller_name` and `container_name` are pseudonymized or removed exactly like `resource.id` and `resource.name`.
 - Derives tokens with HMAC-SHA256 over the normalized (trimmed, lower-case) resource id, using a random key generated for
@@ -220,8 +225,9 @@ or name, such as team names, account names, or hostnames. Identifier handling al
 Use `field_allowlist` to drop fields you don't want a scorer to see, and read the scorer plugin's own data-handling
 documentation, which must say what leaves the host.
 
-**Dry run.** `--scoring-dry-run` sends nothing. It prints exactly the requests that would be sent after identifier
-handling and the allowlist:
+**Dry run:** `--scoring-dry-run` sends the scorer nothing, and prints exactly the requests that would be sent after
+identifier handling and the allowlist. FinFocus still asks your installed pricing, support, vulnerability, and carbon
+plugins, because it prices the resources to find the support data it prints:
 
 ```bash
 finfocus cost recommendations --pulumi-json plan.json --scoring-dry-run

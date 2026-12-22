@@ -1031,7 +1031,7 @@ Pricing and plugin calls:
 Cache:
 
 - Anything stored in cached `[]CostResult` JSON or that changes what a key
-  holds needs a key suffix bump (`/pricing-v3`, `/recs-v6`, `/actual-v8`).
+  holds needs a key suffix bump (`/pricing-v3`, `/recs-v7`, `/actual-v8`).
 - Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
   price depends on its own environment must send `expires_at` = now.
 - Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and

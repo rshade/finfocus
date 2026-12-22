@@ -558,13 +558,15 @@ type RecommendationImpactDetail struct {
 
 // RecommendationResourceInfo is the resource description a plugin attached to a recommendation.
 type RecommendationResourceInfo struct {
-	Name         string                         `json:"name,omitempty"`
-	Provider     string                         `json:"provider,omitempty"`
-	ResourceType string                         `json:"resourceType,omitempty"`
-	Region       string                         `json:"region,omitempty"`
-	SKU          string                         `json:"sku,omitempty"`
-	Tags         map[string]string              `json:"tags,omitempty"`
-	Utilization  *RecommendationUtilizationInfo `json:"utilization,omitempty"`
+	Name             string                         `json:"name,omitempty"`
+	Provider         string                         `json:"provider,omitempty"`
+	ResourceType     string                         `json:"resourceType,omitempty"`
+	Region           string                         `json:"region,omitempty"`
+	SKU              string                         `json:"sku,omitempty"`
+	Tags             map[string]string              `json:"tags,omitempty"`
+	Utilization      *RecommendationUtilizationInfo `json:"utilization,omitempty"`
+	SupportLifecycle *support.Lifecycle             `json:"supportLifecycle,omitempty"`
+	Vulnerabilities  *support.VulnerabilitySummary  `json:"vulnerabilities,omitempty"`
 }
 
 // RecommendationUtilizationInfo carries utilization metrics attached to a recommendation.

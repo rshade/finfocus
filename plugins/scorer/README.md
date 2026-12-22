@@ -190,6 +190,11 @@ assigns a group id only to components with more than one member. It is skipped
 when the request says identifiers were omitted. At most 10 recommendations per
 resource are compared.
 
+A record that carries support dates or vulnerability counts adds a sentence to
+its `worth_acting` and `priority` questions: leaving an unsupported or
+vulnerable version is a reason to act. `risk` is asked the same way for every
+record, because it rates only the danger of applying the change.
+
 ## How requests are run
 
 - A request holds up to 100 recommendations (`max_batch_size`). The plugin
