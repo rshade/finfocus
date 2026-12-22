@@ -13,6 +13,7 @@ type Manifest struct {
 	Description string            `json:"description"`
 	Author      string            `json:"author"`
 	Providers   []string          `json:"providers"`
+	SpecVersion string            `json:"spec_version,omitempty"`
 	Metadata    map[string]string `json:"metadata,omitempty"`
 }
 

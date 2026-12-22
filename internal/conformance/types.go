@@ -145,6 +145,9 @@ type TestContext struct {
 	// Identity is the name the plugin is expected to report, resolved once per
 	// suite run from SuiteConfig.ExpectedName and the binary path.
 	Identity PluginIdentity
+	// ManifestSpec is the spec_version read from a manifest next to the plugin
+	// binary, resolved once per suite run.
+	ManifestSpec ManifestSpecVersion
 }
 
 // probeResource returns the probe, or the built-in one when none is set.
@@ -289,4 +292,6 @@ const (
 	methodName = "Name"
 	// methodGetProjectedCost is the GetProjectedCost RPC method name.
 	methodGetProjectedCost = "GetProjectedCost"
+	// methodGetPluginInfo is the GetPluginInfo RPC method name.
+	methodGetPluginInfo = "GetPluginInfo"
 )
