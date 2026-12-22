@@ -292,10 +292,11 @@ or a decision.*
         ([#2497](https://github.com/rshade/finfocus/issues/2497)) [M]
         *v0.5.22 milestone. Cross-Repo: the plugin already answers it; no
         command can ask*
-  - [ ] Decide how to report spend that no Pulumi resource owns, such as AI
-        API tokens ([#2381](https://github.com/rshade/finfocus/issues/2381))
-        *v0.5.22 milestone. AI services that have cloud resources already price
-        through their plugins*
+  - [x] Attribute AI spend to existing Pulumi resources when billing can be matched.
+        Otherwise show explicitly mapped spend under the stack, outside resource totals.
+        Count each charge once. [Decision #2381](https://github.com/rshade/finfocus/issues/2381)
+        adopts options 2 and 4. [Implementation #2650](https://github.com/rshade/finfocus/issues/2650)
+        uses [scoped costs #724](https://github.com/rshade/finfocus-spec/issues/724).
   - [ ] Decide whether Kubernetes and spot-automation platforms need their
         own plugin, or billing data already covers them
         ([#2382](https://github.com/rshade/finfocus/issues/2382))
