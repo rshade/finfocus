@@ -94,7 +94,7 @@ func (p *OverviewPipeline) loadParserRows(
 		return loadParsedInput(ctx, p.cfg.cmd, target, clients)
 	})
 	if err != nil {
-		return nil, err
+		return nil, parserLoadError{err}
 	}
 	return validateAndApplyOverviewFilters(rows, p.cfg.params.filter)
 }

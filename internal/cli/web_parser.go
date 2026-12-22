@@ -14,6 +14,13 @@ import (
 
 type missingParserError struct{ error }
 
+// parserLoadError marks a failure to parse the input, so the web overview
+// explains it as one. Other load-phase failures, such as a bad --filter, keep
+// the generic message.
+type parserLoadError struct{ error }
+
+func (e parserLoadError) Unwrap() error { return e.error }
+
 // parserFailureMessage exposes only the location of a parser diagnostic.
 // Error text can include source lines, absolute paths and provider secrets.
 func parserFailureMessage(target costProjectedParams, err error) string {
