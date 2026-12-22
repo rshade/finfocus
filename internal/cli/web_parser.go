@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"regexp"
 
@@ -42,10 +43,31 @@ func parserFailureMessage(target costProjectedParams, err error) string {
 	if parts == nil {
 		return message
 	}
-	if target.detectedFile != "" && filepath.Base(target.detectedFile) != parts[1] {
+	if !parsedInputHasFile(target, parts[1]) {
 		return message
 	}
 	return fmt.Sprintf("Could not parse %s at line %s. Check the input and retry.", parts[1], parts[2])
+}
+
+// parsedInputHasFile reports whether name, from a plugin diagnostic, is the
+// parsed file or a file inside the parsed directory, so the dashboard never
+// names a file the parser was not given.
+func parsedInputHasFile(target costProjectedParams, name string) bool {
+	if target.detectedFile != "" {
+		return filepath.Base(target.detectedFile) == name
+	}
+	found := false
+	_ = filepath.WalkDir(target.inputPath, func(_ string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return nil //nolint:nilerr // An unreadable entry is not the named file.
+		}
+		if entry.Type().IsRegular() && entry.Name() == name {
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found
 }
 
 // publishParserSource reports the actual input after content/path negotiation.

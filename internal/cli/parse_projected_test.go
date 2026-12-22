@@ -209,6 +209,10 @@ func TestLoadParsedInput_ContentAndPathDispatch(t *testing.T) {
 				Code:     "resource_skipped",
 				SourceId: "Queue",
 				Message:  "unsupported type",
+			}, {
+				Severity: pbc.ParseWarningSeverity_PARSE_WARNING_SEVERITY_INFO,
+				Code:     "defaults_applied",
+				Message:  "region defaulted",
 			}},
 		},
 	}

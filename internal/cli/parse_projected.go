@@ -197,8 +197,8 @@ func loadParsedInput(
 			parser.Name, params.inputFormat, params.inputPath, err)
 	}
 
-	if len(resp.GetWarnings()) > 0 {
-		params.publishParserSource(parser, len(resp.GetWarnings()))
+	if warnings := countParseWarnings(resp.GetWarnings()); warnings > 0 {
+		params.publishParserSource(parser, warnings)
 	}
 	printParseWarnings(cmd, resp.GetWarnings())
 	return ingest.AdaptParseResponse(resp), nil
@@ -252,6 +252,17 @@ func noParserPluginError(clients []*pluginhost.Client, format, mode string) erro
 		format,
 		mode,
 	)
+}
+
+// countParseWarnings counts the entries printParseWarnings labels WARNING.
+func countParseWarnings(warnings []*pbc.ParseWarning) int {
+	count := 0
+	for _, w := range warnings {
+		if w != nil && w.GetSeverity() != pbc.ParseWarningSeverity_PARSE_WARNING_SEVERITY_INFO {
+			count++
+		}
+	}
+	return count
 }
 
 func printParseWarnings(cmd *cobra.Command, warnings []*pbc.ParseWarning) {

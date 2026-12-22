@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -48,6 +49,29 @@ func TestParserFailureMessage(t *testing.T) {
 
 // The dashboard's error banner text for a parser project, read from the
 // overview stream the page renders.
+func TestParserFailureMessageDirectoryInput(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "templates"), 0o700))
+	require.NoError(
+		t,
+		os.WriteFile(filepath.Join(dir, "templates", "deployment.yaml"), []byte("kind: Deployment\n"), 0o600),
+	)
+	target := costProjectedParams{inputFormat: "helm", inputPath: dir}
+	for _, tc := range []struct {
+		name, diagnostic, want string
+	}{
+		{"file in the chart", "templates/deployment.yaml:4: bad value", "Could not parse deployment.yaml at line 4."},
+		{"file outside the chart", "/etc/secret.yaml:9: invalid", "Could not parse the project."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			message := parserFailureMessage(target, status.Error(codes.InvalidArgument, tc.diagnostic))
+			assert.Contains(t, message, tc.want)
+		})
+	}
+}
+
 func TestWebParserFailureBanner(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	t.Chdir(t.TempDir())
