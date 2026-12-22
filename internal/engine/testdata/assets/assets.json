@@ -1,0 +1,46 @@
+{
+  "stack": "prod",
+  "generatedAt": "2025-02-01T00:00:00Z",
+  "assets": [
+    {
+      "urn": "urn:pulumi:prod::app::aws:ec2/instance:Instance::web",
+      "name": "web",
+      "type": "aws:ec2/instance:Instance",
+      "provider": "aws",
+      "region": "us-west-2",
+      "sku": "t3.medium",
+      "cloudId": "arn:aws:ec2:us-west-2:123456789012:instance/i-012345",
+      "created": "2025-01-01T00:00:00Z",
+      "lastChanged": "2025-01-15T00:00:00Z",
+      "retired": false,
+      "projectedMonthlyCost": 30.37,
+      "actualMtdCost": 12.1,
+      "currency": "USD",
+      "pluginSource": "aws-public",
+      "tags": {
+        "env": "prod",
+        "team": "platform"
+      }
+    },
+    {
+      "urn": "urn:pulumi:prod::app::aws:ec2/instance:Instance::old-worker",
+      "name": "old-worker",
+      "type": "aws:ec2/instance:Instance",
+      "provider": "aws",
+      "region": "us-west-2",
+      "sku": "t3.large",
+      "cloudId": "",
+      "destroyed": "2025-01-20T00:00:00Z",
+      "retired": true,
+      "projectedMonthlyCost": 40,
+      "currency": "USD"
+    }
+  ],
+  "totals": {
+    "activeCount": 1,
+    "retiredCount": 1,
+    "projectedMonthlyCost": 30.37,
+    "actualMtdCost": 12.1,
+    "currency": "USD"
+  }
+}

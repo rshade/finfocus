@@ -69,6 +69,9 @@ type SessionOptions struct {
 	HistoryView     func(context.Context, HistoryViewQuery) (HistoryViewResult, error)
 	HistoryDiff     func(context.Context, HistoryDiffQuery) (history.DiffDocument, error)
 	HistoryResource func(context.Context, string) ([]HistoryPoint, error)
+	// AssetRegister builds the register `finfocus asset export` writes for the
+	// session stack. Its argument adds destroyed resources from cost history.
+	AssetRegister func(context.Context, bool) (engine.AssetRegister, error)
 	// DailyPoints reads the session stack's daily actuals, complete UTC days
 	// only, so the anomalies handler can score a day against its own recent
 	// days. A nil provider means no daily series: the drift rows stand, and

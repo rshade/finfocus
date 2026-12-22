@@ -365,6 +365,7 @@ func (s *Server) buildMux() *http.ServeMux {
 	s.registerForecast(mux)
 	s.registerCluster(mux)
 	s.registerHistory(mux)
+	s.registerAssets(mux)
 	s.registerConfig(mux)
 	s.registerPlugins(mux)
 	s.registerLogs(mux)

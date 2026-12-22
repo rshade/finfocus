@@ -328,6 +328,7 @@ Each tool is a finfocus command. The tool name is the command path joined with
 | `finfocus-cost-history-diff`    | `finfocus cost history diff`    |
 | `finfocus-cost-history-export`  | `finfocus cost history export`  |
 | `finfocus-cost-history-prune`   | `finfocus cost history prune`   |
+| `finfocus-asset-export`         | `finfocus asset export`         |
 | `finfocus-carbon-actual`        | `finfocus carbon actual`        |
 | `finfocus-overview`             | `finfocus overview`             |
 | `finfocus-plugin-list`          | `finfocus plugin list`          |

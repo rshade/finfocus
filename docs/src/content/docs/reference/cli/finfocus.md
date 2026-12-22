@@ -108,6 +108,8 @@ finfocus [flags]
   Emit the AX machine-discoverability schema
 - [`finfocus analyzer`](./finfocus_analyzer.md) -
   Pulumi Analyzer plugin commands
+- [`finfocus asset`](./finfocus_asset.md) -
+  Asset register and CMDB export commands
 - [`finfocus carbon`](./finfocus_carbon.md) -
   Query provider-reported historical carbon emissions
 - [`finfocus completion`](./finfocus_completion.md) -

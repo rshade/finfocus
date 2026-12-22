@@ -1,0 +1,308 @@
+package engine_test
+
+import (
+	"bytes"
+	"encoding/csv"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/history"
+	"github.com/rshade/finfocus/internal/proto"
+)
+
+func TestValidateAssetFormat(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		input       string
+		want        string
+		wantErr     bool
+		errContains string
+	}{
+		{name: "empty defaults to csv", input: "", want: engine.AssetFormatCSV},
+		{name: "csv", input: "csv", want: engine.AssetFormatCSV},
+		{name: "json", input: "json", want: engine.AssetFormatJSON},
+		{name: "cyclonedx", input: "cyclonedx", want: engine.AssetFormatCycloneDX},
+		{name: "uppercase trimmed", input: "  JSON ", want: engine.AssetFormatJSON},
+		{name: "invalid format", input: "xml", wantErr: true, errContains: "unsupported export format"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := engine.ValidateAssetFormat(tc.input)
+			if tc.wantErr {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.errContains)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestRetiredAssetsFromSnapshots(t *testing.T) {
+	t.Parallel()
+
+	t1 := time.Date(2025, 1, 10, 12, 0, 0, 0, time.UTC)
+	t2 := time.Date(2025, 1, 20, 12, 0, 0, 0, time.UTC)
+
+	activeURN := "urn:pulumi:prod::app::aws:ec2/instance:Instance::web"
+	retiredURN := "urn:pulumi:prod::app::aws:rds/instance:Instance::old-db"
+
+	snapshots := []history.CostSnapshot{
+		{
+			Timestamp: t2,
+			Version:   2,
+			Currency:  "USD",
+			Resources: []history.CostResource{
+				{
+					URN:         activeURN,
+					Type:        "aws:ec2/instance:Instance",
+					Provider:    "aws",
+					Region:      "us-east-1",
+					SKU:         "t3.small",
+					MonthlyCost: 15.0,
+				},
+			},
+		},
+		{
+			Timestamp: t1,
+			Version:   1,
+			Currency:  "USD",
+			Resources: []history.CostResource{
+				{
+					URN:         activeURN,
+					Type:        "aws:ec2/instance:Instance",
+					Provider:    "aws",
+					Region:      "us-east-1",
+					SKU:         "t3.small",
+					MonthlyCost: 15.0,
+				},
+				{
+					URN:         retiredURN,
+					Type:        "aws:rds/instance:Instance",
+					Provider:    "aws",
+					Region:      "us-east-1",
+					SKU:         "db.t3.micro",
+					MonthlyCost: 22.5,
+				},
+			},
+		},
+	}
+
+	activeURNs := map[string]struct{}{activeURN: {}}
+	retired := engine.RetiredAssetsFromSnapshots(snapshots, activeURNs)
+	require.Len(t, retired, 1)
+	assert.Equal(t, retiredURN, retired[0].URN)
+	assert.Equal(t, "aws:rds/instance:Instance", retired[0].Type)
+	assert.Equal(t, "aws", retired[0].Provider)
+	assert.Equal(t, "us-east-1", retired[0].Region)
+	assert.Equal(t, "db.t3.micro", retired[0].SKU)
+	assert.Equal(t, "USD", retired[0].Currency)
+	assert.Equal(t, t2, retired[0].Destroyed)
+	require.NotNil(t, retired[0].MonthlyCost)
+	assert.InDelta(t, 22.5, *retired[0].MonthlyCost, 0.001)
+}
+
+func TestBuildAssetRegisterAndRenderers(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC)
+	retiredCost := 40.0
+
+	activeURN := "urn:pulumi:prod::app::aws:ec2/instance:Instance::web"
+	retiredURN := "urn:pulumi:prod::app::aws:ec2/instance:Instance::old-worker"
+
+	descriptors := []engine.ResourceDescriptor{
+		{
+			ID:       activeURN,
+			Type:     "aws:ec2/instance:Instance",
+			Provider: "aws",
+			Properties: map[string]any{
+				"region":                      "us-west-2",
+				"instanceType":                "t3.medium",
+				engine.PropertyPulumiURN:      activeURN,
+				engine.PropertyPulumiARN:      "arn:aws:ec2:us-west-2:123456789012:instance/i-012345",
+				engine.PropertyPulumiCreated:  "2025-01-01T00:00:00Z",
+				engine.PropertyPulumiModified: "2025-01-15T00:00:00Z",
+				"tags": map[string]any{
+					"env":  "prod",
+					"team": "platform",
+				},
+			},
+		},
+	}
+
+	projected := []engine.CostResult{
+		{
+			ResourceID: activeURN,
+			Adapter:    "aws-public",
+			Currency:   "USD",
+			Monthly:    30.37,
+		},
+	}
+	actual := []engine.CostResult{
+		{
+			ResourceID: activeURN,
+			Adapter:    "aws-ce",
+			Currency:   "USD",
+			TotalCost:  12.10,
+		},
+	}
+	retired := []engine.RetiredAsset{
+		{
+			URN:         retiredURN,
+			Type:        "aws:ec2/instance:Instance",
+			Provider:    "aws",
+			Region:      "us-west-2",
+			SKU:         "t3.large",
+			Destroyed:   time.Date(2025, 1, 20, 0, 0, 0, 0, time.UTC),
+			MonthlyCost: &retiredCost,
+			Currency:    "USD",
+		},
+	}
+
+	t.Run("without retired assets", func(t *testing.T) {
+		t.Parallel()
+
+		reg := engine.BuildAssetRegister("prod", descriptors, projected, actual, nil, now)
+		require.Len(t, reg.Assets, 1)
+		assert.Equal(t, 1, reg.Totals.ActiveCount)
+		assert.Equal(t, 0, reg.Totals.RetiredCount)
+		require.NotNil(t, reg.Totals.ProjectedMonthlyCost)
+		assert.InDelta(t, 30.37, *reg.Totals.ProjectedMonthlyCost, 0.001)
+		require.NotNil(t, reg.Totals.ActualMtdCost)
+		assert.InDelta(t, 12.10, *reg.Totals.ActualMtdCost, 0.001)
+	})
+
+	t.Run("includes retired but excludes from totals", func(t *testing.T) {
+		t.Parallel()
+
+		reg := engine.BuildAssetRegister("prod", descriptors, projected, actual, retired, now)
+		reg.ToolVersion = "1.2.3"
+		require.Len(t, reg.Assets, 2)
+		assert.Equal(t, 1, reg.Totals.ActiveCount)
+		assert.Equal(t, 1, reg.Totals.RetiredCount)
+		require.NotNil(t, reg.Totals.ProjectedMonthlyCost)
+		assert.InDelta(t, 30.37, *reg.Totals.ProjectedMonthlyCost, 0.001)
+		require.NotNil(t, reg.Totals.ActualMtdCost)
+		assert.InDelta(t, 12.10, *reg.Totals.ActualMtdCost, 0.001)
+		assert.Equal(t, "USD", reg.Totals.Currency)
+
+		// Verify CSV output
+		var csvBuf bytes.Buffer
+		require.NoError(t, engine.WriteAssetRegister(&csvBuf, engine.AssetFormatCSV, reg))
+		rows, err := csv.NewReader(bytes.NewReader(csvBuf.Bytes())).ReadAll()
+		require.NoError(t, err)
+		require.Len(t, rows, 3)
+		assert.Equal(t, []string{
+			"urn", "name", "type", "provider", "region", "sku", "cloudId",
+			"created", "lastChanged", "destroyed", "retired",
+			"projectedMonthlyCost", "actualMtdCost", "currency", "pluginSource", "tags",
+		}, rows[0])
+		assert.Equal(t, []string{
+			activeURN, "web", "aws:ec2/instance:Instance", "aws", "us-west-2", "t3.medium",
+			"arn:aws:ec2:us-west-2:123456789012:instance/i-012345",
+			"2025-01-01T00:00:00Z", "2025-01-15T00:00:00Z", "", "false",
+			"30.37", "12.10", "USD", "aws-public", "env=prod;team=platform",
+		}, rows[1])
+		assert.Equal(t, []string{
+			retiredURN, "old-worker", "aws:ec2/instance:Instance", "aws", "us-west-2", "t3.large",
+			"", "", "", "2025-01-20T00:00:00Z", "true",
+			"40.00", "", "USD", "", "",
+		}, rows[2])
+
+		assertAssetGolden(t, "assets.csv", csvBuf.Bytes())
+
+		// Verify JSON output
+		var jsonBuf bytes.Buffer
+		require.NoError(t, engine.WriteAssetRegister(&jsonBuf, engine.AssetFormatJSON, reg))
+		assertAssetGolden(t, "assets.json", jsonBuf.Bytes())
+		var decoded engine.AssetRegister
+		require.NoError(t, json.Unmarshal(jsonBuf.Bytes(), &decoded))
+		require.Len(t, decoded.Assets, 2)
+		assert.True(t, decoded.Assets[1].Retired)
+		assert.InDelta(t, 30.37, *decoded.Totals.ProjectedMonthlyCost, 0.001)
+
+		// Verify CycloneDX BOM output
+		var cdxBuf bytes.Buffer
+		require.NoError(t, engine.WriteAssetRegister(&cdxBuf, engine.AssetFormatCycloneDX, reg))
+		assertAssetGolden(t, "bom.json", cdxBuf.Bytes())
+		var bom map[string]any
+		require.NoError(t, json.Unmarshal(cdxBuf.Bytes(), &bom))
+		assert.Equal(t, "CycloneDX", bom["bomFormat"])
+		assert.Equal(t, "1.5", bom["specVersion"])
+		assert.InDelta(t, 1, bom["version"], 0)
+		comps, ok := bom["components"].([]any)
+		require.True(t, ok)
+		require.Len(t, comps, 2)
+	})
+
+	t.Run("no plugins leaves costs empty", func(t *testing.T) {
+		t.Parallel()
+
+		reg := engine.BuildAssetRegister("prod", descriptors, nil, nil, nil, now)
+		require.Len(t, reg.Assets, 1)
+		assert.Nil(t, reg.Assets[0].ProjectedMonthlyCost)
+		assert.Nil(t, reg.Assets[0].ActualMtdCost)
+		assert.Empty(t, reg.Assets[0].Currency)
+		assert.Nil(t, reg.Totals.ProjectedMonthlyCost)
+
+		var csvBuf bytes.Buffer
+		require.NoError(t, engine.WriteAssetRegister(&csvBuf, engine.AssetFormatCSV, reg))
+		rows, err := csv.NewReader(bytes.NewReader(csvBuf.Bytes())).ReadAll()
+		require.NoError(t, err)
+		require.Len(t, rows, 2)
+		assert.Empty(t, rows[1][11]) // projectedMonthlyCost
+		assert.Empty(t, rows[1][12]) // actualMtdCost
+	})
+}
+
+func TestBuildAssetRegister_LeavesOutWhatNoPluginBilled(t *testing.T) {
+	t.Parallel()
+
+	resource := engine.ResourceDescriptor{
+		ID: "urn:pulumi:prod::app::aws:ec2/eip:Eip::ip", Type: "aws:ec2/eip:Eip", Provider: "aws",
+		Properties: map[string]any{
+			"arn":                        "arn:aws:s3:::someone-elses-bucket",
+			proto.ProviderRegionProperty: "eu-west-1",
+		},
+	}
+	reg := engine.BuildAssetRegister("prod", []engine.ResourceDescriptor{resource},
+		[]engine.CostResult{{ResourceID: resource.ID, Adapter: "none"}},
+		[]engine.CostResult{{ResourceID: resource.ID, Adapter: "estimate", TotalCost: 9}},
+		nil, time.Now())
+
+	require.Len(t, reg.Assets, 1)
+	asset := reg.Assets[0]
+	assert.Nil(t, asset.ProjectedMonthlyCost, "an unpriced resource is not free")
+	assert.Nil(t, asset.ActualMtdCost, "an estimate from state is not an actual cost")
+	assert.Empty(t, asset.CloudID, "a plain arn input can name another resource")
+	assert.Equal(t, "eu-west-1", asset.Region, "the region comes from the resource's provider")
+}
+
+// assertAssetGolden compares got with testdata/assets/<name>, rewriting the
+// file instead when UPDATE_GOLDEN is set.
+func assertAssetGolden(t *testing.T, name string, got []byte) {
+	t.Helper()
+	path := filepath.Join("testdata", "assets", name)
+	if os.Getenv("UPDATE_GOLDEN") != "" {
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
+		require.NoError(t, os.WriteFile(path, got, 0o600))
+		return
+	}
+	want, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, string(want), string(got))
+}

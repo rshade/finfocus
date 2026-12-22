@@ -18,6 +18,7 @@ doesn't cover. Task guides are under Commands, for example the
 | Overview | [`overview`](./cli/finfocus_overview.md) |
 | Cost | [`cost`](./cli/finfocus_cost.md): [`projected`](./cli/finfocus_cost_projected.md), [`actual`](./cli/finfocus_cost_actual.md), [`estimate`](./cli/finfocus_cost_estimate.md), [`forecast`](./cli/finfocus_cost_forecast.md), [`anomalies`](./cli/finfocus_cost_anomalies.md), [`cluster`](./cli/finfocus_cost_cluster.md), [`push`](./cli/finfocus_cost_push.md) |
 | Recommendations | [`cost recommendations`](./cli/finfocus_cost_recommendations.md): [`dismiss`](./cli/finfocus_cost_recommendations_dismiss.md), [`snooze`](./cli/finfocus_cost_recommendations_snooze.md), [`undismiss`](./cli/finfocus_cost_recommendations_undismiss.md), [`history`](./cli/finfocus_cost_recommendations_history.md) |
+| Asset register | [`asset`](./cli/finfocus_asset.md): [`export`](./cli/finfocus_asset_export.md) |
 | Cost history | [`cost history`](./cli/finfocus_cost_history.md): [`collect`](./cli/finfocus_cost_history_collect.md), [`collect-daily`](./cli/finfocus_cost_history_collect-daily.md), [`view`](./cli/finfocus_cost_history_view.md), [`list`](./cli/finfocus_cost_history_list.md), [`diff`](./cli/finfocus_cost_history_diff.md), [`export`](./cli/finfocus_cost_history_export.md), [`prune`](./cli/finfocus_cost_history_prune.md) |
 | Carbon | [`carbon`](./cli/finfocus_carbon.md): [`actual`](./cli/finfocus_carbon_actual.md) |
 | Configuration | [`config`](./cli/finfocus_config.md): [`init`](./cli/finfocus_config_init.md), [`set`](./cli/finfocus_config_set.md), [`get`](./cli/finfocus_config_get.md), [`list`](./cli/finfocus_config_list.md), [`validate`](./cli/finfocus_config_validate.md), [`routes`](./cli/finfocus_config_routes.md), [`routes list`](./cli/finfocus_config_routes_list.md), [`routes test`](./cli/finfocus_config_routes_test.md) |
@@ -340,6 +341,52 @@ has a header and one row per snapshot. `ndjson` is one snapshot per line.
 `cost projected` and `cost actual` add a Trend column when that stack's history
 file exists. The interactive detail view in `finfocus overview` and
 `cost actual` reads that same file when you open a resource.
+
+### asset export
+
+`asset export` writes one row per resource of a stack, for an asset inventory
+such as a configuration management database (CMDB). `--format` is the root flag.
+This command accepts `csv` (the default), `json`, and `cyclonedx`, a CycloneDX
+1.5 JSON bill of materials.
+
+```bash
+finfocus asset export --stack prod --output-file assets.csv
+finfocus asset export --terraform-state terraform.tfstate --format json
+finfocus asset export --stack prod --include-retired --format cyclonedx
+```
+
+| Column | Meaning |
+| --- | --- |
+| `urn` | Pulumi URN, or the Terraform address |
+| `name` | Logical name |
+| `type`, `provider`, `region`, `sku` | From the resource. The region comes from its provider when the resource names none |
+| `cloudId` | The resource's ARN, or its cloud ID |
+| `created`, `lastChanged` | From Pulumi state |
+| `destroyed` | For a retired resource, the first update in cost history without it, or the last one with it when there is no later update |
+| `retired` | `true` for a destroyed resource |
+| `projectedMonthlyCost` | Monthly cost from a pricing plugin. For a retired resource, the last recorded one |
+| `actualMtdCost` | Actual cost from the first of the month, in UTC |
+| `currency`, `pluginSource` | Currency and the plugin that priced the resource |
+| `tags` | `key=value` pairs joined with `;`. Tags with a credential name or a secret value are left out |
+
+When no plugin reports a cost, the cell is empty, not zero. An estimate from
+state isn't written as actual cost. With no plugins installed, every cost is empty and the
+export still succeeds.
+
+`--include-retired` reads destroyed resources from the stack's cost history, so
+run `finfocus cost history collect` first. They're left out of the totals in the
+JSON document.
+
+To load the CSV into ServiceNow:
+
+1. Under **System Import Sets > Load Data**, create an import set table from
+   `assets.csv`.
+2. Create a transform map from that table to your target class, such as a cloud
+   resource class or a custom class. Map `urn` to `correlation_id` and set
+   **Coalesce** on it. A later import then updates the same record.
+3. Map `name`, `cloudId`, `region`, and the cost columns to fields on the class.
+4. Map `retired` to the install status, with `true` as Retired.
+5. Schedule the load, and export the file again before each run.
 
 ## cost recommendations
 

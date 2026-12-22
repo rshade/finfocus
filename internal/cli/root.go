@@ -134,7 +134,7 @@ Projection commands accept --terraform-plan for saved show -json output and
 		"serve finfocus as a Model Context Protocol server over stdio (alias for mcp-server)")
 	registerWebFlags(cmd, webFlags)
 	registerImportCloudHistoryFlags(cmd)
-	cmd.AddCommand(newCarbonCmd(), newCostCmd(), newPluginCmd(), newConfigCmd())
+	cmd.AddCommand(newCarbonCmd(), newCostCmd(), newPluginCmd(), newConfigCmd(), newAssetCmd())
 	cmd.AddCommand(NewAnalyzerCmd(), NewOverviewCmd(), NewSetupCmd(), newLogsCmd())
 	cmd.AddCommand(newMCPServerCmd(cmd, ver, &lifecycle), newSchemaCmd(cmd, ver))
 	applyMCPExclusions(cmd)
