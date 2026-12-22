@@ -183,6 +183,17 @@ func TestCostProjectedTerraformPlanFile(t *testing.T) {
 	_, err := os.Stat(marker)
 	require.ErrorIs(t, err, os.ErrNotExist)
 
+	assert.NotContains(t, string(result.Stdout), "Lifetime")
+	lifetime := axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
+		[]string{"cost", "projected", "--terraform-plan", plan, "--lifetime", "--horizon", "24", "--output", "table"})
+	assert.Equal(t, 0, lifetime.ExitCode)
+	assert.Contains(t, string(lifetime.Stdout), "Lifetime cost over 24 months is zero.")
+	invalid := axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
+		[]string{"cost", "projected", "--terraform-plan", plan, "--lifetime", "--horizon", "121"})
+	assert.Equal(t, 2, invalid.ExitCode)
+	assert.Empty(t, string(invalid.Stdout))
+	assert.Contains(t, string(invalid.Stderr), "--horizon: lifetime horizon must be 1 to 120 months: got 121")
+
 	combined := axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
 		[]string{"cost", "projected", "--terraform-plan", plan, "--pulumi-json", plan})
 	assert.Equal(t, 2, combined.ExitCode)

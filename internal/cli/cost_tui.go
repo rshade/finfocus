@@ -19,14 +19,15 @@ import (
 // renderProjectedDiff writes the cost projected diff. Table output is the diff
 // table, including when stdout is a TTY, so before/after is what the command
 // shows. JSON keeps summary.totalMonthly as the after total.
-func renderProjectedDiff(
-	cmd *cobra.Command, outputFormat string, diff *engine.DiffResult, showBreakdown bool,
-) error {
-	fmtType := engine.OutputFormat(config.GetOutputFormat(outputFormat))
+func renderProjectedDiff(cmd *cobra.Command, params costProjectedParams, diff *engine.DiffResult) error {
+	if err := applyLifetime(diff, params); err != nil {
+		return err
+	}
+	fmtType := engine.OutputFormat(config.GetOutputFormat(params.output))
 	if !isValidOutputFormat(fmtType) {
 		return fmt.Errorf("unsupported output format: %s", fmtType)
 	}
-	breakdown := showBreakdown && fmtType == engine.OutputTable
+	breakdown := params.showBreakdown && fmtType == engine.OutputTable
 	if err := engine.RenderProjectedDiff(cmd.OutOrStdout(), fmtType, diff, breakdown); err != nil {
 		return err
 	}

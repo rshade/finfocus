@@ -354,6 +354,7 @@ func TestOverviewQuerySupportLabels(t *testing.T) {
 	)
 	byURN := map[string]string{}
 	for _, row := range page.Rows {
+		assert.Contains(t, row.LifetimeDisplay, "over 36 months")
 		byURN[row.URN] = row.SupportDisplay
 	}
 	assert.Equal(t,

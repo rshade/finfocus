@@ -1002,6 +1002,7 @@ export function mount(container, ctx) {
           ['Projected', priceUnavailable(row) ? 'Price unavailable' : pick(row, 'projectedDisplay')],
           ['Pricing', pick(row, 'spotDisplay')],
           ['Support', pick(row, 'supportDisplay')],
+          ['Lifetime cost', pick(row, 'lifetimeDisplay')],
           ['Basis', pick(row, 'basisDisplay')],
           ['Basis note', pick(row, 'basisNote')],
           ['Billed', resp.display?.billedCostDisplay],

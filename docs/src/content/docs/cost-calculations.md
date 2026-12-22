@@ -108,6 +108,36 @@ so under the billed basis it measures change against the recent bill.
 `cost anomalies` always uses list price, and so do estimates and cost
 history. Budgets compare against the amounts the table shows.
 
+### Lifetime cost
+
+`cost projected --lifetime` adds up what each resource costs from now to the end
+of its support, or for `--horizon` months if that comes first. The default
+horizon is 36 months and the maximum is 120. The table and JSON show the horizon.
+
+- Each month belongs to the support phase in effect on its first day, counted
+  from today.
+- A month costs today's projected price plus the difference between that phase's
+  price and the current phase's price, both from the plugin's support calendar.
+  A month with no known price keeps the price of the month before.
+- A month after end of life doesn't add any cost.
+
+For a database priced at $100 a month with 12 months of standard support left,
+then extended support at $150 for the 12 months before end of life:
+
+```text
+Standard: 12 x 100 = 1200
+Extended: 12 x 150 = 1800
+Lifetime: 3000.00 (12m std + 12m ext)
+```
+
+A resource with no support dates costs its monthly price times the horizon and
+is marked `est`. A resource with no price has no lifetime cost. The lifetime
+total covers the plan's resources. Unchanged stack resources show their own
+lifetime cost but, as in the plan total, are left out of the sum.
+
+The dashboard's Overview shows the same figure over 36 months in the detail of
+each resource whose plugin reports a support phase or support dates.
+
 ### Resource Classification
 
 Resources are classified by type and provider:

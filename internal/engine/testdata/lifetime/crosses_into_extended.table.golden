@@ -1,0 +1,17 @@
+Profile: default
+Basis: list
+COST DIFF
+Before              0.00 USD
+After               150.00 USD
+Change              +0.00 USD
+Resources           3 (1 create, 0 update, 1 delete, 1 unchanged)
+Lifetime Horizon    36 months
+Lifetime Standard   1200.00 USD
+Lifetime Extended   1800.00 USD
+Lifetime Estimated  1800.00 USD
+Lifetime Total      4800.00 USD
+
+OP  RESOURCE                         BEFORE  AFTER   CHANGE   CURRENCY  SUPPORT                                            LIFETIME
++   aws:rds/instance:Instance/db-1   0.00    100.00  +100.00  USD       standard → extended 2027-01-01 (+50.00 USD/month)  3000.00 (12m std + 12m ext)
+=   aws:ec2/instance:Instance/web-1  50.00   50.00   +0.00    USD       -                                                  1800.00 (36m est)
+-   aws:ec2/instance:Instance/old-1  40.00   0.00    -40.00   USD       -                                                  -

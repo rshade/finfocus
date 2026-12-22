@@ -4,6 +4,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,9 @@ import (
 	"reflect"
 	"strconv"
 	"text/tabwriter"
+	"time"
+
+	"github.com/rshade/finfocus/internal/support"
 )
 
 // RenderProjectedDiff writes a projected cost diff as a table, JSON, or NDJSON.
@@ -66,8 +70,13 @@ func NoChangesStackSummary(diff *DiffResult) (string, bool) {
 }
 
 func renderDiffTable(w io.Writer, diff *DiffResult, showBreakdown bool) error {
-	support := diffSupportTable(diff)
-	if summary, ok := NoChangesStackSummary(diff); ok && !support.present {
+	return renderDiffTableAt(w, diff, showBreakdown, time.Now())
+}
+
+// renderDiffTableAt writes the table with its support column as of at.
+func renderDiffTableAt(w io.Writer, diff *DiffResult, showBreakdown bool, at time.Time) error {
+	supportCells := diffSupportTable(diff, at)
+	if summary, ok := NoChangesStackSummary(diff); ok && !supportCells.present && diff.Lifetime == nil {
 		if _, err := io.WriteString(w, summary); err != nil {
 			return err
 		}
@@ -79,19 +88,22 @@ func renderDiffTable(w io.Writer, diff *DiffResult, showBreakdown bool) error {
 	tw := tabwriter.NewWriter(w, 0, 0, defaultTabPadding, ' ', 0)
 	writeDiffSummary(tw, diff)
 	header := "OP\tRESOURCE\tBEFORE\tAFTER\tCHANGE\tCURRENCY"
-	if support.present {
+	if supportCells.present {
 		header += "\tSUPPORT"
+	}
+	if diff.Lifetime != nil {
+		header += "\tLIFETIME"
 	}
 	fmt.Fprintln(tw, header)
 	for i := range diff.Entries {
-		writeDiffRow(tw, &diff.Entries[i], showBreakdown, &support)
+		writeDiffRow(tw, &diff.Entries[i], showBreakdown, &supportCells, diff.Lifetime != nil)
 	}
 	if diff.IncludeStack && diff.Summary.StackComplete {
 		if len(diff.StackUnchanged) > 0 {
 			fmt.Fprintln(tw, "\nUNCHANGED RESOURCES (not in the plan total)")
 			fmt.Fprintln(tw, header)
 			for i := range diff.StackUnchanged {
-				writeDiffRow(tw, &diff.StackUnchanged[i], showBreakdown, &support)
+				writeDiffRow(tw, &diff.StackUnchanged[i], showBreakdown, &supportCells, diff.Lifetime != nil)
 			}
 		}
 		fmt.Fprintf(
@@ -105,7 +117,7 @@ func renderDiffTable(w io.Writer, diff *DiffResult, showBreakdown bool) error {
 			formatDiffMonthly(diff.Summary.TotalAfter, diff.Summary.Currency),
 		)
 	}
-	for _, note := range support.summary.Notes() {
+	for _, note := range supportCells.summary.Notes() {
 		fmt.Fprintln(tw, note)
 	}
 	renderSustainabilitySummary(context.Background(), tw, AggregateResults(diff.AfterCosts()))
@@ -152,6 +164,7 @@ func writeDiffSummary(tw io.Writer, diff *DiffResult) {
 	fmt.Fprintf(tw, "Resources\t%d (%d create, %d update, %d delete, %d unchanged)\n",
 		len(diff.Entries), diff.Summary.Creates, diff.Summary.Updates,
 		diff.Summary.Deletes, diff.Summary.Unchanged)
+	writeLifetimeSummary(tw, diff.Lifetime)
 	fmt.Fprintln(tw)
 }
 
@@ -213,10 +226,13 @@ func formatDiffMonthly(amount float64, currency string) string {
 	return fmt.Sprintf("%.2f %s/mo", amount, currency)
 }
 
-func writeDiffRow(w io.Writer, entry *DiffEntry, showBreakdown bool, support *supportTable) {
+func writeDiffRow(w io.Writer, entry *DiffEntry, showBreakdown bool, supportCells *supportTable, showLifetime bool) {
 	suffix := ""
-	if support.present {
-		suffix = "\t" + support.cell(entry.After, entry.supportCurrency())
+	if supportCells.present {
+		suffix = "\t" + supportCells.cell(entry.After, entry.supportCurrency())
+	}
+	if showLifetime {
+		suffix += "\t" + cmp.Or(entry.Lifetime.Display(""), "-")
 	}
 	before, delta := fmt.Sprintf("%.2f", monthlyOf(entry.Before)), fmt.Sprintf("%+.2f", entry.DeltaMonthly)
 	if entry.BaselineUnavailable {
@@ -335,6 +351,7 @@ type projectedDiffResource struct {
 	BeforeSustainability map[string]SustainabilityMetric `json:"beforeSustainability,omitempty"`
 	DeltaMonthly         *float64                        `json:"deltaMonthly"`
 	PricingSpec          *PricingSpecView                `json:"pricing_spec,omitempty"`
+	Lifetime             *support.LifetimeCost           `json:"lifetime,omitempty"`
 	// BeforeBasis, BeforeBilledWindow, and BeforeCommitments describe the
 	// before side's own pricing. The embedded fields describe the after side,
 	// which for a delete is a synthetic zero that has no basis. They are
@@ -344,15 +361,21 @@ type projectedDiffResource struct {
 	BeforeCommitments  []BilledCommitment `json:"beforeCommitments,omitempty"`
 }
 
+type projectedStackResource struct {
+	CostResult
+
+	Lifetime *support.LifetimeCost `json:"lifetime,omitempty"`
+}
+
 type projectedStackDocument struct {
-	TotalMonthly     float64         `json:"totalMonthly"`
-	Currency         string          `json:"currency"`
-	Resources        int             `json:"resources"`
-	Complete         bool            `json:"complete"`
-	IncompleteReason string          `json:"incompleteReason,omitempty"`
-	OmittedUnchanged int             `json:"omittedUnchanged,omitempty"`
-	Unchanged        []CostResult    `json:"unchanged,omitempty"`
-	Errors           []diffErrorJSON `json:"errors,omitempty"`
+	TotalMonthly     float64                  `json:"totalMonthly"`
+	Currency         string                   `json:"currency"`
+	Resources        int                      `json:"resources"`
+	Complete         bool                     `json:"complete"`
+	IncompleteReason string                   `json:"incompleteReason,omitempty"`
+	OmittedUnchanged int                      `json:"omittedUnchanged,omitempty"`
+	Unchanged        []projectedStackResource `json:"unchanged,omitempty"`
+	Errors           []diffErrorJSON          `json:"errors,omitempty"`
 }
 
 type projectedDiffDocument struct {
@@ -367,9 +390,10 @@ type projectedDiffDocument struct {
 	Basis     string `json:"basis"`
 	BasisNote string `json:"basisNote,omitempty"`
 	// BeforeBasisNote is BasisNote for the before total (diff.totalBefore).
-	BeforeBasisNote string          `json:"beforeBasisNote,omitempty"`
-	Errors          []diffErrorJSON `json:"errors,omitempty"`
-	BasisErrors     []diffErrorJSON `json:"basisErrors,omitempty"`
+	BeforeBasisNote string           `json:"beforeBasisNote,omitempty"`
+	Errors          []diffErrorJSON  `json:"errors,omitempty"`
+	BasisErrors     []diffErrorJSON  `json:"basisErrors,omitempty"`
+	Lifetime        *LifetimeSummary `json:"lifetime,omitempty"`
 }
 
 type diffErrorJSON struct {
@@ -395,6 +419,7 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 		BeforeBasisNote: BeforeBasisMixNote(diff.BeforeCosts()),
 		Errors:          diffErrorsJSON(diff.Errors),
 		BasisErrors:     diffErrorsJSON(diff.BasisErrors),
+		Lifetime:        diff.Lifetime,
 	}
 	if diff.IncludeStack {
 		doc.Stack = &projectedStackDocument{
@@ -408,7 +433,10 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 			doc.Stack.IncompleteReason = ""
 			for _, entry := range diff.StackUnchanged {
 				if entry.After != nil {
-					doc.Stack.Unchanged = append(doc.Stack.Unchanged, *entry.After)
+					doc.Stack.Unchanged = append(
+						doc.Stack.Unchanged,
+						projectedStackResource{CostResult: *entry.After, Lifetime: entry.Lifetime},
+					)
 				}
 			}
 		}
@@ -435,6 +463,7 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 			resource.BeforeCommitments = entry.Before.Commitments
 		}
 		resource.PricingSpec = entry.PricingSpec
+		resource.Lifetime = entry.Lifetime
 		doc.Resources = append(doc.Resources, resource)
 	}
 	payload := map[string]any{"finfocus": doc}

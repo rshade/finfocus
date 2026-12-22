@@ -80,10 +80,12 @@ finfocus cost projected [flags]
       --filter stringArray                   Resource filter expressions (e.g., 'type=aws:ec2/instance')
   -h, --help[=true|false]                    help for projected
       --high-contrast[=true|false]           Use brighter colors in the budget box (the cost diff table is always plain text)
+      --horizon int                          Months --lifetime covers at most, from 1 to 120 (default 36)
       --include-workspace[=true|false]       Include the Terraform workspace in history identity (ignored for Pulumi)
       --input string                         File or directory to parse
       --input-format string                  Parser format, e.g. cfn or helm
   -j, --jobs int                             Number of parallel workers (0 = auto based on CPU count)
+      --lifetime[=true|false]                Add each resource's cost from now to its end of support, or --horizon months if sooner
       --no-color[=true|false]                Disable colored budget output (the cost diff table is always plain text)
       --output string                        Output format: table, json, or ndjson (default from output.default_format, else table)
       --parse-option stringArray             Parser option as key=value
