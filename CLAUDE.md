@@ -595,8 +595,8 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   reads `-` as `_`; never normalize `.` (dotted keys are matched by segment).
 - Anything new sent to a plugin must be in the projected cache key; that is
   why keys end in `/tags-`, `/refs-`, `/attrs-` digests and feature suffixes
-  (in key order `/growth-v1`, `/pricing-v2`, `/penv-`, `/pricing-spec`,
-  `/profile-dev|prod|burst`). `/growth-v1` and `/pricing-v2` version the
+  (in key order `/growth-v1`, `/pricing-v3`, `/penv-`, `/pricing-spec`,
+  `/profile-dev|prod|burst`). `/growth-v1` and `/pricing-v3` version the
   stored response format, not anything sent to a plugin. `/penv-` is the digest of the
   clients that engine retained at construction. A settings or validate probe
   must not update another engine's key. An empty digest omits the suffix.
@@ -1031,7 +1031,7 @@ Pricing and plugin calls:
 Cache:
 
 - Anything stored in cached `[]CostResult` JSON or that changes what a key
-  holds needs a key suffix bump (`/pricing-v2`, `/recs-v5`, `/actual-v8`).
+  holds needs a key suffix bump (`/pricing-v3`, `/recs-v5`, `/actual-v8`).
 - Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
   price depends on its own environment must send `expires_at` = now.
 - Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and

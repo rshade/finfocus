@@ -617,16 +617,20 @@ const (
 type CostResult struct {
 	SupportLifecycle *support.Lifecycle `json:"supportLifecycle,omitempty"`
 	// HistoryImport reports incomplete opted-in identity imports.
-	HistoryImport  *HistoryImportStatus            `json:"historyImport,omitempty"`
-	ResourceType   string                          `json:"resourceType"`
-	ResourceID     string                          `json:"resourceId"`
-	Adapter        string                          `json:"adapter"`
-	Currency       string                          `json:"currency"`
-	Monthly        float64                         `json:"monthly"`
-	Hourly         float64                         `json:"hourly"`
-	Notes          string                          `json:"notes"`
-	Breakdown      map[string]float64              `json:"breakdown"                datakey:"true"`
-	Sustainability map[string]SustainabilityMetric `json:"sustainability,omitempty"`
+	HistoryImport *HistoryImportStatus `json:"historyImport,omitempty"`
+	ResourceType  string               `json:"resourceType"`
+	ResourceID    string               `json:"resourceId"`
+	Adapter       string               `json:"adapter"`
+	Currency      string               `json:"currency"`
+	Monthly       float64              `json:"monthly"`
+	Hourly        float64              `json:"hourly"`
+	Notes         string               `json:"notes"`
+	Breakdown     map[string]float64   `json:"breakdown"               datakey:"true"`
+	// BreakdownReported is true when the plugin sent Breakdown with a projected
+	// or estimated price. It is absent when core filled Breakdown in itself; see
+	// PluginBreakdown.
+	BreakdownReported bool                            `json:"breakdownReported,omitempty"`
+	Sustainability    map[string]SustainabilityMetric `json:"sustainability,omitempty"`
 	// Recommendations contains cost optimization suggestions from plugins.
 	// This field is populated when plugins provide actionable recommendations
 	// alongside cost estimates (e.g., right-sizing, termination suggestions).

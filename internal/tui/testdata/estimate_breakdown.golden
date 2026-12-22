@@ -1,0 +1,24 @@
+┌───────────────────────┐
+│ What-If Cost Analysis │
+└───────────────────────┘
+
+Provider: aws
+Type: aws:ec2/instance:Instance
+ID: web
+
+Baseline:  $100.00/mo (USD)
+Modified:  $150.00/mo (USD)
+
+Change:    +$50.00 ↑/mo
+
+Baseline cost:
+  compute: $60.00/mo
+  storage: $40.00/mo
+
+Modified cost:
+  compute: $100.00/mo
+  storage: $50.00/mo
+
+No properties to edit
+
+↑/↓: Navigate | Enter: Edit property | a: All properties | Esc: Cancel edit | q: Quit

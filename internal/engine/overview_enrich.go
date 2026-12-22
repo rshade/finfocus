@@ -280,6 +280,7 @@ func enrichBaselineProjectedCost(
 	row.BaselineProjectedCost = &ProjectedCostData{
 		MonthlyCost: costResult.Monthly,
 		Currency:    costResult.Currency,
+		Breakdown:   costResult.PluginBreakdown(),
 	}
 	if row.BaselineProjectedCost.Currency == "" {
 		row.BaselineProjectedCost.Currency = defaultCurrency
@@ -431,6 +432,7 @@ func enrichProjectedCost(
 		row.ProjectedCost = &ProjectedCostData{
 			MonthlyCost:          costResult.Monthly,
 			Currency:             costResult.Currency,
+			Breakdown:            costResult.PluginBreakdown(),
 			PricingCategory:      costResult.PricingCategory,
 			SupportLifecycle:     costResult.SupportLifecycle,
 			SpotInterruptionRisk: costResult.SpotInterruptionRisk,

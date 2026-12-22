@@ -146,6 +146,7 @@ type pricingSnapshot struct {
 	risk           float64
 	onDemand       *float64
 	savingsPercent *float64
+	breakdown      map[string]float64
 }
 
 func snapshotPricing(result *engine.CostResult) pricingSnapshot {
@@ -154,6 +155,7 @@ func snapshotPricing(result *engine.CostResult) pricingSnapshot {
 		risk:           result.SpotInterruptionRisk,
 		onDemand:       result.OnDemandEquivalentMonthly,
 		savingsPercent: result.SpotSavingsPercent,
+		breakdown:      result.PluginBreakdown(),
 	}
 }
 
@@ -167,6 +169,8 @@ func (p pricingSnapshot) costResult(monthly float64, currency string) *engine.Co
 		Currency:             currency,
 		PricingCategory:      p.category,
 		SpotInterruptionRisk: p.risk,
+		Breakdown:            p.breakdown,
+		BreakdownReported:    p.breakdown != nil,
 
 		OnDemandEquivalentMonthly: p.onDemand,
 		SpotSavingsPercent:        p.savingsPercent,
@@ -399,4 +403,18 @@ func RenderLoadingIndicator() string {
 		Bold(true)
 
 	return loadingStyle.Render("Calculating costs...")
+}
+
+// renderSideBreakdown lists the parts of one estimate side's price that its
+// plugin reports, or nothing when it reports none.
+func renderSideBreakdown(label string, breakdown map[string]float64, currency string) string {
+	if len(breakdown) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "\n\n%s:", label)
+	for _, item := range viewmodel.EstimateBreakdownDisplay(breakdown, currency) {
+		fmt.Fprintf(&sb, "\n  %s: %s/mo", item.Name, item.CostDisplay)
+	}
+	return sb.String()
 }

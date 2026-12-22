@@ -555,9 +555,12 @@ type CostResult struct {
 	HourlyCost       float64
 	Notes            string
 	CostBreakdown    map[string]float64
-	Sustainability   map[string]SustainabilityMetric
-	StructuredError  *StructuredError `json:"structuredError,omitempty"`
-	ExpiresAt        *time.Time
+	// BreakdownReported is true when the plugin sent CostBreakdown, and false
+	// when it holds the unit_price entry made here.
+	BreakdownReported bool
+	Sustainability    map[string]SustainabilityMetric
+	StructuredError   *StructuredError `json:"structuredError,omitempty"`
+	ExpiresAt         *time.Time
 	// GrowthType is the plugin-reported model: "none", "linear", "exponential",
 	// or empty when the plugin left it unset. Empty matches none. The monthly
 	// cost is the current price; cost forecast applies the model.
@@ -1182,20 +1185,41 @@ func MapBatchProjectedResults(resp *pbc.BatchCostResponse) []BatchMappedResult {
 	return results
 }
 
+// ReportedBreakdown is a copy of the cost_breakdown a plugin sent, or nil when
+// it sent none. A map that holds NaN or an infinity counts as none: the price
+// is still usable, and JSON cannot encode those values.
+func ReportedBreakdown(breakdown map[string]float64) map[string]float64 {
+	if len(breakdown) == 0 {
+		return nil
+	}
+	for _, amount := range breakdown {
+		if math.IsNaN(amount) || math.IsInf(amount, 0) {
+			return nil
+		}
+	}
+	return maps.Clone(breakdown)
+}
+
 // mapProjectedProto copies one plugin projected-cost response into the internal
 // result. GrowthType is the plugin hint. The monthly cost stays the current price.
+// When the plugin supplies a usable cost_breakdown, its components are cloned
+// into CostBreakdown; otherwise CostBreakdown keeps the legacy unit_price entry.
 func mapProjectedProto(resp *pbc.GetProjectedCostResponse) *CostResult {
+	costBreakdown := ReportedBreakdown(resp.GetCostBreakdown())
+	breakdownReported := costBreakdown != nil
+	if !breakdownReported {
+		costBreakdown = map[string]float64{"unit_price": resp.GetUnitPrice()}
+	}
 	result := &CostResult{
-		SupportLifecycle: support.FromProto(resp.GetSupportLifecycle()),
-		Currency:         resp.GetCurrency(),
-		MonthlyCost:      resp.GetCostPerMonth(),
-		HourlyCost:       resp.GetUnitPrice(),
-		Notes:            resp.GetBillingDetail(),
-		CostBreakdown: map[string]float64{
-			"unit_price": resp.GetUnitPrice(),
-		},
-		Sustainability: make(map[string]SustainabilityMetric),
-		GrowthType:     growthTypeLabel(resp.GetGrowthType()),
+		SupportLifecycle:  support.FromProto(resp.GetSupportLifecycle()),
+		Currency:          resp.GetCurrency(),
+		MonthlyCost:       resp.GetCostPerMonth(),
+		HourlyCost:        resp.GetUnitPrice(),
+		Notes:             resp.GetBillingDetail(),
+		CostBreakdown:     costBreakdown,
+		BreakdownReported: breakdownReported,
+		Sustainability:    make(map[string]SustainabilityMetric),
+		GrowthType:        growthTypeLabel(resp.GetGrowthType()),
 
 		PricingCategory:      PricingCategoryLabel(resp.GetPricingCategory()),
 		SpotInterruptionRisk: SpotRisk(resp.GetPricingCategory(), resp.GetSpotInterruptionRiskScore()),

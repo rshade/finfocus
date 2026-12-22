@@ -104,6 +104,20 @@ func AggregationProvidersDisplay(providers map[string]float64) string {
 
 // BreakdownDisplay orders categories and uses each existing view's precision.
 func BreakdownDisplay(breakdown map[string]float64, actualDetail bool) []CostBreakdown {
+	if actualDetail {
+		return breakdownRows(breakdown, func(cost float64) string { return fmt.Sprintf("$%.4f", cost) })
+	}
+	return breakdownRows(breakdown, engine.FormatOverviewCurrency)
+}
+
+// EstimateBreakdownDisplay orders the parts of one estimate side and shows them
+// in the estimate's currency, as FormatEstimateMonthly shows their total.
+func EstimateBreakdownDisplay(breakdown map[string]float64, currency string) []CostBreakdown {
+	symbol := CurrencySymbol(currency)
+	return breakdownRows(breakdown, func(cost float64) string { return fmt.Sprintf("%s%.2f", symbol, cost) })
+}
+
+func breakdownRows(breakdown map[string]float64, format func(float64) string) []CostBreakdown {
 	keys := make([]string, 0, len(breakdown))
 	for key := range breakdown {
 		keys = append(keys, key)
@@ -111,11 +125,7 @@ func BreakdownDisplay(breakdown map[string]float64, actualDetail bool) []CostBre
 	slices.Sort(keys)
 	result := make([]CostBreakdown, 0, len(keys))
 	for _, key := range keys {
-		value := engine.FormatOverviewCurrency(breakdown[key])
-		if actualDetail {
-			value = fmt.Sprintf("$%.4f", breakdown[key])
-		}
-		result = append(result, CostBreakdown{Name: key, CostDisplay: value})
+		result = append(result, CostBreakdown{Name: key, CostDisplay: format(breakdown[key])})
 	}
 	return result
 }
