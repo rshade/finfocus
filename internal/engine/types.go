@@ -509,6 +509,23 @@ type ScoringSummary struct {
 	Warnings []string `json:"warnings,omitempty"`
 }
 
+// ImpactMetric is a sustainability measurement reported on a recommendation's
+// impact over its projection period. Units are exact (e.g., "gCO2e", "kWh", "L").
+type ImpactMetric struct {
+	// Kind is the proto MetricKind enum name (e.g., "METRIC_KIND_CARBON_FOOTPRINT").
+	Kind string `json:"kind,omitempty"`
+
+	// Value is the numeric measurement; 0 is a real zero.
+	Value float64 `json:"value"`
+
+	// Unit is the exact measurement unit (e.g., "gCO2e", "kWh", "L").
+	Unit string `json:"unit,omitempty"`
+
+	// Provenance is the proto CostProvenance enum name (e.g., "COST_PROVENANCE_ESTIMATED"),
+	// or empty when unspecified.
+	Provenance string `json:"provenance,omitempty"`
+}
+
 // RecommendationImpactDetail is the full cost impact a plugin reported for a
 // recommendation. EstimatedSavings and Currency stay on Recommendation itself.
 type RecommendationImpactDetail struct {
@@ -529,6 +546,14 @@ type RecommendationImpactDetail struct {
 
 	// MigrationEffortHours is the estimated effort in hours, if reported.
 	MigrationEffortHours *float64 `json:"migrationEffortHours,omitempty"`
+
+	// CurrentImpactMetrics are the resource's sustainability metrics before the
+	// recommendation, over ProjectionPeriod. Empty means unknown, not zero.
+	CurrentImpactMetrics []ImpactMetric `json:"currentImpactMetrics,omitempty"`
+
+	// ProjectedImpactMetrics are the resource's sustainability metrics after the
+	// recommendation, over ProjectionPeriod. Empty means unknown, not zero.
+	ProjectedImpactMetrics []ImpactMetric `json:"projectedImpactMetrics,omitempty"`
 }
 
 // RecommendationResourceInfo is the resource description a plugin attached to a recommendation.

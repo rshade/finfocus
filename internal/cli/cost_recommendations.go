@@ -897,33 +897,14 @@ func renderRecommendationsTableWithVerbose(
 
 	tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
 
-	// Detect if any recommendations have status annotations
-	hasStatus := hasStatusAnnotations(displayRecs)
-	showScores := hasScores(displayRecs)
-	showPricing := hasSpotRecommendations(displayRecs)
-
-	// Header
-	header, rule := "RESOURCE\tACTION TYPE\tDESCRIPTION\tSAVINGS", "--------\t-----------\t-----------\t-------"
-	if hasStatus {
-		header = "STATUS\t" + header
-		rule = "------\t" + rule
-	}
-	if showPricing {
-		header += "\tPRICING"
-		rule += "\t-------"
-	}
-	if showScores {
-		header += "\tRISK\tFALSE POS\tWORTH\tPRIORITY\tREVIEW\tGROUP"
-		rule += "\t----\t---------\t-----\t--------\t------\t-----"
-	}
+	columns := recommendationColumnsFor(displayRecs)
+	header, rule := columns.header()
 	fmt.Fprintln(tw, header)
 	fmt.Fprintln(tw, rule)
 
 	// Recommendations (top 5 or all in verbose)
 	for _, rec := range displayRecs {
-		writeRecommendationRow(tw, rec, recommendationColumns{
-			status: hasStatus, pricing: showPricing, scores: showScores,
-		})
+		writeRecommendationRow(tw, rec, columns)
 	}
 
 	if err := tw.Flush(); err != nil {
@@ -964,11 +945,50 @@ func failedPluginsPhrase(count int) string {
 type recommendationColumns struct {
 	status  bool
 	pricing bool
+	impact  bool
 	scores  bool
+}
+
+// recommendationColumnsFor turns on each optional column that some row fills.
+func recommendationColumnsFor(recs []engine.Recommendation) recommendationColumns {
+	return recommendationColumns{
+		status:  hasStatusAnnotations(recs),
+		pricing: hasSpotRecommendations(recs),
+		impact:  hasImpactMetrics(recs),
+		scores:  hasScores(recs),
+	}
+}
+
+// header returns the heading line and the rule under it.
+func (c recommendationColumns) header() (string, string) {
+	header, rule := "RESOURCE\tACTION TYPE\tDESCRIPTION\tSAVINGS", "--------\t-----------\t-----------\t-------"
+	if c.status {
+		header = "STATUS\t" + header
+		rule = "------\t" + rule
+	}
+	if c.pricing {
+		header += "\tPRICING"
+		rule += "\t-------"
+	}
+	if c.impact {
+		header += "\tIMPACT"
+		rule += "\t------"
+	}
+	if c.scores {
+		header += "\tRISK\tFALSE POS\tWORTH\tPRIORITY\tREVIEW\tGROUP"
+		rule += "\t----\t---------\t-----\t--------\t------\t-----"
+	}
+	return header, rule
 }
 
 func hasSpotRecommendations(recs []engine.Recommendation) bool {
 	return slices.ContainsFunc(recs, func(r engine.Recommendation) bool { return r.PricingCategory.IsSpot() })
+}
+
+func hasImpactMetrics(recs []engine.Recommendation) bool {
+	return slices.ContainsFunc(recs, func(r engine.Recommendation) bool {
+		return r.ImpactDetail.HasImpactMetrics()
+	})
 }
 
 // writeRecommendationRow writes a single recommendation row to the tabwriter.
@@ -996,6 +1016,9 @@ func writeRecommendationRow(tw *tabwriter.Writer, rec engine.Recommendation, col
 	}
 	if cols.pricing {
 		row += "\t" + rec.SpotDisplay()
+	}
+	if cols.impact {
+		row += "\t" + rec.ImpactDetail.ImpactDisplay()
 	}
 	if cols.scores {
 		row += "\t" + scoreCells(rec.Scores)
@@ -1255,13 +1278,31 @@ type recommendationJSON struct {
 	SpotInterruptionRisk float64 `json:"spot_interruption_risk,omitempty"`
 }
 
+type impactMetricJSON struct {
+	Kind       string  `json:"kind,omitempty"`
+	Value      float64 `json:"value"`
+	Unit       string  `json:"unit,omitempty"`
+	Provenance string  `json:"provenance,omitempty"`
+}
+
+type impactMetricChangeJSON struct {
+	Kind      string            `json:"kind"`
+	Unit      string            `json:"unit,omitempty"`
+	Current   *impactMetricJSON `json:"current,omitempty"`
+	Projected *impactMetricJSON `json:"projected,omitempty"`
+	Delta     *float64          `json:"delta,omitempty"`
+}
+
 type recommendationImpactJSON struct {
-	ProjectionPeriod     string   `json:"projection_period,omitempty"`
-	CurrentCost          float64  `json:"current_cost,omitempty"`
-	ProjectedCost        float64  `json:"projected_cost,omitempty"`
-	SavingsPercentage    float64  `json:"savings_percentage,omitempty"`
-	ImplementationCost   *float64 `json:"implementation_cost,omitempty"`
-	MigrationEffortHours *float64 `json:"migration_effort_hours,omitempty"`
+	ProjectionPeriod       string                   `json:"projection_period,omitempty"`
+	CurrentCost            float64                  `json:"current_cost,omitempty"`
+	ProjectedCost          float64                  `json:"projected_cost,omitempty"`
+	SavingsPercentage      float64                  `json:"savings_percentage,omitempty"`
+	ImplementationCost     *float64                 `json:"implementation_cost,omitempty"`
+	MigrationEffortHours   *float64                 `json:"migration_effort_hours,omitempty"`
+	CurrentImpactMetrics   []impactMetricJSON       `json:"current_impact_metrics,omitempty"`
+	ProjectedImpactMetrics []impactMetricJSON       `json:"projected_impact_metrics,omitempty"`
+	ImpactMetricChanges    []impactMetricChangeJSON `json:"impact_metric_changes,omitempty"`
 }
 
 type recommendationResourceJSON struct {
@@ -1311,12 +1352,15 @@ func newRecommendationJSON(rec engine.Recommendation) recommendationJSON {
 
 	if d := rec.ImpactDetail; d != nil {
 		out.Impact = &recommendationImpactJSON{
-			ProjectionPeriod:     d.ProjectionPeriod,
-			CurrentCost:          d.CurrentCost,
-			ProjectedCost:        d.ProjectedCost,
-			SavingsPercentage:    d.SavingsPercentage,
-			ImplementationCost:   d.ImplementationCost,
-			MigrationEffortHours: d.MigrationEffortHours,
+			ProjectionPeriod:       d.ProjectionPeriod,
+			CurrentCost:            d.CurrentCost,
+			ProjectedCost:          d.ProjectedCost,
+			SavingsPercentage:      d.SavingsPercentage,
+			ImplementationCost:     d.ImplementationCost,
+			MigrationEffortHours:   d.MigrationEffortHours,
+			CurrentImpactMetrics:   newImpactMetricsJSON(d.CurrentImpactMetrics),
+			ProjectedImpactMetrics: newImpactMetricsJSON(d.ProjectedImpactMetrics),
+			ImpactMetricChanges:    newImpactMetricChangesJSON(d.ImpactMetricChanges()),
 		}
 	}
 

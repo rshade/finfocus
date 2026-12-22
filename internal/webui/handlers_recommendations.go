@@ -126,6 +126,10 @@ func (s *Server) handleRecommendationItem(w http.ResponseWriter, r *http.Request
 			if spot := rec.SpotDisplay(); spot != "" {
 				body["spotDisplay"] = spot
 			}
+			if changes := rec.ImpactDetail.ImpactMetricChanges(); len(changes) > 0 {
+				body["impactChanges"] = changes
+				body["impactDisplay"] = rec.ImpactDetail.ImpactDisplay()
+			}
 			declaredAt, note := viewmodel.DeclaredAtDisplay(rec.Location, !s.session.LocationsUnresolved())
 			if declaredAt != "" {
 				body["declaredAt"] = declaredAt

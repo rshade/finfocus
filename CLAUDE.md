@@ -1031,7 +1031,7 @@ Pricing and plugin calls:
 Cache:
 
 - Anything stored in cached `[]CostResult` JSON or that changes what a key
-  holds needs a key suffix bump (`/pricing-v3`, `/recs-v5`, `/actual-v8`).
+  holds needs a key suffix bump (`/pricing-v3`, `/recs-v6`, `/actual-v8`).
 - Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
   price depends on its own environment must send `expires_at` = now.
 - Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and
@@ -1169,7 +1169,8 @@ Recommendations:
   descriptor); `SelectAnomalies` never locates, since filtered rows can make
   a shared cloud id look unique. Credential-like dimension keys are dropped
   where the detail enters the engine (`shownDimensions`), so CLI JSON equals
-  the web body. `/recs-v5` holds the anomaly detail; a v4 entry lacks it.
+  the web body. A v4 cache entry
+  lacks the anomaly detail; a v5 one lacks the impact metrics (`/recs-v6`).
 - Recommendation locations (`specs/2282-implement-recommendations/`):
   `engine.LocateRecommendations` is the one rule (a URN match, then a cloud ID
   that exactly one row has; a deleting row gets the URN and no location).

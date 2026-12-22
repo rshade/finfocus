@@ -869,6 +869,23 @@ type RecommendationUtilization struct {
 	CustomMetrics  map[string]float64
 }
 
+// ImpactMetric is a sustainability measurement reported on a recommendation's impact.
+type ImpactMetric struct {
+	// Kind is the proto MetricKind enum name (e.g., "METRIC_KIND_CARBON_FOOTPRINT"),
+	// or empty when unspecified.
+	Kind string
+
+	// Value is the numeric measurement; 0 is a real zero.
+	Value float64
+
+	// Unit is the exact measurement unit (e.g., "gCO2e", "kWh", "L").
+	Unit string
+
+	// Provenance is the proto CostProvenance enum name (e.g., "COST_PROVENANCE_ESTIMATED"),
+	// or empty when unspecified.
+	Provenance string
+}
+
 // RecommendationImpact describes the financial impact of implementing a recommendation.
 type RecommendationImpact struct {
 	// EstimatedSavings is the estimated cost savings.
@@ -894,6 +911,12 @@ type RecommendationImpact struct {
 
 	// MigrationEffortHours is the estimated effort in hours; nil when not reported.
 	MigrationEffortHours *float64
+
+	// CurrentImpactMetrics are the resource's sustainability metrics before the recommendation.
+	CurrentImpactMetrics []ImpactMetric
+
+	// ProjectedImpactMetrics are the resource's sustainability metrics after the recommendation.
+	ProjectedImpactMetrics []ImpactMetric
 }
 
 // DismissRecommendationRequest contains parameters for dismissing a recommendation via plugin RPC.
@@ -1981,6 +2004,46 @@ func priorityName(p pbc.RecommendationPriority) string {
 	return p.String()
 }
 
+func metricKindName(k pbc.MetricKind) string {
+	if k == pbc.MetricKind_METRIC_KIND_UNSPECIFIED {
+		return ""
+	}
+	return k.String()
+}
+
+func costProvenanceName(p pbc.CostProvenance) string {
+	if p == pbc.CostProvenance_COST_PROVENANCE_UNSPECIFIED {
+		return ""
+	}
+	return p.String()
+}
+
+func convertImpactMetrics(metrics []*pbc.ImpactMetric) []ImpactMetric {
+	if len(metrics) == 0 {
+		return nil
+	}
+	out := make([]ImpactMetric, 0, len(metrics))
+	for _, m := range metrics {
+		if m == nil {
+			continue
+		}
+		val := m.GetValue()
+		if math.IsNaN(val) || math.IsInf(val, 0) || val < 0 {
+			continue
+		}
+		out = append(out, ImpactMetric{
+			Kind:       metricKindName(m.GetKind()),
+			Value:      val,
+			Unit:       m.GetUnit(),
+			Provenance: costProvenanceName(m.GetProvenance()),
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func convertRecommendationUtilization(util *pbc.ResourceUtilization) *RecommendationUtilization {
 	if util == nil {
 		return nil
@@ -2184,12 +2247,14 @@ func (c *clientAdapter) GetRecommendations(
 		// Convert impact if available
 		if rec.GetImpact() != nil {
 			protoRec.Impact = &RecommendationImpact{
-				EstimatedSavings:  rec.GetImpact().GetEstimatedSavings(),
-				Currency:          rec.GetImpact().GetCurrency(),
-				CurrentCost:       rec.GetImpact().GetCurrentCost(),
-				ProjectedCost:     rec.GetImpact().GetProjectedCost(),
-				SavingsPercentage: rec.GetImpact().GetSavingsPercentage(),
-				ProjectionPeriod:  rec.GetImpact().GetProjectionPeriod(),
+				EstimatedSavings:       rec.GetImpact().GetEstimatedSavings(),
+				Currency:               rec.GetImpact().GetCurrency(),
+				CurrentCost:            rec.GetImpact().GetCurrentCost(),
+				ProjectedCost:          rec.GetImpact().GetProjectedCost(),
+				SavingsPercentage:      rec.GetImpact().GetSavingsPercentage(),
+				ProjectionPeriod:       rec.GetImpact().GetProjectionPeriod(),
+				CurrentImpactMetrics:   convertImpactMetrics(rec.GetImpact().GetCurrentImpactMetrics()),
+				ProjectedImpactMetrics: convertImpactMetrics(rec.GetImpact().GetProjectedImpactMetrics()),
 			}
 			if rec.GetImpact().ImplementationCost != nil {
 				cost := rec.GetImpact().GetImplementationCost()

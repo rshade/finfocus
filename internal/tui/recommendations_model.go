@@ -691,6 +691,9 @@ func RenderRecommendationDetail(rec engine.Recommendation, width int) string {
 	if spot := rec.SpotDisplay(); spot != "" {
 		fmt.Fprintf(&sb, "Pricing:     %s\n", spot)
 	}
+	if impact := rec.ImpactDetail.ImpactDisplay(); impact != "" {
+		fmt.Fprintf(&sb, "Impact:      %s\n", impact)
+	}
 	fmt.Fprintf(&sb, "Description: %s\n", rec.Description)
 	writeScoreDetail(&sb, rec.Scores)
 	_, _ = sb.WriteString("\n[Esc] Back to list  [q] Quit")
