@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/support"
 	"github.com/rshade/finfocus/internal/viewmodel"
 )
 
@@ -67,6 +68,7 @@ type EstimateModel struct {
 	modifiedCost    float64
 	baselinePricing pricingSnapshot
 	modifiedPricing pricingSnapshot
+	supportChange   *support.Transition
 	currency        string
 	deltas          []engine.CostDelta
 
@@ -195,6 +197,7 @@ func (m *EstimateModel) applyResult(result *engine.EstimateResult) {
 		m.modifiedPricing = snapshotPricing(result.Modified)
 	}
 	m.deltas = result.Deltas
+	m.supportChange = result.SupportTransition
 
 	viewmodel.ApplyEstimateDeltas(m.properties, result.Deltas)
 }
@@ -348,6 +351,9 @@ func (m *EstimateModel) handleEditModeKey(msg tea.KeyPressMsg) (tea.Model, tea.C
 func (m *EstimateModel) triggerRecalculation() tea.Cmd {
 	m.loading = true
 	m.generation++
+	// The line describes the previous edit, so quitting before this one is
+	// priced must not report it.
+	m.supportChange = nil
 
 	// Build overrides from changed properties
 	overrides := make(map[string]string)
@@ -457,6 +463,9 @@ func (m *EstimateModel) renderEditingView() string {
 		m.baselineCost, m.modifiedCost, m.currency,
 		m.baselinePricing.display(), m.modifiedPricing.display(),
 	)
+	if change := m.supportChange.Display(); change != "" {
+		output += "\n" + change
+	}
 	output += renderSideBreakdown("Baseline cost", m.baselinePricing.breakdown, m.currency)
 	output += renderSideBreakdown("Modified cost", m.modifiedPricing.breakdown, m.currency)
 	output += "\n\n"
@@ -503,10 +512,11 @@ func (m *EstimateModel) GetResult() *engine.EstimateResult {
 	}
 
 	return &engine.EstimateResult{
-		Resource:    m.resource,
-		Baseline:    m.baselinePricing.costResult(m.baselineCost, m.currency),
-		Modified:    m.modifiedPricing.costResult(m.modifiedCost, m.currency),
-		TotalChange: m.modifiedCost - m.baselineCost,
-		Deltas:      deltas,
+		Resource:          m.resource,
+		Baseline:          m.baselinePricing.costResult(m.baselineCost, m.currency),
+		Modified:          m.modifiedPricing.costResult(m.modifiedCost, m.currency),
+		TotalChange:       m.modifiedCost - m.baselineCost,
+		Deltas:            deltas,
+		SupportTransition: m.supportChange,
 	}
 }

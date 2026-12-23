@@ -17,9 +17,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// This goes through plugin discovery, gRPC, the adapter and the real command
-// renderers. The clock for the forecast is fixed so tier changes never age out.
-func TestPluginSupportLifecycleGoldens(t *testing.T) {
+// installLifecyclePlugin builds the fixture plugin into an isolated home, so a
+// command finds and launches it as it would an installed one.
+func installLifecyclePlugin(t *testing.T) {
+	t.Helper()
+
 	isolateClusterTestConfig(t)
 	t.Setenv("FINFOCUS_CACHE_DIR", t.TempDir())
 	t.Setenv("FINFOCUS_LOG_LEVEL", "error")
@@ -32,6 +34,14 @@ func TestPluginSupportLifecycleGoldens(t *testing.T) {
 	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./testdata/lifecycle")
 	output, err := build.CombinedOutput()
 	require.NoError(t, err, string(output))
+}
+
+// This goes through plugin discovery, gRPC, the adapter and the real command
+// renderers. The clock for the forecast is fixed so tier changes never age out.
+//
+//nolint:paralleltest // The commands share isolated process configuration and the same installed plugin.
+func TestPluginSupportLifecycleGoldens(t *testing.T) {
+	installLifecyclePlugin(t)
 	// Distinct instance types keep the three resources on different projected
 	// cache keys. That key does not include the resource id.
 	preview, err := filepath.Abs("testdata/lifecycle/preview.json")
@@ -114,6 +124,51 @@ func TestPluginSupportLifecycleGoldens(t *testing.T) {
 			assert.JSONEq(t, string(expected), string(raw))
 		})
 	}
+}
+
+// A version change on a plugin with a support calendar prints the support line.
+// The fixture's dates are far apart, so today is always between them.
+//
+//nolint:paralleltest // The commands share isolated process configuration and the same installed plugin.
+func TestCostEstimateSupportTransitionGoldens(t *testing.T) {
+	installLifecyclePlugin(t)
+	preview, err := filepath.Abs("testdata/lifecycle/estimate-preview.json")
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name, modify string
+		wantSupport  bool
+	}{
+		{name: "estimate-version", modify: "versioned:engineVersion=16", wantSupport: true},
+		{name: "estimate-no-lifecycle", modify: "unversioned:engineVersion=10"},
+	} {
+		for output, extension := range map[string]string{"table": "txt", "json": "json"} {
+			t.Run(tc.name+" "+output, func(t *testing.T) {
+				result := axtest.Run(t.Context(), t, NewRootCmd("test"), []string{
+					"cost", "estimate", "--pulumi-json", preview, "--modify", tc.modify, "--output", output,
+				})
+				require.Zero(t, result.ExitCode, string(result.Stderr))
+				hasSupport := strings.Contains(string(result.Stdout), "Support:") ||
+					strings.Contains(string(result.Stdout), "supportTransition")
+				assert.Equal(t, tc.wantSupport, hasSupport, string(result.Stdout))
+				assertEstimateGolden(t, tc.name+".golden."+extension, result.Stdout)
+			})
+		}
+	}
+}
+
+func assertEstimateGolden(t *testing.T, name string, got []byte) {
+	t.Helper()
+
+	path := filepath.Join("testdata", "lifecycle", name)
+	if os.Getenv("UPDATE_GOLDEN") != "" {
+		require.NoError(t, os.WriteFile(path, got, 0o600))
+		return
+	}
+	want, err := os.ReadFile(path)
+	require.NoError(t, err)
+	// A Windows checkout can hold the golden with CRLF line endings.
+	assert.Equal(t, strings.ReplaceAll(string(want), "\r\n", "\n"), string(got))
 }
 
 func lifecycleProjected(t *testing.T, resources []json.RawMessage) []byte {

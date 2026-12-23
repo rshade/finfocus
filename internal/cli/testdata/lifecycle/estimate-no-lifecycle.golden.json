@@ -1,0 +1,52 @@
+{
+  "results": [
+    {
+      "resource": {
+        "type": "aws:rds/instance:Instance",
+        "id": "urn:pulumi:dev::lifecycle::aws:rds/instance:Instance::unversioned",
+        "provider": "aws",
+        "properties": {
+          "engine": "postgres",
+          "engineVersion": "9",
+          "instanceClass": "db.t3.medium",
+          "region": "us-east-1"
+        },
+        "operation": "create"
+      },
+      "baseline": {
+        "resourceType": "aws:rds/instance:Instance",
+        "resourceId": "urn:pulumi:dev::lifecycle::aws:rds/instance:Instance::unversioned",
+        "adapter": "",
+        "currency": "USD",
+        "monthly": 100,
+        "hourly": 0.136986301369863,
+        "notes": "",
+        "breakdown": null,
+        "startDate": "0001-01-01T00:00:00Z",
+        "endDate": "0001-01-01T00:00:00Z"
+      },
+      "modified": {
+        "resourceType": "aws:rds/instance:Instance",
+        "resourceId": "urn:pulumi:dev::lifecycle::aws:rds/instance:Instance::unversioned",
+        "adapter": "",
+        "currency": "USD",
+        "monthly": 100,
+        "hourly": 0.136986301369863,
+        "notes": "",
+        "breakdown": null,
+        "startDate": "0001-01-01T00:00:00Z",
+        "endDate": "0001-01-01T00:00:00Z"
+      },
+      "totalChange": 0,
+      "deltas": [
+        {
+          "property": "engineVersion",
+          "originalValue": "9",
+          "newValue": "10",
+          "costChange": 0
+        }
+      ]
+    }
+  ],
+  "totalChange": 0
+}

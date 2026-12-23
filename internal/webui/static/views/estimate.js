@@ -111,6 +111,7 @@ export function mount(container, { api, stream }) {
     renderDetails(display.details);
     comparison.replaceChildren(el('p', { text: `Baseline: ${display.baseline}` }, spotBadge(display.baselineSpot)),
       el('p', { text: `Modified: ${display.modified}` }, spotBadge(display.modifiedSpot)), el('p', { text: `Change: ${display.change}` }));
+    if (display.supportTransition) comparison.append(el('p', { text: display.supportTransition }));
     renderModes(result);
     renderRows(display.properties, focusKey);
     status.textContent = display.note ? `Estimate calculated. ${display.note}` : 'Estimate calculated.';

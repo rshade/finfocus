@@ -509,3 +509,10 @@ test('a late response after a toggle keeps the toggle and rows the person chose'
   row('instanceType','t3.micro',{class:'pricing',defaultVisible:true,currentValue:'t3.large',overridden:true}),row('ami','ami-1'),row('subnetId','subnet-1')],details:[],curated:true,note:''}});await flush();
  assert.equal(toggle.checked,true);assert.deepEqual(renderedKeys(t),['instanceType','ami','subnetId']);t.mounted.unmount();
 });
+test('estimate shows the server support line and drops it when the next result has none',async()=>{
+ const t=await loaded();const edit=value=>{const input=t.container.querySelectorAll('.estimate-input').find(n=>n.dataset.key==='size');input.value=value;input.dispatch('keydown',{key:'Enter'});return t.calls.at(-1);};
+ edit('3').resolve({display:{...baseline().display,supportTransition:'Support: extended → standard'}});await flush();
+ assert.match(t.container.textContent,/Support: extended → standard/);
+ edit('4').resolve({display:baseline().display});await flush();
+ assert.doesNotMatch(t.container.textContent,/Support:/);t.mounted.unmount();
+});

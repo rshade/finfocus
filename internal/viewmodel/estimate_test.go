@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/support"
 )
 
 func TestEstimateDisplay(t *testing.T) {
@@ -183,4 +184,31 @@ func TestUsageHintsFlattensEveryMode(t *testing.T) {
 		UsageHints(found),
 	)
 	assert.Empty(t, UsageHints(engine.PricingDiscovery{}))
+}
+
+func TestEstimateDisplaySupportTransition(t *testing.T) {
+	t.Parallel()
+	saving := -30.0
+	withTransition := &engine.EstimateResult{
+		Baseline:    &engine.CostResult{Monthly: 130, Currency: "USD"},
+		Modified:    &engine.CostResult{Monthly: 100, Currency: "USD"},
+		TotalChange: saving,
+		SupportTransition: &support.Transition{
+			BeforePhase:  "extended",
+			AfterPhase:   "standard",
+			MonthlyDelta: &saving,
+			Currency:     "USD",
+			PhaseChanged: true,
+		},
+	}
+	got := BuildEstimateDisplay(context.Background(), nil, withTransition, nil, EstimateInputContext{})
+	assert.Equal(t, "Support: extended → standard, saves $30.00/month", got.SupportTransition)
+
+	withoutTransition := &engine.EstimateResult{
+		Baseline:    &engine.CostResult{Monthly: 130, Currency: "USD"},
+		Modified:    &engine.CostResult{Monthly: 100, Currency: "USD"},
+		TotalChange: saving,
+	}
+	gotEmpty := BuildEstimateDisplay(context.Background(), nil, withoutTransition, nil, EstimateInputContext{})
+	assert.Empty(t, gotEmpty.SupportTransition)
 }

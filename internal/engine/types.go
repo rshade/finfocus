@@ -1176,6 +1176,10 @@ type EstimateResult struct {
 	// EstimateCost, or it rejected the request (the plugin's own message).
 	// Empty when UsedFallback is false.
 	FallbackReason string `json:"fallbackReason,omitempty"`
+
+	// SupportTransition summarizes the support lifecycle change between baseline
+	// and modified states when both carry lifecycle data that differs.
+	SupportTransition *support.Transition `json:"supportTransition,omitempty"`
 }
 
 // CostDelta represents the cost impact of changing a single property.

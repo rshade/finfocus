@@ -1,0 +1,95 @@
+{
+  "results": [
+    {
+      "resource": {
+        "type": "aws:rds/instance:Instance",
+        "id": "urn:pulumi:dev::lifecycle::aws:rds/instance:Instance::versioned",
+        "provider": "aws",
+        "properties": {
+          "engine": "postgres",
+          "engineVersion": "13",
+          "instanceClass": "db.t3.medium",
+          "region": "us-east-1"
+        },
+        "operation": "create"
+      },
+      "baseline": {
+        "supportLifecycle": {
+          "product": "postgresql",
+          "version": "13",
+          "currentPhase": "SUPPORT_PHASE_EXTENDED",
+          "phases": [
+            {
+              "phase": "SUPPORT_PHASE_EXTENDED",
+              "start": "2000-01-01T00:00:00Z",
+              "end": "2098-03-01T00:00:00Z"
+            },
+            {
+              "phase": "SUPPORT_PHASE_END_OF_LIFE",
+              "start": "2098-03-01T00:00:00Z"
+            }
+          ]
+        },
+        "resourceType": "aws:rds/instance:Instance",
+        "resourceId": "urn:pulumi:dev::lifecycle::aws:rds/instance:Instance::versioned",
+        "adapter": "",
+        "currency": "USD",
+        "monthly": 130,
+        "hourly": 0.1780821917808219,
+        "notes": "",
+        "breakdown": null,
+        "startDate": "0001-01-01T00:00:00Z",
+        "endDate": "0001-01-01T00:00:00Z"
+      },
+      "modified": {
+        "supportLifecycle": {
+          "product": "postgresql",
+          "version": "16",
+          "currentPhase": "SUPPORT_PHASE_STANDARD",
+          "phases": [
+            {
+              "phase": "SUPPORT_PHASE_STANDARD",
+              "start": "2000-01-01T00:00:00Z",
+              "end": "2099-03-01T00:00:00Z"
+            },
+            {
+              "phase": "SUPPORT_PHASE_EXTENDED",
+              "start": "2099-03-01T00:00:00Z"
+            }
+          ]
+        },
+        "resourceType": "aws:rds/instance:Instance",
+        "resourceId": "urn:pulumi:dev::lifecycle::aws:rds/instance:Instance::versioned",
+        "adapter": "",
+        "currency": "USD",
+        "monthly": 100,
+        "hourly": 0.136986301369863,
+        "notes": "",
+        "breakdown": null,
+        "startDate": "0001-01-01T00:00:00Z",
+        "endDate": "0001-01-01T00:00:00Z"
+      },
+      "totalChange": -30,
+      "deltas": [
+        {
+          "property": "engineVersion",
+          "originalValue": "13",
+          "newValue": "16",
+          "costChange": -30
+        }
+      ],
+      "supportTransition": {
+        "beforePhase": "extended",
+        "afterPhase": "standard",
+        "beforeNextDate": "2098-03-01T00:00:00Z",
+        "afterNextDate": "2099-03-01T00:00:00Z",
+        "beforeNextPhase": "end of life",
+        "afterNextPhase": "extended",
+        "monthlyDelta": -30,
+        "currency": "USD",
+        "phaseChanged": true
+      }
+    }
+  ],
+  "totalChange": -30
+}

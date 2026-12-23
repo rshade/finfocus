@@ -797,6 +797,9 @@ func renderEstimateResultTable(w io.Writer, result *engine.EstimateResult) error
 		changeSign = "+"
 	}
 	fmt.Fprintf(w, "Change:    %s$%.2f/mo\n", changeSign, result.TotalChange)
+	if display := result.SupportTransition.Display(); display != "" {
+		fmt.Fprintln(w, display)
+	}
 	fmt.Fprintln(w)
 
 	// Property deltas
@@ -921,6 +924,9 @@ func writeEstimateResourceDetail(w io.Writer, result *engine.EstimateResult) {
 		w, "  %s: %s$%.2f/mo%s\n",
 		resourceName, sign, result.TotalChange, spotSuffix(result.Modified.SpotDisplay()),
 	)
+	if display := result.SupportTransition.Display(); display != "" {
+		fmt.Fprintf(w, "    %s\n", display)
+	}
 	for _, reason := range result.UnpricedReasons() {
 		fmt.Fprintf(w, "    %s\n", reason)
 	}

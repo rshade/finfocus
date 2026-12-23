@@ -1,11 +1,13 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
 	"math"
+	"reflect"
 	"strconv"
 	"time"
 
@@ -309,16 +311,66 @@ func (e *Engine) tryEstimateCostRPC(
 
 	baseline := estimateResponseToCostResult(baselineResp, request.Resource)
 	modified := estimateResponseToCostResult(modifiedResp, request.Resource)
+	if err = e.enrichEstimateSources(ctx, *request.Resource, modifiedProps, baseline, modified); err != nil {
+		return nil, err
+	}
 	totalChange := modified.Monthly - baseline.Monthly
 
 	return &EstimateResult{
-		Resource:     request.Resource,
-		Baseline:     baseline,
-		Modified:     modified,
-		TotalChange:  totalChange,
-		Deltas:       buildCostDeltas(request.PropertyOverrides, request.Resource.Properties, totalChange),
-		UsedFallback: false,
+		Resource:          request.Resource,
+		Baseline:          baseline,
+		Modified:          modified,
+		TotalChange:       totalChange,
+		Deltas:            buildCostDeltas(request.PropertyOverrides, request.Resource.Properties, totalChange),
+		UsedFallback:      false,
+		SupportTransition: compareSupportTransition(baseline, modified, request, totalChange),
 	}, nil
+}
+
+// enrichEstimateSources fills both sides of an estimate from the source
+// plugins, as GetProjectedCost does for the prices it returns. A context that
+// ends during the lookup is an error, not an estimate without its support data.
+func (e *Engine) enrichEstimateSources(
+	ctx context.Context, resource ResourceDescriptor, modifiedProps map[string]any, baseline, modified *CostResult,
+) error {
+	changed := resource
+	changed.Properties = modifiedProps
+	sides := []CostResult{*baseline, *modified}
+	e.enrichProjectedSources(ctx, []ResourceDescriptor{resource, changed}, sides)
+	*baseline, *modified = sides[0], sides[1]
+	return ctx.Err()
+}
+
+// compareSupportTransition returns a lifecycle transition when both baseline
+// and modified carry support lifecycle data that differs. The price difference
+// goes with it only when both sides have a price and one property changed: with
+// more, it also holds the price of the others.
+func compareSupportTransition(
+	baseline, modified *CostResult, request *EstimateRequest, totalChange float64,
+) *support.Transition {
+	if baseline == nil || modified == nil {
+		return nil
+	}
+	var attributable *float64
+	priced := baseline.Error == nil && modified.Error == nil
+	if priced && changedPropertyCount(request) == 1 {
+		attributable = &totalChange
+	}
+	return support.Compare(baseline.SupportLifecycle, modified.SupportLifecycle, time.Now(),
+		cmp.Or(baseline.Currency, modified.Currency), attributable)
+}
+
+// changedPropertyCount counts the overrides that differ from the resource's
+// current value. A caller may repeat a value it leaves alone.
+func changedPropertyCount(request *EstimateRequest) int {
+	changed := 0
+	for key, value := range request.PropertyOverrides {
+		current := request.Resource.Properties[key]
+		if !reflect.DeepEqual(coerceOverrideValue(value, current), current) {
+			changed++
+		}
+	}
+	return changed
 }
 
 // estimateResponseToCostResult converts a pbc.EstimateCostResponse to an engine CostResult.
@@ -436,12 +488,13 @@ func (e *Engine) estimateCostFallback(
 		Msg("fallback estimation calculated")
 
 	return &EstimateResult{
-		Resource:     request.Resource,
-		Baseline:     baseline,
-		Modified:     modified,
-		TotalChange:  totalChange,
-		Deltas:       buildCostDeltas(request.PropertyOverrides, request.Resource.Properties, totalChange),
-		UsedFallback: true,
+		Resource:          request.Resource,
+		Baseline:          baseline,
+		Modified:          modified,
+		TotalChange:       totalChange,
+		Deltas:            buildCostDeltas(request.PropertyOverrides, request.Resource.Properties, totalChange),
+		UsedFallback:      true,
+		SupportTransition: compareSupportTransition(baseline, modified, request, totalChange),
 	}, nil
 }
 
