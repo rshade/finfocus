@@ -14,6 +14,7 @@ POLL_SECONDS=${POLL_SECONDS:-300}
 PORT=8765
 SRC=/work/src
 NEXT_SRC=/work/next
+LOAD_TRIES=900
 
 log() { printf '%s dash: %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
@@ -128,14 +129,17 @@ warm_stacks() {
   local base=http://127.0.0.1:$PORT stack
   local headers=(-H "Host: $HOST" -H "Tailscale-User-Login: ${ALLOWED_USERS%%,*}"
     -H "Origin: https://$HOST" -H 'Content-Type: application/json')
+  local tries
   curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused "$base/" || return 0
   for stack in ${1//,/ }; do
     curl -fsS -o /dev/null -X POST "${headers[@]}" -d '{}' "$base/api/stacks/$stack/activate" \
       || { log "could not start stack $stack"; continue; }
     # One at a time: each can run a pulumi preview, which needs over 1 GB.
-    for _ in $(seq 300); do
-      curl -fsS "${headers[@]}" "$base/api/stacks" 2>/dev/null \
-        | jq -e --arg name "$stack" 'any(.stacks[]; .name == $name and .state == "loading")' >/dev/null || break
+    tries=0
+    until curl -fsS -m 10 "${headers[@]}" "$base/api/stacks" 2>/dev/null \
+      | jq -e --arg name "$stack" 'all(.stacks[]; .name != $name or .state != "loading")' >/dev/null; do
+      [ $((tries += 1)) -lt "$LOAD_TRIES" ] \
+        || { log "$stack is still loading; open the other stacks' tabs to load them"; return 0; }
       sleep 1
     done
   done
@@ -166,7 +170,11 @@ launch() {
   next_creds='{}'
   served_print=$next_print
   next_refresh=$((SECONDS + REFRESH_SECONDS))
-  if [[ $stacks == *,* ]]; then warm_stacks "$stacks" & fi
+  warm=''
+  if [[ $stacks == *,* ]]; then
+    warm_stacks "$stacks" &
+    warm=$!
+  fi
 }
 
 # Prints why a refresh is due. Returns 1 if none is, and 2 if it cannot tell.
@@ -206,8 +214,10 @@ while :; do
     if [ "$rc" = 0 ]; then
       log "refreshing: $reason"
       if prepare; then
-        kill "$dash" 2>/dev/null || true
-        wait "$dash" || true
+        # shellcheck disable=SC2086 # warm is one process ID, or nothing
+        kill "$dash" $warm 2>/dev/null || true
+        # shellcheck disable=SC2086
+        wait "$dash" $warm || true
         launch
       else
         log "not refreshed; still serving the old costs, next try in ${POLL_SECONDS}s"

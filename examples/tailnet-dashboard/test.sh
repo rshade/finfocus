@@ -23,7 +23,7 @@ if [[ $* == *"--organization acme"* ]]; then echo "[{\"name\":\"dev\"}]"; exit; 
 if [ "$1" = env ]; then jq -n --rawfile c /tmp/ctl/cred "{environmentVariables: {CRED: (\$c | rtrimstr(\"\\n\"))}}"; elif [ -e stacks.json ]; then cat stacks.json; else cat /tmp/ctl/stacks; fi'
 stub curl <<<'#!/bin/bash
 [[ $* != */activate* ]] || echo "$*" >>/tmp/ctl/activated
-[[ $* != */api/stacks ]] || cat /tmp/ctl/loading 2>/dev/null'
+[[ $* != */api/stacks ]] || cat /tmp/ctl/loading 2>/dev/null || echo "{\"stacks\":[]}"'
 # When they last changed, whether one is deploying, and their names (default dev).
 stacks() {
   local at=$1 busy=$2; shift 2
@@ -125,6 +125,9 @@ start 600; want 1 "two stacks launch together"
 grep -q -- '--stack dev,prod' $C/launches || fail "stack list"
 [ "$(activated dev) $(activated prod)" = "1 0" ] || fail "second stack did not wait for the first"
 echo "ok   stacks load one at a time"
+: >$C/loading; sleep 2
+[ "$(activated prod)" = 0 ] || fail "a failed status check started the next stack"
+echo "ok   a failed status check does not start the next stack"
 rm $C/loading; sleep 2
 [ "$(activated dev) $(activated prod)" = "1 1" ] || fail "stacks not started"
 stacks t2 false dev prod; want 2 "two stacks refresh"
@@ -132,6 +135,13 @@ stacks t2 false dev prod; want 2 "two stacks refresh"
 echo "ok   every stack is started, again after a refresh"
 stacks t3 false dev other-org/prod; want 2 "stacks from another organization are refused"
 grep -q PULUMI_ORG $C/log || fail "no hint about PULUMI_ORG"
+kill $main; wait $main || true
+echo '{"stacks":[{"name":"dev","state":"loading"}]}' >$C/loading; stacks t4 false dev prod
+start 600; want 1 "refresh during loading starts"
+stacks t5 false dev; want 2 "refresh while a stack is loading"
+rm $C/loading; sleep 2
+[ "$(activated prod)" = 0 ] || fail "the old loader outlived the refresh"
+echo "ok   the old loader stops at a refresh"
 kill $main; wait $main || true
 start 600 PULUMI_ORG=acme; want 1 "one organization starts"
 grep -q -- '--organization acme' $C/listed || fail "stacks not limited to PULUMI_ORG"
