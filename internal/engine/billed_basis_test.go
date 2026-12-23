@@ -763,17 +763,17 @@ func TestLookupBilledRate_EligibleWindow(t *testing.T) {
 		{Timestamp: billedDay(2), Cost: 1.2, Currency: "USD", Billed: true},
 	}
 	midDay := billedDay(3).Add(10 * time.Hour)
-	lookupFor := func(properties map[string]any) (*billedRate, *windowLookup) {
+	lookupFor := func(properties map[string]any) *billedRate {
 		lookup := &windowLookup{results: []CostResult{{DailyObservations: buckets, Adapter: "billing"}}}
 		rate, failure := lookupBilledRate(context.Background(), lookup,
 			ResourceDescriptor{Type: "aws:ec2/instance:Instance", ID: "web", Properties: properties}, billedNow())
 		require.Nil(t, failure)
-		return rate, lookup
+		return rate
 	}
 
 	t.Run("a resource created mid-day does not count its partial first day", func(t *testing.T) {
 		t.Parallel()
-		rate, _ := lookupFor(map[string]any{PropertyPulumiCreated: midDay.Format(time.RFC3339)})
+		rate := lookupFor(map[string]any{PropertyPulumiCreated: midDay.Format(time.RFC3339)})
 		assert.Nil(t, rate, "one complete day is below the minimum")
 	})
 
@@ -795,7 +795,7 @@ func TestLookupBilledRate_EligibleWindow(t *testing.T) {
 
 	t.Run("an imported resource keeps the whole window", func(t *testing.T) {
 		t.Parallel()
-		rate, _ := lookupFor(map[string]any{
+		rate := lookupFor(map[string]any{
 			PropertyPulumiCreated:  midDay.Format(time.RFC3339),
 			PropertyPulumiExternal: "true",
 		})

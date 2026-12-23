@@ -2534,6 +2534,7 @@ func (g *projectGenerator) writeFile(relativePath, content string) error {
 	}
 
 	// Write file
+	//nolint:gosec // G306: scaffolded project files are readable source, not secrets.
 	if err := os.WriteFile(fullPath, []byte(content), pluginFilePerm); err != nil {
 		return fmt.Errorf("writing file %s: %w", relativePath, err)
 	}
