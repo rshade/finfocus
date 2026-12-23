@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: finfocus
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: finfocus-dashboard
+data:
+  REPO_URL: https://github.com/rshade/finfocus-demo
+  REPO_REF: main
+  ALLOWED_USERS: alice@example.com
+  ESC_ENV: "" # for example billing/aws-readonly
+  TS_SERVICE: finfocus
+---
+# One replica only: a second would load the same costs again.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: finfocus-dashboard
+spec:
+  serviceName: finfocus-dashboard
+  replicas: 1
+  selector:
+    matchLabels: { app: finfocus-dashboard }
+  template:
+    metadata:
+      labels: { app: finfocus-dashboard }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: dashboard
+          image: finfocus-dashboard
+          envFrom:
+            - configMapRef: { name: finfocus-dashboard }
+            - secretRef: { name: finfocus-dashboard } # TS_AUTHKEY, PULUMI_ACCESS_TOKEN
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          # An unauthenticated request is refused with 401: the server is up.
+          startupProbe: &probe
+            exec:
+              command: [bash, -c, '[ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8765/)" = 401 ]']
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            <<: *probe
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests: { cpu: 100m, memory: 1500Mi }
+            limits: { memory: 2560Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 5Gi

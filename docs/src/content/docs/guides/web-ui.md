@@ -458,6 +458,12 @@ URL and the proxy URL on stdout.
 > users and processes on the same machine. Any local process can reach the
 > loopback port and send the header itself. Use it only on a machine whose
 > local users you trust.
+>
+> With `tailscaled --tun=userspace-networking`, common in containers, local
+> includes your tailnet: a connection to the machine's own Tailscale address is
+> passed to the loopback port without going through Serve. Claim the port first
+> with `tailscale serve --bg --tcp=8765 tcp://127.0.0.1:1`, and grant people the
+> Service, not the machine.
 
 - A link to `https://dash.example.ts.net/` opens the dashboard from chat, an
   issue, or another site. A page opened this way always opens on Overview,
@@ -469,9 +475,16 @@ URL and the proxy URL on stdout.
 - Tailscale Serve sets `Tailscale-User-Login` for tailnet traffic only and
   strips client-supplied copies. Tailscale Funnel traffic and tagged devices
   carry no login, so use the token URL there.
-- Not yet verified live: whether Serve forwards the tailnet `Host` unchanged
-  (if it rewrites it, list the rewritten name) and whether the live event
-  stream survives Serve without buffering.
+- Serve forwards the tailnet `Host` unchanged, so list the name people open. It
+  also passes the live event stream through without buffering. Both were checked
+  with a Tailscale Service on Tailscale 1.106.
+
+### Run it in a container
+
+The [tailnet dashboard example](https://github.com/rshade/finfocus/tree/main/examples/tailnet-dashboard)
+packages this setup for Docker and Kubernetes. One container joins the tailnet,
+checks out a Pulumi project, serves every stack as a Tailscale Service, and
+reloads the costs once a day and after each deployment.
 
 ## Stop the session
 
