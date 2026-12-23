@@ -308,3 +308,53 @@ func TestDismissCmd_DryRunSkipsLookupAndWrite(t *testing.T) {
 		})
 	}
 }
+
+// hclSnapshotPlugin is snapshotPlugin that also resolves aws_instance.
+type hclSnapshotPlugin struct{ *snapshotPlugin }
+
+func (hclSnapshotPlugin) ResolveResourceTypes(
+	context.Context, *pbc.ResolveResourceTypesRequest, ...grpc.CallOption,
+) (*pbc.ResolveResourceTypesResponse, error) {
+	return &pbc.ResolveResourceTypesResponse{Mappings: map[string]*pbc.ResourceTypeMapping{
+		"aws_instance": {PulumiToken: "aws:ec2/instance:Instance", Supported: true},
+	}}, nil
+}
+
+//nolint:paralleltest // sets FINFOCUS_HOME, the working directory, and the dismiss plugin opener
+func TestDismissAndSnoozeCmd_ResolveHCLTypesForTheSnapshot(t *testing.T) {
+	plan, err := os.ReadFile("../ingest/testdata/hcl-bridged/default-instance-bucket.json")
+	require.NoError(t, err)
+
+	for name, args := range map[string][]string{
+		"dismiss": {"dismiss", "rec-1"},
+		"snooze":  {"snooze", "rec-1", "--until", "2099-01-01"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			plugin := &snapshotPlugin{}
+			planPath, _ := setupDismissSnapshot(t, plugin)
+			require.NoError(t, os.WriteFile(planPath, plan, 0o600))
+			cli.SetDismissPluginOpenerForTest(t, func(context.Context) ([]*pluginhost.Client, func(), error) {
+				return []*pluginhost.Client{{
+					Name: "aws", API: hclSnapshotPlugin{plugin},
+					Metadata: &proto.PluginMetadata{
+						SupportedProviders: []string{"aws"},
+						Capabilities:       []string{"resolve_resource_types", "recommendations"},
+					},
+				}}, func() {}, nil
+			})
+
+			args = append(args, "--reason", "business-constraint", "--pulumi-json", planPath, "--yes")
+			result := runRecommendationsCmd(t, args...)
+			require.Equal(t, 0, result.ExitCode, string(result.Stderr))
+
+			var asked []string
+			for _, req := range plugin.requests() {
+				for _, resource := range req.TargetResources {
+					asked = append(asked, resource.Type)
+				}
+			}
+			assert.Contains(t, asked, "aws:ec2/instance:Instance")
+			assert.NotContains(t, asked, "aws:index/instance:Instance")
+		})
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/logging"
+	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/proto"
 	"github.com/rshade/finfocus/internal/stackload"
 )
@@ -194,7 +195,7 @@ func executeDismiss(cmd *cobra.Command, recommendationID string, params dismissP
 	}
 
 	// Create engine with or without plugins
-	eng, cleanup, engineErr := createDismissEngine(ctx, params.planPath, params.adapter, store)
+	eng, clients, cleanup, engineErr := createDismissEngine(ctx, params.planPath, params.adapter, store)
 	if engineErr != nil {
 		return engineErr
 	}
@@ -202,7 +203,15 @@ func executeDismiss(cmd *cobra.Command, recommendationID string, params dismissP
 
 	// Commit: execute the dismissal (wrapping in ax.Perform for dry-run support)
 	commit := func(ctx2 context.Context) error {
-		req.Recommendation = findDismissedRecommendation(ctx2, cmd, eng, store, params.planPath, recommendationID)
+		req.Recommendation = findDismissedRecommendation(
+			ctx2,
+			cmd,
+			eng,
+			clients,
+			store,
+			params.planPath,
+			recommendationID,
+		)
 
 		// Execute dismissal
 		result, dismissErr := eng.DismissRecommendation(ctx2, store, req)
@@ -305,7 +314,7 @@ func executeSnooze(cmd *cobra.Command, recommendationID string, params snoozePar
 	}
 
 	// Create engine with or without plugins
-	eng, cleanup, engineErr := createDismissEngine(ctx, params.planPath, params.adapter, store)
+	eng, clients, cleanup, engineErr := createDismissEngine(ctx, params.planPath, params.adapter, store)
 	if engineErr != nil {
 		return engineErr
 	}
@@ -313,7 +322,15 @@ func executeSnooze(cmd *cobra.Command, recommendationID string, params snoozePar
 
 	// Commit: execute the snooze (wrapping in ax.Perform for dry-run support)
 	commit := func(ctx2 context.Context) error {
-		req.Recommendation = findDismissedRecommendation(ctx2, cmd, eng, store, params.planPath, recommendationID)
+		req.Recommendation = findDismissedRecommendation(
+			ctx2,
+			cmd,
+			eng,
+			clients,
+			store,
+			params.planPath,
+			recommendationID,
+		)
 
 		// Execute snooze (dismiss with expiry)
 		result, snoozeErr := eng.DismissRecommendation(ctx2, store, req)
@@ -373,10 +390,10 @@ func createDismissEngine(
 	planPath string,
 	adapter string,
 	store *config.DismissalStore,
-) (*engine.Engine, func(), error) {
+) (*engine.Engine, []*pluginhost.Client, func(), error) {
 	if planPath == "" {
 		// No plugins needed - local-only dismissal
-		return engine.New(nil, nil), func() {}, nil
+		return engine.New(nil, nil), nil, func() {}, nil
 	}
 
 	// Open plugin connections using the shared helper
@@ -386,10 +403,10 @@ func createDismissEngine(
 
 	clients, cleanup, err := openDismissPlugins(ctx, adapter, audit)
 	if err != nil {
-		return nil, nil, fmt.Errorf("opening plugins: %w", err)
+		return nil, nil, nil, fmt.Errorf("opening plugins: %w", err)
 	}
 
-	return buildEngine(ctx, clients, nil, config.New()).WithDismissalStore(store), cleanup, nil
+	return buildEngine(ctx, clients, nil, config.New()).WithDismissalStore(store), clients, cleanup, nil
 }
 
 // findDismissedRecommendation looks up the recommendation being dismissed in
@@ -410,6 +427,7 @@ func findDismissedRecommendation(
 	ctx context.Context,
 	cmd *cobra.Command,
 	eng *engine.Engine,
+	clients []*pluginhost.Client,
 	store *config.DismissalStore,
 	planPath string,
 	recommendationID string,
@@ -442,7 +460,8 @@ func findDismissedRecommendation(
 		return nil
 	}
 
-	if cacheStore := initCacheFromConfig(ctx, cmd, config.New()); cacheStore != nil {
+	cacheStore := initCacheFromConfig(ctx, cmd, config.New())
+	if cacheStore != nil {
 		eng.WithCache(cacheStore)
 		defer func() {
 			eng.WithCache(nil)
@@ -451,6 +470,8 @@ func findDismissedRecommendation(
 			}
 		}()
 	}
+
+	resources = prepareRecommendationResources(ctx, clients, cacheStore, resources)
 
 	// A recommendation that is already dismissed or snoozed is excluded from
 	// the default query, so only then ask the plugins to include it, with its

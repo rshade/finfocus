@@ -94,6 +94,10 @@ func TestLoadPulumiPlan_HCLBridgedTokensDeriveTheirTerraformNames(t *testing.T) 
 	}{
 		{fixture: "default-ebs-dynamodb.json", want: []string{"aws_ebs_volume", "aws_dynamodb_table"}},
 		{fixture: "default-instance-bucket.json", want: []string{"aws_instance", "aws_s3_bucket"}},
+		{fixture: "default-kubernetes-workloads.json", want: []string{
+			"kubernetes_cron_job_v1", "kubernetes_daemon_set_v1", "kubernetes_deployment",
+			"kubernetes_job_v1", "kubernetes_stateful_set_v1",
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {

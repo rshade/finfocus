@@ -270,6 +270,7 @@ func TestInfo_ExplicitCapabilitiesOnly(t *testing.T) {
 		pbc.PluginCapability_PLUGIN_CAPABILITY_USAGE_STATS,
 		pbc.PluginCapability_PLUGIN_CAPABILITY_ALLOCATION,
 		pbc.PluginCapability_PLUGIN_CAPABILITY_PROJECTED_COSTS,
+		pbc.PluginCapability_PLUGIN_CAPABILITY_RESOLVE_RESOURCE_TYPES,
 	}, info.Capabilities, "projected cost is the only pricing capability")
 }
 
@@ -321,6 +322,34 @@ func TestPlugin_ImplementsProviders(t *testing.T) {
 	assert.True(t, ok)
 	_, ok = p.(pluginsdk.AllocatorProvider)
 	assert.True(t, ok)
+	_, ok = p.(pluginsdk.ResolveResourceTypesProvider)
+	assert.True(t, ok)
+}
+
+func TestResolveResourceTypes(t *testing.T) {
+	t.Parallel()
+
+	p := New(noClusters(t), Config{})
+	before := time.Now()
+	resp, err := p.ResolveResourceTypes(t.Context(), &pbc.ResolveResourceTypesRequest{
+		SourceFormat: pbc.SourceFormat_SOURCE_FORMAT_TERRAFORM,
+		SourceTypes:  []string{"kubernetes_deployment_v1", "kubernetes_daemonset", "kubernetes_config_map_v1"},
+	})
+	after := time.Now()
+
+	require.NoError(t, err)
+	require.NotNil(t, resp.GetExpiresAt())
+	assert.False(t, resp.GetExpiresAt().AsTime().Before(before.Add(typeTTL)))
+	assert.False(t, resp.GetExpiresAt().AsTime().After(after.Add(typeTTL)))
+	got := map[string]string{}
+	for name, mapping := range resp.GetMappings() {
+		assert.True(t, mapping.GetSupported(), name)
+		got[name] = mapping.GetPulumiToken()
+	}
+	assert.Equal(t, map[string]string{
+		"kubernetes_deployment_v1": "kubernetes:apps/v1:Deployment",
+		"kubernetes_daemonset":     "kubernetes:apps/v1:DaemonSet",
+	}, got, "a type the plugin does not price is left out")
 }
 
 func TestAllocatorConformance(t *testing.T) {

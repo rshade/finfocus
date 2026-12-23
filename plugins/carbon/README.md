@@ -9,6 +9,9 @@ instances. Core adds its carbon measurement to the existing monetary result,
 without replacing the price or creating another resource row. It requires no AWS
 credentials, provider requests, or prior local state.
 
+An instance from a Pulumi HCL program, which records the Terraform type
+`aws_instance`, gets the same estimate as a native one.
+
 ## Purpose
 
 The carbon plugin is the FinFocus carbon source for every cloud and every cost

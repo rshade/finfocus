@@ -19,10 +19,37 @@ func TestInfo(t *testing.T) {
 	info := Info("v0.1.0")
 	require.NoError(t, info.Validate())
 	assert.Equal(t, "carbon", info.Name)
-	assert.Equal(t, []pbc.PluginCapability{pbc.PluginCapability_PLUGIN_CAPABILITY_CARBON}, info.Capabilities)
+	assert.Equal(t, []pbc.PluginCapability{
+		pbc.PluginCapability_PLUGIN_CAPABILITY_CARBON,
+		pbc.PluginCapability_PLUGIN_CAPABILITY_RESOLVE_RESOURCE_TYPES,
+	}, info.Capabilities)
 	require.Len(t, info.Settings, 1)
 	assert.Equal(t, EnvUtilization, info.Settings[0].GetEnv())
 	assert.Equal(t, "0.5", info.Settings[0].GetDefaultValue())
+}
+
+func TestResolveResourceTypes(t *testing.T) {
+	t.Parallel()
+
+	var provider pluginsdk.ResolveResourceTypesProvider = New(Config{Utilization: 0.5})
+	before := time.Now()
+	resp, err := provider.ResolveResourceTypes(t.Context(), &pbc.ResolveResourceTypesRequest{
+		SourceFormat: pbc.SourceFormat_SOURCE_FORMAT_TERRAFORM,
+		SourceTypes:  []string{"aws_instance", "aws_s3_bucket"},
+	})
+	after := time.Now()
+
+	require.NoError(t, err)
+	require.NotNil(t, resp.GetExpiresAt())
+	assert.False(t, resp.GetExpiresAt().AsTime().Before(before.Add(typeTTL)))
+	assert.False(t, resp.GetExpiresAt().AsTime().After(after.Add(typeTTL)))
+	require.Len(t, resp.GetMappings(), 1, "a type without a carbon model is left out")
+	mapping := resp.GetMappings()["aws_instance"]
+	require.NotNil(t, mapping)
+	assert.True(t, mapping.GetSupported())
+	token := mapping.GetPulumiToken()
+	assert.Equal(t, "aws:ec2/instance:Instance", token)
+	assert.True(t, isEC2(token))
 }
 
 func TestPluginProjected(t *testing.T) {

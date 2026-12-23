@@ -45,6 +45,17 @@ type CostEstimateParams struct {
 	Interactive bool
 	Output      string
 	Adapter     string
+
+	openPlugins projectedPluginOpener
+}
+
+func (p CostEstimateParams) openEstimatePlugins(
+	ctx context.Context,
+) ([]*pluginhost.Client, func(), error) {
+	if p.openPlugins != nil {
+		return p.openPlugins(ctx, p.Adapter, nil)
+	}
+	return openPlugins(ctx, p.Adapter, nil)
 }
 
 // NewCostEstimateCmd creates the "estimate" subcommand for what-if cost analysis.
@@ -449,7 +460,7 @@ func executeSingleResourceEstimate(
 	}
 
 	// Open plugins
-	clients, cleanup, err := openPlugins(ctx, params.Adapter, nil)
+	clients, cleanup, err := params.openEstimatePlugins(ctx)
 	// IMPORTANT: Register cleanup immediately before any error handling to prevent resource leaks
 	if cleanup != nil {
 		defer cleanup()
@@ -459,6 +470,8 @@ func executeSingleResourceEstimate(
 		log.Warn().Ctx(ctx).Err(err).Msg("failed to open plugins, using spec fallback")
 		clients = nil
 	}
+
+	resource = prepareSingleEstimateResource(ctx, clients, resource)
 
 	// Create engine and estimate
 	eng := engine.New(clients, spec.NewLoader(cfg.SpecDir)).
@@ -531,7 +544,7 @@ func executePlanBasedEstimate(
 	}
 
 	// Open plugins
-	clients, cleanup, err := openPlugins(ctx, params.Adapter, nil)
+	clients, cleanup, err := params.openEstimatePlugins(ctx)
 	// IMPORTANT: Register cleanup immediately before any error handling to prevent resource leaks
 	if cleanup != nil {
 		defer cleanup()
@@ -591,6 +604,18 @@ func prepareEstimateResources(
 	resources []engine.ResourceDescriptor,
 ) []engine.ResourceDescriptor {
 	return resolveResourceTypes(ctx, clients, nil, resources)
+}
+
+func prepareSingleEstimateResource(
+	ctx context.Context,
+	clients []*pluginhost.Client,
+	resource *engine.ResourceDescriptor,
+) *engine.ResourceDescriptor {
+	if resource == nil {
+		return nil
+	}
+	resolved := prepareEstimateResources(ctx, clients, []engine.ResourceDescriptor{*resource})
+	return &resolved[0]
 }
 
 // loadEstimateResources shares source resolution and saved-plan input error classification across estimate modes.
@@ -1041,7 +1066,7 @@ func executeInteractiveEstimate(
 	}
 
 	// Create engine
-	clients, cleanup, err := openPlugins(ctx, params.Adapter, nil)
+	clients, cleanup, err := params.openEstimatePlugins(ctx)
 	// IMPORTANT: Register cleanup immediately before any error handling to prevent resource leaks
 	if cleanup != nil {
 		defer cleanup()
@@ -1057,15 +1082,9 @@ func executeInteractiveEstimate(
 		return toValidationError(ctx, profileErr)
 	}
 
-	if planResources != nil {
-		planResources = prepareEstimateResources(ctx, clients, planResources)
-		resource = selectInteractiveEstimateResource(ctx, eng, planResources)
-		if resource == nil {
-			cmd.Println(
-				"No eligible resources for estimation: the plan contains only known non-billable resources. Use --provider and --resource-type to inspect a resource explicitly.",
-			)
-			return nil
-		}
+	resource = prepareInteractiveEstimateTarget(ctx, cmd, eng, clients, resource, planResources)
+	if resource == nil {
+		return nil
 	}
 
 	model := newInteractiveEstimateModel(ctx, eng, resource)
@@ -1090,6 +1109,27 @@ func executeInteractiveEstimate(
 	}
 
 	return nil
+}
+
+func prepareInteractiveEstimateTarget(
+	ctx context.Context,
+	cmd *cobra.Command,
+	eng *engine.Engine,
+	clients []*pluginhost.Client,
+	resource *engine.ResourceDescriptor,
+	planResources []engine.ResourceDescriptor,
+) *engine.ResourceDescriptor {
+	if planResources == nil {
+		return prepareSingleEstimateResource(ctx, clients, resource)
+	}
+	planResources = prepareEstimateResources(ctx, clients, planResources)
+	target := selectInteractiveEstimateResource(ctx, eng, planResources)
+	if target == nil {
+		cmd.Println(
+			"No eligible resources for estimation: the plan contains only known non-billable resources. Use --provider and --resource-type to inspect a resource explicitly.",
+		)
+	}
+	return target
 }
 
 // selectInteractiveEstimateResource applies the same visibility and initial

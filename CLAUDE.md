@@ -651,6 +651,14 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   coverage. Extend this module rather than adding carbon to one pricing plugin.
   Gaps (other clouds, actual costs, which estimate wins over a pricing plugin's
   own carbon) are in the `specs/631-carbon-plugin/` addendum.
+- **Terraform names** (#2659): Pulumi HCL's default provider path records
+  `<pkg>:index/...` tokens. Each plugin owns its Terraform-to-Pulumi names and
+  serves them from `ResolveResourceTypes`; a plugin with an explicit
+  `WithCapabilities` list must add `RESOLVE_RESOURCE_TYPES`, or core never
+  asks. Every core path that sends resources to a plugin calls
+  `resolveResourceTypes` or `prepareRecommendationResources` first. Core caches
+  an answer by Terraform type alone, so two plugins must agree on a token. A
+  kind in the kubernetes `kindTable` lists its Terraform names in the same row.
 - **Agent skills**: all finfocus skills live in `agent-skills/` here,
   including `cost-check` and `cost-drift`. `internal/cli/cost_skills_test.go` pins both to the
   live flags and JSON fields. After editing a skill, rebuild its `.skill` zip
