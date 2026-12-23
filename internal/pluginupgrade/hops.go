@@ -292,6 +292,11 @@ var hops = []Hop{
 		Summary: "Standalone Go conformance runners and a TypeScript servePlugin helper",
 		Guide:   "to-v0.8.7.md",
 	},
+	{
+		To:      "v0.8.8",
+		Summary: "Additive release; ownership, scoped cost, unit metric, and SKU price sources",
+		Guide:   "to-v0.8.8.md",
+	},
 }
 
 // Hops returns a copy of the hop table, oldest first, with guide URLs set.

@@ -99,6 +99,7 @@ func TestPluginUpgradeDryRunJSON(t *testing.T) {
 	}
 	assert.Equal(t, "Batch fallback passes the resource descriptor to GetActualCost", summaries["v0.8.6"])
 	assert.Equal(t, "Standalone Go conformance runners and a TypeScript servePlugin helper", summaries["v0.8.7"])
+	assert.Equal(t, "Additive release; ownership, scoped cost, unit metric, and SKU price sources", summaries["v0.8.8"])
 	assert.Empty(t, out.Changed)
 
 	after, err := os.ReadFile(filepath.Join(dir, "go.mod"))
