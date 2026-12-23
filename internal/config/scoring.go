@@ -46,6 +46,7 @@ var ScoringFieldNames = []string{
 	"description", "reasoning", "source", "created_at", "metadata",
 	"action_detail", "primary_reason", "secondary_reasons",
 	"pricing_category", "spot_interruption_risk_score",
+	"support_lifecycle", "vulnerabilities",
 }
 
 // ScoringConfig configures the optional recommendation scoring step. Scoring is off by

@@ -857,6 +857,9 @@ type RecommendationResource struct {
 	SKU          string
 	Tags         map[string]string
 	Utilization  *RecommendationUtilization
+	// SupportLifecycle and Vulnerabilities are nil when the plugin sent none.
+	SupportLifecycle *support.Lifecycle
+	Vulnerabilities  *support.VulnerabilitySummary
 }
 
 // RecommendationUtilization carries resource utilization metrics attached to a recommendation.
@@ -2068,6 +2071,10 @@ func convertRecommendationResource(info *pbc.ResourceRecommendationInfo) *Recomm
 		Tags:         info.GetTags(),
 	}
 	res.Utilization = convertRecommendationUtilization(info.GetUtilization())
+	res.SupportLifecycle = support.FromProto(info.GetSupportLifecycle())
+	if counts, err := support.VulnerabilitiesFromProto(info.GetVulnerabilities()); err == nil {
+		res.Vulnerabilities = counts
+	}
 	return res
 }
 

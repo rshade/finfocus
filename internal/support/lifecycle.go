@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/rshade/finfocus-spec/sdk/go/pluginsdk"
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
@@ -26,6 +27,14 @@ func FromProto(record *pbc.SupportLifecycle) *Lifecycle {
 		return nil
 	}
 	return &Lifecycle{record: record}
+}
+
+// ToProto returns a copy of the plugin's record, or nil when there is none.
+func (l *Lifecycle) ToProto() *pbc.SupportLifecycle {
+	if l == nil || l.record == nil {
+		return nil
+	}
+	return proto.CloneOf(l.record)
 }
 
 // ProductHint returns the pricing plugin's product and version hints, or empty

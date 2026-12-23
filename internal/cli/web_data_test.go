@@ -195,7 +195,7 @@ func TestWebRecommendationsFailureCleanupAndRecovery(t *testing.T) {
 			}
 			released := 0
 			data.scoreRecommendations = func(context.Context, *cobra.Command, costRecommendationsParams,
-				config.ResolvedScoring, []*pluginhost.Client, cache.Cache, *auditContext,
+				config.ResolvedScoring, []*pluginhost.Client, cache.Cache, *auditContext, scoringStack,
 				*engine.RecommendationsResult,
 			) (bool, func(), error) {
 				cleanup := func() { released++ }

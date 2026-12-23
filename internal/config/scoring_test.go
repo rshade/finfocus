@@ -67,6 +67,7 @@ func TestScoringConfig_Validate(t *testing.T) {
 			"all allowlist fields valid",
 			&ScoringConfig{FieldAllowlist: []string{
 				"action_detail", "primary_reason", "secondary_reasons",
+				"support_lifecycle", "vulnerabilities",
 			}},
 			"",
 		},

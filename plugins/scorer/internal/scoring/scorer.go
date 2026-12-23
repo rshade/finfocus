@@ -234,7 +234,7 @@ func (s *Scorer) recordBatch(items []*itemState, indexes []int, signals []perRec
 		record["position"] = pos
 		state[pos] = record
 		for _, sig := range signals {
-			questions[questionName(sig.name, pos)] = sig.build(pos)
+			questions[questionName(sig.name, pos)] = sig.build(pos, items[idx].rec)
 		}
 	}
 	return &batch{

@@ -121,6 +121,15 @@ func (s scrubber) text(v string) string {
 	return strings.NewReplacer(s.pairs...).Replace(v)
 }
 
+// withhold drops v when it names the resource. A lifecycle product must stay a
+// slug, which the omitted mode's replacement text is not.
+func (s scrubber) withhold(v string) string {
+	if s.text(v) != v {
+		return ""
+	}
+	return v
+}
+
 func (s scrubber) texts(vs []string) []string {
 	if len(vs) == 0 {
 		return vs
@@ -242,6 +251,12 @@ func resourceToProto(rec engine.Recommendation, ids *identifiers, scrub scrubber
 	res.Sku = info.SKU
 	res.Tags = scrub.mapValues(info.Tags)
 	res.Utilization = utilizationToProto(info.Utilization)
+	if lifecycle := info.SupportLifecycle.ToProto(); lifecycle != nil {
+		lifecycle.Product = scrub.withhold(lifecycle.GetProduct())
+		lifecycle.Version = scrub.withhold(lifecycle.GetVersion())
+		res.SupportLifecycle = lifecycle
+	}
+	res.Vulnerabilities = info.Vulnerabilities.ToProto()
 	return res
 }
 
@@ -353,6 +368,13 @@ func anomalyToProto(a *engine.AnomalyActionDetail, scrub scrubber) *pbc.AnomalyA
 	return out
 }
 
+// SendsResourceSupport reports whether allowlist lets a resource's support
+// lifecycle or vulnerability counts reach the scorer.
+func SendsResourceSupport(allowlist []string) bool {
+	return len(allowlist) == 0 || slices.Contains(allowlist, "resource") &&
+		(slices.Contains(allowlist, "support_lifecycle") || slices.Contains(allowlist, "vulnerabilities"))
+}
+
 // applyAllowlist clears every optional field not named in the allowlist. An empty
 // allowlist keeps everything. The recommendation id is never cleared.
 func applyAllowlist(rec *pbc.Recommendation, allowlist []string) {
@@ -369,6 +391,7 @@ func applyAllowlist(rec *pbc.Recommendation, allowlist []string) {
 	if !keep("resource") {
 		rec.Resource = nil
 	}
+	applyResourceAllowlist(rec.GetResource(), keep)
 	if !keep("impact") {
 		rec.Impact = nil
 	}
@@ -407,6 +430,18 @@ func applyAllowlist(rec *pbc.Recommendation, allowlist []string) {
 	}
 	if !keep("spot_interruption_risk_score") {
 		rec.SpotInterruptionRiskScore = 0
+	}
+}
+
+func applyResourceAllowlist(resource *pbc.ResourceRecommendationInfo, keep func(string) bool) {
+	if resource == nil {
+		return
+	}
+	if !keep("support_lifecycle") {
+		resource.SupportLifecycle = nil
+	}
+	if !keep("vulnerabilities") {
+		resource.Vulnerabilities = nil
 	}
 }
 

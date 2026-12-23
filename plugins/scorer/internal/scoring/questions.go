@@ -35,7 +35,7 @@ func supportedSignals() []pbc.ScoreSignal {
 type perRecordSignal struct {
 	signal pbc.ScoreSignal
 	name   string
-	build  func(position int) jev.Question
+	build  func(position int, rec *pbc.Recommendation) jev.Question
 }
 
 func perRecordSignals() []perRecordSignal {
@@ -52,7 +52,22 @@ func positionPrefix(position int) string {
 	return fmt.Sprintf(positionPrefixFmt, position)
 }
 
-func riskQuestion(position int) jev.Question {
+// supportHint joins the worth-acting and priority questions only for a record
+// that carries support dates or vulnerability counts, so a record without them
+// is asked as before. It stays out of the risk question, which rates the danger
+// of applying the change: an upgrade can be both urgent and risky.
+const supportHint = " Does this action move the resource off an unsupported or vulnerable version, judging by " +
+	"support_lifecycle and vulnerabilities in the data? If it does, count the danger of staying on that version " +
+	"as a reason to act."
+
+func supportHintFor(rec *pbc.Recommendation) string {
+	if res := rec.GetResource(); res.GetSupportLifecycle() != nil || res.GetVulnerabilities() != nil {
+		return supportHint
+	}
+	return ""
+}
+
+func riskQuestion(position int, _ *pbc.Recommendation) jev.Question {
 	return jev.NoulQuestion(
 		positionPrefix(position)+"would applying this recommendation as described carry a real risk of downtime, "+
 			"data loss, performance regression, or locking in a financial commitment that is hard to undo, "+
@@ -62,7 +77,7 @@ func riskQuestion(position int) jev.Question {
 	)
 }
 
-func falsePositiveQuestion(position int) jev.Question {
+func falsePositiveQuestion(position int, _ *pbc.Recommendation) jev.Question {
 	return jev.NoulQuestion(
 		positionPrefix(position)+"is this recommendation probably inappropriate for this resource because the data "+
 			"suggests it looks idle or oversized on purpose, for example a standby, seasonal or batch workload, "+
@@ -72,24 +87,24 @@ func falsePositiveQuestion(position int) jev.Question {
 	)
 }
 
-func worthActingQuestion(position int) jev.Question {
+func worthActingQuestion(position int, rec *pbc.Recommendation) jev.Question {
 	return jev.NoulQuestion(
 		positionPrefix(position)+"is this recommendation worth an engineer's time this week, weighing the monthly "+
-			"saving against the risk and effort?",
+			"saving against the risk and effort?"+supportHintFor(rec),
 		"Meaningful saving, low risk and modest effort",
 		"Small saving, high risk or high effort, or not clearly correct",
 	)
 }
 
-func priorityQuestion(position int) jev.Question {
+func priorityQuestion(position int, rec *pbc.Recommendation) jev.Question {
 	return jev.ScoreQuestion(
 		positionPrefix(position)+"how much priority should this cost recommendation get, weighing saving, risk "+
-			"and whether the evidence supports it?",
+			"and whether the evidence supports it?"+supportHintFor(rec),
 		"Ignore", "Low", "Medium", "High",
 	)
 }
 
-func insufficientEvidenceQuestion(position int) jev.Question {
+func insufficientEvidenceQuestion(position int, _ *pbc.Recommendation) jev.Question {
 	return jev.NoulQuestion(
 		positionPrefix(position)+"is the evidence in this record too thin or contradictory to tell whether the "+
 			"recommendation is correct?",

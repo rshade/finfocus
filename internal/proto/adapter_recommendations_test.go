@@ -50,6 +50,8 @@ func TestClientAdapter_GetRecommendations_RetainsFullRecord(t *testing.T) {
 							MemoryPercent: 30,
 							CustomMetrics: map[string]float64{"iops": 100},
 						},
+						SupportLifecycle: &pbc.SupportLifecycle{CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED},
+						Vulnerabilities:  &pbc.VulnerabilitySummary{High: new(int32(0))},
 					},
 					Impact: &pbc.RecommendationImpact{
 						EstimatedSavings:     40,
@@ -102,6 +104,11 @@ func TestClientAdapter_GetRecommendations_RetainsFullRecord(t *testing.T) {
 	assert.Equal(t, "us-east-1", rec.Resource.Region)
 	assert.Equal(t, "m5.large", rec.Resource.SKU)
 	assert.Equal(t, map[string]string{"env": "prod"}, rec.Resource.Tags)
+	require.NotNil(t, rec.Resource.SupportLifecycle)
+	assert.Equal(t, pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, rec.Resource.SupportLifecycle.ToProto().GetCurrentPhase())
+	require.NotNil(t, rec.Resource.Vulnerabilities)
+	require.NotNil(t, rec.Resource.Vulnerabilities.High, "a known zero is not unknown")
+	assert.Zero(t, *rec.Resource.Vulnerabilities.High)
 	require.NotNil(t, rec.Resource.Utilization)
 	assert.InDelta(t, 12.5, rec.Resource.Utilization.CPUPercent, 1e-9)
 	assert.InDelta(t, 30.0, rec.Resource.Utilization.MemoryPercent, 1e-9)
