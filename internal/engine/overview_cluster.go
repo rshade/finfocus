@@ -91,6 +91,7 @@ func ExpandClustersProjected(rows []OverviewRow) []OverviewRow {
 			clusterIdx = i
 		}
 	}
+	//nolint:gosec // G602: clusterIdx is checked against 0 first and came from ranging over rows.
 	if clusterIdx < 0 || !IsExpandableCluster(rows[clusterIdx]) {
 		return rows
 	}

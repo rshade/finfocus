@@ -174,6 +174,7 @@ func fillStaged(
 	metadata map[string]string,
 	report progressReport,
 ) error {
+	//nolint:gosec // G302: a directory needs the execute bit to be entered.
 	if err := os.Chmod(staged, dirPerm); err != nil {
 		return fmt.Errorf("failed to create directory: %w", err)
 	}

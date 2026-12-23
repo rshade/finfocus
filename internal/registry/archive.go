@@ -144,6 +144,7 @@ func extractTarFile(tr *tar.Reader, header *tar.Header, target string) error {
 
 	// Preserve executable bit
 	if header.Mode&0111 != 0 {
+		//nolint:gosec // G302: a plugin binary must stay executable.
 		if chmodErr := os.Chmod(target, execPerm); chmodErr != nil {
 			return fmt.Errorf("failed to set permissions: %w", chmodErr)
 		}
@@ -231,6 +232,7 @@ func writeZipFile(f *zip.File, target string) error {
 
 	// Set executable permission on Unix
 	if f.Mode()&0111 != 0 {
+		//nolint:gosec // G302: a plugin binary must stay executable.
 		if chmodErr := os.Chmod(target, execPerm); chmodErr != nil {
 			return fmt.Errorf("failed to set permissions: %w", chmodErr)
 		}

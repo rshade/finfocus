@@ -35,6 +35,7 @@ func RunPlan(ctx context.Context, dir string) ([]byte, error) {
 		return nil, fmt.Errorf("creating plan directory: %w", err)
 	}
 	defer os.RemoveAll(tempDir)
+	//nolint:gosec // G302: a directory needs the execute bit to be entered.
 	if chmodErr := os.Chmod(tempDir, planDirMode); chmodErr != nil {
 		return nil, PlanFailure(fmt.Errorf("setting plan directory mode: %w", chmodErr))
 	}
