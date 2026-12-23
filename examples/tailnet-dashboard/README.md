@@ -131,8 +131,10 @@ the cost history, and Pulumi's provider plugins.
 
 ## Limits
 
-- Plan for 2 GB of memory. The `aws-public` plugin keeps its prices in memory
-  and uses about 1.2 GB.
+- Allow 3 GB of memory. The `aws-public` plugin keeps its prices in memory and
+  uses about 1.2 GB, and `pulumi preview` needs the rest while it runs. Our test
+  project stalled at 2.5 GB, and larger ones can need more. Stacks load one at a
+  time to keep the peak down.
 - The image includes the `aws-public` and `aws-ce` plugins, with prices for one
   region. Change `AWS_PRICE_REGION` or the plugin list in the `Dockerfile`.
 - `pulumi preview` needs the project's language and its dependencies. The image

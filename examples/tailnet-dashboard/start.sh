@@ -131,7 +131,13 @@ warm_stacks() {
   curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused "$base/" || return 0
   for stack in ${1//,/ }; do
     curl -fsS -o /dev/null -X POST "${headers[@]}" -d '{}' "$base/api/stacks/$stack/activate" \
-      || log "could not start stack $stack"
+      || { log "could not start stack $stack"; continue; }
+    # One at a time: each can run a pulumi preview, which needs over 1 GB.
+    for _ in $(seq 300); do
+      curl -fsS "${headers[@]}" "$base/api/stacks" 2>/dev/null \
+        | jq -e --arg name "$stack" 'any(.stacks[]; .name == $name and .state == "loading")' >/dev/null || break
+      sleep 1
+    done
   done
 }
 

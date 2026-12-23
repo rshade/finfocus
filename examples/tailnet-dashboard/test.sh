@@ -22,7 +22,8 @@ echo "$*" >>/tmp/ctl/listed
 if [[ $* == *"--organization acme"* ]]; then echo "[{\"name\":\"dev\"}]"; exit; fi
 if [ "$1" = env ]; then jq -n --rawfile c /tmp/ctl/cred "{environmentVariables: {CRED: (\$c | rtrimstr(\"\\n\"))}}"; elif [ -e stacks.json ]; then cat stacks.json; else cat /tmp/ctl/stacks; fi'
 stub curl <<<'#!/bin/bash
-[[ $* != */activate* ]] || echo "$*" >>/tmp/ctl/activated'
+[[ $* != */activate* ]] || echo "$*" >>/tmp/ctl/activated
+[[ $* != */api/stacks ]] || cat /tmp/ctl/loading 2>/dev/null'
 # When they last changed, whether one is deploying, and their names (default dev).
 stacks() {
   local at=$1 busy=$2; shift 2
@@ -119,8 +120,12 @@ want 1 "a missing state file keeps the old dashboard"
 many_stacks() {
 stacks t1 false dev prod
 activated() { grep -c "Tailscale-User-Login: a@example.com.*/api/stacks/$1/activate" $C/activated || true; }
+echo '{"stacks":[{"name":"dev","state":"loading"}]}' >$C/loading
 start 600; want 1 "two stacks launch together"
 grep -q -- '--stack dev,prod' $C/launches || fail "stack list"
+[ "$(activated dev) $(activated prod)" = "1 0" ] || fail "second stack did not wait for the first"
+echo "ok   stacks load one at a time"
+rm $C/loading; sleep 2
 [ "$(activated dev) $(activated prod)" = "1 1" ] || fail "stacks not started"
 stacks t2 false dev prod; want 2 "two stacks refresh"
 [ "$(activated dev) $(activated prod)" = "2 2" ] || fail "stacks not started after a refresh"

@@ -58,7 +58,7 @@ spec:
             failureThreshold: 4
           resources:
             requests: { cpu: 100m, memory: 1500Mi }
-            limits: { memory: 2560Mi }
+            limits: { memory: 3Gi }
           volumeMounts:
             - { name: data, mountPath: /data }
   volumeClaimTemplates:
