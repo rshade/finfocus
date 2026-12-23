@@ -141,6 +141,8 @@ the cost history, and Pulumi's provider plugins.
   queries can fail until the next one.
 - Each refresh starts from a clean checkout. Change the project's FinFocus
   settings in the repo, because edits made in the dashboard are replaced.
+- With `PULUMI_STATE_FILE`, only a commit or the daily refresh picks up a new
+  export. Replacing a mounted file doesn't trigger one.
 - `REPO_URL` must be readable without a prompt. The script doesn't set up Git
   credentials for private repositories.
 - Under Docker on WSL, set `TS_DEBUG_MTU=1200`, or HTTPS connections time out.
