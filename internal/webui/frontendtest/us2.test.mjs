@@ -234,6 +234,16 @@ test('the recommendation detail shows the server-built impact only when there is
  }
 });
 
+test('a commitment that outlasts support warns in its row and its detail',async()=>{
+ const t=await setup('recommendations');const page=recPage('sp');page.items[0].supportWarning='ends 2027-06-01';
+ page.items.push({id:'plain',resourceId:'plain',type:'Resize',description:'Smaller',status:'Active'});page.itemSavings.push('1.00 USD');
+ t.calls[0].resolve(page);await flush();
+ assert.equal(t.container.textContent.match(/Warning: ends 2027-06-01/g).length,1);
+ t.container.querySelector('.detail-button').dispatch('click');
+ t.calls.at(-1).resolve({item:{id:'sp',description:'Buy',supportWarning:'ends 2027-06-01'},actionDisplay:'Purchase',savingsDisplay:'$1.00 USD'});await flush();
+ assert.match(t.container.querySelector('dialog').textContent,/Warning: ends 2027-06-01/);t.mounted.unmount();
+});
+
 test('the action cell keeps the badge with its label and the resource shows the server-built name',async()=>{
  const t=await setup('recommendations');const page=recPage('urn:pulumi:dev::p::aws:ec2/instance:Instance::web');
  page.itemNames=['web'];page.itemActions=['Modify'];page.itemSpot=['SPOT · risk 0.12'];t.calls[0].resolve(page);await flush();

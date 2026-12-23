@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/rs/zerolog"
 	"github.com/rshade/ax-go/axtest"
@@ -17,6 +18,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 	plugintesting "github.com/rshade/finfocus-spec/sdk/go/testing"
@@ -47,6 +49,12 @@ func (p *supportPricer) GetProjectedCost(
 			Currency: "USD", MonthlyCost: 100,
 			SupportLifecycle: support.FromProto(&pbc.SupportLifecycle{
 				Product: "postgresql", Version: "12", CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE,
+				Phases: []*pbc.SupportPhaseWindow{
+					{
+						Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+						End:   timestamppb.New(time.Date(2025, 2, 28, 0, 0, 0, 0, time.UTC)),
+					},
+				},
 			}),
 		})
 	}
@@ -327,4 +335,116 @@ func TestWithScoringSupport_OneFailedResourceKeepsTheOthers(t *testing.T) {
 	assert.NotNil(t, scored[0].ResourceInfo.SupportLifecycle)
 	assert.Nil(t, scored[1].ResourceInfo)
 	assert.Contains(t, logged.String(), "support data may be incomplete")
+}
+
+func TestCommitmentSupportWarning_UsesPricedResources(t *testing.T) {
+	t.Parallel()
+
+	resources := []engine.ResourceDescriptor{{
+		ID: "urn:pulumi:dev::test::aws:rds/instance:Instance::db", Type: "aws:rds/instance:Instance", Provider: "aws",
+		Properties: map[string]any{"instanceClass": "db.t3.micro", "region": "us-east-1"},
+	}}
+	run := func(term, region string) (*supportPricer, engine.Recommendation) {
+		pricer := &supportPricer{}
+		result := &engine.RecommendationsResult{Recommendations: []engine.Recommendation{{
+			ID: "ri", ResourceID: "account:1", Type: "PURCHASE_COMMITMENT",
+			ResourceInfo: &engine.RecommendationResourceInfo{SKU: "db.t3", Region: region},
+			ActionDetail: &engine.RecommendationActionDetail{Commitment: &engine.CommitmentActionDetail{Term: term}},
+		}}}
+		eng := engine.New([]*pluginhost.Client{{Name: "pricer", API: pricer}}, nil)
+		warnAboutCommitmentSupport(t.Context(), eng, resources, resources, result)
+		return pricer, result.Recommendations[0]
+	}
+
+	pricer, rec := run("ONE_YEAR", "us-east-1")
+	assert.Equal(t, int32(1), pricer.calls.Load())
+	assert.Equal(t, "Commitment term (ONE_YEAR) extends past standard support end 2025-02-28 for 1 resource",
+		rec.SupportWarning)
+
+	pricer, rec = run("flexible", "us-east-1")
+	assert.Zero(t, pricer.calls.Load(), "a term that cannot be read prices nothing")
+	assert.Empty(t, rec.SupportWarning)
+
+	_, rec = run("ONE_YEAR", "eu-west-1")
+	assert.Empty(t, rec.SupportWarning, "a commitment in another region does not cover the resource")
+}
+
+// commitmentPricer recommends a commitment on a resource of the recorded stack.
+type commitmentPricer struct{ supportPricer }
+
+func (p *commitmentPricer) GetRecommendations(
+	context.Context, *proto.GetRecommendationsRequest, ...grpc.CallOption,
+) (*proto.GetRecommendationsResponse, error) {
+	return &proto.GetRecommendationsResponse{Recommendations: []*proto.Recommendation{{
+		ID: "ri", ResourceID: locateFixtureWebURN, ActionType: "RECOMMENDATION_ACTION_TYPE_PURCHASE_COMMITMENT",
+		ActionDetail: &proto.RecommendationActionDetail{
+			Commitment: &proto.CommitmentActionDetail{Term: "THREE_YEARS"},
+		},
+	}}}, nil
+}
+
+const wantCommitmentWarning = "Commitment term (THREE_YEARS) extends past standard support end 2025-02-28 for 1 resource"
+
+//nolint:paralleltest // Swaps the plugin opener and builds root commands, which set process-wide state.
+func TestCostRecommendations_WarnsAboutCommitmentSupport(t *testing.T) {
+	preview, _ := setupLocateProject(t)
+	openRecommendationPlugins = func(
+		context.Context, string, *auditContext,
+	) ([]*pluginhost.Client, func(), error) {
+		return []*pluginhost.Client{{Name: "fake", API: &commitmentPricer{}}}, func() {}, nil
+	}
+	for _, output := range []string{"json", "table"} {
+		result := axtest.Run(t.Context(), t, NewRootCmd("v1.2.3"), []string{
+			"cost", "recommendations", "--stack", "dev", "--pulumi-json", preview, "--output", output,
+		})
+		require.Zero(t, result.ExitCode, string(result.Stderr))
+		assert.Contains(t, string(result.Stdout), wantCommitmentWarning, output)
+	}
+}
+
+func TestWebRecommendations_WarnAboutCommitmentSupport(t *testing.T) {
+	t.Parallel()
+
+	const urn = "urn:pulumi:dev::test::aws:rds/instance:Instance::db"
+	data := newWebData(&cobra.Command{}, overviewParams{cfg: &config.Config{}},
+		engine.DateRange{}, newAuditContext(t.Context(), "test", nil))
+	publishWebTestState(t, data, []ingest.StackExportResource{
+		{URN: urn, Type: "aws:rds/instance:Instance", ID: "db-1", Custom: true},
+	})
+	data.eng = engine.New([]*pluginhost.Client{{Name: "pricer", API: &supportPricer{}}}, nil)
+	data.fetchRecommendations = func(
+		context.Context, *cobra.Command, *engine.Engine, []engine.ResourceDescriptor, bool,
+	) (*engine.RecommendationsResult, error) {
+		return &engine.RecommendationsResult{Recommendations: []engine.Recommendation{{
+			ID: "ri", ResourceID: urn, Type: "PURCHASE_COMMITMENT",
+			ActionDetail: &engine.RecommendationActionDetail{
+				Commitment: &engine.CommitmentActionDetail{Term: "THREE_YEARS"},
+			},
+		}}}, nil
+	}
+
+	shown, err := data.recommendations(t.Context(), false)
+	require.NoError(t, err)
+	require.Len(t, shown.Recommendations, 1)
+	assert.Equal(t, wantCommitmentWarning, shown.Recommendations[0].SupportWarning)
+}
+
+func TestCommitmentSupportWarning_PricingFailureOnlyLogs(t *testing.T) {
+	t.Parallel()
+
+	var logged bytes.Buffer
+	ctx, cancel := context.WithCancel(zerolog.New(&logged).WithContext(t.Context()))
+	cancel()
+	resources := []engine.ResourceDescriptor{{ID: "db", Type: "aws:rds/instance:Instance", Provider: "aws"}}
+	result := &engine.RecommendationsResult{Recommendations: []engine.Recommendation{{
+		ID: "ri", ResourceID: "db",
+		ActionDetail: &engine.RecommendationActionDetail{Commitment: &engine.CommitmentActionDetail{Term: "ONE_YEAR"}},
+	}}}
+
+	warnAboutCommitmentSupport(ctx,
+		engine.New([]*pluginhost.Client{{Name: "pricer", API: &supportPricer{}}}, nil), resources, resources, result)
+
+	assert.Contains(t, logged.String(), "commitments are not checked against it")
+	require.Len(t, result.Recommendations, 1)
+	assert.Empty(t, result.Recommendations[0].SupportWarning)
 }

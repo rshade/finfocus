@@ -4,13 +4,17 @@ import (
 	"context"
 
 	"github.com/rshade/finfocus/internal/logging"
+	"github.com/rshade/finfocus/internal/proto"
 	"github.com/rshade/finfocus/internal/support"
 )
 
 // ResourceSupport is the support data one priced stack resource carries.
 type ResourceSupport struct {
-	URN             string
-	CloudID         string
+	URN     string
+	CloudID string
+	SKU     string
+	// Region is empty when neither the resource nor its provider names one.
+	Region          string
 	Lifecycle       *support.Lifecycle
 	Vulnerabilities *support.VulnerabilitySummary
 }
@@ -52,8 +56,11 @@ func (e *Engine) ResourceSupport(
 		if !ok {
 			cost = &CostResult{}
 		}
+		props := ConvertToProto(resource.Properties)
+		sku, _ := proto.ResolveSKUAndRegion(ctx, resource.Provider, resource.Type, props)
 		out = append(out, ResourceSupport{
 			URN: resource.ID, CloudID: resourceCloudID(resource),
+			SKU: sku, Region: proto.DeclaredRegion(resource.Provider, props),
 			Lifecycle: cost.SupportLifecycle, Vulnerabilities: cost.Vulnerabilities,
 		})
 	}

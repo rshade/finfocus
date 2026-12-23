@@ -536,6 +536,7 @@ func (d *webData) recommendations(ctx context.Context, include bool) (*engine.Re
 		snapshot = nil
 	}
 	completeRecommendations(ctx, "web_recommendations", include, d.mergeDismissed, snapshot, result)
+	warnAboutCommitmentSupport(ctx, d.eng, inventory, resources, result)
 	return result, nil
 }
 

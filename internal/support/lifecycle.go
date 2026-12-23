@@ -96,6 +96,33 @@ func MergeProto(plugin *Lifecycle, source *pbc.SupportLifecycle) (*Lifecycle, bo
 // MarshalJSON uses timestamps and symbolic enum names from the wire contract.
 func (l *Lifecycle) MarshalJSON() ([]byte, error) { return protojson.Marshal(l.record) }
 
+// StandardSupportEnd returns the exclusive end timestamp of the latest
+// standard-support window in this lifecycle, if known. It returns false when
+// the lifecycle is nil, has no standard-support window, or has one that is
+// open-ended or whose end is unknown.
+func (l *Lifecycle) StandardSupportEnd() (time.Time, bool) {
+	if l == nil || l.record == nil {
+		return time.Time{}, false
+	}
+	windows := l.record.GetPhases()
+	var latest time.Time
+	found := false
+	for i, w := range windows {
+		if w.GetPhase() != pbc.SupportPhase_SUPPORT_PHASE_STANDARD {
+			continue
+		}
+		end, open, known := effectiveEnd(windows, i)
+		if open || !known {
+			return time.Time{}, false
+		}
+		if !found || end.After(latest) {
+			latest = end
+			found = true
+		}
+	}
+	return latest, found
+}
+
 // UnmarshalJSON reads a lifecycle from cached results.
 func (l *Lifecycle) UnmarshalJSON(data []byte) error {
 	var record pbc.SupportLifecycle
