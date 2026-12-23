@@ -108,8 +108,10 @@ start 600 STACK=dev,prod; want 1 "named stacks start"
 stacks t2 false dev other-org/prod; want 1 "a named stack that is gone keeps the old dashboard"
 kill $main; wait $main || true
 
-echo '{}' >$R/state.json; git -C $R add state.json; git -C $R commit -q -m state
+echo '{"deployment":{}}' >$R/state.json; git -C $R add state.json; git -C $R commit -q -m state
 start 600 PULUMI_STATE_FILE=state.json; want 1 "state file starts"
+echo '{"deployment":' >$R/state.json; git -C $R commit -q -a -m broken
+want 1 "a broken state file keeps the old dashboard"
 git -C $R rm -q state.json; git -C $R commit -q -m gone
 want 1 "a missing state file keeps the old dashboard"
 }

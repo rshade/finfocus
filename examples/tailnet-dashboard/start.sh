@@ -98,8 +98,9 @@ prepare() {
       log "not every stack in STACK exists: $next_stacks"
       return 1
     fi
-  elif ! (cd "$NEXT_SRC/$PROJECT_DIR" && [ -r "$PULUMI_STATE_FILE" ]); then
-    log "cannot read $PULUMI_STATE_FILE"
+  elif ! (cd "$NEXT_SRC/$PROJECT_DIR" && jq -e '.deployment | objects
+    | .resources | type == "array" or . == null' <"$PULUMI_STATE_FILE" >/dev/null 2>&1); then
+    log "not a readable Pulumi state export: $PULUMI_STATE_FILE"
     return 1
   fi
   # The commit just fetched, not the newest: a later one triggers a refresh.
