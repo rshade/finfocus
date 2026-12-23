@@ -481,10 +481,10 @@ URL and the proxy URL on stdout.
 
 ### Run it in a container
 
-The [tailnet dashboard example](https://github.com/rshade/finfocus/tree/main/examples/tailnet-dashboard)
-packages this setup for Docker and Kubernetes. One container joins the tailnet,
-checks out a Pulumi project, serves every stack as a Tailscale Service, and
-reloads the costs once a day and after each deployment.
+To run this setup on Docker or Kubernetes, start from the
+[example container](https://github.com/rshade/finfocus/tree/main/examples/tailnet-dashboard).
+It joins the tailnet and serves every stack in one Pulumi project as a Tailscale
+Service. Costs reload once a day and after each deployment.
 
 ## Stop the session
 
