@@ -59,7 +59,7 @@ jq = "1.8.2"
 
 # ---------------------------------------------------------------------- security
 
-"go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 
 # `make license-check` rejects any dependency whose license is not on the
 # allowlist, which keeps BSL code (Terraform 1.6+, Vault, Nomad) out.
