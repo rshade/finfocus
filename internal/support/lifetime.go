@@ -20,8 +20,8 @@ const MaxLifetimeHorizonMonths = 120
 
 // LifetimeCost holds the projected cost of a resource from a reference time
 // through its end of support or the requested horizon, whichever comes first.
-// EstimatedMonths and EstimatedCost are the months no support phase is known
-// for; they are not counted as standard or extended.
+// EstimatedMonths and EstimatedCost are the months whose support phase or price
+// is not known; they are not counted as standard or extended.
 type LifetimeCost struct {
 	StandardMonths  int        `json:"standardMonths"`
 	StandardCost    float64    `json:"standardCost"`
@@ -51,7 +51,8 @@ func ValidateLifetimeHorizon(months int) error {
 // monthlyCost, the price quoted for today, plus the difference between that
 // phase window's price and the current window's. So the first month is always
 // the quoted price, as in cost forecast. A price never goes below zero. A month
-// whose window has no price keeps the price of the month before.
+// in a later window whose price difference is not known keeps the price of the
+// month before and counts as estimated.
 func CalculateLifetimeCost(
 	monthlyCost float64,
 	lc *Lifecycle,
@@ -69,7 +70,8 @@ func CalculateLifetimeCost(
 
 	now = now.UTC()
 	result.EndDate = lc.endOfLifeDate()
-	today, price := lc.windowPrice(now), monthlyCost
+	today, todayDated := lc.containingWindow(now)
+	todayPrice, price := lc.windowPrice(now), monthlyCost
 	for month := range horizonMonths {
 		at := addMonthsClamped(now, month)
 		phase := lc.phaseOn(at)
@@ -77,8 +79,11 @@ func CalculateLifetimeCost(
 			result.EndDate != nil && !at.Before(*result.EndDate) {
 			break
 		}
-		if then := lc.windowPrice(at); then != nil && today != nil {
-			price = max(0, monthlyCost+*then-*today)
+		window, dated := lc.containingWindow(at)
+		if then := lc.windowPrice(at); then != nil && todayPrice != nil {
+			price = max(0, monthlyCost+*then-*todayPrice)
+		} else if window != today || dated != todayDated {
+			phase = pbc.SupportPhase_SUPPORT_PHASE_UNSPECIFIED
 		}
 		result.addMonths(phase, 1, price)
 	}
@@ -124,22 +129,28 @@ func (lc *LifetimeCost) Display(currency string) string {
 	return fmt.Sprintf("%s (%s)", amount, strings.Join(parts, " + "))
 }
 
-// phaseOn is the phase of the window containing at. When no window does, it is
-// the phase the plugin reports as current, unless a window of that phase has
-// already ended by then.
+// phaseOn is the phase of the window containing at. When no window does, the
+// phase the plugin reports as current holds only until the first dated window
+// starts. End of life has no later phase, so it always holds.
 func (l *Lifecycle) phaseOn(at time.Time) pbc.SupportPhase {
 	windows := l.record.GetPhases()
 	if i, ok := l.containingWindow(at); ok {
 		return windows[i].GetPhase()
 	}
 	current := l.record.GetCurrentPhase()
-	for i, w := range windows {
-		end, open, known := effectiveEnd(windows, i)
-		if w.GetPhase() == current && known && !open && !at.Before(end) {
+	if current == pbc.SupportPhase_SUPPORT_PHASE_END_OF_LIFE {
+		return current
+	}
+	phase := pbc.SupportPhase_SUPPORT_PHASE_UNSPECIFIED
+	for _, w := range windows {
+		switch {
+		case w.GetStart() != nil && at.Before(w.GetStart().AsTime()):
+			phase = current
+		case w.GetStart() != nil || w.GetEnd() != nil:
 			return pbc.SupportPhase_SUPPORT_PHASE_UNSPECIFIED
 		}
 	}
-	return current
+	return phase
 }
 
 // windowPrice is the monthly price of the window containing at, nil when there

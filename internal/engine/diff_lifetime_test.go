@@ -254,5 +254,5 @@ func TestOverviewLifetimeDisplay(t *testing.T) {
 	row.ProjectedCost.SupportLifecycle = support.FromProto(&pbc.SupportLifecycle{
 		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
 	})
-	assert.Equal(t, "3600.00 USD (36m ext) over 36 months", computeOverviewRowAt(row, time.Now()).LifetimeDisplay)
+	assert.Equal(t, "3600.00 USD (36m est) over 36 months", computeOverviewRowAt(row, time.Now()).LifetimeDisplay)
 }

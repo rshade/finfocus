@@ -118,7 +118,8 @@ horizon is 36 months and the maximum is 120. The table and JSON show the horizon
   from today.
 - A month costs today's projected price plus the difference between that phase's
   price and the current phase's price, both from the plugin's support calendar.
-  A month with no known price keeps the price of the month before.
+  When that difference isn't known, the month keeps the price of the month
+  before and is marked `est`.
 - A month after end of life doesn't add any cost.
 
 For a database priced at $100 a month with 12 months of standard support left,
@@ -131,9 +132,12 @@ Lifetime: 3000.00 (12m std + 12m ext)
 ```
 
 A resource with no support dates costs its monthly price times the horizon and
-is marked `est`. A resource with no price has no lifetime cost. The lifetime
-total covers the plan's resources. Unchanged stack resources show their own
-lifetime cost but, as in the plan total, are left out of the sum.
+is marked `est`, even when its plugin reports a current phase. The exception is
+a resource already past end of life, which costs nothing. A resource with no
+price has no lifetime cost.
+
+The lifetime total covers the plan's resources. Unchanged stack resources show
+their own lifetime cost but, as in the plan total, are left out of the sum.
 
 The dashboard's Overview shows the same figure over 36 months in the detail of
 each resource whose plugin reports a support phase or support dates.

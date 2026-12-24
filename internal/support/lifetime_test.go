@@ -206,20 +206,20 @@ func TestCalculateLifetimeCost(t *testing.T) {
 			},
 		},
 		{
-			name:        "a phase with no price keeps the quoted price",
+			name:        "a phase with no price keeps the quoted price as an estimate",
 			monthlyCost: 120,
 			lc:          missingPriceLC,
 			now:         base,
 			horizon:     36,
 			want: LifetimeCost{
-				StandardMonths: 12,
-				StandardCost:   1440,
-				ExtendedMonths: 12,
-				ExtendedCost:   1440, // 12*120
-				TotalCost:      2880,
-				HorizonMonths:  36,
-				UsedLifecycle:  true,
-				EndDate:        &extYear2,
+				StandardMonths:  12,
+				StandardCost:    1440,
+				EstimatedMonths: 12,
+				EstimatedCost:   1440, // 12*120
+				TotalCost:       2880,
+				HorizonMonths:   36,
+				UsedLifecycle:   true,
+				EndDate:         &extYear2,
 			},
 		},
 		{
@@ -259,8 +259,8 @@ func TestCalculateLifetimeCost(t *testing.T) {
 			now:     base,
 			horizon: 3,
 			want: LifetimeCost{
-				StandardMonths: 1, StandardCost: 100, ExtendedMonths: 2, ExtendedCost: 300, TotalCost: 400,
-				HorizonMonths: 3, UsedLifecycle: true,
+				StandardMonths: 1, StandardCost: 100, ExtendedMonths: 1, ExtendedCost: 150,
+				EstimatedMonths: 1, EstimatedCost: 150, TotalCost: 400, HorizonMonths: 3, UsedLifecycle: true,
 			},
 		},
 		{
@@ -300,13 +300,44 @@ func TestCalculateLifetimeCost(t *testing.T) {
 			want:        LifetimeCost{HorizonMonths: 36, UsedLifecycle: true},
 		},
 		{
-			name:        "current phase alone: extended",
+			name:        "current phase alone: extended is an estimate",
 			monthlyCost: 100,
 			lc:          currentOnly(pbc.SupportPhase_SUPPORT_PHASE_EXTENDED),
 			now:         base,
 			horizon:     36,
 			want: LifetimeCost{
-				ExtendedMonths: 36, ExtendedCost: 3600, TotalCost: 3600, HorizonMonths: 36, UsedLifecycle: true,
+				EstimatedMonths: 36, EstimatedCost: 3600, TotalCost: 3600, HorizonMonths: 36, UsedLifecycle: true,
+			},
+		},
+		{
+			name:        "months in one unpriced window keep the quoted price and its phase",
+			monthlyCost: 100,
+			lc: FromProto(&pbc.SupportLifecycle{Phases: []*pbc.SupportPhaseWindow{
+				{Phase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD, Start: timestamppb.New(base)},
+			}}),
+			now:     base,
+			horizon: 3,
+			want: LifetimeCost{
+				StandardMonths: 3, StandardCost: 300, TotalCost: 300, HorizonMonths: 3, UsedLifecycle: true,
+			},
+		},
+		{
+			name:        "the current phase holds until the first dated window and not after the last",
+			monthlyCost: 100,
+			lc: FromProto(&pbc.SupportLifecycle{
+				CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_STANDARD,
+				Phases: []*pbc.SupportPhaseWindow{
+					{
+						Phase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED, Start: timestamppb.New(base.AddDate(0, 2, 0)),
+						End: timestamppb.New(base.AddDate(0, 3, 0)), MonthlyCost: new(150.0),
+					},
+				},
+			}),
+			now:     base,
+			horizon: 5,
+			want: LifetimeCost{
+				StandardMonths: 2, StandardCost: 200, EstimatedMonths: 3, EstimatedCost: 300, TotalCost: 500,
+				HorizonMonths: 5, UsedLifecycle: true,
 			},
 		},
 		{

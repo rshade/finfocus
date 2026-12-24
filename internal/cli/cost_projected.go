@@ -391,10 +391,15 @@ func renderUnchangedProjected(
 	if err != nil {
 		return err
 	}
-	if params.lifetime && !isStructuredOutputFormat(params.output) {
-		cmd.Printf("Lifetime cost over %d months is zero.\n", params.horizon)
+	if !params.lifetime {
+		return nil
 	}
-	return nil
+	out := cmd.OutOrStdout()
+	if isStructuredOutputFormat(params.output) {
+		out = cmd.ErrOrStderr()
+	}
+	_, err = fmt.Fprintf(out, "Lifetime cost over %d months is zero.\n", params.horizon)
+	return err
 }
 
 // applyLifetime adds lifetime costs to diff when --lifetime asks for them.

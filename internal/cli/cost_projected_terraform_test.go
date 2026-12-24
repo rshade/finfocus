@@ -188,6 +188,16 @@ func TestCostProjectedTerraformPlanFile(t *testing.T) {
 		[]string{"cost", "projected", "--terraform-plan", plan, "--lifetime", "--horizon", "24", "--output", "table"})
 	assert.Equal(t, 0, lifetime.ExitCode)
 	assert.Contains(t, string(lifetime.Stdout), "Lifetime cost over 24 months is zero.")
+	for _, output := range []string{"json", "ndjson"} {
+		structured := axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
+			[]string{
+				"cost", "projected", "--terraform-plan", plan,
+				"--lifetime", "--horizon", "24", "--output", output,
+			})
+		assert.Equal(t, 0, structured.ExitCode, output)
+		assert.NotContains(t, string(structured.Stdout), "Lifetime cost over", output)
+		assert.Contains(t, string(structured.Stderr), "Lifetime cost over 24 months is zero.", output)
+	}
 	invalid := axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
 		[]string{"cost", "projected", "--terraform-plan", plan, "--lifetime", "--horizon", "121"})
 	assert.Equal(t, 2, invalid.ExitCode)
