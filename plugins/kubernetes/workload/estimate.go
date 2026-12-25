@@ -159,10 +159,10 @@ type podCount struct {
 
 // Estimate prices a declared workload as pods × per-pod hourly request cost ×
 // hours, with rates and hints from cfg. It declines, in order: a resource from
-// another provider; a kubernetes type it does not price; no attributes; a
-// Pulumi unknown count or quantity; an invalid count or quantity; no requests
-// declared; a missing rate; a missing hint for the kind; then every invalid
-// rate or hint the kind uses, in one reason.
+// another provider; a kubernetes type it does not price; no attributes; the
+// Terraform block layout; a Pulumi unknown count or quantity; an invalid count
+// or quantity; no requests declared; a missing rate; a missing hint for the
+// kind; then every invalid rate or hint the kind uses, in one reason.
 func Estimate(desc *pbc.ResourceDescriptor, cfg Config) Result {
 	if desc.GetProvider() != provider {
 		return declined(ReasonWrongProvider)
@@ -174,6 +174,10 @@ func Estimate(desc *pbc.ResourceDescriptor, cfg Config) Result {
 	attrs := desc.GetAttributes()
 	if attrs == nil {
 		return declined("core sent no inputs for this workload; upgrade finfocus to price it")
+	}
+
+	if isTerraformLayout(attrs) {
+		return declined(ReasonTerraformLayout)
 	}
 
 	count, countErr := readPodCount(attrs, k, cfg)
@@ -199,6 +203,19 @@ func Estimate(desc *pbc.ResourceDescriptor, cfg Config) Result {
 		Hours:     hours,
 		Note:      pricedNote(k, count, requests, cfg, podHourly, hours),
 	}
+}
+
+// ReasonTerraformLayout declines a workload read from Terraform state or a
+// Terraform plan.
+const ReasonTerraformLayout = "the kubernetes plugin does not read Terraform's nested block layout yet; " +
+	"it prices workloads from Pulumi programs, including Pulumi HCL"
+
+// isTerraformLayout reports whether spec is a list. Terraform stores each
+// nested block as a list, while a Pulumi program always records spec as an
+// object, so reading on would report requests that are present as missing.
+func isTerraformLayout(attrs *structpb.Struct) bool {
+	_, isList := attrs.GetFields()["spec"].GetKind().(*structpb.Value_ListValue)
+	return isList
 }
 
 func declined(reason string) Result {

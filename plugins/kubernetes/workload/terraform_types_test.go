@@ -4,6 +4,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 )
 
 func TestTerraformTypes_CoverEveryPricedKind(t *testing.T) {
@@ -48,4 +52,26 @@ func TestEstimate_ReplicasAsString(t *testing.T) {
 			assert.Contains(t, got.Reason, "is not a whole number of pods")
 		})
 	}
+}
+
+func TestEstimate_DeclinesTerraformBlockLayout(t *testing.T) {
+	t.Parallel()
+
+	attrs, err := structpb.NewStruct(map[string]any{"spec": []any{map[string]any{
+		"replicas": "2",
+		"template": []any{map[string]any{"spec": []any{map[string]any{
+			"container": []any{map[string]any{"resources": []any{map[string]any{
+				"requests": map[string]any{"cpu": "250m", "memory": "256Mi"},
+			}}}},
+		}}}},
+	}}})
+	require.NoError(t, err)
+
+	for _, entry := range kindTable() {
+		got := Estimate(&pbc.ResourceDescriptor{
+			Provider: provider, ResourceType: entry.resourceType, Attributes: attrs,
+		}, standard())
+		assert.Equal(t, ReasonTerraformLayout, got.Reason, entry.resourceType)
+	}
+	assert.LessOrEqual(t, len(ReasonTerraformLayout), MaxReasonLength)
 }

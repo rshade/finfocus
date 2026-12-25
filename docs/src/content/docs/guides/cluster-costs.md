@@ -267,7 +267,8 @@ A Deployment with `replicas: 3` and one container requesting `cpu: 500m` and
 The note on each result names the method and the pod count source.
 
 Workloads from a Pulumi HCL program get the same prices, including those that
-use the Terraform names, such as `kubernetes_deployment_v1`.
+use the Terraform names, such as `kubernetes_deployment_v1`. Workloads read from
+Terraform state or a Terraform plan aren't priced yet.
 
 Without the rates, each workload shows `NO_COST_DATA` with a note naming the
 missing variable, never a `$0` price. A DaemonSet without a node count, or a

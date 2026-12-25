@@ -194,8 +194,8 @@ func (p *Plugin) Allocate(_ context.Context, req *pbc.AllocateRequest) (*pbc.All
 }
 
 // ResolveResourceTypes names the Pulumi type behind a Terraform workload type,
-// so a Pulumi HCL or Terraform workload is priced like a native one. A type this
-// plugin does not price is left out of the response.
+// so a Pulumi HCL workload is priced like a native one. A type this plugin does
+// not price is left out of the response.
 func (p *Plugin) ResolveResourceTypes(
 	_ context.Context, req *pbc.ResolveResourceTypesRequest,
 ) (*pbc.ResolveResourceTypesResponse, error) {

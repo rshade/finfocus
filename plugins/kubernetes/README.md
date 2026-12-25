@@ -122,6 +122,10 @@ resolves the Terraform names of these five kinds, with and without the version
 suffix, so they get the same price. It also reads a `replicas` value written as
 a string, which is how the Terraform provider declares it.
 
+Workloads read with `--terraform-state` or from a Terraform plan aren't priced
+yet: Terraform stores each nested block as a list, and the plugin declines that
+layout by name.
+
 A resource from another provider is declined with `kubernetes plugin prices
 only kubernetes:* resources`; any other `kubernetes:*` type, such as
 `ConfigMap`, is declined with
