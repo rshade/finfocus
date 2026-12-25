@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,9 @@ const (
 	compareMinThreshold  = 0
 	compareMinTop        = 0
 	compareSummaryKind   = "summary"
+
+	// compareStackTimeout ends a comparison whose plugin never answers.
+	compareStackTimeout = 5 * time.Minute
 )
 
 type costCompareParams struct {
@@ -285,12 +289,15 @@ func loadStackCompareRows(
 		loader:    plainOverviewLoader,
 		stores:    stores,
 	})
+	ctx, cancel := context.WithTimeout(ctx, compareStackTimeout)
+	defer cancel()
 	runErr := pipe.Run(ctx)
 	// A run that fails after plugins opened still has a cleanup to call.
 	if cleanup := pipe.Cleanup(); cleanup != nil {
 		defer cleanup()
 	}
-	if runErr != nil {
+	// Pricing stops at the deadline and leaves its remaining rows without a cost.
+	if runErr = cmp.Or(runErr, ctx.Err()); runErr != nil {
 		return nil, runErr
 	}
 	return pipe.Result().Rows, nil
