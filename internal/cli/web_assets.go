@@ -15,53 +15,59 @@ import (
 // deployed resources, through the pricing and history steps the command uses.
 // A cost or history that cannot be read leaves its cells empty, as there.
 func (d *webData) assetRegister(ctx context.Context, includeRetired bool) (engine.AssetRegister, error) {
-	if includeRetired && !d.terraformSource && (d.snapshot == nil || !d.snapshot.StateStatus.Loaded) {
-		return engine.AssetRegister{}, engine.ErrRetiredNeedsState
-	}
-	stack, err := d.historyStack(ctx)
-	if err != nil {
-		return engine.AssetRegister{}, err
-	}
 	now := time.Now().UTC()
-	resources, costs, err := d.pricedAssets(ctx, now)
+	inventory, costs, err := d.pricedAssets(ctx, includeRetired, now)
 	if err != nil {
 		return engine.AssetRegister{}, err
 	}
 	var retired []engine.RetiredAsset
 	if includeRetired {
-		if retired, err = d.retiredAssets(ctx, resources); err != nil {
+		if retired, err = d.retiredAssets(ctx, inventory); err != nil {
 			logging.FromContext(ctx).Warn().Ctx(ctx).Str("component", "webui").Err(err).
 				Msg("retired resources are not included in the asset register")
 		}
 	}
-	return newAssetRegister(stack, resources, costs, retired, now), nil
+	return newAssetRegister(inventory.stack, inventory.resources, costs, retired, now), nil
 }
 
+// pricedAssets reads the session's source and prices it under one hold of the
+// gate, because a preview can replace the source between two holds.
 func (d *webData) pricedAssets(
 	ctx context.Context,
+	includeRetired bool,
 	now time.Time,
-) ([]engine.ResourceDescriptor, assetCosts, error) {
+) (assetInventory, assetCosts, error) {
 	unlock, err := d.lock(ctx)
 	if err != nil {
-		return nil, assetCosts{}, err
+		return assetInventory{}, assetCosts{}, err
 	}
 	defer unlock()
+	if includeRetired && !d.terraformSource && (d.snapshot == nil || !d.snapshot.StateStatus.Loaded) {
+		return assetInventory{}, assetCosts{}, engine.ErrRetiredNeedsState
+	}
 	resources, err := d.deployedResources()
 	if err != nil {
-		return nil, assetCosts{}, err
+		return assetInventory{}, assetCosts{}, err
 	}
 	if d.eng == nil {
-		return nil, assetCosts{}, errors.New("overview data unavailable")
+		return assetInventory{}, assetCosts{}, errors.New("overview data unavailable")
+	}
+	inventory := assetInventory{
+		resources: resources, stack: d.forecastStack(), terraform: d.terraformSource,
+		terraformState: d.params.terraformState,
+	}
+	if !d.terraformSource {
+		inventory.project = cmp.Or(d.snapshotProject(), currentProjectName())
 	}
 	costs, err := priceAssets(ctx, d.eng, d.clients, d.cache, d.params.adapter, resources, now)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, assetCosts{}, fmt.Errorf("pricing assets: %w", ctx.Err())
+			return assetInventory{}, assetCosts{}, fmt.Errorf("pricing assets: %w", ctx.Err())
 		}
 		logging.FromContext(ctx).Warn().Ctx(ctx).Str("component", "webui").Err(err).
 			Msg("some asset costs could not be read")
 	}
-	return resources, costs, nil
+	return inventory, costs, nil
 }
 
 // deployedResources is the state inventory. A session given only a preview has
@@ -76,23 +82,8 @@ func (d *webData) deployedResources() ([]engine.ResourceDescriptor, error) {
 	return d.liveResources()
 }
 
-func (d *webData) retiredAssets(
-	ctx context.Context,
-	resources []engine.ResourceDescriptor,
-) ([]engine.RetiredAsset, error) {
-	if state := d.params.terraformState; state != "" && !stateInTerraformDir(state) {
-		return nil, errStateElsewhere
-	}
-	unlock, err := d.lock(ctx)
-	if err != nil {
-		return nil, err
-	}
-	project := cmp.Or(d.snapshotProject(), currentProjectName())
-	unlock()
-	db, _, err := d.openProjectHistory(ctx, project)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = db.Close() }()
-	return readRetiredAssets(db, resources)
+func (d *webData) retiredAssets(ctx context.Context, inventory assetInventory) ([]engine.RetiredAsset, error) {
+	cfg := d.historyConfig()
+	includeWorkspace := cfg != nil && cfg.Cost.Terraform.IncludeWorkspace
+	return loadRetiredAssets(ctx, d.historyDirOverride, includeWorkspace, inventory)
 }

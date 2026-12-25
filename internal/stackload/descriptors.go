@@ -53,16 +53,23 @@ func (s *Snapshot) DeployedDescriptors() []engine.ResourceDescriptor {
 	return s.deployedDescriptors(s.RawState)
 }
 
-// UniqueDeployedDescriptors is DeployedDescriptors with one entry per URN: the
-// old copy of a replaced resource that still waits for deletion is left out.
+// UniqueDeployedDescriptors is DeployedDescriptors with one entry per URN. The
+// old copy of a replaced resource that still waits for deletion is left out,
+// unless its replacement is gone and it is the only copy.
 func (s *Snapshot) UniqueDeployedDescriptors() []engine.ResourceDescriptor {
-	current := make([]ingest.StackExportResource, 0, len(s.RawState))
+	unique := make([]ingest.StackExportResource, 0, len(s.RawState))
+	index := make(map[string]int, len(s.RawState))
 	for _, resource := range s.RawState {
-		if !resource.Delete {
-			current = append(current, resource)
+		at, seen := index[resource.URN]
+		switch {
+		case !seen:
+			index[resource.URN] = len(unique)
+			unique = append(unique, resource)
+		case unique[at].Delete && !resource.Delete:
+			unique[at] = resource
 		}
 	}
-	return s.deployedDescriptors(current)
+	return s.deployedDescriptors(unique)
 }
 
 func (s *Snapshot) deployedDescriptors(resources []ingest.StackExportResource) []engine.ResourceDescriptor {

@@ -225,16 +225,31 @@ func TestAssetExportRetiredFromEmptiedStack(t *testing.T) {
 	session := newWebData(&cobra.Command{}, overviewParams{stack: "dev"}, engine.DateRange{},
 		newAuditContext(t.Context(), "test", nil))
 	session.historyDirOverride = dir
-	session.snapshot = &stackload.Snapshot{StackName: "dev", ComponentURNs: []string{stackURN}}
-	retired, err := session.retiredAssets(t.Context(), nil)
+	session.eng = engine.New(nil, nil)
+	require.NoError(t, session.setPipelineSource(t.Context(), OverviewPipelineResult{Snapshot: &stackload.Snapshot{
+		StackName: "dev", ComponentURNs: []string{stackURN}, StateStatus: stackload.Status{Loaded: true},
+	}}))
+	reg, err = session.assetRegister(t.Context(), true)
 	require.NoError(t, err)
-	assert.Len(t, retired, 1, "the dashboard reads the loaded stack's project, not the directory's")
+	assert.Equal(t, 1, reg.Totals.RetiredCount, "the dashboard reads the loaded stack's project")
+
+	require.NoError(t, os.Remove("Pulumi.yaml"))
+	require.NoError(t, os.WriteFile("main.tf", []byte("terraform {}\n"), 0o600))
+	reg, err = session.assetRegister(t.Context(), true)
+	require.NoError(t, err)
+	assert.Equal(t, 1, reg.Totals.RetiredCount, "a Terraform directory does not replace the loaded stack")
 }
 
 func TestWebAssetRegisterRetiredNeedsState(t *testing.T) {
 	t.Parallel()
 
-	preview := &webData{snapshot: &stackload.Snapshot{}}
+	preview := newWebData(
+		&cobra.Command{},
+		overviewParams{},
+		engine.DateRange{},
+		newAuditContext(t.Context(), "test", nil),
+	)
+	preview.snapshot = &stackload.Snapshot{}
 	_, err := preview.assetRegister(t.Context(), true)
 	require.ErrorIs(t, err, engine.ErrRetiredNeedsState)
 }
@@ -292,21 +307,47 @@ func TestPriceAssets(t *testing.T) {
 }
 
 //nolint:paralleltest // runAsset sets the environment and builds a root command
-func TestAssetExportLeavesOutPendingDelete(t *testing.T) {
+func TestAssetExportListsEachURNOnce(t *testing.T) {
 	entry := func(size, extra string) string {
 		return `{"urn":"` + assetAPIURN + `","type":"aws:ec2/instance:Instance","custom":true,"id":"i-` + size +
 			`","inputs":{"instanceType":"` + size + `"}` + extra + `}`
 	}
-	state := filepath.Join(t.TempDir(), "state.json")
-	require.NoError(t, os.WriteFile(state, []byte(`{"version":3,"deployment":{"resources":[`+
-		entry("t3.micro", "")+","+entry("t3.large", `,"delete":true`)+`]}}`), 0o600))
+	current, old := entry("t3.micro", ""), entry("t3.large", `,"delete":true`)
+	for _, tc := range []struct{ resources, want string }{
+		{current + "," + old, "t3.micro"},
+		{old + "," + current, "t3.micro"},
+		{old, "t3.large"},
+	} {
+		state := filepath.Join(t.TempDir(), "state.json")
+		require.NoError(t, os.WriteFile(state,
+			[]byte(`{"version":3,"deployment":{"resources":[`+tc.resources+`]}}`), 0o600))
+		result, _ := runAsset(t, "--pulumi-state", state, "--format", "json")
+		require.Equal(t, ax.ExitSuccess, result.ExitCode, "%s", result.Stderr)
+		var reg engine.AssetRegister
+		require.NoError(t, json.Unmarshal(result.Stdout, &reg))
+		require.Len(t, reg.Assets, 1)
+		assert.Equal(t, tc.want, reg.Assets[0].SKU)
+	}
+}
 
-	result, _ := runAsset(t, "--pulumi-state", state, "--format", "json")
+//nolint:paralleltest // runAsset sets the environment and builds a root command
+func TestAssetExportTerraformState(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state.json")
+	require.NoError(t, os.WriteFile(state, []byte(`{"version":4,"terraform_version":"1.9.0","resources":[{`+
+		`"mode":"managed","type":"aws_instance","name":"web",`+
+		`"provider":"provider[\"registry.terraform.io/hashicorp/aws\"]","instances":[{"attributes":{`+
+		`"id":"i-1","instance_type":"t3.micro","arn":"arn:aws:ec2:us-east-1:123456789012:instance/i-1",`+
+		`"tags":{"env":"dev"}}}]}]}`), 0o600))
+	result, _ := runAsset(t, "--terraform-state", state, "--format", "json")
 	require.Equal(t, ax.ExitSuccess, result.ExitCode, "%s", result.Stderr)
 	var reg engine.AssetRegister
 	require.NoError(t, json.Unmarshal(result.Stdout, &reg))
 	require.Len(t, reg.Assets, 1)
-	assert.Equal(t, "t3.micro", reg.Assets[0].SKU)
+	asset := reg.Assets[0]
+	assert.Equal(t, "aws_instance.web", asset.URN)
+	assert.Equal(t, "arn:aws:ec2:us-east-1:123456789012:instance/i-1", asset.CloudID)
+	assert.Equal(t, "t3.micro", asset.SKU)
+	assert.Equal(t, map[string]string{"env": "dev"}, asset.Tags)
 }
 
 func TestTerraformAssetHistoryNeedsTheStatesOwnDirectory(t *testing.T) {
@@ -319,13 +360,12 @@ func TestTerraformAssetHistoryNeedsTheStatesOwnDirectory(t *testing.T) {
 	}
 	t.Chdir(project)
 
-	target, err := assetHistoryTarget(t.Context(), assetInventory{terraformState: "state.json"})
+	history := func(statePath string) (historyTarget, error) {
+		return assetHistoryTarget(t.Context(), "", false, assetInventory{terraform: true, terraformState: statePath})
+	}
+	target, err := history("state.json")
 	require.NoError(t, err)
 	assert.NotEmpty(t, target.Path)
-	_, err = assetHistoryTarget(t.Context(), assetInventory{terraformState: filepath.Join(other, "state.json")})
-	require.ErrorIs(t, err, errStateElsewhere)
-	session := &webData{}
-	session.params.terraformState = filepath.Join(other, "state.json")
-	_, err = session.retiredAssets(t.Context(), nil)
+	_, err = history(filepath.Join(other, "state.json"))
 	require.ErrorIs(t, err, errStateElsewhere)
 }

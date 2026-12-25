@@ -164,11 +164,6 @@ func (d *webData) historyStack(ctx context.Context) (string, error) {
 // resolveHistoryCommandTarget does, with the merged config's workspace
 // setting in place of the flag, and opens it read-only.
 func (d *webData) openSessionHistory(ctx context.Context) (*history.CostDB, string, error) {
-	return d.openProjectHistory(ctx, currentProjectName())
-}
-
-// openProjectHistory is openSessionHistory for a Pulumi stack of project.
-func (d *webData) openProjectHistory(ctx context.Context, project string) (*history.CostDB, string, error) {
 	stack, err := d.historyStack(ctx)
 	if err != nil {
 		return nil, "", err
@@ -183,7 +178,7 @@ func (d *webData) openProjectHistory(ctx context.Context, project string) (*hist
 		if strings.TrimSpace(stack) == "" {
 			return nil, "", fmt.Errorf("%w: the session has no stack", history.ErrNoCostHistory)
 		}
-		if target, err = resolveHistoryTargetFor(d.historyDirOverride, stack, project); err != nil {
+		if target, err = resolveHistoryTargetFor(d.historyDirOverride, stack, currentProjectName()); err != nil {
 			return nil, "", err
 		}
 	}

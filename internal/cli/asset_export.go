@@ -38,7 +38,9 @@ type assetInventory struct {
 	resources []engine.ResourceDescriptor
 	stack     string
 	project   string
-	// terraformState is the state file, set only for Terraform input.
+	terraform bool
+	// terraformState is the state file of Terraform input. It is empty when the
+	// dashboard loaded the current directory's own plan.
 	terraformState string
 	// omitted counts the unchanged resources a preview file leaves out.
 	omitted int
@@ -131,7 +133,7 @@ func runAssetExport(cmd *cobra.Command, params assetExportParams) error {
 	}
 	var retired []engine.RetiredAsset
 	if params.includeRetired {
-		if retired, err = loadRetiredAssets(ctx, inventory); err != nil {
+		if retired, err = loadRetiredAssets(ctx, "", terraformWorkspaceFromConfig(), inventory); err != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: retired resources are not included: %v\n", err)
 		}
 	}
@@ -169,7 +171,7 @@ func loadAssetInventory(ctx context.Context, params assetExportParams) (assetInv
 		if err != nil {
 			return assetInventory{}, toValidationError(ctx, err)
 		}
-		return assetInventory{resources: resources, terraformState: params.terraformState}, nil
+		return assetInventory{resources: resources, terraform: true, terraformState: params.terraformState}, nil
 	case params.pulumiState != "":
 		snapshot, err := stackload.LoadState(ctx, stackload.Source{StatePath: params.pulumiState})
 		if err != nil {
@@ -309,9 +311,15 @@ func logAssetErrors(ctx context.Context, basis string, details []engine.ErrorDet
 	}
 }
 
-// loadRetiredAssets reads the exported stack's own cost history.
-func loadRetiredAssets(ctx context.Context, inventory assetInventory) ([]engine.RetiredAsset, error) {
-	target, err := assetHistoryTarget(ctx, inventory)
+// loadRetiredAssets reads the exported stack's own cost history. An empty dir
+// is the configured history directory.
+func loadRetiredAssets(
+	ctx context.Context,
+	dir string,
+	includeWorkspace bool,
+	inventory assetInventory,
+) ([]engine.RetiredAsset, error) {
+	target, err := assetHistoryTarget(ctx, dir, includeWorkspace, inventory)
 	if err != nil {
 		return nil, err
 	}
@@ -323,14 +331,26 @@ func loadRetiredAssets(ctx context.Context, inventory assetInventory) ([]engine.
 	return readRetiredAssets(db, inventory.resources)
 }
 
-func assetHistoryTarget(ctx context.Context, inventory assetInventory) (historyTarget, error) {
-	if inventory.terraformState != "" {
-		return terraformAssetHistory(ctx, inventory.terraformState)
+func assetHistoryTarget(
+	ctx context.Context,
+	dir string,
+	includeWorkspace bool,
+	inventory assetInventory,
+) (historyTarget, error) {
+	if inventory.terraform {
+		if inventory.terraformState != "" && !stateInTerraformDir(inventory.terraformState) {
+			return historyTarget{}, errStateElsewhere
+		}
+		target, ok, err := terraformHistoryTargetContext(ctx, dir, includeWorkspace)
+		if err == nil && !ok {
+			err = errStateElsewhere
+		}
+		return target, err
 	}
 	if strings.TrimSpace(inventory.stack) == "" {
 		return historyTarget{}, errors.New("the input names no stack")
 	}
-	return resolveHistoryTargetFor("", inventory.stack, inventory.project)
+	return resolveHistoryTargetFor(dir, inventory.stack, inventory.project)
 }
 
 // errStateElsewhere is a Terraform state file outside the current project. The
@@ -338,17 +358,6 @@ func assetHistoryTarget(ctx context.Context, inventory assetInventory) (historyT
 // project's resources as destroyed.
 var errStateElsewhere = errors.New(
 	"run the command from the Terraform directory the state belongs to, with the state file in it")
-
-func terraformAssetHistory(ctx context.Context, statePath string) (historyTarget, error) {
-	if !stateInTerraformDir(statePath) {
-		return historyTarget{}, errStateElsewhere
-	}
-	target, ok, err := terraformHistoryTargetContext(ctx, "", terraformWorkspaceFromConfig())
-	if err == nil && !ok {
-		err = errStateElsewhere
-	}
-	return target, err
-}
 
 func stateInTerraformDir(statePath string) bool {
 	source, err := DetectProjectSource(".")
