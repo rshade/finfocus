@@ -151,6 +151,19 @@ finfocus --web --adapter aws-public
 finfocus --web --filter provider=aws
 ```
 
+Outside a Pulumi or Terraform project, the dashboard opens a CloudFormation,
+Bicep, Helm, or Kustomize project when an installed plugin can read its format.
+Some templates need a value that the files don't hold. Pass it with
+`--parse-option key=value`, as on `finfocus cost projected`:
+
+```bash
+# A CloudFormation template whose resources need a region
+finfocus --web --parse-option parameters.AWS::Region=us-east-1
+```
+
+If the project can't be read, the page says so and the terminal shows the
+reason.
+
 These flags are valid only together with `--web`, and only on the root
 `finfocus` command. Sources and dates are fixed for the session and can't be
 changed from the page. Restart the session to change them. The only file the

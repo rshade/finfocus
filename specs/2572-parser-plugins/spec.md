@@ -29,6 +29,10 @@ aggregate totals. Native plan behavior stays unchanged.
 ## Web UI Fit
 
 The dashboard loads detected projects through the same parser as the CLI
-and publishes the resulting rows via the existing overview API. Explicit
-file selection and parser options are CLI controls. See
+and publishes the resulting rows via the existing overview API. `--web`
+accepts the same `--parse-option key=value` entries, because some templates
+cannot be read without one (a regional CloudFormation template needs its
+region). They are fixed at launch, and no route accepts them. Explicit file
+selection is a CLI control. A parse failure shows a safe message on the page
+and the parser's own message in the terminal. See
 [the HTTP contract](contracts/http-api.md).

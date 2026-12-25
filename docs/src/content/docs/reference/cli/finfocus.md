@@ -88,6 +88,7 @@ finfocus [flags]
       --import-cloud-history[=true|false]   import Pulumi Cloud historical resource identities without calculating costs
       --mcp[=true|false]                    serve finfocus as a Model Context Protocol server over stdio (alias for mcp-server)
       --no-browser[=true|false]             do not open a browser; print the web UI URL only (only valid with --web)
+      --parse-option stringArray            parser option as key=value for a project a parser plugin reads, such as CloudFormation; repeatable (only valid with --web)
       --port int                            pin the web UI port (0 = kernel-assigned; only valid with --web)
       --project-dir string                  explicit Pulumi project directory for config resolution
       --pulumi-json string                  path to Pulumi preview JSON; state is still read from the detected project, if available, unless --pulumi-state is set (only valid with --web)

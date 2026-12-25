@@ -55,6 +55,7 @@ type overviewParams struct {
 	adapter         string
 	output          string
 	filter          []string
+	parseOptions    []string
 	plain           bool
 	showUnpriced    bool
 	forceColor      bool
