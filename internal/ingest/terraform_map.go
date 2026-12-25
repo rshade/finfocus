@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/rshade/finfocus/internal/engine"
@@ -56,15 +57,16 @@ func MapTerraformResource(
 		return engine.ResourceDescriptor{}, fmt.Errorf("cannot derive provider from terraform type %q", resource.Type)
 	}
 
-	props := convertKeysRecursive(instance.Attributes)
+	attributes := visibleStateAttributes(instance)
+	props := convertKeysRecursive(attributes)
 	address := terraformAddress(resource, instance)
 	props[PropertyTerraformID] = address
 	props[PropertyTerraformModule] = resource.Module
 	props[PropertyTerraformProvider] = resource.Provider
-	if arn, ok := instance.Attributes["arn"].(string); ok && arn != "" {
+	if arn, ok := attributes["arn"].(string); ok && arn != "" {
 		props[PropertyTerraformARN] = arn
 	}
-	if id, ok := instance.Attributes["id"].(string); ok && id != "" {
+	if id, ok := attributes["id"].(string); ok && id != "" {
 		props[PropertyTerraformCloudID] = id
 	}
 
@@ -124,13 +126,29 @@ func SnakeToCamel(s string) string {
 }
 
 // convertKeysRecursive converts all map keys in a property tree to camelCase,
-// preserving nested structure (objects and arrays of objects).
+// preserving nested structure (objects and arrays of objects). The keys of a
+// tag map are the user's own names, so they stay as written.
 func convertKeysRecursive(m map[string]any) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, v := range m {
+		if named, ok := v.(map[string]any); ok && holdsUserKeys(k) {
+			out[SnakeToCamel(k)] = maps.Clone(named)
+			continue
+		}
 		out[SnakeToCamel(k)] = convertValueRecursive(v)
 	}
 	return out
+}
+
+// holdsUserKeys reports whether a Terraform attribute is a map whose keys the
+// user chose instead of the provider's schema.
+func holdsUserKeys(attribute string) bool {
+	switch attribute {
+	case "tags", "tags_all", "labels", "annotations":
+		return true
+	default:
+		return false
+	}
 }
 
 func convertValueRecursive(v any) any {

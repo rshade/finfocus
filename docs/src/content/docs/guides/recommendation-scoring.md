@@ -192,8 +192,8 @@ Scoring is the one place where core sends recommendation content to a plugin tha
 example to a hosted model. Treat the scorer as you would any service that receives your infrastructure metadata.
 
 **What's sent.** A `ScoreRecommendations` request contains the recommendations as plugins returned them. When a plugin
-didn't send support or vulnerability data, FinFocus adds what it finds on the priced resource. `field_allowlist` limits the
-fields: category, action type, impact and cost detail, resource information (provider, type, region, SKU, tags, usage,
+didn't send support or vulnerability data, FinFocus adds what it finds on the priced resource. `field_allowlist` limits
+the fields: category, action type, impact and cost detail, resource information (provider, type, region, SKU, tags, usage,
 product and version, support phases with their dates and prices, vulnerability counts, and when that data was checked),
 description, reasoning, source, metadata, priority, confidence, creation time, the provider-specific `action_detail`,
 the `primary_reason` and `secondary_reasons` codes, and, for a move to spot, the target `pricing_category` and

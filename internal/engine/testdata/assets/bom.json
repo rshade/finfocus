@@ -1,0 +1,127 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2025-02-01T00:00:00Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "finfocus",
+          "version": "1.2.3"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "prod"
+    }
+  },
+  "components": [
+    {
+      "type": "platform",
+      "bom-ref": "urn:pulumi:prod::app::aws:ec2/instance:Instance::web",
+      "name": "web",
+      "group": "aws",
+      "properties": [
+        {
+          "name": "finfocus:type",
+          "value": "aws:ec2/instance:Instance"
+        },
+        {
+          "name": "finfocus:provider",
+          "value": "aws"
+        },
+        {
+          "name": "finfocus:region",
+          "value": "us-west-2"
+        },
+        {
+          "name": "finfocus:sku",
+          "value": "t3.medium"
+        },
+        {
+          "name": "finfocus:cloudId",
+          "value": "arn:aws:ec2:us-west-2:123456789012:instance/i-012345"
+        },
+        {
+          "name": "finfocus:created",
+          "value": "2025-01-01T00:00:00Z"
+        },
+        {
+          "name": "finfocus:lastChanged",
+          "value": "2025-01-15T00:00:00Z"
+        },
+        {
+          "name": "finfocus:retired",
+          "value": "false"
+        },
+        {
+          "name": "finfocus:projectedMonthlyCost",
+          "value": "30.37"
+        },
+        {
+          "name": "finfocus:actualMtdCost",
+          "value": "12.10"
+        },
+        {
+          "name": "finfocus:currency",
+          "value": "USD"
+        },
+        {
+          "name": "finfocus:pluginSource",
+          "value": "aws-public"
+        },
+        {
+          "name": "finfocus:tag:env",
+          "value": "prod"
+        },
+        {
+          "name": "finfocus:tag:team",
+          "value": "platform"
+        }
+      ]
+    },
+    {
+      "type": "platform",
+      "bom-ref": "urn:pulumi:prod::app::aws:ec2/instance:Instance::old-worker",
+      "name": "old-worker",
+      "group": "aws",
+      "properties": [
+        {
+          "name": "finfocus:type",
+          "value": "aws:ec2/instance:Instance"
+        },
+        {
+          "name": "finfocus:provider",
+          "value": "aws"
+        },
+        {
+          "name": "finfocus:region",
+          "value": "us-west-2"
+        },
+        {
+          "name": "finfocus:sku",
+          "value": "t3.large"
+        },
+        {
+          "name": "finfocus:destroyed",
+          "value": "2025-01-20T00:00:00Z"
+        },
+        {
+          "name": "finfocus:retired",
+          "value": "true"
+        },
+        {
+          "name": "finfocus:projectedMonthlyCost",
+          "value": "40.00"
+        },
+        {
+          "name": "finfocus:currency",
+          "value": "USD"
+        }
+      ]
+    }
+  ]
+}

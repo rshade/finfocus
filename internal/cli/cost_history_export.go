@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ const (
 	exportFormatNDJSON = "ndjson"
 )
 
-// exportFormatKey stores csv or ndjson across ax mode resolution. Those values
+// exportFormatKey stores a value such as csv or ndjson across ax mode resolution. Those values
 // are export documents, not agent modes, and ParseMode rejects them.
 type exportFormatKey struct{}
 
@@ -41,7 +42,7 @@ provider's monthly cost.`,
 		// Args runs before ax.Execute resolves --format. csv and ndjson are kept
 		// here and the flag is shown to that check as json.
 		Args: func(cmd *cobra.Command, _ []string) error {
-			return rememberExportFormat(cmd)
+			return rememberExportFormat(cmd, exportFormatCSV, exportFormatNDJSON)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runExport(cmd, "")
@@ -103,10 +104,10 @@ func runExport(cmd *cobra.Command, dir string) error {
 	return history.WriteExport(cmd.OutOrStdout(), format, doc)
 }
 
-// rememberExportFormat keeps csv and ndjson, then sets --format to json so
-// ax.Execute's mode check accepts the invocation. Other commands still reject
-// those values.
-func rememberExportFormat(cmd *cobra.Command) error {
+// rememberExportFormat keeps a --format value listed in documents, then sets
+// the flag to json so ax.Execute's mode check accepts the invocation. Other
+// commands still reject those values.
+func rememberExportFormat(cmd *cobra.Command, documents ...string) error {
 	if cmd == nil || cmd.Flags().Lookup("format") == nil {
 		return nil
 	}
@@ -115,7 +116,7 @@ func rememberExportFormat(cmd *cobra.Command) error {
 		return err
 	}
 	format := strings.ToLower(strings.TrimSpace(raw))
-	if format != exportFormatCSV && format != exportFormatNDJSON {
+	if !slices.Contains(documents, format) {
 		return nil
 	}
 	ctx := cmd.Context()

@@ -527,6 +527,7 @@ func webSessionOptions(
 		HistoryView:            data.historyView,
 		HistoryDiff:            data.historyDiff,
 		HistoryResource:        data.historyResource,
+		AssetRegister:          data.assetRegister,
 		DailyPoints:            data.dailyPoints,
 		AnomalyRecommendations: data.anomalyRecommendations,
 		PushPreview:            data.pushPreview,

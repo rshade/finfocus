@@ -439,17 +439,22 @@ func (d *webData) liveResources() ([]engine.ResourceDescriptor, error) {
 	if d.snapshot == nil {
 		return nil, errors.New("stack source unavailable")
 	}
+	return liveDescriptors(d.snapshot), nil
+}
+
+// liveDescriptors is what exists once the snapshot's preview is applied.
+func liveDescriptors(snapshot *stackload.Snapshot) []engine.ResourceDescriptor {
 	// Pricing descriptors preserve individual preview operations. The live web
 	// inventory instead represents each resource after the preview is applied:
 	// one descriptor per replacement, with deletions left out.
 	var resources []engine.ResourceDescriptor
-	for _, resource := range collapseLiveReplacements(d.snapshot.Descriptors()) {
+	for _, resource := range collapseLiveReplacements(snapshot.Descriptors()) {
 		if resource.Operation == engine.DiffOperationDelete {
 			continue
 		}
 		resources = append(resources, resource)
 	}
-	return resources, nil
+	return resources
 }
 
 func (d *webData) actualCosts(

@@ -1,6 +1,9 @@
 package ingest
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // unionSensitive merges positional marker trees before either value tree is redacted.
 // A true marker hides its entire subtree, regardless of the other marker's shape.
@@ -231,10 +234,14 @@ func uniquePaths(paths []string) []string {
 	return withoutPaths(paths, nil)
 }
 
+// pathFrom names a property the way convertKeysRecursive does.
 func pathFrom(prefix []string) string {
-	parts := make([]string, len(prefix))
+	parts := slices.Clone(prefix)
 	for i, part := range prefix {
 		parts[i] = SnakeToCamel(part)
+		if holdsUserKeys(part) {
+			break
+		}
 	}
 	return strings.Join(parts, ".")
 }

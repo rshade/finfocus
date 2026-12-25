@@ -50,11 +50,14 @@ type StackExportManifest struct {
 // StackExportResource represents a resource in Pulumi state (ResourceV3).
 // Timestamps are available since Pulumi v3.60.0 (March 2023).
 type StackExportResource struct {
-	URN                  string              `json:"urn"`
-	Type                 string              `json:"type"`
-	ID                   string              `json:"id,omitempty"`
-	Custom               bool                `json:"custom,omitempty"`
-	External             bool                `json:"external,omitempty"`
+	URN      string `json:"urn"`
+	Type     string `json:"type"`
+	ID       string `json:"id,omitempty"`
+	Custom   bool   `json:"custom,omitempty"`
+	External bool   `json:"external,omitempty"`
+	// Delete marks the old copy of a replaced resource that Pulumi has not
+	// deleted yet. It has the same URN as its replacement.
+	Delete               bool                `json:"delete,omitempty"`
 	Provider             string              `json:"provider,omitempty"`
 	Inputs               map[string]any      `json:"inputs,omitempty"`
 	Outputs              map[string]any      `json:"outputs,omitempty"`
