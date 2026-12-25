@@ -376,22 +376,22 @@ func writeAssetRegisterCSV(w io.Writer, reg AssetRegister) error {
 	}
 	for _, a := range reg.Assets {
 		row := []string{
-			a.URN,
-			a.Name,
-			a.Type,
-			a.Provider,
-			a.Region,
-			a.SKU,
-			a.CloudID,
-			a.Created,
-			a.LastChanged,
-			a.Destroyed,
+			assetCSVText(a.URN),
+			assetCSVText(a.Name),
+			assetCSVText(a.Type),
+			assetCSVText(a.Provider),
+			assetCSVText(a.Region),
+			assetCSVText(a.SKU),
+			assetCSVText(a.CloudID),
+			assetCSVText(a.Created),
+			assetCSVText(a.LastChanged),
+			assetCSVText(a.Destroyed),
 			strconv.FormatBool(a.Retired),
 			formatOptionalMoney(a.ProjectedMonthlyCost),
 			formatOptionalMoney(a.ActualMtdCost),
-			a.Currency,
-			a.PluginSource,
-			formatAssetTags(a.Tags),
+			assetCSVText(a.Currency),
+			assetCSVText(a.PluginSource),
+			assetCSVText(formatAssetTags(a.Tags)),
 		}
 		if err := writer.Write(row); err != nil {
 			return fmt.Errorf("writing csv row for %s: %w", a.URN, err)
@@ -402,6 +402,15 @@ func writeAssetRegisterCSV(w io.Writer, reg AssetRegister) error {
 		return fmt.Errorf("flushing csv writer: %w", err)
 	}
 	return nil
+}
+
+// assetCSVText keeps a spreadsheet from running a cell as a formula: resource
+// names and tags come from the stack. The quote is the marker for plain text.
+func assetCSVText(cell string) string {
+	if cell != "" && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+		return "'" + cell
+	}
+	return cell
 }
 
 func formatOptionalMoney(v *float64) string {

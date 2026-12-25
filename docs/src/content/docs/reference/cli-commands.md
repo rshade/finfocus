@@ -369,6 +369,10 @@ finfocus asset export --stack prod --include-retired --format cyclonedx
 | `currency`, `pluginSource` | Currency and the plugin that priced the resource |
 | `tags` | `key=value` pairs joined with `;`. A backslash marks a separator that is part of a tag. Tags with a credential name or a secret value are left out |
 
+In the CSV, text that starts with `=`, `+`, `-`, `@`, a tab, or a carriage
+return gets a leading `'`, so a spreadsheet doesn't run it as a formula. Remove
+that quote when a program reads the file, or use `json`.
+
 When no plugin reports a cost, the cell is empty, not zero. An estimate, from a
 plugin or from state, isn't written as actual cost, so that column needs a
 plugin that reads your bill. With no plugins installed, every cost is empty and

@@ -353,6 +353,24 @@ func TestAssetCSVEscapesTagSeparators(t *testing.T) {
 	assert.Equal(t, `k\=1=v;note=blue\;env=prod\\x`, rows[1][15])
 }
 
+func TestAssetCSVNeutralizesFormulas(t *testing.T) {
+	t.Parallel()
+
+	price := -1.5
+	reg := engine.AssetRegister{Assets: []engine.AssetRecord{{
+		URN: "a", Name: "=1+1", Type: "\tx", CloudID: "-x", Region: "us-east-1", ProjectedMonthlyCost: &price,
+		Tags: map[string]string{"@k": "v"},
+	}}}
+	var out bytes.Buffer
+	require.NoError(t, engine.WriteAssetRegister(&out, engine.AssetFormatCSV, reg))
+	rows, err := csv.NewReader(&out).ReadAll()
+	require.NoError(t, err)
+	row := rows[1]
+	assert.Equal(t, []string{"a", "'=1+1", "'\tx", "", "us-east-1", "", "'-x"}, row[:7])
+	assert.Equal(t, "-1.50", row[11], "a number stays a number")
+	assert.Equal(t, "'@k=v", row[15])
+}
+
 // assertAssetGolden compares got with testdata/assets/<name>, rewriting the
 // file instead when UPDATE_GOLDEN is set.
 func assertAssetGolden(t *testing.T, name string, got []byte) {

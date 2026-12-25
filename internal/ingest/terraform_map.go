@@ -56,15 +56,16 @@ func MapTerraformResource(
 		return engine.ResourceDescriptor{}, fmt.Errorf("cannot derive provider from terraform type %q", resource.Type)
 	}
 
-	props := convertKeysRecursive(instance.Attributes)
+	attributes := visibleStateAttributes(instance)
+	props := convertKeysRecursive(attributes)
 	address := terraformAddress(resource, instance)
 	props[PropertyTerraformID] = address
 	props[PropertyTerraformModule] = resource.Module
 	props[PropertyTerraformProvider] = resource.Provider
-	if arn, ok := instance.Attributes["arn"].(string); ok && arn != "" {
+	if arn, ok := attributes["arn"].(string); ok && arn != "" {
 		props[PropertyTerraformARN] = arn
 	}
-	if id, ok := instance.Attributes["id"].(string); ok && id != "" {
+	if id, ok := attributes["id"].(string); ok && id != "" {
 		props[PropertyTerraformCloudID] = id
 	}
 
