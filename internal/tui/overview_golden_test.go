@@ -812,6 +812,11 @@ func TestListAndDetailNameYearMoveAndUnknownPrice(t *testing.T) {
 	wideView := wide.renderListView()
 	detail := newGoldenModel(t, rows)
 	detail.height = 40
+	// The month split depends on the day the test runs, so the goldens pin it.
+	for i := range detail.rows {
+		assert.Contains(t, detail.rows[i].LifetimeDisplay, "over 36 months")
+		detail.rows[i].LifetimeDisplay = "3000.00 USD (12m std + 12m ext) over 36 months"
+	}
 	first := detail.renderDetailViewForDay(goldenDayOfMonth)
 	detail.selected = 1
 	second := detail.renderDetailViewForDay(goldenDayOfMonth)

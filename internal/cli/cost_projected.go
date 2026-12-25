@@ -17,6 +17,7 @@ import (
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/spec"
 	"github.com/rshade/finfocus/internal/stackload"
+	"github.com/rshade/finfocus/internal/support"
 	"github.com/rshade/finfocus/internal/webui"
 )
 
@@ -64,6 +65,8 @@ type costProjectedParams struct {
 	showBreakdown       bool
 	pricingSpecFallback bool
 	explain             bool
+	lifetime            bool
+	horizon             int
 }
 
 // NewCostProjectedCmd returns a Cobra command configured to calculate projected costs
@@ -165,6 +168,10 @@ unknown (null in JSON).`,
 		"Price from plugin GetPricingSpec before local YAML when projected cost is missing")
 	cmd.Flags().BoolVar(&params.explain, "explain", false,
 		"Show plugin GetPricingSpec details for each resource without changing the cost")
+	cmd.Flags().BoolVar(&params.lifetime, "lifetime", false,
+		"Add each resource's cost from now to its end of support, or --horizon months if sooner")
+	cmd.Flags().IntVar(&params.horizon, "horizon", support.DefaultLifetimeHorizonMonths,
+		fmt.Sprintf("Months --lifetime covers at most, from 1 to %d", support.MaxLifetimeHorizonMonths))
 	addProjectedBasisFlag(cmd)
 	addAccessibilityFlags(cmd)
 	scopeAccessibilityFlagsToBudget(cmd)
@@ -217,6 +224,12 @@ func validateCostProjectedParams(params costProjectedParams) error {
 
 	if params.utilization < 0.0 || params.utilization > 1.0 {
 		return fmt.Errorf("utilization must be between 0.0 and 1.0, got %f", params.utilization)
+	}
+
+	if params.lifetime {
+		if err := support.ValidateLifetimeHorizon(params.horizon); err != nil {
+			return fmt.Errorf("--horizon: %w", err)
+		}
 	}
 
 	if !isValidOutputFormat(engine.OutputFormat(config.GetOutputFormat(params.output))) {
@@ -366,6 +379,37 @@ func writeUnchanged(cmd *cobra.Command, format string, renderEmpty func() error)
 	return nil
 }
 
+// renderUnchangedProjected reports a Terraform plan with no changes, naming the
+// horizon when --lifetime asks for one.
+func renderUnchangedProjected(
+	ctx context.Context, cmd *cobra.Command, audit *auditContext, params costProjectedParams,
+) error {
+	params.showBreakdown = false
+	err := projectedUnchanged(ctx, cmd, audit, params.output, func() error {
+		return renderProjectedDiff(cmd, params, unchangedProjectedDiff())
+	})
+	if err != nil {
+		return err
+	}
+	if !params.lifetime {
+		return nil
+	}
+	out := cmd.OutOrStdout()
+	if isStructuredOutputFormat(params.output) {
+		out = cmd.ErrOrStderr()
+	}
+	_, err = fmt.Fprintf(out, "Lifetime cost over %d months is zero.\n", params.horizon)
+	return err
+}
+
+// applyLifetime adds lifetime costs to diff when --lifetime asks for them.
+func applyLifetime(diff *engine.DiffResult, params costProjectedParams) error {
+	if !params.lifetime {
+		return nil
+	}
+	return engine.PopulateDiffLifetime(diff, time.Now().UTC(), params.horizon)
+}
+
 // unchangedProjectedDiff is the diff of a plan with no changes. Nothing is
 // priced, so JSON sets emptyPlan as it does for an empty Pulumi preview.
 func unchangedProjectedDiff() *engine.DiffResult {
@@ -414,9 +458,7 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 	}
 	defer cleanup()
 	if unchanged {
-		return projectedUnchanged(ctx, cmd, audit, params.output, func() error {
-			return renderProjectedDiff(cmd, params.output, unchangedProjectedDiff(), false)
-		})
+		return renderUnchangedProjected(ctx, cmd, audit, params)
 	}
 
 	emptyPlan := warnForProjectedPlan(cmd, resources, snapshot)
@@ -463,7 +505,7 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 	diff.EmptyPlan = emptyPlan
 	setProjectedStackSummary(diff, snapshot)
 
-	if renderErr := renderProjectedDiff(cmd, params.output, diff, params.showBreakdown); renderErr != nil {
+	if renderErr := renderProjectedDiff(cmd, params, diff); renderErr != nil {
 		return renderErr
 	}
 

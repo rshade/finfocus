@@ -1762,6 +1762,22 @@ test('the optional Support column displays the server phase and transition', asy
   t.mounted.unmount();
 });
 
+test('resource detail shows the lifetime cost only when the row has one', async () => {
+  const t = await setup();
+  const text = '1200.00 (24m std + 12m ext) over 36 months';
+  t.calls[0].resolve(page([row('urn:a'), row('urn:b')])); await flush();
+  const lifetime = async (index, resource) => {
+    t.container.querySelectorAll('.resource-link')[index].dispatch('click');
+    t.calls.at(-1).resolve({ row: resource }); await flush();
+    const terms = t.container.querySelector('.detail-panel').querySelector('.detail-list').children;
+    const at = terms.findIndex((node) => node.tagName === 'dt' && node.textContent === 'Lifetime cost');
+    return at < 0 ? null : terms[at + 1].textContent;
+  };
+  assert.equal(await lifetime(0, row('urn:a', { lifetimeDisplay: text })), text);
+  assert.equal(await lifetime(1, row('urn:b')), null);
+  t.mounted.unmount();
+});
+
 test('mixed-currency totals keep currency-specific lifecycle notes visible', async () => {
   const t = await setup();
   const notes = ['1 resource enters extended within 90 days: +30.00 EUR/month', '1 resource enters extended within 90 days: +10.00 USD/month'];

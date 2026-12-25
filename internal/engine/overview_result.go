@@ -50,6 +50,9 @@ type OverviewRowResult struct {
 	RecsDisplay      string `json:"recsDisplay"`      // "N", "N(-M)", or "-"
 
 	SupportDisplay string `json:"supportDisplay,omitempty"`
+	// LifetimeDisplay is the projected cost through the end of support. Empty
+	// when the resource reports no support dates.
+	LifetimeDisplay string `json:"lifetimeDisplay,omitempty"`
 
 	// SpotDisplay is "SPOT · risk 0.12" or "SPOT · risk unknown" for a row
 	// priced as spot, else empty. Every renderer reads this one field.
@@ -217,6 +220,7 @@ func computeOverviewRowAt(row OverviewRow, at time.Time) OverviewRowResult {
 		res.Projected = &monthly
 		if !res.ProjectedFailed && row.Status != StatusDeleting {
 			res.SupportDisplay = row.ProjectedCost.SupportLifecycle.Display(at, row.ProjectedCost.Currency)
+			res.LifetimeDisplay = overviewLifetimeDisplay(row.ProjectedCost, at)
 		}
 	}
 	if row.CostDrift != nil {

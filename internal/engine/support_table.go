@@ -32,8 +32,8 @@ func (s *supportTable) add(cost *CostResult, currency string) {
 
 // diffSupportTable counts precisely the after rows printed by the diff. A
 // separately repriced stackAfter belongs to the forecast and stack total.
-func diffSupportTable(diff *DiffResult) supportTable {
-	table := supportTable{at: time.Now()}
+func diffSupportTable(diff *DiffResult, at time.Time) supportTable {
+	table := supportTable{at: at}
 	addEntries := func(entries []DiffEntry) {
 		for _, entry := range entries {
 			table.add(entry.After, entry.supportCurrency())

@@ -3,7 +3,11 @@
 
 package engine
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/rshade/finfocus/internal/support"
+)
 
 // Pulumi plan operations that cost diff knows how to price.
 const (
@@ -19,15 +23,16 @@ const (
 
 // DiffEntry is the before/after projected cost of one resource.
 type DiffEntry struct {
-	BaselineUnavailable bool             `json:"-"`
-	Operation           string           `json:"operation"`
-	ResourceType        string           `json:"resourceType"`
-	ResourceID          string           `json:"resourceId"`
-	Before              *CostResult      `json:"before,omitempty"`
-	After               *CostResult      `json:"after,omitempty"`
-	DeltaMonthly        float64          `json:"deltaMonthly"`
-	Currency            string           `json:"currency,omitempty"`
-	PricingSpec         *PricingSpecView `json:"pricing_spec,omitempty"`
+	BaselineUnavailable bool                  `json:"-"`
+	Operation           string                `json:"operation"`
+	ResourceType        string                `json:"resourceType"`
+	ResourceID          string                `json:"resourceId"`
+	Before              *CostResult           `json:"before,omitempty"`
+	After               *CostResult           `json:"after,omitempty"`
+	DeltaMonthly        float64               `json:"deltaMonthly"`
+	Currency            string                `json:"currency,omitempty"`
+	PricingSpec         *PricingSpecView      `json:"pricing_spec,omitempty"`
+	Lifetime            *support.LifetimeCost `json:"lifetime,omitempty"`
 	// stackAfter is After repriced against the full inventory, set only when a
 	// plan resource's references resolve differently there. After stays
 	// plan-scoped for the plan totals and budgets.
@@ -98,6 +103,9 @@ type DiffResult struct {
 	// EmptyPlan is set by the caller when the plan held nothing to price, so a
 	// $0 total is not mistaken for an estimate.
 	EmptyPlan bool
+	// Lifetime holds the aggregated lifetime cost across non-deleted entries
+	// when requested via --lifetime. Nil leaves output unchanged.
+	Lifetime *LifetimeSummary
 }
 
 // AfterCosts returns the after-change cost of every entry.
