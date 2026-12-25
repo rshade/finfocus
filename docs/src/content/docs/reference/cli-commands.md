@@ -394,8 +394,8 @@ To load the CSV into ServiceNow:
    `assets.csv`.
 2. Create a transform map from that table to your target class, such as a cloud
    resource class or a custom class. Map `urn` to `correlation_id` and set
-   **Coalesce** on it. A later import then updates the same record. A Terraform
-   address is unique only within its own state. To import more than one state,
+   **Coalesce** on it. A later import then updates the same record. Terraform
+   addresses are unique only within one state. To import more than one state,
    set **Coalesce** on a second field too, and fill it with the project's name.
 3. Map `name`, `cloudId`, `region`, and the cost columns to fields on the class.
 4. Map `retired` to the install status, with `true` as Retired.

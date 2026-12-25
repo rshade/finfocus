@@ -121,6 +121,9 @@ func runAssetExport(cmd *cobra.Command, params assetExportParams) error {
 		return toValidationError(ctx,
 			fmt.Errorf("--include-retired cannot be used with --pulumi-json: %w", engine.ErrRetiredNeedsState))
 	}
+	if _, err = resolveUsageProfile(cmd, config.GetGlobalConfig()); err != nil {
+		return toValidationError(ctx, err)
+	}
 	inventory, err := loadAssetInventory(ctx, params)
 	if err != nil {
 		return err
@@ -269,6 +272,9 @@ func openAssetCosts(
 	}
 	eng, store, cacheCleanup := newEngineWithCache(ctx, cmd, clients, nil, config.GetGlobalConfig())
 	defer cacheCleanup()
+	if err = applyUsageProfile(cmd, eng, config.GetGlobalConfig()); err != nil {
+		return assetCosts{}, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, assetPricingTimeout)
 	defer cancel()
 	return priceAssets(ctx, eng, clients, store, adapter, resources, now)

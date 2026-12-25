@@ -132,6 +132,13 @@ func TestAssetExportRejectsBadInput(t *testing.T) {
 	}
 }
 
+func TestAssetExportRejectsABadUsageProfile(t *testing.T) {
+	t.Setenv("FINFOCUS_PROFILE", "weekend")
+	result, _ := runAsset(t, "--pulumi-state", writeSampleStateFixture(t))
+	assert.Equal(t, ax.ExitValidation, result.ExitCode, "%s", result.Stderr)
+	assert.Empty(t, string(result.Stdout))
+}
+
 //nolint:paralleltest // runAsset sets the environment and builds a root command
 func TestAssetExportPreviewListsWhatRemains(t *testing.T) {
 	step := func(op, name string) string {
