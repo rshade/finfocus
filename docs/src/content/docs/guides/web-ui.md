@@ -153,6 +153,10 @@ finfocus --web --filter provider=aws
 
 Outside a Pulumi or Terraform project, the dashboard opens a CloudFormation,
 Bicep, Helm, or Kustomize project when an installed plugin can read its format.
+FinFocus recognizes a CloudFormation template by its `AWSTemplateFormatVersion`
+line or its `AWS::Serverless-2016-10-31` transform. If a template has neither,
+add `AWSTemplateFormatVersion: "2010-09-09"` to it.
+
 Some templates need a value that the files don't hold. Pass it with
 `--parse-option key=value`, as on `finfocus cost projected`:
 
