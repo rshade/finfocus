@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rshade/ax-go"
 	"github.com/spf13/cobra"
@@ -171,17 +172,6 @@ func TestCostCompare_RenderFormats(t *testing.T) {
 		assert.Contains(t, text, "Unpriced (excluded from gap): 1 total")
 	})
 
-	t.Run("actual names the window it used", func(t *testing.T) {
-		cmd := &cobra.Command{}
-		var out bytes.Buffer
-		cmd.SetOut(&out)
-		cmd.SetContext(context.Background())
-		require.NoError(t, runCostCompare(cmd, "dev", "prod", costCompareParams{
-			basis: engine.CompareBasisActual, from: "2026-01-01", output: outputFormatTable,
-		}, sampleSource))
-		assert.Contains(t, out.String(), "Window: 2026-01-01T00:00:00Z -> 20")
-	})
-
 	t.Run("json", func(t *testing.T) {
 		cmd := &cobra.Command{}
 		var out bytes.Buffer
@@ -225,6 +215,55 @@ func TestCostCompare_RenderFormats(t *testing.T) {
 		}
 		assert.Equal(t, []string{"summary", "paired", "only_in_b", "unpriced"}, kinds)
 	})
+}
+
+func TestSameStackName(t *testing.T) {
+	t.Parallel()
+
+	assert.True(t, sameStackName("dev", "org/app/dev"))
+	assert.True(t, sameStackName("org/dev", "org/app/dev"))
+	assert.False(t, sameStackName("org/dev", "other/app/dev"))
+	assert.False(t, sameStackName("org/dev", "org/app/prod"))
+	assert.False(t, sameStackName("dev", "mydev"))
+}
+
+func TestCostCompare_ActualUsesOneWindowForBothStacks(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+
+	windows := map[string]engine.DateRange{}
+	load := func(
+		_ context.Context,
+		_ *cobra.Command,
+		stack string,
+		_ costCompareParams,
+		window engine.DateRange,
+		_ *config.Config,
+		_ *auditContext,
+		_ *sharedStores,
+	) ([]engine.OverviewRow, error) {
+		windows[stack] = window
+		return []engine.OverviewRow{{
+			URN:           "urn:pulumi:" + stack + "::app::t::web",
+			Type:          "t",
+			ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 999, Currency: "USD"},
+			ActualCost:    &engine.ActualCostData{MTDCost: float64(10 * len(stack)), Currency: "USD"},
+		}}, nil
+	}
+
+	cmd := &cobra.Command{}
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetContext(t.Context())
+	require.NoError(t, runCostCompare(cmd, "dev", "prod", costCompareParams{
+		basis: engine.CompareBasisActual, from: "2026-01-01", to: "2026-02-01", output: outputFormatTable,
+	}, costCompareSource{check: func(context.Context, []string) error { return nil }, load: load}))
+
+	want, err := resolveOverviewDateRange("2026-01-01", "2026-02-01", time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, map[string]engine.DateRange{"dev": want, "prod": want}, windows)
+	assert.Contains(t, out.String(),
+		"Window: "+want.Start.Format(time.RFC3339)+" -> "+want.End.Format(time.RFC3339))
+	assert.Contains(t, out.String(), "dev: $30.00 USD  |  prod: $40.00 USD  |  Gap: +$10.00 USD")
 }
 
 func TestCostCompare_RejectsATerraformRoot(t *testing.T) {

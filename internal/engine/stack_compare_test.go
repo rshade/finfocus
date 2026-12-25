@@ -248,7 +248,17 @@ func TestCompareStacks_UnpricedExcludedFromGap(t *testing.T) {
 	assert.Equal(t, 3, res.UnpricedTotal)
 	assert.Equal(t, 1, res.UnpricedCountA)
 	assert.Equal(t, 3, res.UnpricedCountB)
-	require.Len(t, res.Unpriced, 3)
+	assert.Empty(t, res.OnlyInA)
+	assert.Empty(t, res.OnlyInB, "an unpriced resource is listed once")
+	sides := map[string]string{}
+	for _, row := range res.Unpriced {
+		sides[row.Type] = row.Side
+	}
+	assert.Equal(t, map[string]string{
+		"aws:iam/role:Role":            "both",
+		"aws:rds/instance:Instance":    "b",
+		"aws:lambda/function:Function": "b",
+	}, sides)
 }
 
 func TestCompareStacks_ZeroTotals(t *testing.T) {
@@ -335,6 +345,43 @@ func TestCompareStacks_CountsWhatOverviewCounts(t *testing.T) {
 	assert.Equal(t, "pricing timed out", res.Unpriced[0].Reason)
 	require.Len(t, res.Paired, 1)
 	assert.InDelta(t, 75, res.Paired[0].CumulativeSharePercent, 1e-9, "the other quarter is only in prod")
+}
+
+// TestCompareStacks_SkipsRowsWithNothingToPrice covers the rows Overview does
+// not count as unpriced: Pulumi's own provider entries, a resource the preview
+// deletes, and, for actual cost, one it has not created yet.
+func TestCompareStacks_SkipsRowsWithNothingToPrice(t *testing.T) {
+	t.Parallel()
+
+	unpriced := func(name, typ string, status ResourceStatus) OverviewRow {
+		return OverviewRow{URN: "urn:pulumi:dev::app::" + typ + "::" + name, Type: typ, Status: status}
+	}
+	provider := unpriced("default", "pulumi:providers:aws", StatusActive)
+	deleting := unpriced("old", "t", StatusDeleting)
+	creating := unpriced("new", "t", StatusCreating)
+	for basis, want := range map[string]string{
+		CompareBasisProjected: creating.URN,
+		CompareBasisActual:    deleting.URN,
+	} {
+		res, err := CompareStacks([]OverviewRow{provider, deleting, creating}, nil,
+			CompareOptions{StackA: "dev", StackB: "prod", Basis: basis})
+		require.NoError(t, err)
+		require.Len(t, res.Unpriced, 1, basis)
+		assert.Equal(t, want, res.Unpriced[0].URNA, basis)
+		assert.Equal(t, 1, res.UnpricedCountA, basis)
+	}
+}
+
+func TestCompareStacks_OnlyInPutsALargeCreditFirst(t *testing.T) {
+	t.Parallel()
+
+	res, err := CompareStacks([]OverviewRow{
+		compareActualRow("urn:pulumi:dev::app::t::small", "t", 1, "USD"),
+		compareActualRow("urn:pulumi:dev::app::t::credit", "t", -400, "USD"),
+	}, nil, CompareOptions{StackA: "dev", StackB: "prod", Basis: CompareBasisActual})
+	require.NoError(t, err)
+	require.Len(t, res.OnlyInA, 2)
+	assert.InDelta(t, -400, res.OnlyInA[0].Cost, 1e-9)
 }
 
 func TestCompareStacks_ActualBasis(t *testing.T) {

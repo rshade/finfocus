@@ -669,6 +669,9 @@ func (p *OverviewPipeline) newEngine(ctx context.Context, clients []*pluginhost.
 	if p.cfg.newEngine != nil {
 		return p.cfg.newEngine(ctx, p.cfg.cmd, clients)
 	}
+	if p.cfg.stores != nil {
+		return newEngineWithStores(ctx, clients, p.cfg.params.cfg, p.cfg.stores), func() {}
+	}
 	eng, _, cacheCleanup := newEngineWithCache(ctx, p.cfg.cmd, clients, nil)
 	return eng, cacheCleanup
 }

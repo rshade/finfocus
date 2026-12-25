@@ -164,7 +164,18 @@ func validateCostCompareInputs(
 // sameStackName reports whether a and b name one stack of the project, when one
 // of them is qualified: dev, org/dev, and org/project/dev.
 func sameStackName(a, b string) bool {
+	a, b = withoutProject(a), withoutProject(b)
 	return a == b || strings.HasSuffix(a, "/"+b) || strings.HasSuffix(b, "/"+a)
+}
+
+// withoutProject shortens org/project/stack to org/stack. Both stacks belong to
+// one project, so its name tells nothing apart.
+func withoutProject(stack string) string {
+	org, rest, _ := strings.Cut(stack, "/")
+	if _, name, qualified := strings.Cut(rest, "/"); qualified {
+		return org + "/" + name
+	}
+	return stack
 }
 
 // validateCompareStacks requires a Pulumi project that has both stacks. A
@@ -196,7 +207,7 @@ func runCostCompare(
 		return err
 	}
 
-	cfg := config.New()
+	cfg := config.GetGlobalConfig()
 	audit := newAuditContext(ctx, "cost compare", map[string]string{
 		"stack_a": stackA,
 		"stack_b": stackB,

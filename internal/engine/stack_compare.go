@@ -360,6 +360,10 @@ func aggregateCompareSide(rows []OverviewRow, basis string) (map[string]*compare
 		if key == "" {
 			key = row.URN
 		}
+		cost, cur, ok, reason := extractCompareCost(row, basis)
+		if !ok && !compareExpectsCost(row, basis) {
+			continue
+		}
 		entry, exists := entries[key]
 		if !exists {
 			entry = &compareSideEntry{
@@ -370,7 +374,6 @@ func aggregateCompareSide(rows []OverviewRow, basis string) (map[string]*compare
 			entries[key] = entry
 			order = append(order, key)
 		}
-		cost, cur, ok, reason := extractCompareCost(row, basis)
 		if !ok {
 			entry.unpriced = true
 			if entry.reason == "" {
@@ -386,6 +389,15 @@ func aggregateCompareSide(rows []OverviewRow, basis string) (map[string]*compare
 		}
 	}
 	return entries, order
+}
+
+// compareExpectsCost reports whether a row without a cost is an unpriced
+// resource, by the rule Overview's coverage uses.
+func compareExpectsCost(row *OverviewRow, basis string) bool {
+	if basis == CompareBasisActual {
+		return row.Status != StatusCreating && !IsPulumiInternalType(row.Type)
+	}
+	return coverageCounts(row)
 }
 
 // extractCompareCost reads the row's cost, or why it has none. Projected is the
@@ -485,7 +497,7 @@ func rankAndSharePaired(result *StackComparison, threshold float64, top int) {
 
 func sortOnlyInSide(items []CompareResourceCost) {
 	slices.SortFunc(items, func(x, y CompareResourceCost) int {
-		if c := cmp.Compare(y.Cost, x.Cost); c != 0 {
+		if c := cmp.Compare(math.Abs(y.Cost), math.Abs(x.Cost)); c != 0 {
 			return c
 		}
 		return cmp.Compare(x.Key, y.Key)
