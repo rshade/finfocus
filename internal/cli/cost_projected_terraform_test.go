@@ -197,6 +197,21 @@ func TestCostProjectedTerraformPlanFile(t *testing.T) {
 		assert.Equal(t, 0, structured.ExitCode, output)
 		assert.NotContains(t, string(structured.Stdout), "Lifetime cost over", output)
 		assert.Contains(t, string(structured.Stderr), "Lifetime cost over 24 months is zero.", output)
+		if output != "json" {
+			continue
+		}
+		var doc struct {
+			Finfocus struct {
+				Lifetime *struct {
+					HorizonMonths int     `json:"horizonMonths"`
+					TotalCost     float64 `json:"totalCost"`
+				} `json:"lifetime"`
+			} `json:"finfocus"`
+		}
+		require.NoError(t, json.Unmarshal(structured.Stdout, &doc))
+		require.NotNil(t, doc.Finfocus.Lifetime)
+		assert.Equal(t, 24, doc.Finfocus.Lifetime.HorizonMonths)
+		assert.Zero(t, doc.Finfocus.Lifetime.TotalCost)
 	}
 	invalid := axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
 		[]string{"cost", "projected", "--terraform-plan", plan, "--lifetime", "--horizon", "121"})

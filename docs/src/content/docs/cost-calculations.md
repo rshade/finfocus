@@ -133,7 +133,7 @@ Lifetime: 3000.00 (12m std + 12m ext)
 
 A resource with no support dates costs its monthly price times the horizon and
 is marked `est`, even when its plugin reports a current phase. The exception is
-a resource already past end of life, which costs nothing. A resource with no
+a resource already past end of life, which doesn't add any cost. A resource with no
 price has no lifetime cost.
 
 The lifetime total covers the plan's resources. Unchanged stack resources show

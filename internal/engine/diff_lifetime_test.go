@@ -255,4 +255,12 @@ func TestOverviewLifetimeDisplay(t *testing.T) {
 		CurrentPhase: pbc.SupportPhase_SUPPORT_PHASE_EXTENDED,
 	})
 	assert.Equal(t, "3600.00 USD (36m est) over 36 months", computeOverviewRowAt(row, time.Now()).LifetimeDisplay)
+
+	deleting := row
+	deleting.Status = StatusDeleting
+	assert.Empty(t, computeOverviewRowAt(deleting, time.Now()).LifetimeDisplay)
+
+	failed := row
+	failed.ProjectedError = &OverviewRowError{Message: "pricing unavailable"}
+	assert.Empty(t, computeOverviewRowAt(failed, time.Now()).LifetimeDisplay)
 }
