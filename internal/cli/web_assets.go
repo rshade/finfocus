@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -79,7 +80,16 @@ func (d *webData) retiredAssets(
 	ctx context.Context,
 	resources []engine.ResourceDescriptor,
 ) ([]engine.RetiredAsset, error) {
-	db, _, err := d.openSessionHistory(ctx)
+	if state := d.params.terraformState; state != "" && !stateInTerraformDir(state) {
+		return nil, errStateElsewhere
+	}
+	unlock, err := d.lock(ctx)
+	if err != nil {
+		return nil, err
+	}
+	project := cmp.Or(d.snapshotProject(), currentProjectName())
+	unlock()
+	db, _, err := d.openProjectHistory(ctx, project)
 	if err != nil {
 		return nil, err
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/history"
+	"github.com/rshade/finfocus/internal/stackload"
 	"github.com/rshade/finfocus/internal/tui/detail"
 	"github.com/rshade/finfocus/internal/webui"
 )
@@ -112,30 +113,37 @@ func (d *webData) dailyPoints(ctx context.Context) ([]history.DailyPoint, error)
 	)
 }
 
-// snapshotProject names the project the session's loaded snapshot identifies:
-// the first Pulumi URN among its state, component, and step entries. It is
-// empty when the session loaded no snapshot with URNs. The gate is already
-// held when this runs.
+// snapshotProject names the project the session's loaded snapshot identifies.
+// It is empty when the session loaded no snapshot with URNs. The gate is
+// already held when this runs.
 func (d *webData) snapshotProject() string {
-	if d.snapshot == nil {
-		return ""
+	project, _ := snapshotIdentity(d.snapshot)
+	return project
+}
+
+// snapshotIdentity is the project and stack of the first Pulumi URN among the
+// snapshot's state, component, and step entries. The components include the
+// stack itself, so a stack with no resources left still has an identity.
+func snapshotIdentity(snapshot *stackload.Snapshot) (string, string) {
+	if snapshot == nil {
+		return "", ""
 	}
-	for i := range d.snapshot.State {
-		if project := history.ProjectFromURN(d.snapshot.State[i].URN); project != "" {
-			return project
+	for i := range snapshot.State {
+		if project := history.ProjectFromURN(snapshot.State[i].URN); project != "" {
+			return project, history.StackFromURN(snapshot.State[i].URN)
 		}
 	}
-	for _, urn := range d.snapshot.ComponentURNs {
+	for _, urn := range snapshot.ComponentURNs {
 		if project := history.ProjectFromURN(urn); project != "" {
-			return project
+			return project, history.StackFromURN(urn)
 		}
 	}
-	for i := range d.snapshot.Steps {
-		if project := history.ProjectFromURN(d.snapshot.Steps[i].URN); project != "" {
-			return project
+	for i := range snapshot.Steps {
+		if project := history.ProjectFromURN(snapshot.Steps[i].URN); project != "" {
+			return project, history.StackFromURN(snapshot.Steps[i].URN)
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // historyStack reads the session stack under the query gate and releases the
@@ -156,6 +164,11 @@ func (d *webData) historyStack(ctx context.Context) (string, error) {
 // resolveHistoryCommandTarget does, with the merged config's workspace
 // setting in place of the flag, and opens it read-only.
 func (d *webData) openSessionHistory(ctx context.Context) (*history.CostDB, string, error) {
+	return d.openProjectHistory(ctx, currentProjectName())
+}
+
+// openProjectHistory is openSessionHistory for a Pulumi stack of project.
+func (d *webData) openProjectHistory(ctx context.Context, project string) (*history.CostDB, string, error) {
 	stack, err := d.historyStack(ctx)
 	if err != nil {
 		return nil, "", err
@@ -170,7 +183,7 @@ func (d *webData) openSessionHistory(ctx context.Context) (*history.CostDB, stri
 		if strings.TrimSpace(stack) == "" {
 			return nil, "", fmt.Errorf("%w: the session has no stack", history.ErrNoCostHistory)
 		}
-		if target, err = resolveHistoryTargetFor(d.historyDirOverride, stack, currentProjectName()); err != nil {
+		if target, err = resolveHistoryTargetFor(d.historyDirOverride, stack, project); err != nil {
 			return nil, "", err
 		}
 	}

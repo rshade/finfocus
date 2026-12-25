@@ -376,9 +376,9 @@ the export still succeeds.
 
 `--include-retired` reads destroyed resources from the stack's cost history, so
 run `finfocus cost history collect` first. They're left out of the totals in the
-JSON document, where `unpricedCount` is the number of active resources with no
-projected cost. For Terraform, run the command from the directory that holds the
-state file, because the file doesn't name its project.
+JSON document, where `unpricedCount` counts the active resources that no plugin
+priced. For Terraform, run the command from the directory that contains the
+state file, because the file doesn't identify its project.
 
 To load the CSV into ServiceNow:
 

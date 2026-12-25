@@ -13,6 +13,7 @@ import (
 
 	"github.com/rshade/ax-go"
 	"github.com/rshade/ax-go/axtest"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -117,6 +118,7 @@ func TestAssetExportRejectsBadInput(t *testing.T) {
 	for _, args := range [][]string{
 		{"--pulumi-state", state, "--format", "yaml"},
 		{"--pulumi-state", state, "--stack", "prod"},
+		{"--pulumi-state", state, "--stack", "org/other/dev"},
 		{"--pulumi-state", garbage},
 		{"--pulumi-json", garbage},
 		{"--terraform-state", garbage},
@@ -139,7 +141,7 @@ func TestAssetExportPreviewListsWhatRemains(t *testing.T) {
 	require.NoError(t, os.WriteFile(plan, []byte(`{"steps":[`+strings.Join([]string{
 		step("create", "new"), step("delete", "gone"),
 		step("create-replacement", "swap"), step("replace", "swap"), step("delete-replaced", "swap"),
-	}, ",")+`]}`), 0o600))
+	}, ",")+`],"changeSummary":{"same":4}}`), 0o600))
 
 	result, _ := runAsset(t, "--pulumi-json", plan, "--format", "json")
 	require.Equal(t, ax.ExitSuccess, result.ExitCode, "%s", result.Stderr)
@@ -150,6 +152,7 @@ func TestAssetExportPreviewListsWhatRemains(t *testing.T) {
 		names = append(names, asset.Name)
 	}
 	assert.Equal(t, []string{"new", "swap"}, names)
+	assert.Contains(t, string(result.Stderr), "the preview leaves out 4 unchanged resources")
 }
 
 func TestAssetExportRetired(t *testing.T) {
@@ -187,6 +190,45 @@ func TestAssetExportRetired(t *testing.T) {
 	require.NotNil(t, reg.Assets[1].ProjectedMonthlyCost)
 	assert.InDelta(t, 18.25, *reg.Assets[1].ProjectedMonthlyCost, 1e-9)
 	assert.Nil(t, reg.Totals.ProjectedMonthlyCost, "a retired cost stays out of the totals")
+}
+
+// TestAssetExportRetiredFromEmptiedStack checks that a stack whose resources
+// are all destroyed still finds its history, from another project's directory.
+func TestAssetExportRetiredFromEmptiedStack(t *testing.T) {
+	const stackURN = "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev"
+	state := filepath.Join(t.TempDir(), "state.json")
+	require.NoError(t, os.WriteFile(state, []byte(`{"version":3,"deployment":{"resources":[`+
+		`{"urn":"`+stackURN+`","type":"pulumi:pulumi:Stack"}]}}`), 0o600))
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("FINFOCUS_HISTORY_DIR", dir)
+	snapshot := viewSnap(1, time.January, 18.25, map[string]float64{"aws": 18.25})
+	snapshot.Resources = []history.CostResource{
+		{URN: assetDBURN, Type: "aws:rds/instance:Instance", MonthlyCost: 18.25},
+	}
+	name, err := history.CostFileNameFor("demo", "dev")
+	require.NoError(t, err)
+	db, err := history.OpenCostDB(filepath.Join(dir, name), "dev")
+	require.NoError(t, err)
+	require.NoError(t, db.Put(snapshot, history.AnnotationFrom(history.StackUpdate{Version: 1, Kind: "update"})))
+	require.NoError(t, db.Close())
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("Pulumi.yaml", []byte("name: other\nruntime: yaml\n"), 0o600))
+
+	result := axtest.Run(context.Background(), t, NewRootCmd("test"),
+		[]string{"asset", "export", "--pulumi-state", state, "--format", "json", "--include-retired"})
+	require.Equal(t, ax.ExitSuccess, result.ExitCode, "%s", result.Stderr)
+	var reg engine.AssetRegister
+	require.NoError(t, json.Unmarshal(result.Stdout, &reg))
+	assert.Equal(t, 1, reg.Totals.RetiredCount, "%s", result.Stderr)
+
+	session := newWebData(&cobra.Command{}, overviewParams{stack: "dev"}, engine.DateRange{},
+		newAuditContext(t.Context(), "test", nil))
+	session.historyDirOverride = dir
+	session.snapshot = &stackload.Snapshot{StackName: "dev", ComponentURNs: []string{stackURN}}
+	retired, err := session.retiredAssets(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Len(t, retired, 1, "the dashboard reads the loaded stack's project, not the directory's")
 }
 
 func TestWebAssetRegisterRetiredNeedsState(t *testing.T) {
@@ -281,5 +323,9 @@ func TestTerraformAssetHistoryNeedsTheStatesOwnDirectory(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, target.Path)
 	_, err = assetHistoryTarget(t.Context(), assetInventory{terraformState: filepath.Join(other, "state.json")})
-	require.ErrorContains(t, err, "Terraform directory the state belongs to")
+	require.ErrorIs(t, err, errStateElsewhere)
+	session := &webData{}
+	session.params.terraformState = filepath.Join(other, "state.json")
+	_, err = session.retiredAssets(t.Context(), nil)
+	require.ErrorIs(t, err, errStateElsewhere)
 }

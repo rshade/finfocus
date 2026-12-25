@@ -25,7 +25,8 @@ succeeds. An estimate, from a plugin or from state, is never written as actual
 cost.
 --include-retired adds destroyed resources from the stack's cost history,
 flagged as retired and left out of the totals. It needs the deployed stack, so
-it cannot be combined with --pulumi-json. With --terraform-state, run it from the
+it cannot be combined with --pulumi-json. A preview also leaves out unchanged
+resources unless it was made with --show-sames. With --terraform-state, run it from the
 Terraform directory that holds the state file.
 ```
 

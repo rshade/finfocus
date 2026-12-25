@@ -236,7 +236,8 @@ func indexPluginCosts(results []CostResult) map[string]*CostResult {
 	index := make(map[string]*CostResult, len(results))
 	for i := range results {
 		r := &results[i]
-		if r.Error != nil || r.Adapter == "" || r.Adapter == adapterNone || r.Adapter == adapterEstimate {
+		plugin := assetPluginName(r)
+		if r.Error != nil || plugin == "" || plugin == adapterNone || plugin == adapterEstimate {
 			continue
 		}
 		index[r.ResourceID] = r

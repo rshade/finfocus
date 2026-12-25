@@ -113,6 +113,10 @@ func TestRetiredAssetsFromSnapshots(t *testing.T) {
 	assert.Equal(t, t2, retired[0].Destroyed)
 	require.NotNil(t, retired[0].MonthlyCost)
 	assert.InDelta(t, 22.5, *retired[0].MonthlyCost, 0.001)
+
+	retired = engine.RetiredAssetsFromSnapshots(snapshots, nil)
+	require.Len(t, retired, 2)
+	assert.Equal(t, t2, retired[0].Destroyed, "still in the last snapshot, so that is when it was last seen")
 }
 
 func TestBuildAssetRegisterAndRenderers(t *testing.T) {
@@ -318,7 +322,10 @@ func TestBuildAssetRegister_CostsAndIdentity(t *testing.T) {
 		[]engine.CostResult{
 			{ResourceID: billed.ID, Adapter: "aws-ce (cached)", TotalCost: 0, Currency: "USD"},
 			{ResourceID: estimated.ID, Adapter: "aws-public", TotalCost: 9, EstimatedCost: 9, PluginEstimated: true},
-			{ResourceID: partly.ID, Adapter: "aws-ce", TotalCost: 9, BilledCost: 5, EstimatedCost: 4, PluginEstimated: true},
+			{
+				ResourceID: partly.ID, Adapter: "aws-ce", TotalCost: 9, BilledCost: 5, EstimatedCost: 4,
+				PluginEstimated: true,
+			},
 		}, nil, time.Now())
 
 	require.Len(t, reg.Assets, 4)

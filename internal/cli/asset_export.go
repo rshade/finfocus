@@ -40,6 +40,8 @@ type assetInventory struct {
 	project   string
 	// terraformState is the state file, set only for Terraform input.
 	terraformState string
+	// omitted counts the unchanged resources a preview file leaves out.
+	omitted int
 }
 
 // NewAssetExportCmd creates the `finfocus asset export` command.
@@ -60,7 +62,8 @@ succeeds. An estimate, from a plugin or from state, is never written as actual
 cost.
 --include-retired adds destroyed resources from the stack's cost history,
 flagged as retired and left out of the totals. It needs the deployed stack, so
-it cannot be combined with --pulumi-json. With --terraform-state, run it from the
+it cannot be combined with --pulumi-json. A preview also leaves out unchanged
+resources unless it was made with --show-sames. With --terraform-state, run it from the
 Terraform directory that holds the state file.`,
 		Example: `  # Export the current stack as CSV
   finfocus asset export
@@ -116,6 +119,11 @@ func runAssetExport(cmd *cobra.Command, params assetExportParams) error {
 		return err
 	}
 
+	if inventory.omitted > 0 {
+		fmt.Fprintf(cmd.ErrOrStderr(), "Warning: the preview leaves out %d unchanged resources, so the register "+
+			"is not the whole stack. Use --pulumi-state, or create the preview with --show-sames.\n", inventory.omitted)
+	}
+
 	now := time.Now().UTC()
 	costs, err := openAssetCosts(ctx, cmd, params.adapter, inventory.resources, now)
 	if err != nil {
@@ -167,13 +175,15 @@ func loadAssetInventory(ctx context.Context, params assetExportParams) (assetInv
 		if err != nil {
 			return assetInventory{}, toValidationError(ctx, fmt.Errorf("loading Pulumi state: %w", err))
 		}
-		return savedAssetInventory(ctx, params.stack, snapshot.UniqueDeployedDescriptors())
+		return savedAssetInventory(ctx, params.stack, snapshot, snapshot.UniqueDeployedDescriptors())
 	case params.pulumiJSON != "":
 		snapshot, err := stackload.LoadPlan(ctx, stackload.Source{PlanPath: params.pulumiJSON})
 		if err != nil {
 			return assetInventory{}, toValidationError(ctx, fmt.Errorf("loading Pulumi preview: %w", err))
 		}
-		return savedAssetInventory(ctx, params.stack, liveDescriptors(snapshot))
+		inventory, err := savedAssetInventory(ctx, params.stack, snapshot, liveDescriptors(snapshot))
+		inventory.omitted = snapshot.OmittedUnchanged
+		return inventory, err
 	}
 	if source, err := DetectProjectSource("."); err == nil && source.Kind == ProjectKindTerraform {
 		return assetInventory{}, toValidationError(ctx,
@@ -188,7 +198,7 @@ func loadAssetInventory(ctx context.Context, params assetExportParams) (assetInv
 		return assetInventory{}, err
 	}
 	resources := snapshot.UniqueDeployedDescriptors()
-	project, _ := pulumiIdentity(resources)
+	project, _ := snapshotIdentity(snapshot)
 	return assetInventory{resources: resources, stack: stack, project: project}, nil
 }
 
@@ -197,26 +207,26 @@ func loadAssetInventory(ctx context.Context, params assetExportParams) (assetInv
 func savedAssetInventory(
 	ctx context.Context,
 	flag string,
+	snapshot *stackload.Snapshot,
 	resources []engine.ResourceDescriptor,
 ) (assetInventory, error) {
-	project, stack := pulumiIdentity(resources)
+	project, stack := snapshotIdentity(snapshot)
 	if flag != "" {
-		if inputStackMismatch(resources, history.StackContext{Stack: flag}) {
-			return assetInventory{}, toValidationError(ctx,
-				fmt.Errorf("--stack %s does not match the stack %q in the input file", flag, stack))
+		flagProject, flagStack := history.SplitStack(flag)
+		if stack != "" && flagStack != stack || project != "" && flagProject != "" && flagProject != project {
+			return assetInventory{}, toValidationError(
+				ctx,
+				fmt.Errorf(
+					"--stack %s does not match the stack %q of project %q in the input file",
+					flag,
+					stack,
+					project,
+				),
+			)
 		}
 		stack = flag
 	}
 	return assetInventory{resources: resources, stack: stack, project: project}, nil
-}
-
-func pulumiIdentity(resources []engine.ResourceDescriptor) (string, string) {
-	for _, resource := range resources {
-		if stack := history.StackFromURN(resource.ID); stack != "" {
-			return history.ProjectFromURN(resource.ID), stack
-		}
-	}
-	return "", ""
 }
 
 // assetCosts holds the plugin results for the exported resources.
@@ -323,21 +333,26 @@ func assetHistoryTarget(ctx context.Context, inventory assetInventory) (historyT
 	return resolveHistoryTargetFor("", inventory.stack, inventory.project)
 }
 
-// terraformAssetHistory reads the current directory's history only for a state
-// file kept in that directory. A state file does not name its project, and
-// another project's history would list that project's resources as destroyed.
+// errStateElsewhere is a Terraform state file outside the current project. The
+// file does not name its project, and another project's history would list that
+// project's resources as destroyed.
+var errStateElsewhere = errors.New(
+	"run the command from the Terraform directory the state belongs to, with the state file in it")
+
 func terraformAssetHistory(ctx context.Context, statePath string) (historyTarget, error) {
-	errElsewhere := errors.New(
-		"run the command from the Terraform directory the state belongs to, with the state file in it")
-	source, err := DetectProjectSource(".")
-	if err != nil || source.Kind != ProjectKindTerraform || !sameDir(source.Dir, filepath.Dir(statePath)) {
-		return historyTarget{}, errElsewhere
+	if !stateInTerraformDir(statePath) {
+		return historyTarget{}, errStateElsewhere
 	}
 	target, ok, err := terraformHistoryTargetContext(ctx, "", terraformWorkspaceFromConfig())
 	if err == nil && !ok {
-		err = errElsewhere
+		err = errStateElsewhere
 	}
 	return target, err
+}
+
+func stateInTerraformDir(statePath string) bool {
+	source, err := DetectProjectSource(".")
+	return err == nil && source.Kind == ProjectKindTerraform && sameDir(source.Dir, filepath.Dir(statePath))
 }
 
 func sameDir(a, b string) bool {
