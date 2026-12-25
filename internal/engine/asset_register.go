@@ -411,14 +411,18 @@ func formatOptionalMoney(v *float64) string {
 	return strconv.FormatFloat(*v, 'f', assetMoneyDigits, 64)
 }
 
+// formatAssetTags joins key=value pairs with semicolons. A backslash marks a
+// separator that belongs to a tag, so the pairs can be split again.
 func formatAssetTags(tags map[string]string) string {
 	if len(tags) == 0 {
 		return ""
 	}
 	keys := slices.Sorted(maps.Keys(tags))
 	parts := make([]string, 0, len(keys))
+	escapeKey := strings.NewReplacer(`\`, `\\`, ";", `\;`, "=", `\=`)
+	escapeValue := strings.NewReplacer(`\`, `\\`, ";", `\;`)
 	for _, k := range keys {
-		parts = append(parts, k+"="+tags[k])
+		parts = append(parts, escapeKey.Replace(k)+"="+escapeValue.Replace(tags[k]))
 	}
 	return strings.Join(parts, ";")
 }

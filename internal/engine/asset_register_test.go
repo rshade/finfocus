@@ -340,6 +340,19 @@ func TestBuildAssetRegister_CostsAndIdentity(t *testing.T) {
 	assert.Equal(t, 1, reg.Totals.UnpricedCount, "a zero price is a price")
 }
 
+func TestAssetCSVEscapesTagSeparators(t *testing.T) {
+	t.Parallel()
+
+	reg := engine.AssetRegister{Assets: []engine.AssetRecord{{
+		URN: "a", Tags: map[string]string{"note": `blue;env=prod\x`, "k=1": "v"},
+	}}}
+	var out bytes.Buffer
+	require.NoError(t, engine.WriteAssetRegister(&out, engine.AssetFormatCSV, reg))
+	rows, err := csv.NewReader(&out).ReadAll()
+	require.NoError(t, err)
+	assert.Equal(t, `k\=1=v;note=blue\;env=prod\\x`, rows[1][15])
+}
+
 // assertAssetGolden compares got with testdata/assets/<name>, rewriting the
 // file instead when UPDATE_GOLDEN is set.
 func assertAssetGolden(t *testing.T, name string, got []byte) {

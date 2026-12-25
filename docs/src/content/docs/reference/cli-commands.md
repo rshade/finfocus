@@ -367,7 +367,7 @@ finfocus asset export --stack prod --include-retired --format cyclonedx
 | `projectedMonthlyCost` | Monthly cost from a pricing plugin. For a retired resource, the last recorded one |
 | `actualMtdCost` | Billed cost from the first of the month, in UTC. Days the bill doesn't cover yet are added at its rate |
 | `currency`, `pluginSource` | Currency and the plugin that priced the resource |
-| `tags` | `key=value` pairs joined with `;`. Tags with a credential name or a secret value are left out |
+| `tags` | `key=value` pairs joined with `;`. A backslash marks a separator that is part of a tag. Tags with a credential name or a secret value are left out |
 
 When no plugin reports a cost, the cell is empty, not zero. An estimate, from a
 plugin or from state, isn't written as actual cost, so that column needs a
