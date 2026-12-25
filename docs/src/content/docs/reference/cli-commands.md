@@ -393,7 +393,7 @@ finfocus asset export --stack prod --include-retired --format cyclonedx
 | `destroyed` | For a retired resource, the first update in cost history without it, or the last one with it when there is no later update |
 | `retired` | `true` for a destroyed resource |
 | `projectedMonthlyCost` | Monthly cost from a pricing plugin. For a retired resource, the last recorded one |
-| `actualMtdCost` | Billed cost from the first of the month, in UTC. Days the bill doesn't cover yet are added at its rate |
+| `actualMtdCost` | Cost from the first of the month, in UTC, for a resource that has a bill. Days the bill lacks are estimated |
 | `currency`, `pluginSource` | Currency and the plugin that priced the resource |
 | `tags` | `key=value` pairs joined with `;`. A backslash marks a separator that's part of a tag. Tags with a credential name or a secret value are left out |
 
@@ -401,10 +401,13 @@ In the CSV, text that starts with `=`, `+`, `-`, `@`, a tab, or a carriage
 return gets a leading `'`, so a spreadsheet doesn't run it as a formula. Remove
 that quote when a program reads the file, or use `json`.
 
-When no plugin reports a cost, the cell is empty, not zero. An estimate, from a
-plugin or from state, isn't written as actual cost. That column needs a plugin
-that reads your bill and marks the cost as billed. With no plugins installed,
-every cost is empty and the export still succeeds.
+When no plugin reports a cost, the cell is empty, not zero. The actual cost
+column needs a plugin that reads your bill and marks the cost as billed. When the
+bill lacks some days, the amount includes the plugin's estimate for them, as in
+`cost actual`. AWS reports the cost of one resource for the last 14 days, and the
+plugin estimates the earlier ones. Recent days that haven't posted are added at
+the billed rate. A resource with no bill has an empty cell. With no plugins
+installed, every cost is empty and the export still succeeds.
 
 `--include-retired` reads destroyed resources from the stack's cost history, so
 run `finfocus cost history collect` first. They're left out of the totals in the

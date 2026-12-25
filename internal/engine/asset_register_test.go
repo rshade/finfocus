@@ -341,7 +341,7 @@ func TestBuildAssetRegister_CostsAndIdentity(t *testing.T) {
 	assert.Zero(t, *reg.Assets[0].ActualMtdCost, "a billed zero is a cost")
 	assert.Nil(t, reg.Assets[1].ActualMtdCost, "a plugin's estimate is not an actual cost")
 	require.NotNil(t, reg.Assets[2].ActualMtdCost)
-	assert.InDelta(t, 5, *reg.Assets[2].ActualMtdCost, 1e-9, "only the billed part")
+	assert.InDelta(t, 9, *reg.Assets[2].ActualMtdCost, 1e-9, "the bill plus the days it lacks, as cost actual prints")
 	assert.Nil(t, reg.Assets[3].ActualMtdCost, "a cost the plugin does not mark as a bill is not actual cost")
 	assert.Equal(t, 1, reg.Totals.UnpricedCount, "a zero price is a price")
 }

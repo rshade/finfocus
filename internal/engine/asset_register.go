@@ -170,8 +170,9 @@ func BuildAssetRegister(
 ) AssetRegister {
 	projByID := indexPluginCosts(projected)
 	actualByID := indexPluginCosts(actual)
-	// Only an amount the plugin marked as a bill is an actual cost. A plugin that
-	// marks nothing can be reporting its own list-price figure.
+	// An actual cost needs a bill. A plugin that marks nothing can be reporting
+	// its own list-price figure, and a wholly estimated amount has no bill behind
+	// it. A partly billed amount keeps the plugin's estimate for the other days.
 	for id, result := range actualByID {
 		if result.Provenance != CostProvenanceBilled || result.PluginEstimated && result.BilledCost == 0 {
 			delete(actualByID, id)
@@ -268,9 +269,6 @@ func buildActiveAssetRecord(desc ResourceDescriptor, projected, actual *CostResu
 	}
 	if actual != nil {
 		rec.ActualMtdCost = &actual.TotalCost
-		if actual.PluginEstimated {
-			rec.ActualMtdCost = &actual.BilledCost
-		}
 		rec.Currency = cmp.Or(rec.Currency, actual.Currency)
 		rec.PluginSource = cmp.Or(rec.PluginSource, assetPluginName(actual))
 	}

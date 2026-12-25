@@ -65,8 +65,9 @@ identity, dates, tags, projected monthly cost, and month-to-date actual cost.
 cyclonedx, a CycloneDX 1.5 JSON BOM.
 
 A cost no plugin reports is left empty, and with no plugins the export still
-succeeds. An estimate, from a plugin or from state, is never written as actual
-cost.
+succeeds. Actual cost needs a bill: when the bill lacks some days, the amount
+includes the plugin's estimate for them, as in cost actual, but a resource with
+no bill is left empty.
 --include-retired adds destroyed resources from the stack's cost history,
 flagged as retired and left out of the totals. It needs the deployed stack, so
 it cannot be combined with --pulumi-json. A preview also leaves out unchanged
