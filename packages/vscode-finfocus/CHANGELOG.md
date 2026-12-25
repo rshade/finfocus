@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/rshade/finfocus/compare/vscode-finfocus-v0.1.2...vscode-finfocus-v0.1.3) (2026-12-25)
+
+
+### Added
+
+* **overview:** mark actual costs a plugin estimated ([#2635](https://github.com/rshade/finfocus/issues/2635)) ([4c8a24b](https://github.com/rshade/finfocus/commit/4c8a24bff247e95515e6effa0ff884cbfa593ca0))
+
 ## [0.1.2](https://github.com/rshade/finfocus/compare/vscode-finfocus-v0.1.1...vscode-finfocus-v0.1.2) (2026-12-07)
 
 

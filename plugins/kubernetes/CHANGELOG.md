@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.18](https://github.com/rshade/finfocus/compare/kubernetes-v0.1.17...kubernetes-v0.1.18) (2026-12-25)
+
+
+### Added
+
+* **plugins:** resolve Pulumi HCL types for workloads and carbon ([#2668](https://github.com/rshade/finfocus/issues/2668)) ([2e1dfdd](https://github.com/rshade/finfocus/commit/2e1dfddd4f653923687535b81abe1a6e03e33d2d)), refs [#2659](https://github.com/rshade/finfocus/issues/2659)
+
+
+### Dependencies
+
+* bump finfocus-spec to v0.8.7 ([#2628](https://github.com/rshade/finfocus/issues/2628)) ([9ef0fa2](https://github.com/rshade/finfocus/commit/9ef0fa2bb6d651e57b97c621f6e656310e45b99a))
+* bump finfocus-spec to v0.8.8 ([#2652](https://github.com/rshade/finfocus/issues/2652)) ([c2a865d](https://github.com/rshade/finfocus/commit/c2a865d53b8e5862c7b924c25cc3bb26a86a6476))
+* update go dependencies ([#2663](https://github.com/rshade/finfocus/issues/2663)) ([6382b29](https://github.com/rshade/finfocus/commit/6382b296606f1105be21f7de363bb9b021378f81))
+* update go dependencies ([#2666](https://github.com/rshade/finfocus/issues/2666)) ([9cb62ed](https://github.com/rshade/finfocus/commit/9cb62edba34c7ba11cae5965d9e3a5e90629a3a6))
+
 ## [0.1.17](https://github.com/rshade/finfocus/compare/kubernetes-v0.1.16...kubernetes-v0.1.17) (2026-12-21)
 
 
