@@ -21,6 +21,8 @@ import (
 	"github.com/rshade/finfocus/internal/webui"
 )
 
+const parseOptionFlag = "parse-option"
+
 func loadProjectedWithPlugins(
 	ctx context.Context,
 	cmd *cobra.Command,
@@ -81,7 +83,7 @@ func webParseTarget(params overviewParams) *costProjectedParams {
 	if err != nil || source.Kind != ProjectKindParse {
 		return nil
 	}
-	target := parseTarget(costProjectedParams{}, source)
+	target := parseTarget(costProjectedParams{parseOptions: params.parseOptions}, source)
 	return &target
 }
 

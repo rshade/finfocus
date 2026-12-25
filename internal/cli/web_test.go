@@ -64,6 +64,7 @@ func webCompanionArgs() map[string][]string {
 		"allowed-host":  {"--allowed-host", "dash.example.ts.net"},
 		"trusted-proxy": {"--trusted-proxy"},
 		"allowed-user":  {"--allowed-user", "alice@example.com"},
+		"parse-option":  {"--parse-option", "parameters.AWS::Region=us-east-1"},
 	}
 }
 

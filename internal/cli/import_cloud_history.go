@@ -45,7 +45,7 @@ func validateImportCloudHistoryFlags(cmd *cobra.Command) error {
 	}
 	for _, name := range []string{
 		"web", "mcp", "port", "no-browser", "pulumi-json", "pulumi-state", importHistoryAdapterFlag, "filter",
-		"allowed-host", "trusted-proxy", "allowed-user",
+		"allowed-host", "trusted-proxy", "allowed-user", parseOptionFlag,
 	} {
 		if cmd.Flags().Changed(name) {
 			return fmt.Errorf("--%s cannot be combined with --%s", importCloudHistoryFlag, name)

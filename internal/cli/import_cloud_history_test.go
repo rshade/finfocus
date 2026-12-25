@@ -40,6 +40,7 @@ func TestImportCloudHistoryValidation(t *testing.T) {
 		{"allowed host", []string{"--import-cloud-history", "--allowed-host", "dash.example.ts.net"}, "auto", "--allowed-host"},
 		{"trusted proxy", []string{"--import-cloud-history", "--trusted-proxy"}, "auto", "--trusted-proxy"},
 		{"allowed user", []string{"--import-cloud-history", "--allowed-user", "alice@example.com"}, "auto", "--allowed-user"},
+		{"parse option", []string{"--import-cloud-history", "--parse-option", "a=b"}, "auto", "--parse-option"},
 		{"subcommand", []string{"--import-cloud-history", "config", "list"}, "auto", "import-cloud-history"},
 		{"bad date", []string{"--import-cloud-history", "--from", "invalid"}, "auto", "date"},
 		{"bad format", []string{"--import-cloud-history", "--format", "xml"}, "auto", "mode"},
