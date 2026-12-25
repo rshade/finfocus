@@ -376,15 +376,16 @@ return gets a leading `'`, so a spreadsheet doesn't run it as a formula. Remove
 that quote when a program reads the file, or use `json`.
 
 When no plugin reports a cost, the cell is empty, not zero. An estimate, from a
-plugin or from state, isn't written as actual cost, so that column needs a
-plugin that reads your bill. With no plugins installed, every cost is empty and
-the export still succeeds.
+plugin or from state, isn't written as actual cost. That column needs a plugin
+that reads your bill and marks the cost as billed. With no plugins installed,
+every cost is empty and the export still succeeds.
 
 `--include-retired` reads destroyed resources from the stack's cost history, so
 run `finfocus cost history collect` first. They're left out of the totals in the
 JSON document, where `unpricedCount` counts the active resources that no plugin
-priced. For Terraform, run the command from the directory that contains the
-state file, because the file doesn't identify its project. Deposed and tainted
+priced. For Terraform, `finfocus cost projected` records that history on each
+run. Run the export from the directory that contains the state file, because
+the file doesn't identify its project. Deposed and tainted
 Terraform instances are left out, as in the cost commands.
 
 To load the CSV into ServiceNow:
@@ -393,7 +394,9 @@ To load the CSV into ServiceNow:
    `assets.csv`.
 2. Create a transform map from that table to your target class, such as a cloud
    resource class or a custom class. Map `urn` to `correlation_id` and set
-   **Coalesce** on it. A later import then updates the same record.
+   **Coalesce** on it. A later import then updates the same record. A Terraform
+   address is unique only within its own state. To import more than one state,
+   set **Coalesce** on a second field too, and fill it with the project's name.
 3. Map `name`, `cloudId`, `region`, and the cost columns to fields on the class.
 4. Map `retired` to the install status, with `true` as Retired.
 5. Schedule the load, and export the file again before each run.

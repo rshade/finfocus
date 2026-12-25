@@ -170,9 +170,10 @@ func BuildAssetRegister(
 ) AssetRegister {
 	projByID := indexPluginCosts(projected)
 	actualByID := indexPluginCosts(actual)
-	// An amount the plugin marked as its own estimate is not an actual cost.
+	// Only an amount the plugin marked as a bill is an actual cost. A plugin that
+	// marks nothing can be reporting its own list-price figure.
 	for id, result := range actualByID {
-		if result.PluginEstimated && result.BilledCost == 0 {
+		if result.Provenance != CostProvenanceBilled || result.PluginEstimated && result.BilledCost == 0 {
 			delete(actualByID, id)
 		}
 	}
@@ -258,7 +259,7 @@ func buildActiveAssetRecord(desc ResourceDescriptor, projected, actual *CostResu
 		CloudID:     assetCloudID(desc.Properties),
 		Created:     stringProperty(desc.Properties, PropertyPulumiCreated),
 		LastChanged: stringProperty(desc.Properties, PropertyPulumiModified),
-		Tags:        history.ExtractTagsFromProperties(desc.Properties),
+		Tags:        assetTags(desc.Properties),
 	}
 	if projected != nil {
 		rec.ProjectedMonthlyCost = &projected.Monthly
@@ -274,6 +275,13 @@ func buildActiveAssetRecord(desc ResourceDescriptor, projected, actual *CostResu
 		rec.PluginSource = cmp.Or(rec.PluginSource, assetPluginName(actual))
 	}
 	return rec
+}
+
+// assetTags leaves out Pulumi's own "__" keys, such as __defaults.
+func assetTags(props map[string]any) map[string]string {
+	tags := history.ExtractTagsFromProperties(props)
+	maps.DeleteFunc(tags, func(key, _ string) bool { return strings.HasPrefix(key, "__") })
+	return tags
 }
 
 // assetPluginName drops the cache marker, so a second export of an unchanged

@@ -27,6 +27,9 @@ func (d *webData) assetRegister(ctx context.Context, includeRetired bool) (engin
 				Msg("retired resources are not included in the asset register")
 		}
 	}
+	if ctx.Err() != nil {
+		return engine.AssetRegister{}, fmt.Errorf("exporting assets: %w", ctx.Err())
+	}
 	return newAssetRegister(inventory.stack, inventory.resources, costs, retired, now), nil
 }
 
@@ -54,10 +57,15 @@ func (d *webData) pricedAssets(
 	}
 	inventory := assetInventory{
 		resources: resources, stack: d.forecastStack(), terraform: d.terraformSource,
-		terraformState: d.params.terraformState,
+		terraformState: cmp.Or(d.params.terraformState, d.params.terraformPlan),
 	}
 	if !d.terraformSource {
-		inventory.project = cmp.Or(d.snapshotProject(), currentProjectName())
+		project, stack := snapshotIdentity(d.snapshot)
+		inventory.project = cmp.Or(project, currentProjectName())
+		if d.params.pulumiState != "" || d.params.pulumiJSON != "" {
+			// A file session shows its file name as the stack.
+			inventory.stack = cmp.Or(stack, inventory.stack)
+		}
 	}
 	costs, err := priceAssets(ctx, d.eng, d.clients, d.cache, d.params.adapter, resources, now)
 	if err != nil {

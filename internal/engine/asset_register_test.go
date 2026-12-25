@@ -162,6 +162,7 @@ func TestBuildAssetRegisterAndRenderers(t *testing.T) {
 			Adapter:    "aws-ce",
 			Currency:   "USD",
 			TotalCost:  12.10,
+			Provenance: engine.CostProvenanceBilled,
 		},
 	}
 	retired := []engine.RetiredAsset{
@@ -320,12 +321,16 @@ func TestBuildAssetRegister_CostsAndIdentity(t *testing.T) {
 			{ResourceID: partly.ID, Adapter: "aws-public", Monthly: 14, Currency: "USD"},
 		},
 		[]engine.CostResult{
-			{ResourceID: billed.ID, Adapter: "aws-ce (cached)", TotalCost: 0, Currency: "USD"},
+			{
+				ResourceID: billed.ID, Adapter: "aws-ce", TotalCost: 0, Currency: "USD",
+				Provenance: engine.CostProvenanceBilled,
+			},
 			{ResourceID: estimated.ID, Adapter: "aws-public", TotalCost: 9, EstimatedCost: 9, PluginEstimated: true},
 			{
 				ResourceID: partly.ID, Adapter: "aws-ce", TotalCost: 9, BilledCost: 5, EstimatedCost: 4,
-				PluginEstimated: true,
+				PluginEstimated: true, Provenance: engine.CostProvenanceBilled,
 			},
+			{ResourceID: unpriced.ID, Adapter: "aws-public", TotalCost: 7, Currency: "USD"},
 		}, nil, time.Now())
 
 	require.Len(t, reg.Assets, 4)
@@ -337,7 +342,19 @@ func TestBuildAssetRegister_CostsAndIdentity(t *testing.T) {
 	assert.Nil(t, reg.Assets[1].ActualMtdCost, "a plugin's estimate is not an actual cost")
 	require.NotNil(t, reg.Assets[2].ActualMtdCost)
 	assert.InDelta(t, 5, *reg.Assets[2].ActualMtdCost, 1e-9, "only the billed part")
+	assert.Nil(t, reg.Assets[3].ActualMtdCost, "a cost the plugin does not mark as a bill is not actual cost")
 	assert.Equal(t, 1, reg.Totals.UnpricedCount, "a zero price is a price")
+}
+
+func TestBuildAssetRegister_LeavesOutPulumiInternalTags(t *testing.T) {
+	t.Parallel()
+
+	reg := engine.BuildAssetRegister("prod", []engine.ResourceDescriptor{{
+		ID: "urn:pulumi:prod::app::azure-native:storage:StorageAccount::a", Type: "azure-native:storage:StorageAccount",
+		Properties: map[string]any{"tags": map[string]any{"__defaults": []any{}, "env": "prod"}},
+	}}, nil, nil, nil, time.Now())
+	require.Len(t, reg.Assets, 1)
+	assert.Equal(t, map[string]string{"env": "prod"}, reg.Assets[0].Tags)
 }
 
 func TestAssetCSVEscapesTagSeparators(t *testing.T) {

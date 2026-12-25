@@ -802,3 +802,23 @@ func TestProviderRegionStackConfigPerPackage(t *testing.T) {
 		})
 	}
 }
+
+// TestUniqueDeployedDescriptors_RegionOfTheKeptCopy covers a resource that moved
+// to another provider while its old copy still waits for deletion.
+func TestUniqueDeployedDescriptors_RegionOfTheKeptCopy(t *testing.T) {
+	t.Parallel()
+
+	west := ingest.StackExportResource{
+		URN: testExplicitProviderURN, Type: "pulumi:providers:aws", Custom: true, ID: "west",
+		Inputs: map[string]any{"region": "us-west-2"},
+	}
+	live := regionlessInstance(testExplicitProviderURN+"::west", nil)
+	old := regionlessInstance(testProviderRef, nil)
+	old.ID, old.Delete = "i-old", true
+	snapshot := &Snapshot{RawState: []ingest.StackExportResource{
+		awsProviderResource(map[string]any{"region": "us-east-1"}), west, live, old,
+	}}
+
+	kept := instanceDescriptor(t, snapshot.UniqueDeployedDescriptors())
+	assert.Equal(t, "us-west-2", kept.Properties[proto.ProviderRegionProperty])
+}

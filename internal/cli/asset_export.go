@@ -13,6 +13,7 @@ import (
 	"github.com/rshade/ax-go"
 	"github.com/spf13/cobra"
 
+	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/engine/cache"
 	"github.com/rshade/finfocus/internal/history"
@@ -21,6 +22,10 @@ import (
 	"github.com/rshade/finfocus/internal/stackload"
 	"github.com/rshade/finfocus/pkg/version"
 )
+
+// assetPricingTimeout ends a scheduled export whose plugin never answers. The
+// dashboard has its own query limit.
+const assetPricingTimeout = 5 * time.Minute
 
 type assetExportParams struct {
 	outputFile     string
@@ -39,8 +44,8 @@ type assetInventory struct {
 	stack     string
 	project   string
 	terraform bool
-	// terraformState is the state file of Terraform input. It is empty when the
-	// dashboard loaded the current directory's own plan.
+	// terraformState is the state or plan file of Terraform input. It is empty
+	// when the dashboard loaded the current directory's own plan.
 	terraformState string
 	// omitted counts the unchanged resources a preview file leaves out.
 	omitted int
@@ -262,8 +267,10 @@ func openAssetCosts(
 	if len(clients) == 0 {
 		return assetCosts{}, nil
 	}
-	eng, store, cacheCleanup := newEngineWithCache(ctx, cmd, clients, nil)
+	eng, store, cacheCleanup := newEngineWithCache(ctx, cmd, clients, nil, config.GetGlobalConfig())
 	defer cacheCleanup()
+	ctx, cancel := context.WithTimeout(ctx, assetPricingTimeout)
+	defer cancel()
 	return priceAssets(ctx, eng, clients, store, adapter, resources, now)
 }
 
@@ -299,7 +306,7 @@ func priceAssets(
 		costs.actual = actual.Results
 		logAssetErrors(ctx, "actual", actual.Errors)
 	}
-	return costs, errors.Join(projectedErr, actualErr)
+	return costs, errors.Join(projectedErr, actualErr, ctx.Err())
 }
 
 func logAssetErrors(ctx context.Context, basis string, details []engine.ErrorDetail) {

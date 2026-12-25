@@ -20,6 +20,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/history"
 	"github.com/rshade/finfocus/internal/pluginhost"
@@ -234,6 +236,18 @@ func TestAssetExportRetiredFromEmptiedStack(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, reg.Totals.RetiredCount, "the dashboard reads the loaded stack's project")
 
+	fromFile := newWebData(&cobra.Command{}, overviewParams{pulumiState: state}, engine.DateRange{},
+		newAuditContext(t.Context(), "test", nil))
+	fromFile.historyDirOverride = dir
+	fromFile.eng = engine.New(nil, nil)
+	loaded, err := loadOverviewSnapshot(t.Context(), overviewParams{pulumiState: state}, nil, true)
+	require.NoError(t, err)
+	require.NoError(t, fromFile.setPipelineSource(t.Context(), OverviewPipelineResult{Snapshot: loaded}))
+	reg, err = fromFile.assetRegister(t.Context(), true)
+	require.NoError(t, err)
+	assert.Equal(t, "dev", reg.Stack, "the file's stack, not its file name")
+	assert.Equal(t, 1, reg.Totals.RetiredCount)
+
 	require.NoError(t, os.Remove("Pulumi.yaml"))
 	require.NoError(t, os.WriteFile("main.tf", []byte("terraform {}\n"), 0o600))
 	reg, err = session.assetRegister(t.Context(), true)
@@ -289,9 +303,11 @@ func (c *assetPricingClient) GetActualCost(
 	if in.Properties["instanceType"] == "down" {
 		return nil, status.Error(codes.Unavailable, "plugin unavailable")
 	}
-	return &proto.GetActualCostResponse{
-		Results: []*proto.ActualCostResult{{Currency: "USD", TotalCost: 12}},
-	}, nil
+	result := &proto.ActualCostResult{Currency: "USD", TotalCost: 12}
+	if in.Properties["instanceType"] != "unmarked" {
+		result.Provenance = pbc.CostProvenance_COST_PROVENANCE_BILLED
+	}
+	return &proto.GetActualCostResponse{Results: []*proto.ActualCostResult{result}}, nil
 }
 
 func TestPriceAssets(t *testing.T) {
@@ -304,7 +320,9 @@ func TestPriceAssets(t *testing.T) {
 			Properties: map[string]any{"instanceType": size, "region": "us-east-1"},
 		}
 	}
-	resources := []engine.ResourceDescriptor{resource("a", "t3.micro"), resource("b", "down")}
+	resources := []engine.ResourceDescriptor{
+		resource("a", "t3.micro"), resource("b", "down"), resource("c", "unmarked"),
+	}
 	client := &assetPricingClient{}
 	clients := []*pluginhost.Client{{Name: "fixture", API: client}}
 	now := time.Date(2026, 12, 20, 15, 0, 0, 0, time.UTC)
@@ -315,13 +333,19 @@ func TestPriceAssets(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Unix(), client.actual[0].StartTime)
 
 	assets := newAssetRegister("dev", resources, costs, nil, now).Assets
-	require.Len(t, assets, 2)
+	require.Len(t, assets, 3)
 	require.NotNil(t, assets[0].ProjectedMonthlyCost)
 	assert.InDelta(t, 10, *assets[0].ProjectedMonthlyCost, 1e-9)
 	require.NotNil(t, assets[0].ActualMtdCost)
 	assert.InDelta(t, 12, *assets[0].ActualMtdCost, 1e-9)
 	assert.Nil(t, assets[1].ProjectedMonthlyCost, "a failed lookup empties only its own row")
 	assert.Nil(t, assets[1].ActualMtdCost)
+	assert.Nil(t, assets[2].ActualMtdCost, "the plugin did not say this cost is a bill")
+
+	expired, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, err = priceAssets(expired, engine.New(clients, nil).WithJobs(1), clients, nil, "", resources, now)
+	require.ErrorIs(t, err, context.DeadlineExceeded, "the caller must be able to say why costs are empty")
 }
 
 //nolint:paralleltest // runAsset sets the environment and builds a root command
@@ -392,4 +416,17 @@ func TestTerraformAssetHistoryNeedsTheStatesOwnDirectory(t *testing.T) {
 	assert.NotEmpty(t, target.Path)
 	_, err = history(filepath.Join(other, "state.json"))
 	require.ErrorIs(t, err, errStateElsewhere)
+
+	session := newWebData(&cobra.Command{}, overviewParams{terraformPlan: filepath.Join(other, "state.json")},
+		engine.DateRange{}, newAuditContext(t.Context(), "test", nil))
+	session.eng = engine.New(nil, nil)
+	require.NoError(t, session.setPipelineSource(t.Context(), OverviewPipelineResult{
+		TerraformResources: []engine.ResourceDescriptor{
+			{ID: "aws_instance.web", Type: "aws_instance", Provider: "aws"},
+		},
+	}))
+	inventory, _, err := session.pricedAssets(t.Context(), true, time.Now())
+	require.NoError(t, err)
+	_, err = session.retiredAssets(t.Context(), inventory)
+	require.ErrorIs(t, err, errStateElsewhere, "a saved plan does not name its project either")
 }

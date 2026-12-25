@@ -74,7 +74,7 @@ func (s *Snapshot) UniqueDeployedDescriptors() []engine.ResourceDescriptor {
 
 func (s *Snapshot) deployedDescriptors(resources []ingest.StackExportResource) []engine.ResourceDescriptor {
 	result, _ := ingest.MapStateResources(resources) // Mapping functions cannot currently fail.
-	scope := stateProviderScope(s.RawState)
+	scope := stateProviderScope(resources)
 	for i := range result {
 		copyDescriptorProperties(&result[i])
 		result[i].Properties = scope.withProviderRegion(result[i].Properties, result[i].ID, result[i].Type)
