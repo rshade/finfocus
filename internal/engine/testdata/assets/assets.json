@@ -39,6 +39,7 @@
   "totals": {
     "activeCount": 1,
     "retiredCount": 1,
+    "unpricedCount": 0,
     "projectedMonthlyCost": 30.37,
     "actualMtdCost": 12.1,
     "currency": "USD"

@@ -55,10 +55,13 @@ type AssetRecord struct {
 }
 
 // AssetTotals summarizes active (non-retired) resource counts and costs.
-// Retired resources are excluded from all cost totals.
+// Retired resources are excluded from all cost totals. UnpricedCount is the
+// active resources that ProjectedMonthlyCost leaves out because no plugin
+// priced them.
 type AssetTotals struct {
 	ActiveCount          int      `json:"activeCount"`
 	RetiredCount         int      `json:"retiredCount"`
+	UnpricedCount        int      `json:"unpricedCount"`
 	ProjectedMonthlyCost *float64 `json:"projectedMonthlyCost,omitempty"`
 	ActualMtdCost        *float64 `json:"actualMtdCost,omitempty"`
 	Currency             string   `json:"currency,omitempty"`
@@ -167,6 +170,12 @@ func BuildAssetRegister(
 ) AssetRegister {
 	projByID := indexPluginCosts(projected)
 	actualByID := indexPluginCosts(actual)
+	// An amount the plugin marked as its own estimate is not an actual cost.
+	for id, result := range actualByID {
+		if result.PluginEstimated && result.BilledCost == 0 {
+			delete(actualByID, id)
+		}
+	}
 
 	activeURNs := make(map[string]struct{}, len(descriptors))
 	assets := make([]AssetRecord, 0, len(descriptors))
@@ -237,13 +246,14 @@ func indexPluginCosts(results []CostResult) map[string]*CostResult {
 
 func buildActiveAssetRecord(desc ResourceDescriptor, projected, actual *CostResult) AssetRecord {
 	urn := cmp.Or(stringProperty(desc.Properties, PropertyPulumiURN), desc.ID)
+	properties := ConvertToProto(desc.Properties)
 	rec := AssetRecord{
 		URN:         urn,
 		Name:        assetNameFromURN(urn),
 		Type:        desc.Type,
 		Provider:    desc.Provider,
-		Region:      proto.DeclaredRegion(desc.Provider, ConvertToProto(desc.Properties)),
-		SKU:         extractSKUFromProperties(desc.Properties),
+		Region:      proto.DeclaredRegion(desc.Provider, properties),
+		SKU:         proto.DeclaredSKU(desc.Provider, desc.Type, properties),
 		CloudID:     assetCloudID(desc.Properties),
 		Created:     stringProperty(desc.Properties, PropertyPulumiCreated),
 		LastChanged: stringProperty(desc.Properties, PropertyPulumiModified),
@@ -252,14 +262,23 @@ func buildActiveAssetRecord(desc ResourceDescriptor, projected, actual *CostResu
 	if projected != nil {
 		rec.ProjectedMonthlyCost = &projected.Monthly
 		rec.Currency = projected.Currency
-		rec.PluginSource = projected.Adapter
+		rec.PluginSource = assetPluginName(projected)
 	}
 	if actual != nil {
 		rec.ActualMtdCost = &actual.TotalCost
+		if actual.PluginEstimated {
+			rec.ActualMtdCost = &actual.BilledCost
+		}
 		rec.Currency = cmp.Or(rec.Currency, actual.Currency)
-		rec.PluginSource = cmp.Or(rec.PluginSource, actual.Adapter)
+		rec.PluginSource = cmp.Or(rec.PluginSource, assetPluginName(actual))
 	}
 	return rec
+}
+
+// assetPluginName drops the cache marker, so a second export of an unchanged
+// stack is the same as the first.
+func assetPluginName(result *CostResult) string {
+	return strings.TrimSuffix(result.Adapter, cachedAdapterSuffix)
 }
 
 func computeAssetTotals(assets []AssetRecord) AssetTotals {
@@ -280,6 +299,8 @@ func computeAssetTotals(assets []AssetRecord) AssetTotals {
 		if a.ProjectedMonthlyCost != nil {
 			projSum += *a.ProjectedMonthlyCost
 			hasProj = true
+		} else {
+			totals.UnpricedCount++
 		}
 		if a.ActualMtdCost != nil {
 			actualSum += *a.ActualMtdCost

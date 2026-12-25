@@ -112,6 +112,12 @@ func DeclaredRegion(provider string, properties map[string]string) string {
 	return declaredRegion(resourcetype.NormalizeProvider(provider), knownTags(properties))
 }
 
+// DeclaredSKU is the SKU ResolveSKUAndRegion prices the resource with, or ""
+// when Pulumi does not know it yet.
+func DeclaredSKU(provider, resourceType string, properties map[string]string) string {
+	return declaredSKU(provider, resourceType, knownTags(properties))
+}
+
 // ErrorDetail captures information about a failed resource cost calculation.
 type ErrorDetail struct {
 	ResourceType string
@@ -1436,28 +1442,9 @@ func resolveSKUAndRegion(
 	provider, resourceType string,
 	properties map[string]string,
 ) (string, string) {
-	var sku, region string
 	cloud := resourcetype.NormalizeProvider(provider)
-	switch cloud {
-	case awsProvider:
-		sku = mapping.ExtractAWSSKU(properties)
-		if sku == "" {
-			// Fallback for RDS and other AWS resources not covered by ExtractAWSSKU
-			sku = mapping.ExtractSKU(properties, "dbInstanceClass", "sku", "type", "tier")
-		}
-		if sku == "" {
-			// Fallback to well-known SKU mappings for resources with fixed costs
-			// (e.g., EKS clusters have $0.10/hr but no SKU property in state)
-			sku = skus.ResolveSKU(provider, resourceType, properties)
-		}
-	case "azure":
-		sku = mapping.ExtractAzureSKU(properties)
-	case "gcp":
-		sku = mapping.ExtractGCPSKU(properties)
-	default:
-		sku = mapping.ExtractSKU(properties)
-	}
-	region = declaredRegion(cloud, properties)
+	sku := declaredSKU(provider, resourceType, properties)
+	region := declaredRegion(cloud, properties)
 
 	// Fallback to AWS environment variables for region if still empty
 	// IMPORTANT: Only apply AWS-specific env vars to AWS resources to avoid
@@ -1493,6 +1480,29 @@ func resolveSKUAndRegion(
 	}
 
 	return sku, region
+}
+
+func declaredSKU(provider, resourceType string, properties map[string]string) string {
+	switch resourcetype.NormalizeProvider(provider) {
+	case awsProvider:
+		sku := mapping.ExtractAWSSKU(properties)
+		if sku == "" {
+			// Fallback for RDS and other AWS resources not covered by ExtractAWSSKU
+			sku = mapping.ExtractSKU(properties, "dbInstanceClass", "sku", "type", "tier")
+		}
+		if sku == "" {
+			// Fallback to well-known SKU mappings for resources with fixed costs
+			// (e.g., EKS clusters have $0.10/hr but no SKU property in state)
+			sku = skus.ResolveSKU(provider, resourceType, properties)
+		}
+		return sku
+	case "azure":
+		return mapping.ExtractAzureSKU(properties)
+	case "gcp":
+		return mapping.ExtractGCPSKU(properties)
+	default:
+		return mapping.ExtractSKU(properties)
+	}
 }
 
 // resolveActualCostIdentifiers extracts the cloud identifier, ARN, and tags from a resource's properties.

@@ -21,10 +21,12 @@ identity, dates, tags, projected monthly cost, and month-to-date actual cost.
 cyclonedx, a CycloneDX 1.5 JSON BOM.
 
 A cost no plugin reports is left empty, and with no plugins the export still
-succeeds. Costs estimated from state are never written as actual cost.
+succeeds. An estimate, from a plugin or from state, is never written as actual
+cost.
 --include-retired adds destroyed resources from the stack's cost history,
 flagged as retired and left out of the totals. It needs the deployed stack, so
-it cannot be combined with --pulumi-json.
+it cannot be combined with --pulumi-json. With --terraform-state, run it from the
+Terraform directory that holds the state file.
 ```
 
 ```text

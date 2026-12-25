@@ -102,6 +102,14 @@ func setProjectedStackSummary(diff *engine.DiffResult, snapshot *stackload.Snaps
 }
 
 func loadDeployedPulumi(ctx context.Context, stack string) ([]engine.ResourceDescriptor, error) {
+	snapshot, err := loadDeployedSnapshot(ctx, stack)
+	if err != nil {
+		return nil, err
+	}
+	return snapshot.DeployedDescriptors(), nil
+}
+
+func loadDeployedSnapshot(ctx context.Context, stack string) (*stackload.Snapshot, error) {
 	dir, resolved, err := detectPulumiProject(ctx, stack)
 	if err != nil {
 		return nil, err
@@ -114,7 +122,7 @@ func loadDeployedPulumi(ctx context.Context, stack string) ([]engine.ResourceDes
 		}
 		return nil, err
 	}
-	return snapshot.DeployedDescriptors(), nil
+	return snapshot, nil
 }
 
 // collapseLiveReplacements is the live inventory of the preview: one descriptor

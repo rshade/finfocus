@@ -50,7 +50,23 @@ func (s *Snapshot) Descriptors() []engine.ResourceDescriptor {
 // Provider regions come from deployed state alone: a preview's provider change
 // has not been applied to what is deployed.
 func (s *Snapshot) DeployedDescriptors() []engine.ResourceDescriptor {
-	result, _ := ingest.MapStateResources(s.RawState) // Mapping functions cannot currently fail.
+	return s.deployedDescriptors(s.RawState)
+}
+
+// UniqueDeployedDescriptors is DeployedDescriptors with one entry per URN: the
+// old copy of a replaced resource that still waits for deletion is left out.
+func (s *Snapshot) UniqueDeployedDescriptors() []engine.ResourceDescriptor {
+	current := make([]ingest.StackExportResource, 0, len(s.RawState))
+	for _, resource := range s.RawState {
+		if !resource.Delete {
+			current = append(current, resource)
+		}
+	}
+	return s.deployedDescriptors(current)
+}
+
+func (s *Snapshot) deployedDescriptors(resources []ingest.StackExportResource) []engine.ResourceDescriptor {
+	result, _ := ingest.MapStateResources(resources) // Mapping functions cannot currently fail.
 	scope := stateProviderScope(s.RawState)
 	for i := range result {
 		copyDescriptorProperties(&result[i])

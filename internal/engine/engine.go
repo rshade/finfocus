@@ -63,6 +63,8 @@ const (
 	matchSourceAutomatic = "automatic"
 	// adapterNone marks placeholder cost results when no plugin or spec provided pricing.
 	adapterNone = "none"
+	// cachedAdapterSuffix is added to the plugin name of a result read from the cache.
+	cachedAdapterSuffix = " (cached)"
 	// adapterEstimate marks actual cost results estimated from state.
 	adapterEstimate = "estimate"
 	// noteNoPricingInfo is the message used for placeholder cost results without pricing data.
@@ -4910,7 +4912,7 @@ func (e *Engine) tryProjectedCostCache(ctx context.Context, resource ResourceDes
 
 	for i := range results {
 		results[i].ResourceID = resource.ID
-		results[i].Adapter += " (cached)"
+		results[i].Adapter += cachedAdapterSuffix
 	}
 
 	return results
@@ -4974,7 +4976,7 @@ func (e *Engine) tryActualCostCache(ctx context.Context, request ActualCostReque
 	// The label is rebuilt from the stored bounds so an entry written by an
 	// older FormatPeriod does not keep its old text.
 	for i := range results {
-		results[i].Adapter += " (cached)"
+		results[i].Adapter += cachedAdapterSuffix
 		if results[i].CostPeriod != "" && !results[i].StartDate.IsZero() && !results[i].EndDate.IsZero() {
 			results[i].CostPeriod = FormatPeriod(results[i].StartDate, results[i].EndDate)
 		}

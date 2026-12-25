@@ -292,6 +292,47 @@ func TestBuildAssetRegister_LeavesOutWhatNoPluginBilled(t *testing.T) {
 	assert.Equal(t, "eu-west-1", asset.Region, "the region comes from the resource's provider")
 }
 
+func TestBuildAssetRegister_CostsAndIdentity(t *testing.T) {
+	t.Parallel()
+
+	resource := func(name string) engine.ResourceDescriptor {
+		return engine.ResourceDescriptor{
+			ID: "urn:pulumi:prod::app::aws:rds/instance:Instance::" + name, Type: "aws:rds/instance:Instance",
+			Provider: "aws", Properties: map[string]any{
+				"instanceClass": "db.t4g.micro",
+				"tags": map[string]any{
+					"env": "prod", "apiToken": "plain-value",
+					"note": map[string]any{"4dabf18193072939515e22adb298388d": "x", "plaintext": "secret-value"},
+				},
+			},
+		}
+	}
+	billed, estimated, partly, unpriced := resource("a"), resource("b"), resource("c"), resource("d")
+	reg := engine.BuildAssetRegister("prod",
+		[]engine.ResourceDescriptor{billed, estimated, partly, unpriced},
+		[]engine.CostResult{
+			{ResourceID: billed.ID, Adapter: "aws-public (cached)", Monthly: 14, Currency: "USD"},
+			{ResourceID: estimated.ID, Adapter: "aws-public", Monthly: 0, Currency: "USD"},
+			{ResourceID: partly.ID, Adapter: "aws-public", Monthly: 14, Currency: "USD"},
+		},
+		[]engine.CostResult{
+			{ResourceID: billed.ID, Adapter: "aws-ce (cached)", TotalCost: 0, Currency: "USD"},
+			{ResourceID: estimated.ID, Adapter: "aws-public", TotalCost: 9, EstimatedCost: 9, PluginEstimated: true},
+			{ResourceID: partly.ID, Adapter: "aws-ce", TotalCost: 9, BilledCost: 5, EstimatedCost: 4, PluginEstimated: true},
+		}, nil, time.Now())
+
+	require.Len(t, reg.Assets, 4)
+	assert.Equal(t, "aws-public", reg.Assets[0].PluginSource, "a cached price names the same plugin")
+	assert.Equal(t, "db.t4g.micro", reg.Assets[0].SKU)
+	assert.Equal(t, map[string]string{"env": "prod"}, reg.Assets[0].Tags, "no credential or secret tag")
+	require.NotNil(t, reg.Assets[0].ActualMtdCost)
+	assert.Zero(t, *reg.Assets[0].ActualMtdCost, "a billed zero is a cost")
+	assert.Nil(t, reg.Assets[1].ActualMtdCost, "a plugin's estimate is not an actual cost")
+	require.NotNil(t, reg.Assets[2].ActualMtdCost)
+	assert.InDelta(t, 5, *reg.Assets[2].ActualMtdCost, 1e-9, "only the billed part")
+	assert.Equal(t, 1, reg.Totals.UnpricedCount, "a zero price is a price")
+}
+
 // assertAssetGolden compares got with testdata/assets/<name>, rewriting the
 // file instead when UPDATE_GOLDEN is set.
 func assertAssetGolden(t *testing.T, name string, got []byte) {

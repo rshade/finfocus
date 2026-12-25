@@ -15,9 +15,14 @@ import (
 	"github.com/rshade/ax-go/axtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/history"
+	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/proto"
 	"github.com/rshade/finfocus/internal/stackload"
 )
 
@@ -190,4 +195,91 @@ func TestWebAssetRegisterRetiredNeedsState(t *testing.T) {
 	preview := &webData{snapshot: &stackload.Snapshot{}}
 	_, err := preview.assetRegister(t.Context(), true)
 	require.ErrorIs(t, err, engine.ErrRetiredNeedsState)
+}
+
+// assetPricingClient prices every resource and bills it, except those whose
+// instance type is "down".
+type assetPricingClient struct {
+	skuPreviewClient
+
+	actual []*proto.GetActualCostRequest
+}
+
+func (c *assetPricingClient) GetActualCost(
+	_ context.Context,
+	in *proto.GetActualCostRequest,
+	_ ...grpc.CallOption,
+) (*proto.GetActualCostResponse, error) {
+	c.actual = append(c.actual, in)
+	if in.Properties["instanceType"] == "down" {
+		return nil, status.Error(codes.Unavailable, "plugin unavailable")
+	}
+	return &proto.GetActualCostResponse{
+		Results: []*proto.ActualCostResult{{Currency: "USD", TotalCost: 12}},
+	}, nil
+}
+
+func TestPriceAssets(t *testing.T) {
+	t.Parallel()
+
+	resource := func(name, size string) engine.ResourceDescriptor {
+		return engine.ResourceDescriptor{
+			ID:   "urn:pulumi:dev::demo::aws:ec2/instance:Instance::" + name,
+			Type: "aws:ec2/instance:Instance", Provider: "aws",
+			Properties: map[string]any{"instanceType": size, "region": "us-east-1"},
+		}
+	}
+	resources := []engine.ResourceDescriptor{resource("a", "t3.micro"), resource("b", "down")}
+	client := &assetPricingClient{}
+	clients := []*pluginhost.Client{{Name: "fixture", API: client}}
+	now := time.Date(2026, 12, 20, 15, 0, 0, 0, time.UTC)
+
+	costs, err := priceAssets(t.Context(), engine.New(clients, nil).WithJobs(1), clients, nil, "", resources, now)
+	require.NoError(t, err)
+	require.NotEmpty(t, client.actual)
+	assert.Equal(t, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Unix(), client.actual[0].StartTime)
+
+	assets := newAssetRegister("dev", resources, costs, nil, now).Assets
+	require.Len(t, assets, 2)
+	require.NotNil(t, assets[0].ProjectedMonthlyCost)
+	assert.InDelta(t, 10, *assets[0].ProjectedMonthlyCost, 1e-9)
+	require.NotNil(t, assets[0].ActualMtdCost)
+	assert.InDelta(t, 12, *assets[0].ActualMtdCost, 1e-9)
+	assert.Nil(t, assets[1].ProjectedMonthlyCost, "a failed lookup empties only its own row")
+	assert.Nil(t, assets[1].ActualMtdCost)
+}
+
+//nolint:paralleltest // runAsset sets the environment and builds a root command
+func TestAssetExportLeavesOutPendingDelete(t *testing.T) {
+	entry := func(size, extra string) string {
+		return `{"urn":"` + assetAPIURN + `","type":"aws:ec2/instance:Instance","custom":true,"id":"i-` + size +
+			`","inputs":{"instanceType":"` + size + `"}` + extra + `}`
+	}
+	state := filepath.Join(t.TempDir(), "state.json")
+	require.NoError(t, os.WriteFile(state, []byte(`{"version":3,"deployment":{"resources":[`+
+		entry("t3.micro", "")+","+entry("t3.large", `,"delete":true`)+`]}}`), 0o600))
+
+	result, _ := runAsset(t, "--pulumi-state", state, "--format", "json")
+	require.Equal(t, ax.ExitSuccess, result.ExitCode, "%s", result.Stderr)
+	var reg engine.AssetRegister
+	require.NoError(t, json.Unmarshal(result.Stdout, &reg))
+	require.Len(t, reg.Assets, 1)
+	assert.Equal(t, "t3.micro", reg.Assets[0].SKU)
+}
+
+func TestTerraformAssetHistoryNeedsTheStatesOwnDirectory(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_HISTORY_DIR", t.TempDir())
+	project, other := t.TempDir(), t.TempDir()
+	for _, dir := range []string{project, other} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {}\n"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "state.json"), []byte("{}"), 0o600))
+	}
+	t.Chdir(project)
+
+	target, err := assetHistoryTarget(t.Context(), assetInventory{terraformState: "state.json"})
+	require.NoError(t, err)
+	assert.NotEmpty(t, target.Path)
+	_, err = assetHistoryTarget(t.Context(), assetInventory{terraformState: filepath.Join(other, "state.json")})
+	require.ErrorContains(t, err, "Terraform directory the state belongs to")
 }

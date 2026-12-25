@@ -70,7 +70,7 @@ func (d *webData) deployedResources() ([]engine.ResourceDescriptor, error) {
 		return cloneWebResources(d.terraformDeployed), nil
 	}
 	if d.snapshot != nil && d.snapshot.StateStatus.Loaded {
-		return d.snapshot.DeployedDescriptors(), nil
+		return d.snapshot.UniqueDeployedDescriptors(), nil
 	}
 	return d.liveResources()
 }

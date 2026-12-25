@@ -38,7 +38,8 @@ type assetInventory struct {
 	resources []engine.ResourceDescriptor
 	stack     string
 	project   string
-	terraform bool
+	// terraformState is the state file, set only for Terraform input.
+	terraformState string
 }
 
 // NewAssetExportCmd creates the `finfocus asset export` command.
@@ -55,10 +56,12 @@ identity, dates, tags, projected monthly cost, and month-to-date actual cost.
 cyclonedx, a CycloneDX 1.5 JSON BOM.
 
 A cost no plugin reports is left empty, and with no plugins the export still
-succeeds. Costs estimated from state are never written as actual cost.
+succeeds. An estimate, from a plugin or from state, is never written as actual
+cost.
 --include-retired adds destroyed resources from the stack's cost history,
 flagged as retired and left out of the totals. It needs the deployed stack, so
-it cannot be combined with --pulumi-json.`,
+it cannot be combined with --pulumi-json. With --terraform-state, run it from the
+Terraform directory that holds the state file.`,
 		Example: `  # Export the current stack as CSV
   finfocus asset export
 
@@ -158,13 +161,13 @@ func loadAssetInventory(ctx context.Context, params assetExportParams) (assetInv
 		if err != nil {
 			return assetInventory{}, toValidationError(ctx, err)
 		}
-		return assetInventory{resources: resources, terraform: true}, nil
+		return assetInventory{resources: resources, terraformState: params.terraformState}, nil
 	case params.pulumiState != "":
 		snapshot, err := stackload.LoadState(ctx, stackload.Source{StatePath: params.pulumiState})
 		if err != nil {
 			return assetInventory{}, toValidationError(ctx, fmt.Errorf("loading Pulumi state: %w", err))
 		}
-		return savedAssetInventory(ctx, params.stack, snapshot.DeployedDescriptors())
+		return savedAssetInventory(ctx, params.stack, snapshot.UniqueDeployedDescriptors())
 	case params.pulumiJSON != "":
 		snapshot, err := stackload.LoadPlan(ctx, stackload.Source{PlanPath: params.pulumiJSON})
 		if err != nil {
@@ -180,10 +183,11 @@ func loadAssetInventory(ctx context.Context, params assetExportParams) (assetInv
 	if err != nil {
 		return assetInventory{}, err
 	}
-	resources, err := loadDeployedPulumi(ctx, stack)
+	snapshot, err := loadDeployedSnapshot(ctx, stack)
 	if err != nil {
 		return assetInventory{}, err
 	}
+	resources := snapshot.UniqueDeployedDescriptors()
 	project, _ := pulumiIdentity(resources)
 	return assetInventory{resources: resources, stack: stack, project: project}, nil
 }
@@ -310,17 +314,39 @@ func loadRetiredAssets(ctx context.Context, inventory assetInventory) ([]engine.
 }
 
 func assetHistoryTarget(ctx context.Context, inventory assetInventory) (historyTarget, error) {
-	if inventory.terraform {
-		target, ok, err := terraformHistoryTargetContext(ctx, "", terraformWorkspaceFromConfig())
-		if err == nil && !ok {
-			err = errors.New("run the command from the Terraform directory the state belongs to")
-		}
-		return target, err
+	if inventory.terraformState != "" {
+		return terraformAssetHistory(ctx, inventory.terraformState)
 	}
 	if strings.TrimSpace(inventory.stack) == "" {
 		return historyTarget{}, errors.New("the input names no stack")
 	}
 	return resolveHistoryTargetFor("", inventory.stack, inventory.project)
+}
+
+// terraformAssetHistory reads the current directory's history only for a state
+// file kept in that directory. A state file does not name its project, and
+// another project's history would list that project's resources as destroyed.
+func terraformAssetHistory(ctx context.Context, statePath string) (historyTarget, error) {
+	errElsewhere := errors.New(
+		"run the command from the Terraform directory the state belongs to, with the state file in it")
+	source, err := DetectProjectSource(".")
+	if err != nil || source.Kind != ProjectKindTerraform || !sameDir(source.Dir, filepath.Dir(statePath)) {
+		return historyTarget{}, errElsewhere
+	}
+	target, ok, err := terraformHistoryTargetContext(ctx, "", terraformWorkspaceFromConfig())
+	if err == nil && !ok {
+		err = errElsewhere
+	}
+	return target, err
+}
+
+func sameDir(a, b string) bool {
+	first, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	second, err := os.Stat(b)
+	return err == nil && os.SameFile(first, second)
 }
 
 func readRetiredAssets(db *history.CostDB, resources []engine.ResourceDescriptor) ([]engine.RetiredAsset, error) {

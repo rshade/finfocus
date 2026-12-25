@@ -359,23 +359,26 @@ finfocus asset export --stack prod --include-retired --format cyclonedx
 | --- | --- |
 | `urn` | Pulumi URN, or the Terraform address |
 | `name` | Logical name |
-| `type`, `provider`, `region`, `sku` | From the resource. The region comes from its provider when the resource names none |
+| `type`, `provider`, `region`, `sku` | From the resource. The SKU is the one the resource is priced with. The region comes from its provider when the resource names none |
 | `cloudId` | The resource's ARN, or its cloud ID |
 | `created`, `lastChanged` | From Pulumi state |
 | `destroyed` | For a retired resource, the first update in cost history without it, or the last one with it when there is no later update |
 | `retired` | `true` for a destroyed resource |
 | `projectedMonthlyCost` | Monthly cost from a pricing plugin. For a retired resource, the last recorded one |
-| `actualMtdCost` | Actual cost from the first of the month, in UTC |
+| `actualMtdCost` | Billed cost from the first of the month, in UTC. Days the bill doesn't cover yet are added at its rate |
 | `currency`, `pluginSource` | Currency and the plugin that priced the resource |
 | `tags` | `key=value` pairs joined with `;`. Tags with a credential name or a secret value are left out |
 
-When no plugin reports a cost, the cell is empty, not zero. An estimate from
-state isn't written as actual cost. With no plugins installed, every cost is empty and the
-export still succeeds.
+When no plugin reports a cost, the cell is empty, not zero. An estimate, from a
+plugin or from state, isn't written as actual cost, so that column needs a
+plugin that reads your bill. With no plugins installed, every cost is empty and
+the export still succeeds.
 
 `--include-retired` reads destroyed resources from the stack's cost history, so
 run `finfocus cost history collect` first. They're left out of the totals in the
-JSON document.
+JSON document, where `unpricedCount` is the number of active resources with no
+projected cost. For Terraform, run the command from the directory that holds the
+state file, because the file doesn't name its project.
 
 To load the CSV into ServiceNow:
 
