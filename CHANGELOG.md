@@ -5,6 +5,51 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.18](https://github.com/rshade/finfocus/compare/v0.5.17...v0.5.18) (2026-12-25)
+
+
+### Added
+
+* **cli:** compare the cost of two stacks of one project ([#2644](https://github.com/rshade/finfocus/issues/2644)) ([81b4c97](https://github.com/rshade/finfocus/commit/81b4c9724eb4b88d9d3113c933635cfe780b8b32))
+* **cli:** export a stack's resources as an asset register ([#2643](https://github.com/rshade/finfocus/issues/2643)) ([e1361b4](https://github.com/rshade/finfocus/commit/e1361b4f92ec2456884416385b1a16bac3bb44c7))
+* **cli:** warn when installed plugins have newer releases ([#2625](https://github.com/rshade/finfocus/issues/2625)) ([21246b1](https://github.com/rshade/finfocus/commit/21246b1bc675cd9ace2da466fed255c1b8cfdccd))
+* **conformance:** compare a plugin's manifest spec_version with GetPluginInfo ([#2633](https://github.com/rshade/finfocus/issues/2633)) ([21809ab](https://github.com/rshade/finfocus/commit/21809abee3d9a6b9ff75cf112db21acad0fbcdfa))
+* **cost:** show what a resource costs over its support lifetime ([#2642](https://github.com/rshade/finfocus/issues/2642)) ([99ad743](https://github.com/rshade/finfocus/commit/99ad74377ed7ba01a49b499a4721840df885de2a))
+* **engine:** fill support dates and vulnerability counts from source plugins ([#2637](https://github.com/rshade/finfocus/issues/2637)) ([252a50f](https://github.com/rshade/finfocus/commit/252a50f2fb20714cecec5a84c1adbfc665460d89)), refs [#2566](https://github.com/rshade/finfocus/issues/2566)
+* **engine:** show the cost breakdown a plugin reports ([#2636](https://github.com/rshade/finfocus/issues/2636)) ([203cea4](https://github.com/rshade/finfocus/commit/203cea4c0458203ae57b4bd2e49757151645223a))
+* **engine:** skip Supports for resources a plugin does not advertise ([#2634](https://github.com/rshade/finfocus/issues/2634)) ([020be36](https://github.com/rshade/finfocus/commit/020be36383cfc16f444660a4f1f24c83ea389d6a)), refs [#2564](https://github.com/rshade/finfocus/issues/2564)
+* **estimate:** show how a What-If change moves a resource's support phase ([#2639](https://github.com/rshade/finfocus/issues/2639)) ([d3e0750](https://github.com/rshade/finfocus/commit/d3e07509500d514a99cf4f92d171308d7575612c)), refs [#2388](https://github.com/rshade/finfocus/issues/2388)
+* **ingest:** price parser plugin inputs in cost projected and web overview ([#2630](https://github.com/rshade/finfocus/issues/2630)) ([e178fad](https://github.com/rshade/finfocus/commit/e178fade46134a8c82c9bbfb068032e25416f35d)), refs [#2572](https://github.com/rshade/finfocus/issues/2572)
+* **overview:** mark actual costs a plugin estimated ([#2635](https://github.com/rshade/finfocus/issues/2635)) ([4c8a24b](https://github.com/rshade/finfocus/commit/4c8a24bff247e95515e6effa0ff884cbfa593ca0))
+* **plugins:** resolve Pulumi HCL types for workloads and carbon ([#2668](https://github.com/rshade/finfocus/issues/2668)) ([2e1dfdd](https://github.com/rshade/finfocus/commit/2e1dfddd4f653923687535b81abe1a6e03e33d2d)), refs [#2659](https://github.com/rshade/finfocus/issues/2659)
+* **recommendations:** show the sustainability impact of a recommendation ([#2638](https://github.com/rshade/finfocus/issues/2638)) ([0b4edfa](https://github.com/rshade/finfocus/commit/0b4edfaa42fa81d3e2e6a1b4b3824212b8b9d8fe))
+* **recommendations:** warn when a commitment outlasts standard support ([#2641](https://github.com/rshade/finfocus/issues/2641)) ([fbca19c](https://github.com/rshade/finfocus/commit/fbca19ca081fb9cc0d5e69609a9654a5f317783c)), refs [#2390](https://github.com/rshade/finfocus/issues/2390)
+* **scoring:** send support phase and vulnerability counts to scorers ([#2640](https://github.com/rshade/finfocus/issues/2640)) ([f846b74](https://github.com/rshade/finfocus/commit/f846b74043b52e48941976e24eee0e2fbdf7a019)), refs [#2392](https://github.com/rshade/finfocus/issues/2392)
+* **web-ui:** clarify parser project pricing in the overview ([#2631](https://github.com/rshade/finfocus/issues/2631)) ([a08b67c](https://github.com/rshade/finfocus/commit/a08b67cc8f990b73c73fddf9a2e9265e250ac9ca))
+
+
+### Fixed
+
+* **cli:** export the whole month-to-date cost of a billed resource ([5322ee3](https://github.com/rshade/finfocus/commit/5322ee375a473f04b16749825712c59cf5bbd719))
+* **lint:** satisfy golangci-lint 2.16.0 ([#2664](https://github.com/rshade/finfocus/issues/2664)) ([7cd1c22](https://github.com/rshade/finfocus/commit/7cd1c226b3c0b43948b52f7fec3bf37c53601435))
+
+
+### Dependencies
+
+* bump finfocus-spec to v0.8.7 ([#2628](https://github.com/rshade/finfocus/issues/2628)) ([9ef0fa2](https://github.com/rshade/finfocus/commit/9ef0fa2bb6d651e57b97c621f6e656310e45b99a))
+* bump finfocus-spec to v0.8.8 ([#2652](https://github.com/rshade/finfocus/issues/2652)) ([c2a865d](https://github.com/rshade/finfocus/commit/c2a865d53b8e5862c7b924c25cc3bb26a86a6476))
+* update go dependencies ([#2663](https://github.com/rshade/finfocus/issues/2663)) ([6382b29](https://github.com/rshade/finfocus/commit/6382b296606f1105be21f7de363bb9b021378f81))
+* update go dependencies ([#2666](https://github.com/rshade/finfocus/issues/2666)) ([9cb62ed](https://github.com/rshade/finfocus/commit/9cb62edba34c7ba11cae5965d9e3a5e90629a3a6))
+
+
+### Documentation
+
+* record the AI spend attribution decision ([#2651](https://github.com/rshade/finfocus/issues/2651)) ([db98f6b](https://github.com/rshade/finfocus/commit/db98f6be9c0d114e31972639391cf3913481e1e8)), refs [#2381](https://github.com/rshade/finfocus/issues/2381)
+* **roadmap:** add the plugin freshness issues ([#2623](https://github.com/rshade/finfocus/issues/2623)) ([499e748](https://github.com/rshade/finfocus/commit/499e748982726a896564a489f8b71811723945a4))
+* **roadmap:** name a milestone for every open issue ([#2616](https://github.com/rshade/finfocus/issues/2616)) ([693bad9](https://github.com/rshade/finfocus/commit/693bad97bf78ea1d5ec3b098594cc95d919ad5f3))
+* **web:** add a tailnet dashboard container example ([#2657](https://github.com/rshade/finfocus/issues/2657)) ([3bf4787](https://github.com/rshade/finfocus/commit/3bf47871efa83d75a5b4040a67463aaa02d52ebb))
+* **web:** say that a team can share the dashboard ([#2658](https://github.com/rshade/finfocus/issues/2658)) ([e467ef0](https://github.com/rshade/finfocus/commit/e467ef0a3fec18c417bed494a2676045534b3af5))
+
 ## [0.5.17](https://github.com/rshade/finfocus/compare/v0.5.16...v0.5.17) (2026-12-21)
 
 

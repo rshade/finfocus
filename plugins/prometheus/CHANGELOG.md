@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.13](https://github.com/rshade/finfocus/compare/prometheus-v0.1.12...prometheus-v0.1.13) (2026-12-25)
+
+
+### Fixed
+
+* **lint:** replace deprecated intstr.FromInt in prometheus test ([#2665](https://github.com/rshade/finfocus/issues/2665)) ([e1fa3b2](https://github.com/rshade/finfocus/commit/e1fa3b24992e8e07db1ae4ae8b53d53c420ae3e2))
+
+
+### Dependencies
+
+* bump finfocus-spec to v0.8.7 ([#2628](https://github.com/rshade/finfocus/issues/2628)) ([9ef0fa2](https://github.com/rshade/finfocus/commit/9ef0fa2bb6d651e57b97c621f6e656310e45b99a))
+* bump finfocus-spec to v0.8.8 ([#2652](https://github.com/rshade/finfocus/issues/2652)) ([c2a865d](https://github.com/rshade/finfocus/commit/c2a865d53b8e5862c7b924c25cc3bb26a86a6476))
+* update go dependencies ([#2663](https://github.com/rshade/finfocus/issues/2663)) ([6382b29](https://github.com/rshade/finfocus/commit/6382b296606f1105be21f7de363bb9b021378f81))
+* update go dependencies ([#2666](https://github.com/rshade/finfocus/issues/2666)) ([9cb62ed](https://github.com/rshade/finfocus/commit/9cb62edba34c7ba11cae5965d9e3a5e90629a3a6))
+
 ## [0.1.12](https://github.com/rshade/finfocus/compare/prometheus-v0.1.11...prometheus-v0.1.12) (2026-12-21)
 
 
