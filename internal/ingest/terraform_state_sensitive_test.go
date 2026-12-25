@@ -2,6 +2,8 @@ package ingest_test
 
 import (
 	"encoding/json"
+	"maps"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -9,6 +11,42 @@ import (
 
 	"github.com/rshade/finfocus/internal/ingest"
 )
+
+func TestMapTerraformResource_KeepsTagKeys(t *testing.T) {
+	t.Parallel()
+
+	tags := map[string]any{"cost_center": "ops", "costCenter": "other"}
+	desc, err := ingest.MapTerraformResource(
+		ingest.TerraformStateResource{Type: "aws_instance", Name: "web"},
+		ingest.TerraformStateInstance{Attributes: map[string]any{
+			"tags_all":          tags,
+			"root_block_device": []any{map[string]any{"volume_size": 8.0, "tags": tags}},
+		}})
+	require.NoError(t, err)
+	assert.Equal(t, tags, desc.Properties["tagsAll"])
+	assert.Equal(t, []any{map[string]any{"volumeSize": 8.0, "tags": tags}}, desc.Properties["rootBlockDevice"])
+}
+
+func TestTerraformPlan_KeepsTagKeys(t *testing.T) {
+	t.Parallel()
+
+	parser := &ingest.TerraformPlanParser{}
+	response, err := parser.Parse(t.Context(), ingest.TerraformPlanRequest([]byte(
+		`{"format_version":"1.2","resource_changes":[{"address":"aws_instance.web","mode":"managed",`+
+			`"type":"aws_instance","change":{"actions":["create"],"after":{"tags":{"cost_center":"ops"}},`+
+			`"after_unknown":{"private_ip":true,"tags":{"owner_id":true}}}}]}`)))
+	require.NoError(t, err)
+	require.Len(t, response.GetResources(), 1)
+	resource := response.GetResources()[0]
+	assert.Equal(t, map[string]any{"tags": map[string]any{"cost_center": "ops"}},
+		withoutTerraformKeys(resource.GetResource().GetAttributes().AsMap()))
+	assert.ElementsMatch(t, []string{"privateIp", "tags.owner_id"}, resource.GetUnknownProperties())
+}
+
+func withoutTerraformKeys(properties map[string]any) map[string]any {
+	maps.DeleteFunc(properties, func(key string, _ any) bool { return strings.HasPrefix(key, "terraform:") })
+	return properties
+}
 
 func TestMapTerraformResource_LeavesOutSensitiveValues(t *testing.T) {
 	t.Parallel()

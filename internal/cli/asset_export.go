@@ -137,6 +137,9 @@ func runAssetExport(cmd *cobra.Command, params assetExportParams) error {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: retired resources are not included: %v\n", err)
 		}
 	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("exporting assets: %w", ctx.Err())
+	}
 	register := newAssetRegister(inventory.stack, inventory.resources, costs, retired, now)
 	return writeAssetExport(ctx, cmd, params.outputFile, format, register)
 }

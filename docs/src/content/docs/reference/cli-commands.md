@@ -212,6 +212,8 @@ Caveats:
   `tofu state pull` (or the Terraform equivalent) to obtain plaintext state
   first.
 - Deposed (create-before-destroy leftover) and tainted instances are excluded.
+- Tag names stay as written, so filter with `tag:cost_center=ops`. Values that
+  the state marks as sensitive are left out.
 
 ## Pulumi Cloud History Import
 
@@ -367,7 +369,7 @@ finfocus asset export --stack prod --include-retired --format cyclonedx
 | `projectedMonthlyCost` | Monthly cost from a pricing plugin. For a retired resource, the last recorded one |
 | `actualMtdCost` | Billed cost from the first of the month, in UTC. Days the bill doesn't cover yet are added at its rate |
 | `currency`, `pluginSource` | Currency and the plugin that priced the resource |
-| `tags` | `key=value` pairs joined with `;`. A backslash marks a separator that is part of a tag. Tags with a credential name or a secret value are left out |
+| `tags` | `key=value` pairs joined with `;`. A backslash marks a separator that's part of a tag. Tags with a credential name or a secret value are left out |
 
 In the CSV, text that starts with `=`, `+`, `-`, `@`, a tab, or a carriage
 return gets a leading `'`, so a spreadsheet doesn't run it as a formula. Remove
@@ -382,7 +384,8 @@ the export still succeeds.
 run `finfocus cost history collect` first. They're left out of the totals in the
 JSON document, where `unpricedCount` counts the active resources that no plugin
 priced. For Terraform, run the command from the directory that contains the
-state file, because the file doesn't identify its project.
+state file, because the file doesn't identify its project. Deposed and tainted
+Terraform instances are left out, as in the cost commands.
 
 To load the CSV into ServiceNow:
 

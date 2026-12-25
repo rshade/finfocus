@@ -117,6 +117,7 @@ func TestAssetExportRejectsBadInput(t *testing.T) {
 
 	for _, args := range [][]string{
 		{"--pulumi-state", state, "--format", "yaml"},
+		{"--pulumi-state", state, "--format", "human"},
 		{"--pulumi-state", state, "--stack", "prod"},
 		{"--pulumi-state", state, "--stack", "org/other/dev"},
 		{"--pulumi-state", garbage},
@@ -238,6 +239,24 @@ func TestAssetExportRetiredFromEmptiedStack(t *testing.T) {
 	reg, err = session.assetRegister(t.Context(), true)
 	require.NoError(t, err)
 	assert.Equal(t, 1, reg.Totals.RetiredCount, "a Terraform directory does not replace the loaded stack")
+}
+
+//nolint:paralleltest // runAsset sets the environment and builds a root command
+func TestAssetExportCancelledKeepsTheOldFile(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state.json")
+	require.NoError(t, os.WriteFile(state, []byte(`{"version":3,"deployment":{"resources":[`+
+		`{"urn":"`+assetAPIURN+`","type":"aws:ec2/instance:Instance","custom":true,"id":"i-1"}]}}`), 0o600))
+	output := filepath.Join(t.TempDir(), "assets.csv")
+	require.NoError(t, os.WriteFile(output, []byte("previous"), 0o600))
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	result := axtest.Run(ctx, t, NewRootCmd("test"),
+		[]string{"asset", "export", "--pulumi-state", state, "--output-file", output})
+	assert.NotEqual(t, ax.ExitSuccess, result.ExitCode)
+	kept, err := os.ReadFile(output)
+	require.NoError(t, err)
+	assert.Equal(t, "previous", string(kept))
 }
 
 func TestWebAssetRegisterRetiredNeedsState(t *testing.T) {
