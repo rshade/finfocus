@@ -165,7 +165,7 @@ or later, reaches that stack's own session as a pipeline error and never aborts
 the server or another stack. A stack nobody opened stops without error, and the
 audit row total counts only the stacks that started.
 
-The root server adds two routes, and a stack's own tree never has them:
+The root server adds three routes that a stack's own tree doesn't have:
 
 - `GET /api/stacks` lists the stacks in order with a state: `idle` (not
   started), `loading`, `locked` (a passphrase prompt is pending), `ready`, or
@@ -179,6 +179,11 @@ The root server adds two routes, and a stack's own tree never has them:
   at that moment would read `loading`.
 - `POST /api/stacks/{name}/activate` runs the stack's `Activate` callback
   (`webStack.start`) through a `sync.Once` and answers `202` with the state.
+- `GET /api/stacks/compare?a=<name>&b=<name>` returns the projected comparison
+  `finfocus cost compare --output json` prints, from the rows both sessions
+  already hold (`engine.CompareStacks`). A session's rows include its preview,
+  while the command compares deployed state. The route never starts a stack: one
+  that isn't `ready` answers `503 not_ready`. No page calls it yet.
 
 When there are two or more stacks, the root page names them in
 `<meta name="finfocus-stacks">`, written like the base prefix. The shell reads

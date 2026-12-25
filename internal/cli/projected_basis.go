@@ -16,6 +16,10 @@ const (
 	projectedBasisFlag     = "basis"
 	projectedBasisFlagHelp = "Projected basis: list (default) prices from list price; " +
 		"billed projects an existing, unchanged resource from its complete billed days"
+
+	// ownBasisAnnotation marks a --basis flag that chooses something other than
+	// the projected basis, as cost compare's does.
+	ownBasisAnnotation = "finfocus_own_basis"
 )
 
 // addProjectedBasisFlag declares --basis on a command whose projected amounts
@@ -29,14 +33,17 @@ func addProjectedBasisFlag(cmd *cobra.Command) {
 
 // resolveProjectedBasis chooses the basis for this command: an explicit
 // --basis, then cost.projected.basis, then list. A command that does not
-// declare --basis is list whatever the config says. An unsupported value is
-// an error, never read as list.
+// declare --basis, or that marks it with ownBasisAnnotation, is list whatever
+// the config says. An unsupported value is an error, never read as list.
 func resolveProjectedBasis(cmd *cobra.Command, cfg *config.Config) (config.ProjectedBasis, error) {
 	if cmd == nil {
 		return config.ProjectedBasisList, nil
 	}
 	flag := cmd.Flags().Lookup(projectedBasisFlag)
 	if flag == nil {
+		return config.ProjectedBasisList, nil
+	}
+	if _, own := flag.Annotations[ownBasisAnnotation]; own {
 		return config.ProjectedBasisList, nil
 	}
 	if flag.Changed {

@@ -82,6 +82,84 @@ func TestProjectFromURN(t *testing.T) {
 	assert.Empty(t, StackFromURN(""))
 }
 
+func TestStacklessURN(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		urn  string
+		want string
+	}{
+		{
+			name: "normal dev resource",
+			urn:  "urn:pulumi:dev::proj::aws:ec2/instance:Instance::web",
+			want: "urn:pulumi:::proj::aws:ec2/instance:Instance::web",
+		},
+		{
+			name: "normal prod resource matches dev",
+			urn:  "urn:pulumi:prod::proj::aws:ec2/instance:Instance::web",
+			want: "urn:pulumi:::proj::aws:ec2/instance:Instance::web",
+		},
+		{
+			name: "component parent chain preserved",
+			urn:  "urn:pulumi:staging::proj::pkg:mod:Parent$pkg:mod:Child::db",
+			want: "urn:pulumi:::proj::pkg:mod:Parent$pkg:mod:Child::db",
+		},
+		{
+			name: "deep nested component chain preserved",
+			urn:  "urn:pulumi:dev::proj::a:b:Root$c:d:Mid$e:f:Leaf::item",
+			want: "urn:pulumi:::proj::a:b:Root$c:d:Mid$e:f:Leaf::item",
+		},
+		{
+			name: "empty string",
+			urn:  "",
+			want: "",
+		},
+		{
+			name: "missing pulumi prefix",
+			urn:  "urn:web",
+			want: "",
+		},
+		{
+			name: "missing type and name",
+			urn:  "urn:pulumi:dev::proj",
+			want: "",
+		},
+		{
+			name: "missing name segment",
+			urn:  "urn:pulumi:dev::proj::aws:ec2/instance:Instance",
+			want: "",
+		},
+		{
+			name: "empty stack segment",
+			urn:  "urn:pulumi:::proj::aws:ec2/instance:Instance::web",
+			want: "",
+		},
+		{
+			name: "empty project segment",
+			urn:  "urn:pulumi:dev::::aws:ec2/instance:Instance::web",
+			want: "",
+		},
+		{
+			name: "empty type segment",
+			urn:  "urn:pulumi:dev::proj::::web",
+			want: "",
+		},
+		{
+			name: "empty name segment",
+			urn:  "urn:pulumi:dev::proj::aws:ec2/instance:Instance::",
+			want: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, StacklessURN(tt.urn))
+		})
+	}
+}
+
 func TestProjectFromFileName(t *testing.T) {
 	t.Parallel()
 

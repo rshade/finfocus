@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/rshade/finfocus/internal/engine"
 )
 
 type stacksBody struct {
@@ -379,4 +381,104 @@ func TestStacksRoutesAdmitTrustedProxyIdentity(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, refused.Code, tt.path)
 	}
 	assert.Equal(t, int32(1), activations.Load(), "only the admitted activation runs the stack")
+}
+
+func TestStackCompare_ReadyStacks(t *testing.T) {
+	t.Parallel()
+
+	dev := NewSession(context.Background(), SessionOptions{})
+	dev.Ready([]engine.OverviewRow{{
+		URN:           "urn:pulumi:dev::app::aws:ec2/instance:Instance::web",
+		Type:          "aws:ec2/instance:Instance",
+		ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 50, Currency: "USD"},
+	}})
+	prod := NewSession(context.Background(), SessionOptions{})
+	prod.Ready([]engine.OverviewRow{{
+		URN:           "urn:pulumi:prod::app::aws:ec2/instance:Instance::web",
+		Type:          "aws:ec2/instance:Instance",
+		ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 200, Currency: "USD"},
+	}})
+
+	s := newRunningServer(t, Options{
+		Session: readySession(t, "urn::root"),
+		CompareStacks: func(_ context.Context, a, b string) (engine.StackComparison, error) {
+			return engine.CompareStacks(dev.Rows(), prod.Rows(), engine.CompareOptions{
+				StackA: a,
+				StackB: b,
+				Basis:  engine.CompareBasisProjected,
+			})
+		},
+	})
+	require.NoError(t, s.AddStack("dev", StackOptions{Session: dev}))
+	require.NoError(t, s.AddStack("prod", StackOptions{Session: prod}))
+	_, ok := s.activateStack("dev")
+	require.True(t, ok)
+	_, ok = s.activateStack("prod")
+	require.True(t, ok)
+	cookie := bootstrapSession(t, s)
+
+	resp, body := authGet(t, s, cookie, "/api/stacks/compare?a=dev&b=prod")
+	require.Equal(t, http.StatusOK, resp.StatusCode, body)
+
+	var decoded engine.StackComparison
+	require.NoError(t, json.Unmarshal([]byte(body), &decoded))
+	assert.Equal(t, "app", decoded.Project)
+	assert.Equal(t, "dev", decoded.StackA)
+	assert.Equal(t, "prod", decoded.StackB)
+	require.NotNil(t, decoded.Gap)
+	assert.InDelta(t, 150.0, *decoded.Gap, 1e-6)
+}
+
+func TestStackCompare_ErrorsAndNotReady(t *testing.T) {
+	t.Parallel()
+
+	var devActivations atomic.Int32
+	dev := NewSession(context.Background(), SessionOptions{})
+	prod := readySession(t, "urn:pulumi:prod::app::t::web")
+
+	s := newRunningServer(t, Options{
+		Session: readySession(t, "urn::root"),
+		CompareStacks: func(_ context.Context, a, b string) (engine.StackComparison, error) {
+			t.Fatalf("compare callback must not run for invalid or unready stacks (%s, %s)", a, b)
+			return engine.StackComparison{}, nil
+		},
+	})
+	require.NoError(t, s.AddStack("dev", StackOptions{
+		Session:  dev,
+		Activate: func() { devActivations.Add(1) },
+	}))
+	require.NoError(t, s.AddStack("prod", StackOptions{Session: prod}))
+	_, ok := s.activateStack("prod")
+	require.True(t, ok)
+	cookie := bootstrapSession(t, s)
+
+	tests := []struct {
+		name     string
+		query    string
+		wantCode int
+		wantErr  string
+	}{
+		{name: "missing params", query: "", wantCode: http.StatusBadRequest, wantErr: "bad_request"},
+		{name: "missing b", query: "?a=dev", wantCode: http.StatusBadRequest, wantErr: "bad_request"},
+		{name: "same stack", query: "?a=prod&b=prod", wantCode: http.StatusBadRequest, wantErr: "bad_request"},
+		{name: "unknown stack", query: "?a=prod&b=nope", wantCode: http.StatusNotFound, wantErr: "not_found"},
+		{
+			name:     "unready idle stack",
+			query:    "?a=dev&b=prod",
+			wantCode: http.StatusServiceUnavailable,
+			wantErr:  "not_ready",
+		},
+	}
+
+	t.Cleanup(func() {
+		assert.Zero(t, devActivations.Load(), "compare must never activate an idle stack")
+	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			resp, body := authGet(t, s, cookie, "/api/stacks/compare"+tt.query)
+			assert.Equal(t, tt.wantCode, resp.StatusCode, body)
+			assert.Contains(t, body, tt.wantErr)
+		})
+	}
 }
