@@ -11,6 +11,10 @@ instances using a pinned [Cloud Carbon Footprint](https://www.cloudcarbonfootpri
 AWS credentials. Core adds carbon to the monetary result while retaining its
 amount, currency, source, and resource count.
 
+An instance from a Pulumi HCL program, which records the Terraform type
+`aws_instance`, resolves to `aws:ec2/instance:Instance` and receives the same
+estimate as a native one even when no pricing plugin is installed.
+
 The plugin estimates carbon from the resource, not from its price, so it works
 with any cost plugin. It's meant to be the carbon source for every cloud and every
 cost plugin. AWS EC2 is its first coverage. Today it helps most when the plugin

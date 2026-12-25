@@ -1,0 +1,220 @@
+{
+  "steps": [
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::hclprobe2::kubernetes:index/cronJobV1:CronJobV1::r",
+      "newState": {
+        "urn": "urn:pulumi:dev::hclprobe2::kubernetes:index/cronJobV1:CronJobV1::r",
+        "custom": true,
+        "type": "kubernetes:index/cronJobV1:CronJobV1",
+        "inputs": {
+          "metadata": {
+            "name": "cron-job-v1"
+          },
+          "spec": {
+            "jobTemplate": {
+              "metadata": {},
+              "spec": {
+                "parallelism": 2,
+                "template": {
+                  "metadata": {
+                    "labels": {
+                      "app": "x"
+                    }
+                  },
+                  "spec": {
+                    "containers": [
+                      {
+                        "image": "busybox:1.36",
+                        "name": "c",
+                        "resources": {
+                          "requests": {
+                            "cpu": "250m",
+                            "memory": "256Mi"
+                          }
+                        }
+                      }
+                    ],
+                    "restartPolicy": "Never"
+                  }
+                }
+              }
+            },
+            "schedule": "0 * * * *"
+          }
+        }
+      }
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::hclprobe2::kubernetes:index/daemonSetV1:DaemonSetV1::r",
+      "newState": {
+        "urn": "urn:pulumi:dev::hclprobe2::kubernetes:index/daemonSetV1:DaemonSetV1::r",
+        "custom": true,
+        "type": "kubernetes:index/daemonSetV1:DaemonSetV1",
+        "inputs": {
+          "metadata": {
+            "name": "daemon-set-v1"
+          },
+          "spec": {
+            "selector": {
+              "matchLabels": {
+                "app": "x"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "app": "x"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "image": "busybox:1.36",
+                    "name": "c",
+                    "resources": {
+                      "requests": {
+                        "cpu": "250m",
+                        "memory": "256Mi"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::hclprobe2::kubernetes:index/deployment:Deployment::r",
+      "newState": {
+        "urn": "urn:pulumi:dev::hclprobe2::kubernetes:index/deployment:Deployment::r",
+        "custom": true,
+        "type": "kubernetes:index/deployment:Deployment",
+        "inputs": {
+          "metadata": {
+            "name": "deployment"
+          },
+          "spec": {
+            "replicas": "2",
+            "selector": {
+              "matchLabels": {
+                "app": "x"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "app": "x"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "image": "busybox:1.36",
+                    "name": "c",
+                    "resources": {
+                      "requests": {
+                        "cpu": "250m",
+                        "memory": "256Mi"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::hclprobe2::kubernetes:index/jobV1:JobV1::r",
+      "newState": {
+        "urn": "urn:pulumi:dev::hclprobe2::kubernetes:index/jobV1:JobV1::r",
+        "custom": true,
+        "type": "kubernetes:index/jobV1:JobV1",
+        "inputs": {
+          "metadata": {
+            "name": "job-v1"
+          },
+          "spec": {
+            "parallelism": 2,
+            "template": {
+              "metadata": {
+                "labels": {
+                  "app": "x"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "image": "busybox:1.36",
+                    "name": "c",
+                    "resources": {
+                      "requests": {
+                        "cpu": "250m",
+                        "memory": "256Mi"
+                      }
+                    }
+                  }
+                ],
+                "restartPolicy": "Never"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::hclprobe2::kubernetes:index/statefulSetV1:StatefulSetV1::r",
+      "newState": {
+        "urn": "urn:pulumi:dev::hclprobe2::kubernetes:index/statefulSetV1:StatefulSetV1::r",
+        "custom": true,
+        "type": "kubernetes:index/statefulSetV1:StatefulSetV1",
+        "inputs": {
+          "metadata": {
+            "name": "stateful-set-v1"
+          },
+          "spec": {
+            "replicas": "2",
+            "selector": {
+              "matchLabels": {
+                "app": "x"
+              }
+            },
+            "serviceName": "x",
+            "template": {
+              "metadata": {
+                "labels": {
+                  "app": "x"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "image": "busybox:1.36",
+                    "name": "c",
+                    "resources": {
+                      "requests": {
+                        "cpu": "250m",
+                        "memory": "256Mi"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "changeSummary": {
+    "create": 5
+  }
+}

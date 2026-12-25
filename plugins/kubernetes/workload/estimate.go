@@ -44,28 +44,62 @@ type kind struct {
 
 const templatePodSpec = "spec.template.spec"
 
-// kindEntry pairs a priced workload type with how to read it.
+// kindEntry pairs a priced workload type with how to read it and with the
+// Terraform kubernetes provider's names for it, which Pulumi HCL records.
 type kindEntry struct {
-	resourceType string
-	kind         kind
+	resourceType   string
+	terraformTypes []string
+	kind           kind
 }
 
 // kindTable lists every workload type this plugin prices, in the order the
-// decline reason names them. kindFor and ReasonUnsupportedKind both read it,
-// so adding a kind updates the message.
+// decline reason names them. kindFor, TerraformTypes, and ReasonUnsupportedKind
+// all read it, so adding a kind updates the message and the resolved types.
 func kindTable() []kindEntry {
 	replicated := kind{podSpec: templatePodSpec, countPath: "spec.replicas"}
 	return []kindEntry{
-		{"kubernetes:apps/v1:Deployment", replicated},
-		{"kubernetes:apps/v1:StatefulSet", replicated},
-		{"kubernetes:apps/v1:DaemonSet", kind{podSpec: templatePodSpec, count: countFromNodeHint}},
-		{"kubernetes:batch/v1:Job", kind{podSpec: templatePodSpec, countPath: "spec.parallelism", usesHours: true}},
-		{"kubernetes:batch/v1:CronJob", kind{
-			podSpec:   "spec.jobTemplate.spec.template.spec",
-			countPath: "spec.jobTemplate.spec.parallelism",
-			usesHours: true,
-		}},
+		{
+			resourceType:   "kubernetes:apps/v1:Deployment",
+			terraformTypes: []string{"kubernetes_deployment", "kubernetes_deployment_v1"},
+			kind:           replicated,
+		},
+		{
+			resourceType:   "kubernetes:apps/v1:StatefulSet",
+			terraformTypes: []string{"kubernetes_stateful_set", "kubernetes_stateful_set_v1"},
+			kind:           replicated,
+		},
+		{
+			resourceType:   "kubernetes:apps/v1:DaemonSet",
+			terraformTypes: []string{"kubernetes_daemonset", "kubernetes_daemon_set_v1"},
+			kind:           kind{podSpec: templatePodSpec, count: countFromNodeHint},
+		},
+		{
+			resourceType:   "kubernetes:batch/v1:Job",
+			terraformTypes: []string{"kubernetes_job", "kubernetes_job_v1"},
+			kind:           kind{podSpec: templatePodSpec, countPath: "spec.parallelism", usesHours: true},
+		},
+		{
+			resourceType:   "kubernetes:batch/v1:CronJob",
+			terraformTypes: []string{"kubernetes_cron_job", "kubernetes_cron_job_v1"},
+			kind: kind{
+				podSpec:   "spec.jobTemplate.spec.template.spec",
+				countPath: "spec.jobTemplate.spec.parallelism",
+				usesHours: true,
+			},
+		},
 	}
+}
+
+// TerraformTypes maps each Terraform name of a priced workload to its Pulumi
+// type. Each call returns a new map.
+func TerraformTypes() map[string]string {
+	types := make(map[string]string)
+	for _, entry := range kindTable() {
+		for _, name := range entry.terraformTypes {
+			types[name] = entry.resourceType
+		}
+	}
+	return types
 }
 
 // kindFor returns how to read a workload type, and false for every type this
@@ -125,10 +159,10 @@ type podCount struct {
 
 // Estimate prices a declared workload as pods × per-pod hourly request cost ×
 // hours, with rates and hints from cfg. It declines, in order: a resource from
-// another provider; a kubernetes type it does not price; no attributes; a
-// Pulumi unknown count or quantity; an invalid count or quantity; no requests
-// declared; a missing rate; a missing hint for the kind; then every invalid
-// rate or hint the kind uses, in one reason.
+// another provider; a kubernetes type it does not price; no attributes; the
+// Terraform block layout; a Pulumi unknown count or quantity; an invalid count
+// or quantity; no requests declared; a missing rate; a missing hint for the
+// kind; then every invalid rate or hint the kind uses, in one reason.
 func Estimate(desc *pbc.ResourceDescriptor, cfg Config) Result {
 	if desc.GetProvider() != provider {
 		return declined(ReasonWrongProvider)
@@ -140,6 +174,10 @@ func Estimate(desc *pbc.ResourceDescriptor, cfg Config) Result {
 	attrs := desc.GetAttributes()
 	if attrs == nil {
 		return declined("core sent no inputs for this workload; upgrade finfocus to price it")
+	}
+
+	if isTerraformLayout(attrs) {
+		return declined(ReasonTerraformLayout)
 	}
 
 	count, countErr := readPodCount(attrs, k, cfg)
@@ -165,6 +203,19 @@ func Estimate(desc *pbc.ResourceDescriptor, cfg Config) Result {
 		Hours:     hours,
 		Note:      pricedNote(k, count, requests, cfg, podHourly, hours),
 	}
+}
+
+// ReasonTerraformLayout declines a workload read from Terraform state or a
+// Terraform plan.
+const ReasonTerraformLayout = "the kubernetes plugin does not read Terraform's nested block layout yet; " +
+	"it prices workloads from Pulumi programs, including Pulumi HCL"
+
+// isTerraformLayout reports whether spec is a list. Terraform stores each
+// nested block as a list, while a Pulumi program always records spec as an
+// object, so reading on would report requests that are present as missing.
+func isTerraformLayout(attrs *structpb.Struct) bool {
+	_, isList := attrs.GetFields()["spec"].GetKind().(*structpb.Value_ListValue)
+	return isList
 }
 
 func declined(reason string) Result {
@@ -197,11 +248,11 @@ func readPodCount(attrs *structpb.Struct, k kind, cfg Config) (podCount, error) 
 	if isUnknown(value) {
 		return podCount{}, &UnknownValueError{Path: k.countPath}
 	}
-	number, isNumber := value.GetKind().(*structpb.Value_NumberValue)
-	if !isNumber || !wholeCount(number.NumberValue) {
+	pods, ok := wholeCount(value)
+	if !ok {
 		return podCount{}, fmt.Errorf("%s=%s is not a whole number of pods", k.countPath, shortValue(value))
 	}
-	return podCount{pods: int(number.NumberValue), source: k.countPath}, nil
+	return podCount{pods: pods, source: k.countPath}, nil
 }
 
 func isNull(value *structpb.Value) bool {
@@ -209,8 +260,25 @@ func isNull(value *structpb.Value) bool {
 	return null
 }
 
-func wholeCount(n float64) bool {
-	return n >= 0 && n <= math.MaxInt32 && n == math.Trunc(n)
+// maxCountBits limits a count to what an int32 holds, like the Kubernetes API.
+const maxCountBits = 31
+
+// wholeCount reads a pod count. The Terraform kubernetes provider declares
+// replicas as a string, so a Pulumi HCL plan holds "2" rather than 2.
+func wholeCount(value *structpb.Value) (int, bool) {
+	switch v := value.GetKind().(type) {
+	case *structpb.Value_NumberValue:
+		n := v.NumberValue
+		if !(n >= 0 && n <= math.MaxInt32 && n == math.Trunc(n)) {
+			return 0, false
+		}
+		return int(n), true
+	case *structpb.Value_StringValue:
+		n, err := strconv.ParseUint(v.StringValue, 10, maxCountBits)
+		return int(n), err == nil
+	default:
+		return 0, false
+	}
 }
 
 func shortValue(value *structpb.Value) string {

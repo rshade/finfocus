@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -26,6 +27,10 @@ import (
 // PluginName is the registry and binary name suffix.
 const PluginName = "kubernetes"
 
+// typeTTL is how long a host may cache a resolved type. The names change only
+// with a plugin release.
+const typeTTL = 24 * time.Hour
+
 // Cluster is a connected cluster.
 type Cluster struct {
 	Client  k8s.Interface
@@ -43,12 +48,17 @@ type Plugin struct {
 
 	clusters ClusterFactory
 	config   Config
+	types    *pluginsdk.TypeRegistry
 }
 
 // New builds the plugin. Projected pricing reads only cfg and the request's
 // attributes; it never uses clusters.
 func New(clusters ClusterFactory, cfg Config) *Plugin {
-	return &Plugin{BasePlugin: pluginsdk.NewBasePlugin(PluginName), clusters: clusters, config: cfg}
+	types := pluginsdk.NewTypeRegistry(pluginsdk.WithDefaultTTL(typeTTL))
+	types.RegisterMappings(pbc.SourceFormat_SOURCE_FORMAT_TERRAFORM, workload.TerraformTypes())
+	return &Plugin{
+		BasePlugin: pluginsdk.NewBasePlugin(PluginName), clusters: clusters, config: cfg, types: types,
+	}
 }
 
 // Info declares capabilities explicitly. Projected cost is the only pricing
@@ -60,6 +70,7 @@ func Info(version string) *pluginsdk.PluginInfo {
 			pbc.PluginCapability_PLUGIN_CAPABILITY_USAGE_STATS,
 			pbc.PluginCapability_PLUGIN_CAPABILITY_ALLOCATION,
 			pbc.PluginCapability_PLUGIN_CAPABILITY_PROJECTED_COSTS,
+			pbc.PluginCapability_PLUGIN_CAPABILITY_RESOLVE_RESOURCE_TYPES,
 		),
 		// Rates and job hours are strings: PluginSetting has no float type.
 		// None are required; only DaemonSet or Job pricing needs its own value.
@@ -180,6 +191,15 @@ func applyMetricFilter(resp *pbc.GetStatsResponse, requested []string) {
 // Allocate splits priced resources across workloads.
 func (p *Plugin) Allocate(_ context.Context, req *pbc.AllocateRequest) (*pbc.AllocateResponse, error) {
 	return allocate.Allocate(req)
+}
+
+// ResolveResourceTypes names the Pulumi type behind a Terraform workload type,
+// so a Pulumi HCL workload is priced like a native one. A type this plugin does
+// not price is left out of the response.
+func (p *Plugin) ResolveResourceTypes(
+	_ context.Context, req *pbc.ResolveResourceTypesRequest,
+) (*pbc.ResolveResourceTypesResponse, error) {
+	return p.types.Resolve(req), nil
 }
 
 // Supports answers yes exactly when the workload can be priced. A decline

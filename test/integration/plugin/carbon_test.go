@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/rshade/finfocus/internal/greenops"
 	"github.com/rshade/finfocus/internal/registry"
 	"github.com/rshade/finfocus/internal/spec"
+	"github.com/rshade/finfocus/test/integration/helpers"
 )
 
 // TestCarbonPlugin installs and executes a binary and changes process env.
@@ -52,6 +54,7 @@ func TestCarbonPlugin(t *testing.T) {
 	defer cleanup()
 	require.Len(t, clients, 1)
 	assert.True(t, clients[0].HasCapability("carbon"))
+	assert.True(t, clients[0].HasCapability("resolve_resource_types"))
 	assert.False(t, clients[0].HasCapability("projected_costs"))
 	resources := []engine.ResourceDescriptor{
 		{
@@ -94,4 +97,45 @@ func TestCarbonPlugin(t *testing.T) {
 	manifest, err := os.ReadFile(filepath.Join(install, "plugin.manifest.json"))
 	require.NoError(t, err)
 	assert.Contains(t, string(manifest), "v"+version)
+
+	t.Setenv("AWS_REGION", "us-east-1")
+	hclPlan := filepath.Join(root, "internal", "ingest", "testdata", "hcl-bridged", "default-instance-bucket.json")
+	hclBytes, err := os.ReadFile(hclPlan)
+	require.NoError(t, err)
+	nativeText := strings.ReplaceAll(string(hclBytes), "aws:index/instance:Instance", "aws:ec2/instance:Instance")
+	nativeText = strings.ReplaceAll(nativeText, "aws:index/s3Bucket:S3Bucket", "aws:s3/bucket:Bucket")
+	nativePlan := filepath.Join(t.TempDir(), "native-instance-bucket.json")
+	require.NoError(t, os.WriteFile(nativePlan, []byte(nativeText), 0o600))
+
+	carbonFromPlan := func(planPath string) float64 {
+		cliOut, execErr := helpers.NewCLIHelper(t).Execute(
+			"cost", "projected", "--pulumi-json", planPath, "--output", "json",
+		)
+		require.NoError(t, execErr)
+		var parsed struct {
+			Finfocus struct {
+				Summary struct {
+					Resources []struct {
+						ResourceID     string `json:"resourceId"`
+						Sustainability map[string]struct {
+							Value float64 `json:"value"`
+						} `json:"sustainability"`
+					} `json:"resources"`
+				} `json:"summary"`
+			} `json:"finfocus"`
+		}
+		require.NoErrorf(t, json.Unmarshal([]byte(cliOut), &parsed), "output: %s", cliOut)
+		for _, r := range parsed.Finfocus.Summary.Resources {
+			if strings.HasSuffix(r.ResourceID, "::web") {
+				return r.Sustainability[greenops.CarbonMetricKey].Value
+			}
+		}
+		require.Failf(t, "missing web instance", "output: %s", cliOut)
+		return 0
+	}
+
+	hclCarbon := carbonFromPlan(hclPlan)
+	nativeCarbon := carbonFromPlan(nativePlan)
+	assert.Positive(t, hclCarbon)
+	assert.InDelta(t, nativeCarbon, hclCarbon, 1e-8)
 }

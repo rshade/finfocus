@@ -15,6 +15,7 @@ import (
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/detect"
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/engine/cache"
 	"github.com/rshade/finfocus/internal/history"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/spec"
@@ -386,9 +387,19 @@ func openHistoryPricer(cmd *cobra.Command) (history.Pricer, func(), string, erro
 	if cfg == nil {
 		cfg = config.New()
 	}
-	eng, _, cacheCleanup := newEngineWithCache(ctx, cmd, clients, spec.NewLoader(cfg.SpecDir), cfg)
-	price := func(ctx context.Context, resources []history.PriceResource) ([]history.PriceQuote, error) {
-		priced, priceErr := eng.GetProjectedCostWithErrors(ctx, historyDescriptors(resources))
+	eng, store, cacheCleanup := newEngineWithCache(ctx, cmd, clients, spec.NewLoader(cfg.SpecDir), cfg)
+	closer := func() {
+		cacheCleanup()
+		cleanup()
+	}
+	return historyPricer(eng, clients, store), closer, formatPluginList(clients), nil
+}
+
+// historyPricer prices one checkpoint's resources the way cost projected does.
+func historyPricer(eng *engine.Engine, clients []*pluginhost.Client, store cache.Cache) history.Pricer {
+	return func(ctx context.Context, resources []history.PriceResource) ([]history.PriceQuote, error) {
+		described := resolveResourceTypes(ctx, clients, store, historyDescriptors(resources))
+		priced, priceErr := eng.GetProjectedCostWithErrors(ctx, described)
 		if priceErr != nil {
 			return nil, priceErr
 		}
@@ -409,11 +420,6 @@ func openHistoryPricer(cmd *cobra.Command) (history.Pricer, func(), string, erro
 		}
 		return quotes, nil
 	}
-	closer := func() {
-		cacheCleanup()
-		cleanup()
-	}
-	return price, closer, formatPluginList(clients), nil
 }
 
 func formatPluginList(clients []*pluginhost.Client) string {

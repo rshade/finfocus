@@ -77,9 +77,18 @@ func estimateResource(
 	}, nil
 }
 
+const ec2InstanceType = "aws:ec2/instance:Instance"
+
+// terraformTypes maps the Terraform types this plugin covers to Pulumi types.
+// A host caches an answer by Terraform type alone, whichever plugin gave it, so
+// each token must equal the one aws-public resolves.
+func terraformTypes() map[string]string {
+	return map[string]string{"aws_instance": ec2InstanceType}
+}
+
 func isEC2(resourceType string) bool {
 	switch resourceType {
-	case "aws:ec2/instance:Instance", "aws-native:ec2:Instance", "aws_ec2_instance", "aws_instance":
+	case ec2InstanceType, "aws-native:ec2:Instance", "aws_ec2_instance", "aws_instance":
 		return true
 	default:
 		return false

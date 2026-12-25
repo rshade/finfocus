@@ -2,6 +2,7 @@ package carbon
 
 import (
 	"context"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -14,20 +15,28 @@ import (
 // PluginName is the registry and binary name suffix.
 const PluginName = "carbon"
 
+// typeTTL is how long a host may cache a resolved type. The names change only
+// with a plugin release.
+const typeTTL = 24 * time.Hour
+
 // Plugin serves operational carbon through the projected-cost transport.
 type Plugin struct {
 	*pluginsdk.BasePlugin
 
 	config    Config
 	loadModel func() (dataset, error)
+	types     *pluginsdk.TypeRegistry
 }
 
 // New builds an offline carbon plugin with the supplied utilization assumption.
 func New(cfg Config) *Plugin {
+	types := pluginsdk.NewTypeRegistry(pluginsdk.WithDefaultTTL(typeTTL))
+	types.RegisterMappings(pbc.SourceFormat_SOURCE_FORMAT_TERRAFORM, terraformTypes())
 	return &Plugin{
 		BasePlugin: pluginsdk.NewBasePlugin(PluginName),
 		config:     cfg,
 		loadModel:  newCachedDataLoader(loadData),
+		types:      types,
 	}
 }
 
@@ -35,12 +44,23 @@ func New(cfg Config) *Plugin {
 func Info(version string) *pluginsdk.PluginInfo {
 	return pluginsdk.NewPluginInfo(PluginName, version,
 		pluginsdk.WithProviders("aws"),
-		pluginsdk.WithCapabilities(pbc.PluginCapability_PLUGIN_CAPABILITY_CARBON),
+		pluginsdk.WithCapabilities(
+			pbc.PluginCapability_PLUGIN_CAPABILITY_CARBON,
+			pbc.PluginCapability_PLUGIN_CAPABILITY_RESOLVE_RESOURCE_TYPES,
+		),
 		pluginsdk.WithSettings(&pbc.PluginSetting{
 			Key: "utilization", Type: pbc.PluginSettingType_PLUGIN_SETTING_TYPE_STRING,
 			Env: EnvUtilization, DefaultValue: "0.5", Description: "Projected CPU utilization as a fraction in [0, 1].",
 		}),
 	)
+}
+
+// ResolveResourceTypes names the Pulumi type behind a Terraform type, so a
+// Pulumi HCL instance has carbon even when no pricing plugin resolves it.
+func (p *Plugin) ResolveResourceTypes(
+	_ context.Context, req *pbc.ResolveResourceTypesRequest,
+) (*pbc.ResolveResourceTypesResponse, error) {
+	return p.types.Resolve(req), nil
 }
 
 // Supports declines descriptors without an explicit regional or instance model.

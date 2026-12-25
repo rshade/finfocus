@@ -38,7 +38,7 @@ func (s *stubResolverClient) ResolveResourceTypes(
 func newResolverTestClient(withCapability bool, api proto.CostSourceClient) *pluginhost.Client {
 	caps := []string{}
 	if withCapability {
-		caps = []string{capabilityResolveResourceTypes}
+		caps = []string{capabilityResolveResourceTypes, "projected_costs"}
 	}
 	return &pluginhost.Client{
 		Name: "aws-plugin",
@@ -48,6 +48,17 @@ func newResolverTestClient(withCapability bool, api proto.CostSourceClient) *plu
 			Capabilities:       caps,
 		},
 		API: api,
+	}
+}
+
+func resolverClient(provider, capability string) *pluginhost.Client {
+	return &pluginhost.Client{
+		Name: provider,
+		Metadata: &proto.PluginMetadata{
+			SupportedProviders: []string{provider},
+			Capabilities:       []string{capabilityResolveResourceTypes, capability},
+		},
+		API: &stubResolverClient{},
 	}
 }
 
@@ -411,6 +422,21 @@ func TestWarnNoTypeResolvingPlugin(t *testing.T) {
 			wantWarn: false,
 		},
 		{
+			name:     "resolver for another provider warns",
+			clients:  []*pluginhost.Client{resolverClient("kubernetes", "projected_costs")},
+			wantWarn: true,
+		},
+		{
+			name:     "resolver that prices nothing warns",
+			clients:  []*pluginhost.Client{resolverClient("aws", "carbon")},
+			wantWarn: true,
+		},
+		{
+			name:     "resolver with only actual costs stays silent",
+			clients:  []*pluginhost.Client{resolverClient("aws", "actual_costs")},
+			wantWarn: false,
+		},
+		{
 			name: "one capable client among several stays silent",
 			clients: []*pluginhost.Client{
 				newResolverTestClient(false, &stubResolverClient{}),
@@ -427,7 +453,7 @@ func TestWarnNoTypeResolvingPlugin(t *testing.T) {
 			var stderr strings.Builder
 			cmd.SetErr(&stderr)
 
-			warnNoTypeResolvingPlugin(cmd, "state.tfstate", tt.clients)
+			warnNoTypeResolvingPlugin(cmd, "state.tfstate", tt.clients, tfDescriptors())
 
 			if tt.wantWarn {
 				warning := stderr.String()
@@ -449,7 +475,19 @@ func TestWarnNoTypeResolvingPlugin_NoTerraformState(t *testing.T) {
 	var stderr strings.Builder
 	cmd.SetErr(&stderr)
 
-	warnNoTypeResolvingPlugin(cmd, "", nil)
+	warnNoTypeResolvingPlugin(cmd, "", nil, tfDescriptors())
+
+	assert.Empty(t, stderr.String())
+}
+
+func TestWarnNoTypeResolvingPlugin_NoTerraformTypes(t *testing.T) {
+	t.Parallel()
+
+	cmd := &cobra.Command{}
+	var stderr strings.Builder
+	cmd.SetErr(&stderr)
+
+	warnNoTypeResolvingPlugin(cmd, "state.tfstate", nil, nil)
 
 	assert.Empty(t, stderr.String())
 }

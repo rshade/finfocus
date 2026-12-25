@@ -236,3 +236,87 @@ func TestKubernetesPlugin_ExplainsUnpricedWorkloads(t *testing.T) {
 		assert.Contains(t, entry.Notes, "finfocus cost cluster", name)
 	}
 }
+
+func TestKubernetesPlugin_PricesHCLWorkloads(t *testing.T) {
+	unsetKubernetesSettings(t)
+	installKubernetesPlugin(t)
+	setKubernetesRates(t)
+	t.Setenv("FINFOCUS_KUBERNETES_DAEMONSET_NODE_COUNT", "3")
+	t.Setenv("FINFOCUS_KUBERNETES_JOB_HOURS_PER_MONTH", "10")
+
+	hclRaw, err := os.ReadFile("../../internal/ingest/testdata/hcl-bridged/default-kubernetes-workloads.json")
+	require.NoError(t, err)
+	var plan struct {
+		Steps []map[string]any `json:"steps"`
+	}
+	require.NoError(t, json.Unmarshal(hclRaw, &plan))
+	plan.Steps = append(plan.Steps, map[string]any{
+		"op":  "create",
+		"urn": "urn:pulumi:dev::hclprobe2::kubernetes:index/configMapV1:ConfigMapV1::r",
+		"newState": map[string]any{
+			"urn":    "urn:pulumi:dev::hclprobe2::kubernetes:index/configMapV1:ConfigMapV1::r",
+			"custom": true,
+			"type":   "kubernetes:index/configMapV1:ConfigMapV1",
+			"inputs": map[string]any{"metadata": map[string]any{"name": "config-map-v1"}},
+		},
+	})
+	hclBytes, err := json.Marshal(plan)
+	require.NoError(t, err)
+	hclPath := filepath.Join(t.TempDir(), "hcl-k8s.json")
+	require.NoError(t, os.WriteFile(hclPath, hclBytes, 0o600))
+
+	nativeText := string(hclBytes)
+	for bridged, native := range map[string]string{
+		"kubernetes:index/cronJobV1:CronJobV1":         "kubernetes:batch/v1:CronJob",
+		"kubernetes:index/daemonSetV1:DaemonSetV1":     "kubernetes:apps/v1:DaemonSet",
+		"kubernetes:index/deployment:Deployment":       "kubernetes:apps/v1:Deployment",
+		"kubernetes:index/jobV1:JobV1":                 "kubernetes:batch/v1:Job",
+		"kubernetes:index/statefulSetV1:StatefulSetV1": "kubernetes:apps/v1:StatefulSet",
+		"kubernetes:index/configMapV1:ConfigMapV1":     "kubernetes:core/v1:ConfigMap",
+		`"replicas":"2"`:                               `"replicas":2`,
+	} {
+		nativeText = strings.ReplaceAll(nativeText, bridged, native)
+	}
+	nativePath := filepath.Join(t.TempDir(), "native-k8s.json")
+	require.NoError(t, os.WriteFile(nativePath, []byte(nativeText), 0o600))
+
+	runPlan := func(path string) []projectedEntry {
+		out, execErr := helpers.NewCLIHelper(t).Execute(
+			"cost", "projected", "--pulumi-json", path, "--output", "json",
+		)
+		require.NoError(t, execErr)
+		var parsed struct {
+			Finfocus struct {
+				Summary struct {
+					Resources []projectedEntry `json:"resources"`
+				} `json:"summary"`
+			} `json:"finfocus"`
+		}
+		require.NoErrorf(t, json.Unmarshal([]byte(out), &parsed), "output: %s", out)
+		return parsed.Finfocus.Summary.Resources
+	}
+
+	hclEntries := runPlan(hclPath)
+	nativeEntries := runPlan(nativePath)
+	require.Len(t, hclEntries, 6)
+	require.Len(t, nativeEntries, len(hclEntries))
+
+	wantMonthly := []float64{0.225, 24.6375, 16.425, 0.225, 16.425}
+	for i, want := range wantMonthly {
+		assert.Nil(t, hclEntries[i].Error, hclEntries[i].ResourceType)
+		assert.Equal(t, "kubernetes", hclEntries[i].Adapter)
+		assert.InDelta(t, want, hclEntries[i].Monthly, 1e-9)
+		assert.Equal(t, nativeEntries[i], hclEntries[i])
+	}
+
+	unpriced := hclEntries[5]
+	require.NotNil(t, unpriced.Error)
+	assert.Equal(t, "NO_COST_DATA", unpriced.Error.Code)
+	assert.Contains(
+		t,
+		unpriced.Notes,
+		"declined by kubernetes: kubernetes plugin prices Deployment, StatefulSet, DaemonSet, Job, and CronJob only",
+	)
+	assert.Equal(t, nativeEntries[5].Error, unpriced.Error)
+	assert.Equal(t, nativeEntries[5].Notes, unpriced.Notes)
+}
