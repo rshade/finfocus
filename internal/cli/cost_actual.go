@@ -226,7 +226,7 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 	}
 	defer cleanup()
 
-	warnNoTypeResolvingPlugin(cmd, params.terraformState, clients)
+	warnNoTypeResolvingPlugin(cmd, params.terraformState, clients, resources)
 
 	eng, historyStore, cacheStore, combinedCleanup, historyErr := newActualEngineWithHistory(ctx, cmd, clients)
 	defer combinedCleanup()

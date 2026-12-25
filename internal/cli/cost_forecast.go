@@ -390,7 +390,7 @@ func prepareForecastResources(
 	store cache.Cache,
 	resources []engine.ResourceDescriptor,
 ) []engine.ResourceDescriptor {
-	warnNoTypeResolvingPlugin(cmd, terraformState, clients)
+	warnNoTypeResolvingPlugin(cmd, terraformState, clients, resources)
 	return resolveResourceTypes(ctx, clients, store, resources)
 }
 

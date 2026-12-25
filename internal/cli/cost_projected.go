@@ -428,7 +428,7 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 
 	cfg, specDir := projectedPricingConfig(params.specDir)
 
-	clients, cleanup, err = ensurePlugins(ctx, cmd, params, audit, clients)
+	clients, cleanup, err = ensurePlugins(ctx, cmd, params, audit, clients, resources)
 	if err != nil {
 		return err
 	}

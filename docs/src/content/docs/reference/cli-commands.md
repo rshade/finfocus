@@ -203,9 +203,10 @@ Caveats:
 - Type resolution to Pulumi tokens requires a plugin advertising the
   `resolve_resource_types` capability. Without it, FinFocus falls back to raw
   Terraform types and mechanical property conversion. Resources that can't be
-  priced show `$0.00 / no cost data`. When no loaded plugin advertises the
-  capability (it requires a plugin built on finfocus-spec v0.6.1 or later),
-  FinFocus prints one warning to stderr and still exits 0.
+  priced show `$0.00 / no cost data`. When no loaded plugin that prices the
+  state's providers advertises the capability (it requires a plugin built on
+  `finfocus-spec` v0.6.1 or later), FinFocus prints one warning to stderr and
+  still exits 0.
 - Encrypted state (such as OpenTofu state encryption) isn't decrypted. Run
   `tofu state pull` (or the Terraform equivalent) to obtain plaintext state
   first.

@@ -35,23 +35,43 @@ const sourceFormatTerraform = "terraform"
 const terraformTypeResolutionDocsURL = "https://finfocus.dev/docs/reference/cli-commands/#cost-projected"
 
 // warnNoTypeResolvingPlugin emits a single stderr warning when Terraform state
-// input is used but no loaded plugin advertises the resolve_resource_types
-// capability. Without type resolution, projected pricing falls back to raw
-// Terraform types that plugins typically do not support, producing $0.00
+// input is used but no loaded pricing plugin can resolve the types of any
+// provider in resources. Without type resolution, projected pricing falls back
+// to raw Terraform types that plugins typically do not support, producing $0.00
 // totals while exiting 0 — this warning makes that fallback visible. It is a
-// no-op when terraformState is empty or any loaded plugin has the capability.
-func warnNoTypeResolvingPlugin(cmd *cobra.Command, terraformState string, clients []*pluginhost.Client) {
+// no-op when terraformState is empty or resources holds no Terraform type.
+func warnNoTypeResolvingPlugin(
+	cmd *cobra.Command,
+	terraformState string,
+	clients []*pluginhost.Client,
+	resources []engine.ResourceDescriptor,
+) {
 	if terraformState == "" {
 		return
 	}
-	for _, c := range clients {
-		if c != nil && c.HasCapability(capabilityResolveResourceTypes) {
-			return
+	tfTypes := uniqueTerraformTypes(resources)
+	if len(tfTypes) == 0 || hasPricingResolver(clients, tfTypes) {
+		return
+	}
+	cmd.PrintErrln("Warning: no installed pricing plugin for these resources advertises the " +
+		"resolve_resource_types capability " +
+		"(requires a plugin built on finfocus-spec >= v0.6.1); resources from --terraform-state may keep " +
+		"raw Terraform types and price at $0.00. See " + terraformTypeResolutionDocsURL)
+}
+
+// hasPricingResolver reports whether a plugin that prices resources resolves
+// the types of at least one provider in tfTypes. A plugin that resolves types
+// only for its own enrichment, such as carbon, leaves the costs at $0.00.
+func hasPricingResolver(clients []*pluginhost.Client, tfTypes []string) bool {
+	for _, t := range tfTypes {
+		for _, c := range resolversForProvider(clients, router.ExtractProviderFromType(t)) {
+			if c.AdvertisesCapability(pbc.PluginCapability_PLUGIN_CAPABILITY_PROJECTED_COSTS) ||
+				c.AdvertisesCapability(pbc.PluginCapability_PLUGIN_CAPABILITY_ACTUAL_COSTS) {
+				return true
+			}
 		}
 	}
-	cmd.PrintErrln("Warning: no installed plugin advertises the resolve_resource_types capability " +
-		"(requires a plugin built on finfocus-spec >= v0.6.1); resources from --terraform-state will use " +
-		"raw Terraform types and may price at $0.00. See " + terraformTypeResolutionDocsURL)
+	return false
 }
 
 // cachedTypeMapping is the JSON shape stored in the resolve_types cache bucket.

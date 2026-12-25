@@ -105,6 +105,7 @@ func ensurePlugins(
 	params costProjectedParams,
 	audit *auditContext,
 	clients []*pluginhost.Client,
+	resources []engine.ResourceDescriptor,
 ) ([]*pluginhost.Client, func(), error) {
 	if clients != nil {
 		return clients, func() {}, nil
@@ -113,7 +114,7 @@ func ensurePlugins(
 	if err != nil {
 		return nil, nil, err
 	}
-	warnNoTypeResolvingPlugin(cmd, params.terraformState, opened)
+	warnNoTypeResolvingPlugin(cmd, params.terraformState, opened, resources)
 	return opened, cleanup, nil
 }
 

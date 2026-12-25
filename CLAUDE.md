@@ -659,6 +659,8 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   `resolveResourceTypes` or `prepareRecommendationResources` first. Core caches
   an answer by Terraform type alone, so two plugins must agree on a token. A
   kind in the kubernetes `kindTable` lists its Terraform names in the same row.
+  `warnNoTypeResolvingPlugin` counts only a pricing plugin for the state's own
+  providers, so a resolver such as carbon does not silence it.
 - **Agent skills**: all finfocus skills live in `agent-skills/` here,
   including `cost-check` and `cost-drift`. `internal/cli/cost_skills_test.go` pins both to the
   live flags and JSON fields. After editing a skill, rebuild its `.skill` zip
