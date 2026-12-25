@@ -353,6 +353,16 @@ func TestAssetCSVEscapesTagSeparators(t *testing.T) {
 	assert.Equal(t, `k\=1=v;note=blue\;env=prod\\x`, rows[1][15])
 }
 
+func TestBuildAssetRegister_NamesTerraformAddress(t *testing.T) {
+	t.Parallel()
+
+	const address = `aws_instance.web["team::prod"]`
+	reg := engine.BuildAssetRegister("", []engine.ResourceDescriptor{{ID: address, Type: "aws_instance"}},
+		nil, nil, nil, time.Now())
+	require.Len(t, reg.Assets, 1)
+	assert.Equal(t, address, reg.Assets[0].Name)
+}
+
 func TestAssetCSVNeutralizesFormulas(t *testing.T) {
 	t.Parallel()
 

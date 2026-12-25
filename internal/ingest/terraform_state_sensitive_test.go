@@ -84,6 +84,18 @@ func TestMapTerraformResource_LeavesOutSensitiveValues(t *testing.T) {
 			want:      map[string]any{"instanceType": "t3.micro"},
 			hidden:    []string{"disk"},
 		},
+		{
+			name:      "index too large for an int",
+			sensitive: `[[` + attr("disk") + `,{"type":"index","value":{"value":1e20,"type":"number"}}]]`,
+			want:      map[string]any{"instanceType": "t3.micro"},
+			hidden:    []string{"disk"},
+		},
+		{
+			name:      "fractional index",
+			sensitive: `[[` + attr("disk") + `,{"type":"index","value":{"value":0.5,"type":"number"}}]]`,
+			want:      map[string]any{"instanceType": "t3.micro"},
+			hidden:    []string{"disk"},
+		},
 		{name: "absent attribute", sensitive: `[[` + attr("password") + `]]`,
 			want: map[string]any{"instanceType": "t3.micro"}, hidden: []string{"password"}},
 		{name: "unreadable path", sensitive: `["tags"]`, hidden: []string{"tags", "instanceType"}},

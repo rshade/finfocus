@@ -241,7 +241,6 @@ func TestAssetExportRetiredFromEmptiedStack(t *testing.T) {
 	assert.Equal(t, 1, reg.Totals.RetiredCount, "a Terraform directory does not replace the loaded stack")
 }
 
-//nolint:paralleltest // runAsset sets the environment and builds a root command
 func TestAssetExportCancelledKeepsTheOldFile(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "state.json")
 	require.NoError(t, os.WriteFile(state, []byte(`{"version":3,"deployment":{"resources":[`+

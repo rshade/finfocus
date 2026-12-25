@@ -34,10 +34,13 @@ func sensitivePathMarker(value any, steps []any) any {
 			return map[string]any{name: sensitivePathMarker(typed[name], steps[1:])}
 		}
 	case []any:
-		if at, ok := key.(float64); ok && at >= 0 && int(at) < len(typed) {
-			marker := make([]any, len(typed))
-			marker[int(at)] = sensitivePathMarker(typed[int(at)], steps[1:])
-			return marker
+		at, isNumber := key.(float64)
+		for i := range typed {
+			if isNumber && float64(i) == at {
+				marker := make([]any, len(typed))
+				marker[i] = sensitivePathMarker(typed[i], steps[1:])
+				return marker
+			}
 		}
 	}
 	return true

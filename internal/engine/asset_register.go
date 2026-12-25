@@ -329,6 +329,9 @@ func stringProperty(props map[string]any, key string) string {
 // assetNameFromURN is the logical name at the end of a Pulumi URN. A Terraform
 // address has none and is its own name.
 func assetNameFromURN(urn string) string {
+	if !strings.HasPrefix(urn, "urn:pulumi:") {
+		return urn
+	}
 	if idx := strings.LastIndex(urn, "::"); idx >= 0 && idx+2 < len(urn) {
 		return urn[idx+2:]
 	}
