@@ -355,7 +355,8 @@ func TestAssetExportTerraformState(t *testing.T) {
 		`"mode":"managed","type":"aws_instance","name":"web",`+
 		`"provider":"provider[\"registry.terraform.io/hashicorp/aws\"]","instances":[{"attributes":{`+
 		`"id":"i-1","instance_type":"t3.micro","arn":"arn:aws:ec2:us-east-1:123456789012:instance/i-1",`+
-		`"tags":{"env":"dev"}}}]}]}`), 0o600))
+		`"tags":{"cost_center":"ops","note":"hidden-value"}},"sensitive_attributes":[[{"type":"get_attr","value":"tags"},`+
+		`{"type":"index","value":{"value":"note","type":"string"}}]]}]}]}`), 0o600))
 	result, _ := runAsset(t, "--terraform-state", state, "--format", "json")
 	require.Equal(t, ax.ExitSuccess, result.ExitCode, "%s", result.Stderr)
 	var reg engine.AssetRegister
@@ -365,7 +366,12 @@ func TestAssetExportTerraformState(t *testing.T) {
 	assert.Equal(t, "aws_instance.web", asset.URN)
 	assert.Equal(t, "arn:aws:ec2:us-east-1:123456789012:instance/i-1", asset.CloudID)
 	assert.Equal(t, "t3.micro", asset.SKU)
-	assert.Equal(t, map[string]string{"env": "dev"}, asset.Tags)
+	assert.Equal(t, map[string]string{"cost_center": "ops"}, asset.Tags)
+
+	result, _ = runAsset(t, "--terraform-state", state)
+	require.Equal(t, ax.ExitSuccess, result.ExitCode, "%s", result.Stderr)
+	assert.Contains(t, string(result.Stdout), ",cost_center=ops\n")
+	assert.NotContains(t, string(result.Stdout), "hidden-value")
 }
 
 func TestTerraformAssetHistoryNeedsTheStatesOwnDirectory(t *testing.T) {
