@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -215,6 +216,35 @@ func TestCostCompare_RenderFormats(t *testing.T) {
 		}
 		assert.Equal(t, []string{"summary", "paired", "only_in_b", "unpriced"}, kinds)
 	})
+}
+
+// TestCostCompare_BasisThroughTheRootCommand runs the real command tree: the
+// cost pre-run also reads a --basis flag, whose values are list and billed.
+func TestCostCompare_BasisThroughTheRootCommand(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {}\n"), 0o600))
+	t.Chdir(dir)
+
+	for _, basis := range []string{engine.CompareBasisActual, engine.CompareBasisProjected} {
+		root := NewRootCmd("test")
+		root.SetOut(io.Discard)
+		root.SetErr(io.Discard)
+		root.SetArgs([]string{"cost", "compare", "dev", "prod", "--basis", basis})
+		require.ErrorContains(t, root.Execute(), "needs a Pulumi project", "the basis is accepted")
+	}
+}
+
+func TestCostCompare_BasisIsNotTheProjectedBasis(t *testing.T) {
+	t.Parallel()
+
+	cmd := NewCostCompareCmd()
+	require.NoError(t, cmd.Flags().Set("basis", engine.CompareBasisActual))
+	cfg := &config.Config{}
+	cfg.Cost.Projected.Basis = string(config.ProjectedBasisBilled)
+	basis, err := resolveProjectedBasis(cmd, cfg)
+	require.NoError(t, err)
+	assert.Equal(t, config.ProjectedBasisList, basis)
 }
 
 func TestSameStackName(t *testing.T) {

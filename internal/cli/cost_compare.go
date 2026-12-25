@@ -93,8 +93,9 @@ including resources that only one of them has.`,
 		},
 	}
 
-	cmd.Flags().StringVar(&params.basis, "basis", engine.CompareBasisProjected,
+	cmd.Flags().StringVar(&params.basis, projectedBasisFlag, engine.CompareBasisProjected,
 		"Cost basis to compare: projected or actual")
+	cmd.Flags().Lookup(projectedBasisFlag).Annotations = map[string][]string{ownBasisAnnotation: {}}
 	cmd.Flags().StringVar(&params.from, "from", "",
 		"Start date for actual-basis comparison (YYYY-MM-DD or RFC3339)")
 	cmd.Flags().StringVar(&params.to, "to", "",

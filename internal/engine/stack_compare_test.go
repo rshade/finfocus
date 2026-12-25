@@ -18,13 +18,13 @@ func compareProjectedRow(urn, typ string, monthly float64) OverviewRow {
 	}
 }
 
-func compareActualRow(urn, typ string, mtd float64, currency string) OverviewRow {
+func compareActualRow(urn, typ string, mtd float64) OverviewRow {
 	return OverviewRow{
 		URN:  urn,
 		Type: typ,
 		ActualCost: &ActualCostData{
 			MTDCost:  mtd,
-			Currency: currency,
+			Currency: "USD",
 		},
 	}
 }
@@ -376,8 +376,12 @@ func TestCompareStacks_OnlyInPutsALargeCreditFirst(t *testing.T) {
 	t.Parallel()
 
 	res, err := CompareStacks([]OverviewRow{
-		compareActualRow("urn:pulumi:dev::app::t::small", "t", 1, "USD"),
-		compareActualRow("urn:pulumi:dev::app::t::credit", "t", -400, "USD"),
+		compareActualRow("urn:pulumi:dev::app::t::small", "t", 1),
+		compareActualRow(
+			"urn:pulumi:dev::app::aws:rds/instance:Instance::credit",
+			"aws:rds/instance:Instance",
+			-400,
+		),
 	}, nil, CompareOptions{StackA: "dev", StackB: "prod", Basis: CompareBasisActual})
 	require.NoError(t, err)
 	require.Len(t, res.OnlyInA, 2)
@@ -387,8 +391,8 @@ func TestCompareStacks_OnlyInPutsALargeCreditFirst(t *testing.T) {
 func TestCompareStacks_ActualBasis(t *testing.T) {
 	t.Parallel()
 
-	a := []OverviewRow{compareActualRow("urn:pulumi:dev::app::t::web", "t", 42.5, "USD")}
-	b := []OverviewRow{compareActualRow("urn:pulumi:prod::app::t::web", "t", 85.0, "USD")}
+	a := []OverviewRow{compareActualRow("urn:pulumi:dev::app::t::web", "t", 42.5)}
+	b := []OverviewRow{compareActualRow("urn:pulumi:prod::app::t::web", "t", 85.0)}
 
 	res, err := CompareStacks(a, b, CompareOptions{
 		StackA: "dev",
