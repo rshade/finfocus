@@ -32,7 +32,7 @@ func TestModuleRequirements(t *testing.T) {
 	var pod corev1.Pod
 	assert.Empty(t, pod.Name)
 
-	port := intstr.FromInt(80)
+	port := intstr.FromInt32(80)
 	assert.Equal(t, int32(80), port.IntVal)
 
 	var client kubernetes.Interface
