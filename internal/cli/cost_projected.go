@@ -149,7 +149,7 @@ unknown (null in JSON).`,
 		"File or directory to parse")
 	cmd.Flags().StringVar(&params.inputFormat, "input-format", "",
 		"Parser format, e.g. cfn or helm")
-	cmd.Flags().StringArrayVar(&params.parseOptions, "parse-option", []string{},
+	cmd.Flags().StringArrayVar(&params.parseOptions, parseOptionFlag, []string{},
 		"Parser option as key=value")
 	cmd.Flags().
 		StringVar(&params.specDir, "spec-dir", "", "Directory containing pricing spec files")

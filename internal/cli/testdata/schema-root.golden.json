@@ -87,6 +87,12 @@
       "usage": "do not open a browser; print the web UI URL only (only valid with --web)"
     },
     {
+      "name": "parse-option",
+      "type": "stringArray",
+      "default": "[]",
+      "usage": "parser option as key=value for a project a parser plugin reads, such as CloudFormation; repeatable (only valid with --web)"
+    },
+    {
       "name": "port",
       "type": "int",
       "default": "0",

@@ -880,6 +880,14 @@ Overview pipeline and TUI:
 
 Web session:
 
+- `--web` on a parser project takes the same `--parse-option` as `cost
+  projected` (`webParseTarget`); a regional CloudFormation template fails
+  without its region. The page never shows parser text, which can hold source
+  lines, so `bindWebPipeline` prints it to stderr. Core never fills in an
+  option such as `AWS::Region` itself.
+- Overview's projected total keeps a resource pending deletion on purpose (it
+  is billed until it is deleted), so it is higher than `cost projected`'s
+  After. Not a bug.
 - `internal/webui` must not import `cli`, `registry`, or `pluginhost`. Plugin
   page callbacks live in `internal/cli/web_plugins.go` and
   `plugin_settings_web.go`.

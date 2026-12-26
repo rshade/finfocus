@@ -9,6 +9,7 @@ import (
 
 	"google.golang.org/grpc/status"
 
+	"github.com/rshade/finfocus/internal/ingest"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/webui"
 )
@@ -22,6 +23,22 @@ type parserLoadError struct{ error }
 
 func (e parserLoadError) Unwrap() error { return e.error }
 
+// validateWebParseOptions rejects options the session could not use: a bad
+// key=value, or a source that no parser plugin reads.
+func validateWebParseOptions(params overviewParams) error {
+	if len(params.parseOptions) == 0 {
+		return nil
+	}
+	if _, err := ingest.BuildParseOptions(params.parseOptions); err != nil {
+		return err
+	}
+	if webParseTarget(params) == nil {
+		return fmt.Errorf("--%s applies only to a project a parser plugin reads, "+
+			"such as CloudFormation, Bicep, Helm, or Kustomize", parseOptionFlag)
+	}
+	return nil
+}
+
 // parserFailureMessage exposes only the location of a parser diagnostic.
 // Error text can include source lines, absolute paths and provider secrets.
 func parserFailureMessage(target costProjectedParams, err error) string {
@@ -31,7 +48,9 @@ func parserFailureMessage(target costProjectedParams, err error) string {
 			target.inputFormat,
 		)
 	}
-	message := "Could not parse the project. Check the input and the parser plugin."
+	message := "Could not parse the project. Check the input and the parser plugin. " +
+		"The terminal shows the reason. If the parser needs an option, " +
+		"restart finfocus --web with --parse-option key=value."
 	rpc, ok := status.FromError(err)
 	if !ok {
 		return message

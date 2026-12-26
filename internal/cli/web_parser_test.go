@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/rshade/ax-go"
+	"github.com/rshade/ax-go/axtest"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -111,7 +114,8 @@ func TestWebParserOverviewStream(t *testing.T) {
 		{"chart file diagnostic", helm, failed("templates/deployment.yaml:4: bad value"), nil,
 			"Could not parse deployment.yaml at line 4. Check the input and retry.", nil},
 		{"diagnostic outside the chart", helm, failed("/etc/secret.yaml:9: invalid"), nil,
-			"Could not parse the project. Check the input and the parser plugin.", nil},
+			"Could not parse the project. Check the input and the parser plugin. The terminal shows the reason. " +
+				"If the parser needs an option, restart finfocus --web with --parse-option key=value.", nil},
 		{"info notes are not warnings", cfn, parsed(info), nil, "", nil},
 		{"warnings exclude info notes", cfn, parsed(info, warning), nil, "", float64(1)},
 	} {
@@ -126,7 +130,8 @@ func TestWebParserOverviewStream(t *testing.T) {
 			require.NoError(t, os.Symlink(projectDir, link))
 			t.Chdir(link)
 			t.Setenv("PWD", link)
-			snapshot := parserOverviewSnapshot(t, tc.parser, tc.filter)
+			cmd, stderr := parserWebCommand()
+			snapshot := parserOverviewSnapshot(t, cmd, tc.parser, overviewParams{filter: tc.filter})
 			errs, ok := snapshot["errors"].([]any)
 			require.True(t, ok)
 			if tc.message == "" {
@@ -143,13 +148,94 @@ func TestWebParserOverviewStream(t *testing.T) {
 				assert.Equal(t, tc.warnings, source["warnings"])
 			}
 			assert.NotContains(t, fmt.Sprint(snapshot), "secret")
+			if tc.parser != nil && tc.parser.err != nil {
+				assert.Contains(t, stderr.String(), status.Convert(tc.parser.err).Message(),
+					"the terminal must carry the reason the page withholds")
+			}
+		})
+	}
+}
+
+func parserWebCommand() (*cobra.Command, *bytes.Buffer) {
+	cmd, stderr := &cobra.Command{}, &bytes.Buffer{}
+	cmd.SetErr(stderr)
+	return cmd, stderr
+}
+
+// A regional CloudFormation template needs its region from the user, so
+// --parse-option must reach the parser the dashboard uses.
+//
+// Not parallel: Root builders, cwd, env, and the web pipeline hook are process-wide.
+func TestWebParseOptionReachesParser(t *testing.T) {
+	storeEnv(t)
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_SKIP_MIGRATION_CHECK", "1")
+	t.Cleanup(config.ResetGlobalConfigForTest)
+	dir := t.TempDir()
+	template := []byte("AWSTemplateFormatVersion: '2010-09-09'\n")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "template.yaml"), template, 0o600))
+	t.Chdir(dir)
+	parser := &cliFakeParseServer{resp: &pbc.ParseResponse{}}
+	clients := []*pluginhost.Client{newFakeParserClient(t, parser)}
+	webPipelineHook = func(p *OverviewPipeline) {
+		p.cfg.openPlugins = func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
+			return clients, func() {}, nil
+		}
+		p.cfg.newEngine = fakeNewEngine
+		p.cfg.enrichRows = passThroughEnrichment
+	}
+	t.Cleanup(func() { webPipelineHook = func(*OverviewPipeline) {} })
+
+	out, _, cancel, wait := runWebCommandCapturingStderr(t, []string{
+		"--web", "--no-browser",
+		"--parse-option", "parameters.AWS::Region=eu-west-1",
+		"--parse-option", "parameters.Zones=a,b",
+	})
+	defer cancel()
+	origin, cookie := webHTTP(t, awaitURL(t, out))
+	reader := bufio.NewReader(webAPI(t, origin, cookie, "/api/overview/stream", "").Body)
+	_, snapshot := webEvent(t, reader)
+	for ready := snapshot["ready"] == true; !ready; {
+		event, _ := webEvent(t, reader)
+		ready = event == "ready"
+	}
+	cancel()
+	require.NoError(t, wait())
+
+	require.NotNil(t, parser.got)
+	assert.Equal(t,
+		map[string]any{"parameters": map[string]any{"AWS::Region": "eu-west-1", "Zones": "a,b"}},
+		parser.got.GetOptions().AsMap())
+}
+
+// Not parallel: NewRootCmd mutates process-wide config resolution.
+func TestWebParseOptionValidation(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_SKIP_MIGRATION_CHECK", "1")
+	t.Chdir(t.TempDir())
+	for _, tc := range []struct { //nolint:paralleltest // The root command and cwd are process-wide.
+		name, want string
+		args       []string
+	}{
+		{"not key=value", "expected key=value", []string{"--parse-option", "region"}},
+		{"no parser project", "applies only to a project a parser plugin reads", []string{"--parse-option", "a=b"}},
+		{"explicit Pulumi source", "applies only to a project a parser plugin reads",
+			[]string{"--parse-option", "a=b", "--pulumi-state", "state.json"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := axtest.Run(context.Background(), t, NewRootCmd("test"),
+				append([]string{"--web", "--no-browser"}, tc.args...))
+			assert.Equal(t, int(ax.ExitValidation), result.ExitCode)
+			assert.Contains(t, string(result.Stderr), tc.want)
 		})
 	}
 }
 
 // parserOverviewSnapshot runs the bound web pipeline for the parser project in
 // the working directory and returns the first overview stream snapshot.
-func parserOverviewSnapshot(t *testing.T, parser *cliFakeParseServer, filter []string) map[string]any {
+func parserOverviewSnapshot(
+	t *testing.T, cmd *cobra.Command, parser *cliFakeParseServer, params overviewParams,
+) map[string]any {
 	t.Helper()
 	var clients []*pluginhost.Client
 	if parser != nil {
@@ -157,9 +243,9 @@ func parserOverviewSnapshot(t *testing.T, parser *cliFakeParseServer, filter []s
 		client.Metadata.Metadata[pluginhost.MetadataParseFormats] = "cfn,helm"
 		clients = []*pluginhost.Client{client}
 	}
-	params := overviewParams{cfg: &config.Config{}, filter: filter}
+	params.cfg = &config.Config{}
 	pipe := newOverviewPipeline(overviewPipelineConfig{
-		cmd: &cobra.Command{}, params: params, parser: webParseTarget(params),
+		cmd: cmd, params: params, parser: webParseTarget(params),
 		openPlugins: func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
 			return clients, func() {}, nil
 		},

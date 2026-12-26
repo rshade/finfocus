@@ -47,7 +47,7 @@ var wslBrowserOpenDelay = 1500 * time.Millisecond
 var webCompanionFlags = []string{
 	"port", "no-browser", flagPulumiJSON, flagPulumiState,
 	"stack", "from", "to", "adapter", "filter",
-	"allowed-host", "trusted-proxy", "allowed-user", "allow-push", projectedBasisFlag,
+	"allowed-host", "trusted-proxy", "allowed-user", "allow-push", projectedBasisFlag, parseOptionFlag,
 }
 
 // webPipelineHook observes the pipeline a web session builds, just before it
@@ -98,6 +98,8 @@ type webFlagValues struct {
 	adapter     string
 	filter      []string
 
+	parseOptions []string
+
 	allowedHosts []string
 	trustedProxy bool
 	allowedUsers []string
@@ -131,6 +133,9 @@ func registerWebFlags(cmd *cobra.Command, flags *webFlagValues) {
 		"restrict to a specific adapter plugin (only valid with --web)")
 	cmd.Flags().StringSliceVar(&flags.filter, "filter", nil,
 		"resource filters (only valid with --web)")
+	cmd.Flags().StringArrayVar(&flags.parseOptions, parseOptionFlag, nil,
+		"parser option as key=value for a project a parser plugin reads, such as CloudFormation; "+
+			"repeatable (only valid with --web)")
 	cmd.Flags().StringArrayVar(&flags.allowedHosts, "allowed-host", nil,
 		"accept this public host name behind an HTTPS proxy on this machine, such as tailscale serve; "+
 			"repeatable, exact names only (only valid with --web)")
@@ -196,6 +201,11 @@ func runWebSession(cmd *cobra.Command, flags *webFlagValues) error {
 		adapter:     flags.adapter,
 		filter:      flags.filter,
 		cfg:         config.New(),
+
+		parseOptions: flags.parseOptions,
+	}
+	if err := validateWebParseOptions(params); err != nil {
+		return toValidationError(ctx, err)
 	}
 	if _, err := resolveUsageProfile(cmd, usageProfileSource(params.cfg)); err != nil {
 		return toValidationError(ctx, err)
@@ -396,6 +406,7 @@ func bindWebPipeline(
 		message := "Overview loading failed"
 		if _, parseFailed := errors.AsType[parserLoadError](runErr); parseFailed {
 			message = parserFailureMessage(*pipe.cfg.parser, runErr)
+			pipe.cfg.cmd.PrintErrln("ERROR:", runErr)
 		} else if rejectedPassphrase(runErr) {
 			message = "Unable to decrypt stack. Try the passphrase again."
 		}
