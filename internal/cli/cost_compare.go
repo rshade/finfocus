@@ -72,7 +72,10 @@ while component parent chains remain part of the key. Unpriced resources are
 counted and listed separately and are never treated as $0 in the gap.
 
 CUM SHARE is the running share of every difference between the stacks,
-including resources that only one of them has.`,
+including resources that only one of them has.
+
+With --basis actual, * marks an amount that includes an estimate, not only
+billed cost.`,
 		Example: `  finfocus cost compare dev prod
   finfocus cost compare dev prod --top 10 --threshold 5
   finfocus cost compare dev prod --basis actual --from 2026-01-01 --to 2026-02-01
@@ -332,6 +335,7 @@ func writeCostCompareNDJSON(w io.Writer, c engine.StackComparison) error {
 		CurrencyMixed   bool     `json:"currencyMixed,omitempty"`
 		TotalsWithheld  bool     `json:"totalsWithheld,omitempty"`
 		Note            string   `json:"note,omitempty"`
+		EstimateNote    string   `json:"estimateNote,omitempty"`
 		TotalA          *float64 `json:"totalA,omitempty"`
 		TotalB          *float64 `json:"totalB,omitempty"`
 		Gap             *float64 `json:"gap,omitempty"`
@@ -358,6 +362,7 @@ func writeCostCompareNDJSON(w io.Writer, c engine.StackComparison) error {
 		CurrencyMixed:   c.CurrencyMixed,
 		TotalsWithheld:  c.TotalsWithheld,
 		Note:            c.Note,
+		EstimateNote:    c.EstimateNote,
 		TotalA:          c.TotalA,
 		TotalB:          c.TotalB,
 		Gap:             c.Gap,
@@ -407,6 +412,9 @@ func writeCostCompareTable(w io.Writer, c engine.StackComparison) error {
 	writeCompareOnlyIn(&out, c.StackA, c.OnlyInA)
 	writeCompareOnlyIn(&out, c.StackB, c.OnlyInB)
 	writeCompareUnpriced(&out, c)
+	if c.EstimateNote != "" {
+		fmt.Fprintf(&out, "\n%s\n", c.EstimateNote)
+	}
 	_, err := io.WriteString(w, out.String())
 	return err
 }

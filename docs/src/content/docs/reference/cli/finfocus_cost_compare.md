@@ -23,6 +23,9 @@ counted and listed separately and are never treated as $0 in the gap.
 
 CUM SHARE is the running share of every difference between the stacks,
 including resources that only one of them has.
+
+With --basis actual, * marks an amount that includes an estimate, not only
+billed cost.
 ```
 
 ```text

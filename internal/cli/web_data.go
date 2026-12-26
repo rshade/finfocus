@@ -484,7 +484,7 @@ func (d *webData) actualCosts(
 	}
 	recordDescriptorHistory(ctx, d.history, resources)
 	resources = enrichWithHistoricalResources(ctx, d.history, resources, d.dates.Start, d.dates.End)
-	resources, err = ApplyFilters(ctx, resources, d.params.filter)
+	resources, err = d.filterResources(ctx, resources)
 	if err != nil {
 		return nil, err
 	}
@@ -515,7 +515,7 @@ func (d *webData) recommendations(ctx context.Context, include bool) (*engine.Re
 	if err != nil {
 		return nil, err
 	}
-	resources, err := ApplyFilters(ctx, inventory, d.params.filter)
+	resources, err := d.filterResources(ctx, inventory)
 	if err != nil {
 		return nil, err
 	}
@@ -619,7 +619,7 @@ func (d *webData) estimateResources(ctx context.Context) ([]engine.ResourceDescr
 		return nil, err
 	}
 
-	resources, err = ApplyFilters(ctx, resources, d.params.filter)
+	resources, err = d.filterResources(ctx, resources)
 	if err != nil {
 		return nil, err
 	}
@@ -731,7 +731,7 @@ func (d *webData) sessionForecastResources(ctx context.Context) ([]engine.Resour
 	default:
 		return nil, errors.New("stack source unavailable")
 	}
-	resources, err := ApplyFilters(ctx, resources, d.params.filter)
+	resources, err := d.filterResources(ctx, resources)
 	if err != nil {
 		return nil, err
 	}

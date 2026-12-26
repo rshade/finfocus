@@ -24,6 +24,7 @@ import (
 
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/history"
+	"github.com/rshade/finfocus/internal/ingest"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/proto"
 	"github.com/rshade/finfocus/internal/stackload"
@@ -126,6 +127,8 @@ func TestAssetExportRejectsBadInput(t *testing.T) {
 		{"--pulumi-json", garbage},
 		{"--terraform-state", garbage},
 		{"--pulumi-json", state, "--include-retired"},
+		{"--pulumi-json", state, "--pulumi-state", state},
+		{"--pulumi-state", state, "extra"},
 	} {
 		result, _ := runAsset(t, args...)
 		assert.Equal(t, ax.ExitValidation, result.ExitCode, "%v: %s", args, result.Stderr)
@@ -293,6 +296,50 @@ func TestWebAssetRegisterRetiredNeedsState(t *testing.T) {
 	require.ErrorIs(t, err, engine.ErrRetiredNeedsState)
 }
 
+// TestWebAssetRegisterAppliesTheLaunchFilter checks that --filter narrows the
+// dashboard's register, and that a deployed resource it hides is not listed as
+// destroyed.
+func TestWebAssetRegisterAppliesTheLaunchFilter(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_HISTORY_DIR", dir)
+	const (
+		bucketURN = "urn:pulumi:dev::demo::aws:s3/bucket:Bucket::gone"
+		oldAPIURN = "urn:pulumi:dev::demo::aws:ec2/instance:Instance::old"
+	)
+	snapshot := viewSnap(1, time.January, 1, map[string]float64{"aws": 1})
+	snapshot.Resources = []history.CostResource{
+		{URN: assetAPIURN, Type: "aws:ec2/instance:Instance"},
+		{URN: assetDBURN, Type: "aws:rds/instance:Instance"},
+		{URN: bucketURN, Type: "aws:s3/bucket:Bucket"},
+		{URN: oldAPIURN, Type: "aws:ec2/instance:Instance"},
+	}
+	seedHistory(t, dir, "dev", snapshot)
+
+	client := &assetPricingClient{}
+	clients := []*pluginhost.Client{{Name: "fixture", API: client}}
+	data := newWebData(&cobra.Command{}, overviewParams{stack: "dev", filter: []string{"type=aws:ec2/instance"}},
+		engine.DateRange{}, newAuditContext(t.Context(), "test", nil))
+	data.eng, data.clients = engine.New(clients, nil).WithJobs(1), clients
+	data.snapshot = &stackload.Snapshot{
+		StackName: "dev", StateStatus: stackload.Status{Loaded: true},
+		State: []engine.StateResource{{URN: assetAPIURN}},
+		RawState: []ingest.StackExportResource{
+			{URN: assetAPIURN, Type: "aws:ec2/instance:Instance", Custom: true},
+			{URN: assetDBURN, Type: "aws:rds/instance:Instance", Custom: true},
+		},
+	}
+
+	register, err := data.assetRegister(t.Context(), true)
+	require.NoError(t, err)
+	urns := make([]string, 0, len(register.Assets))
+	for _, asset := range register.Assets {
+		urns = append(urns, asset.URN)
+	}
+	assert.Equal(t, []string{assetAPIURN, oldAPIURN}, urns)
+	assert.Len(t, client.actual, 1, "a hidden resource is not priced")
+}
+
 // assetPricingClient prices every resource and bills it, except those whose
 // instance type is "down".
 type assetPricingClient struct {
@@ -432,8 +479,8 @@ func TestTerraformAssetHistoryNeedsTheStatesOwnDirectory(t *testing.T) {
 			{ID: "aws_instance.web", Type: "aws_instance", Provider: "aws"},
 		},
 	}))
-	inventory, _, err := session.pricedAssets(t.Context(), true, time.Now())
+	assets, err := session.pricedAssets(t.Context(), true, time.Now())
 	require.NoError(t, err)
-	_, err = session.retiredAssets(t.Context(), inventory)
+	_, err = session.retiredAssets(t.Context(), assets.inventory)
 	require.ErrorIs(t, err, errStateElsewhere, "a saved plan does not name its project either")
 }

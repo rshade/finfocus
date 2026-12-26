@@ -411,3 +411,35 @@ func TestCompareStacks_ActualBasis(t *testing.T) {
 	assert.InDelta(t, 85.0, *res.TotalB, 1e-6)
 	assert.Equal(t, "2.00x", res.RatioDisplay)
 }
+
+func TestCompareStacks_MarksEstimates(t *testing.T) {
+	t.Parallel()
+
+	const typ = "aws:ec2/instance:Instance"
+	row := func(stack, name string, mtd float64, estimated bool) OverviewRow {
+		r := compareActualRow("urn:pulumi:"+stack+"::app::"+typ+"::"+name, typ, mtd)
+		r.actualFromEstimate = estimated
+		return r
+	}
+	a := []OverviewRow{row("dev", "web", 10, true), row("dev", "db", 5, false)}
+	b := []OverviewRow{row("prod", "web", 30, false), row("prod", "db", 6, false), row("prod", "cache", 2, true)}
+
+	got, err := CompareStacks(a, b, CompareOptions{StackA: "dev", StackB: "prod", Basis: CompareBasisActual})
+	require.NoError(t, err)
+	require.Len(t, got.Paired, 2)
+	assert.True(t, got.Paired[0].EstimatedA)
+	assert.False(t, got.Paired[0].EstimatedB)
+	assert.Equal(t, "$10.00*", got.Paired[0].CostADisplay)
+	assert.Equal(t, "$30.00", got.Paired[0].CostBDisplay)
+	assert.Equal(t, "$5.00", got.Paired[1].CostADisplay)
+	require.Len(t, got.OnlyInB, 1)
+	assert.True(t, got.OnlyInB[0].Estimated)
+	assert.Equal(t, "$2.00*", got.OnlyInB[0].CostDisplay)
+	assert.Equal(t, "$15.00*", got.TotalADisplay)
+	assert.Equal(t, "$38.00*", got.TotalBDisplay)
+	assert.NotEmpty(t, got.EstimateNote)
+
+	got, err = CompareStacks(a, b, CompareOptions{StackA: "dev", StackB: "prod"})
+	require.NoError(t, err)
+	assert.Empty(t, got.EstimateNote, "a projected price is never an actual-cost estimate")
+}

@@ -84,9 +84,13 @@ Terraform directory that holds the state file.`,
 		// Args runs before ax.Execute resolves --format, as in cost history export.
 		Args: func(cmd *cobra.Command, args []string) error {
 			if err := cobra.NoArgs(cmd, args); err != nil {
-				return err
+				return toValidationError(commandContext(cmd), err)
 			}
 			return rememberExportFormat(cmd, engine.AssetFormatCSV, engine.AssetFormatCycloneDX)
+		},
+		// Cobra checks the flag groups after this, with a plain error that exits 1.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
+			return toValidationError(commandContext(cmd), cmd.ValidateFlagGroups())
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAssetExport(cmd, params)

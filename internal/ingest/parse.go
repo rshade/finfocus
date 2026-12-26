@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -171,16 +172,18 @@ func BuildParseRootPathRequest(
 // BuildParseOptions parses repeatable "key=value" entries into a protobuf Struct.
 // Dot-separated keys create nested objects (for example,
 // "parameters.AWS::Region=us-east-1" produces {"parameters":{"AWS::Region":"us-east-1"}}).
+// An option can hold a secret and its error is logged, so no error prints a
+// value, or an entry whose value can't be told from its key.
 func BuildParseOptions(entries []string) (*structpb.Struct, error) {
 	if len(entries) == 0 {
 		return nil, nil //nolint:nilnil // nil options omits the optional proto field.
 	}
 	root := make(map[string]any)
-	for _, entry := range entries {
+	for i, entry := range entries {
 		key, value, ok := strings.Cut(entry, "=")
 		key = strings.TrimSpace(key)
 		if !ok || key == "" {
-			return nil, fmt.Errorf("invalid --parse-option %q: expected key=value", entry)
+			return nil, fmt.Errorf("invalid --parse-option entry %d: expected key=value", i+1)
 		}
 		if err := setNestedOption(root, key, value); err != nil {
 			return nil, err
@@ -188,7 +191,8 @@ func BuildParseOptions(entries []string) (*structpb.Struct, error) {
 	}
 	st, err := structpb.NewStruct(root)
 	if err != nil {
-		return nil, fmt.Errorf("encoding parse options: %w", err)
+		// structpb rejects only text that is not UTF-8, and its error quotes it.
+		return nil, errors.New("invalid --parse-option: a key or value is not valid UTF-8")
 	}
 	return st, nil
 }
