@@ -311,3 +311,17 @@ func TestCostCompare_RejectsATerraformRoot(t *testing.T) {
 	assert.Equal(t, ax.ExitValidation, axErr.ExitCode())
 	assert.Contains(t, err.Error(), "needs a Pulumi project")
 }
+
+func TestCostCompare_ExplainsTheEstimateMark(t *testing.T) {
+	t.Parallel()
+
+	comparison := engine.StackComparison{StackA: "dev", StackB: "prod", EstimateNote: "* includes an estimate"}
+	var table, lines bytes.Buffer
+	require.NoError(t, writeCostCompareTable(&table, comparison))
+	assert.Contains(t, table.String(), "* includes an estimate")
+	require.NoError(t, writeCostCompareNDJSON(&lines, comparison))
+	assert.Contains(t, lines.String(), `"estimateNote":"* includes an estimate"`)
+	table.Reset()
+	require.NoError(t, writeCostCompareTable(&table, engine.StackComparison{StackA: "dev", StackB: "prod"}))
+	assert.NotContains(t, table.String(), "*")
+}

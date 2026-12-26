@@ -360,8 +360,8 @@ finfocus cost compare dev prod --basis actual --from 2026-01-01 --to 2026-02-01
 - `--basis projected` (the default) compares monthly list prices. `--basis actual`
   compares one date range for both stacks, from the first of the month unless
   you pass `--from` and `--to`.
-- With `--basis actual`, `*` marks an amount that includes an estimate, not only
-  billed cost. The JSON sets `estimatedA`, `estimatedB`, or `estimated` on those rows.
+- With `--basis actual`, `*` marks an amount that includes an estimate from the
+  plugin or the stack state. The JSON sets `estimatedA`, `estimatedB`, or `estimated` on those rows.
 - **CUM SHARE** is the running share of every difference between the stacks,
   including resources that only one of them has.
 - A resource that one stack can't price is listed as unpriced and left out of both

@@ -135,7 +135,7 @@ type compareSideEntry struct {
 }
 
 // compareEstimateNote explains the mark compareCostDisplay adds.
-const compareEstimateNote = "* includes an estimate, not only billed cost"
+const compareEstimateNote = "* includes an estimate from the plugin or the stack state"
 
 func compareCostDisplay(cost float64, estimated bool) string {
 	display := FormatOverviewCurrency(cost)
