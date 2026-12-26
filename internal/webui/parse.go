@@ -2,6 +2,7 @@ package webui
 
 import (
 	"context"
+	"slices"
 
 	"github.com/rshade/finfocus/internal/engine"
 )
@@ -46,6 +47,20 @@ func (s *Session) SetParserSource(source ParserSource) {
 	defer s.mu.Unlock()
 	s.parserSource = &source
 	s.publishLocked("run_status", s.runStatusLocked())
+}
+
+// parserActualCostNote explains an empty Actual Costs page of a parser project.
+const parserActualCostNote = "FinFocus reads this project from its files, which don't say what is deployed, " +
+	"so there are no actual costs to show. Overview shows the projected costs."
+
+// parserDeclaresOnly reports whether a parser plugin supplied the resources and
+// says of none that it already exists.
+func (s *Session) parserDeclaresOnly() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.parserSource != nil && !slices.ContainsFunc(s.rows, func(row engine.OverviewRow) bool {
+		return row.Status != engine.StatusCreating
+	})
 }
 
 func overviewDeltaDisplay(t engine.OverviewTotals, display string) string {

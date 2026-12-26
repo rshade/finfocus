@@ -81,15 +81,18 @@ func (e *PhaseError) Unwrap() error { return e.Err }
 type OverviewPipelineData struct {
 	Snapshot           *stackload.Snapshot
 	TerraformResources []engine.ResourceDescriptor
-	Rows               []engine.OverviewRow
-	PlanSteps          []engine.PlanStep
-	StackName          string
-	ProjectDir         string
-	IsStateOnly        bool
-	HasChanges         bool
-	ChangeCount        int
-	DetectErrMsg       string
-	SourceWarning      string
+	// ParsedResources is a parser project's input. It is non-nil, though maybe
+	// empty, only for one.
+	ParsedResources []engine.ResourceDescriptor
+	Rows            []engine.OverviewRow
+	PlanSteps       []engine.PlanStep
+	StackName       string
+	ProjectDir      string
+	IsStateOnly     bool
+	HasChanges      bool
+	ChangeCount     int
+	DetectErrMsg    string
+	SourceWarning   string
 }
 
 // OverviewPipelineResult is the final pipeline state delivered via
@@ -99,6 +102,7 @@ type OverviewPipelineData struct {
 type OverviewPipelineResult struct {
 	Snapshot           *stackload.Snapshot
 	TerraformResources []engine.ResourceDescriptor
+	ParsedResources    []engine.ResourceDescriptor
 	Rows               []engine.OverviewRow
 	Engine             *engine.Engine
 	Clients            []*pluginhost.Client
@@ -357,13 +361,13 @@ func (p *OverviewPipeline) finishLoaded(
 	}
 
 	if target := p.cfg.parser; target != nil {
-		rows, err := p.loadParserRows(ctx, *target, clients)
+		rows, resources, err := p.loadParserRows(ctx, *target, clients)
 		if err != nil {
 			pluginCleanup()
 			p.emitError(&PhaseError{Phase: OverviewPhaseLoadStackState, Err: err})
 			return err
 		}
-		data.Rows = rows
+		data.Rows, data.ParsedResources = rows, resources
 	}
 
 	// Capture the stack identity early so RunPreview works while enrichment
@@ -373,6 +377,7 @@ func (p *OverviewPipeline) finishLoaded(
 	p.result.ProjectDir = data.ProjectDir
 	p.result.Snapshot = data.Snapshot
 	p.result.TerraformResources = data.TerraformResources
+	p.result.ParsedResources = data.ParsedResources
 	p.mu.Unlock()
 
 	clients, eng, proceed, startErr := p.startEngine(ctx, data, clients, pluginCleanup)
@@ -414,6 +419,7 @@ func (p *OverviewPipeline) finishLoaded(
 	p.result = OverviewPipelineResult{
 		Snapshot:           p.result.Snapshot,
 		TerraformResources: data.TerraformResources,
+		ParsedResources:    data.ParsedResources,
 		Rows:               rows,
 		Engine:             eng,
 		Clients:            clients,

@@ -195,7 +195,7 @@ func loadAssetInventory(ctx context.Context, params assetExportParams) (assetInv
 		if err != nil {
 			return assetInventory{}, toValidationError(ctx, fmt.Errorf("loading Pulumi preview: %w", err))
 		}
-		inventory, err := savedAssetInventory(ctx, params.stack, snapshot, liveDescriptors(snapshot))
+		inventory, err := savedAssetInventory(ctx, params.stack, snapshot, liveDescriptors(snapshot.Descriptors()))
 		inventory.omitted = snapshot.OmittedUnchanged
 		return inventory, err
 	}

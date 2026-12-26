@@ -927,6 +927,11 @@ Web session:
   over `utcMTDWindow`, never the session's local-month `d.dates`. A failed
   capture is reported through `SetPushAvailability`, and report text comes from
   `writers.WriteResult.Display`.
+- A session with no Pulumi snapshot (Terraform or a parser project) keeps its
+  resources in `webData.inputPlanned`/`inputDeployed` behind `hasInput`. A page
+  that prices resources tests `hasInput`. `terraformSource` is only for what
+  Terraform alone has (history, workspace, the push message). Check every page
+  when adding a source: Overview works from rows and hides a missing inventory.
 - Drift and actual cost are set during enrichment. A handler that reads them
   from `Session.Rows()` must answer `503 not_ready` until `Session.IsReady()`.
 - `RedactJSON` is one pass with no restore step. A map whose keys are data

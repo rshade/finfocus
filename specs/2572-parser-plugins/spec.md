@@ -34,5 +34,6 @@ accepts the same `--parse-option key=value` entries, because some templates
 cannot be read without one (a regional CloudFormation template needs its
 region). They are fixed at launch, and no route accepts them. Explicit file
 selection is a CLI control. A parse failure shows a safe message on the page
-and the parser's own message in the terminal. See
+and the parser's own message in the terminal. Every page that prices resources
+uses the parsed ones, and Actual Costs says why it is empty. See
 [the HTTP contract](contracts/http-api.md).

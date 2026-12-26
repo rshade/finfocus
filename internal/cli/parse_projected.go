@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -87,18 +88,30 @@ func webParseTarget(params overviewParams) *costProjectedParams {
 	return &target
 }
 
+// loadParserRows returns the filtered overview rows of the parser project, and
+// the parsed resources the other dashboard pages price, which apply the filter
+// themselves.
 func (p *OverviewPipeline) loadParserRows(
 	ctx context.Context,
 	target costProjectedParams,
 	clients []*pluginhost.Client,
-) ([]engine.OverviewRow, error) {
+) ([]engine.OverviewRow, []engine.ResourceDescriptor, error) {
+	resources := []engine.ResourceDescriptor{}
 	rows, err := webui.LoadParsedOverview(ctx, func(ctx context.Context) ([]engine.ResourceDescriptor, error) {
-		return loadParsedInput(ctx, p.cfg.cmd, target, clients)
+		parsed, parseErr := loadParsedInput(ctx, p.cfg.cmd, target, clients)
+		for _, resource := range parsed {
+			// A parser that names no action declares the resource, and a
+			// template does not say it is deployed.
+			resource.Operation = cmp.Or(resource.Operation, engine.DiffOperationCreate)
+			resources = append(resources, resource)
+		}
+		return resources, parseErr
 	})
 	if err != nil {
-		return nil, parserLoadError{err}
+		return nil, nil, parserLoadError{err}
 	}
-	return validateAndApplyOverviewFilters(rows, p.cfg.params.filter)
+	rows, err = validateAndApplyOverviewFilters(rows, p.cfg.params.filter)
+	return rows, resources, err
 }
 
 func ensurePlugins(

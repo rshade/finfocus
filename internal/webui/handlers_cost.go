@@ -120,6 +120,9 @@ func (s *Server) handleActualQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page.Warnings = append(page.Warnings, engine.BilledBasisWarnings(result.Errors)...)
+	if len(result.Results) == 0 && len(result.Errors) == 0 && s.session.parserDeclaresOnly() {
+		page.Warnings = append(page.Warnings, parserActualCostNote)
+	}
 	errors := make([]actualQueryError, 0, len(result.Errors))
 	for _, failure := range result.Errors {
 		errors = append(
