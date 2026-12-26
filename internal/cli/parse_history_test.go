@@ -93,6 +93,7 @@ func TestParserHistoryTargetIsTheSameForEveryName(t *testing.T) {
 	}{
 		{"template", "template.yaml", historyTestTemplate, formatCFN},
 		{"chart", "Chart.yaml", "name: web\n", formatHelm},
+		{"overlay", "kustomization.yaml", "resources: []\n", formatKustomize},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := parserHistoryProject(t, map[string]string{tc.file: tc.content})
@@ -105,6 +106,8 @@ func TestParserHistoryTargetIsTheSameForEveryName(t *testing.T) {
 				{"--input", "."},
 				{"--input", tc.file},
 				{"--input", cwd},
+				{"--input", cwd + string(filepath.Separator)},
+				{"--input", "." + string(filepath.Separator)},
 				{"--input", tc.file, "--input-format", tc.format},
 			} {
 				cmd, _ := preparedHistoryCmd(t, NewCostHistoryViewCmd(), args...)

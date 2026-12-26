@@ -133,7 +133,7 @@ func parserHistoryTarget(ctx context.Context, dir string, params costProjectedPa
 // parserHistorySource gives one path and format to every way of naming the same
 // project: the directory, its only template, or a chart's marker file.
 func parserHistorySource(params costProjectedParams) (string, string, error) {
-	path := params.inputPath
+	path := filepath.Clean(params.inputPath)
 	format := strings.ToLower(strings.TrimSpace(params.inputFormat))
 	if format == "" {
 		detected, found, err := detectFormatForPath(path)
