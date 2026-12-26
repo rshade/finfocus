@@ -168,6 +168,10 @@ finfocus --web --parse-option parameters.AWS::Region=us-east-1
 If the project can't be read, the page says so and the terminal shows the
 reason.
 
+What-If, Recommendations, and Forecast use the resources in the template.
+**Actual Costs** is usually empty, because a template doesn't say what's
+deployed.
+
 These flags are valid only together with `--web`, and only on the root
 `finfocus` command. Sources and dates are fixed for the session and can't be
 changed from the page. Restart the session to change them. The only file the

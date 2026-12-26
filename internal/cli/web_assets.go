@@ -81,8 +81,8 @@ func (d *webData) pricedAssets(
 // deployedResources is the state inventory. A session given only a preview has
 // no state, so it lists what that preview leaves in place.
 func (d *webData) deployedResources() ([]engine.ResourceDescriptor, error) {
-	if d.terraformSource {
-		return cloneWebResources(d.terraformDeployed), nil
+	if d.hasInput {
+		return cloneWebResources(d.inputDeployed), nil
 	}
 	if d.snapshot != nil && d.snapshot.StateStatus.Loaded {
 		return d.snapshot.UniqueDeployedDescriptors(), nil

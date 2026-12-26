@@ -29,23 +29,28 @@ import (
 // webData owns the shared CLI domain pipelines. Its immutable source snapshot is
 // captured before engine publication; the gate bounds concurrent plugin queries.
 type webData struct {
-	cmd               *cobra.Command
-	params            overviewParams
-	dates             engine.DateRange
-	audit             *auditContext
-	eng               *engine.Engine
-	history           history.Store
-	cache             cache.Cache
-	clients           []*pluginhost.Client
-	snapshot          *stackload.Snapshot
-	publishGraph      func(engine.DependencyGraph)
-	terraformDeployed []engine.ResourceDescriptor
-	terraformPlanned  []engine.ResourceDescriptor
-	terraformSource   bool
-	gate              chan struct{}
-	trends            map[string]string
-	totalTrend        string
-	resolveScorer     func(context.Context, string, config.ResolvedScoring,
+	cmd          *cobra.Command
+	params       overviewParams
+	dates        engine.DateRange
+	audit        *auditContext
+	eng          *engine.Engine
+	history      history.Store
+	cache        cache.Cache
+	clients      []*pluginhost.Client
+	snapshot     *stackload.Snapshot
+	publishGraph func(engine.DependencyGraph)
+	// inputPlanned and inputDeployed are the resources of a session with no
+	// Pulumi snapshot: a Terraform plan or state, or a parser project.
+	// hasInput says the session is one, since either list may be empty.
+	inputPlanned  []engine.ResourceDescriptor
+	inputDeployed []engine.ResourceDescriptor
+	hasInput      bool
+	// terraformSource turns on what only Terraform has, such as its history.
+	terraformSource bool
+	gate            chan struct{}
+	trends          map[string]string
+	totalTrend      string
+	resolveScorer   func(context.Context, string, config.ResolvedScoring,
 		[]*pluginhost.Client, *auditContext) (*pluginhost.Client, string, func())
 	fetchRecommendations func(context.Context, *cobra.Command, *engine.Engine,
 		[]engine.ResourceDescriptor, bool) (*engine.RecommendationsResult, error)
@@ -223,16 +228,21 @@ func (d *webData) setPipelineSource(ctx context.Context, result OverviewPipeline
 	defer unlock()
 	d.snapshot = result.Snapshot
 	d.terraformSource = result.TerraformResources != nil
-	d.terraformPlanned = cloneWebResources(result.TerraformResources)
-	d.terraformDeployed = nil
-	for _, resource := range cloneWebResources(result.TerraformResources) {
+	input := result.TerraformResources
+	if result.ParsedResources != nil {
+		input = result.ParsedResources
+	}
+	d.hasInput = input != nil
+	d.inputPlanned = cloneWebResources(input)
+	d.inputDeployed = nil
+	for _, resource := range cloneWebResources(input) {
 		if resource.Operation == engine.DiffOperationCreate {
 			continue
 		}
 		if resource.OldProperties != nil {
 			resource.Properties = deepCopyProperties(resource.OldProperties)
 		}
-		d.terraformDeployed = append(d.terraformDeployed, resource)
+		d.inputDeployed = append(d.inputDeployed, resource)
 	}
 	return nil
 }
@@ -423,8 +433,8 @@ func cloneWebResources(resources []engine.ResourceDescriptor) []engine.ResourceD
 }
 
 func (d *webData) loadResources(_ context.Context) ([]engine.ResourceDescriptor, error) {
-	if d.terraformSource {
-		return cloneWebResources(d.terraformDeployed), nil
+	if d.hasInput {
+		return cloneWebResources(d.inputDeployed), nil
 	}
 	if d.snapshot == nil {
 		return nil, errors.New("stack source unavailable")
@@ -433,22 +443,22 @@ func (d *webData) loadResources(_ context.Context) ([]engine.ResourceDescriptor,
 }
 
 func (d *webData) liveResources() ([]engine.ResourceDescriptor, error) {
-	if d.terraformSource {
-		return cloneWebResources(d.terraformPlanned), nil
+	if d.hasInput {
+		return liveDescriptors(cloneWebResources(d.inputPlanned)), nil
 	}
 	if d.snapshot == nil {
 		return nil, errors.New("stack source unavailable")
 	}
-	return liveDescriptors(d.snapshot), nil
+	return liveDescriptors(d.snapshot.Descriptors()), nil
 }
 
-// liveDescriptors is what exists once the snapshot's preview is applied.
-func liveDescriptors(snapshot *stackload.Snapshot) []engine.ResourceDescriptor {
+// liveDescriptors is what exists once the plan is applied.
+func liveDescriptors(planned []engine.ResourceDescriptor) []engine.ResourceDescriptor {
 	// Pricing descriptors preserve individual preview operations. The live web
 	// inventory instead represents each resource after the preview is applied:
 	// one descriptor per replacement, with deletions left out.
 	var resources []engine.ResourceDescriptor
-	for _, resource := range collapseLiveReplacements(snapshot.Descriptors()) {
+	for _, resource := range collapseLiveReplacements(planned) {
 		if resource.Operation == engine.DiffOperationDelete {
 			continue
 		}
@@ -537,7 +547,7 @@ func (d *webData) recommendations(ctx context.Context, include bool) (*engine.Re
 		return nil, err
 	}
 	snapshot := d.snapshot
-	if d.terraformSource {
+	if d.hasInput {
 		snapshot = nil
 	}
 	completeRecommendations(ctx, "web_recommendations", include, d.mergeDismissed, snapshot, result)
@@ -558,7 +568,7 @@ func (d *webData) anomalyRecommendations(
 		return nil, err
 	}
 	defer unlock()
-	resources, snapshot := anomalyInventory(d.snapshot, cloneWebResources(d.terraformPlanned), d.terraformSource)
+	resources, snapshot := anomalyInventory(d.snapshot, cloneWebResources(d.inputPlanned), d.hasInput)
 	return fetchAnomalyRecommendations(ctx, d.eng, d.clients, d.cache, resources, rows, snapshot)
 }
 
@@ -714,8 +724,8 @@ func (d *webData) sessionForecastCosts(ctx context.Context) ([]engine.CostResult
 func (d *webData) sessionForecastResources(ctx context.Context) ([]engine.ResourceDescriptor, error) {
 	var resources []engine.ResourceDescriptor
 	switch {
-	case d.terraformSource:
-		resources = cloneWebResources(d.terraformPlanned)
+	case d.hasInput:
+		resources = cloneWebResources(d.inputPlanned)
 	case d.snapshot != nil:
 		resources = d.snapshot.Descriptors()
 	default:

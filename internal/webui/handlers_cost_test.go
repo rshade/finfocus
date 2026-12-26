@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -580,5 +581,45 @@ func TestActualTimeSortBeforePagination(t *testing.T) {
 				fmt.Sprintf(`{"groupBy":"daily","sort":%q}`, sort),
 			).StatusCode,
 		)
+	}
+}
+
+// An empty Actual Costs page says why for a parser project, and only when it
+// names nothing that exists.
+func TestActualCostQueryExplainsParserProject(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		source *ParserSource
+		want   bool
+	}{
+		{"declared by a parser", &ParserSource{Format: "cfn", DeclaresOnly: true}, true},
+		{"existing in a parser project, hidden by a filter", &ParserSource{Format: "cfn"}, false},
+		{"no parser", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			session := NewSession(t.Context(), SessionOptions{
+				ActualCosts: func(context.Context, string, map[string]string, bool) (*engine.CostResultWithErrors, error) {
+					return &engine.CostResultWithErrors{}, nil
+				},
+			})
+			if tc.source != nil {
+				session.SetParserSource(*tc.source)
+			}
+			session.SetData(
+				engine.New(nil, nil),
+				[]engine.OverviewRow{{URN: "a", Status: engine.StatusCreating}},
+				engine.DateRange{},
+				"",
+			)
+			response := overviewRequest(
+				t, newRunningServer(t, Options{Session: session}), "POST", "/api/cost/actual/query", `{}`,
+			)
+			require.Equal(t, http.StatusOK, response.StatusCode)
+			var page viewmodel.ActualCostPage
+			require.NoError(t, json.NewDecoder(response.Body).Decode(&page))
+			assert.Equal(t, tc.want, slices.Contains(page.Warnings, parserActualCostNote))
+		})
 	}
 }

@@ -24,11 +24,11 @@ func TestWebDataAnomalyRecommendationsSkipsScorerAndDismissals(t *testing.T) {
 	}}
 	eng, _, clients := anomalyRecsEngine(t, client)
 	data := &webData{
-		gate:             make(chan struct{}, 1),
-		eng:              eng,
-		clients:          clients,
-		terraformSource:  true,
-		terraformPlanned: anomalyRecsDescriptors(),
+		gate:         make(chan struct{}, 1),
+		eng:          eng,
+		clients:      clients,
+		hasInput:     true,
+		inputPlanned: anomalyRecsDescriptors(),
 		fetchRecommendations: func(context.Context, *cobra.Command, *engine.Engine,
 			[]engine.ResourceDescriptor, bool) (*engine.RecommendationsResult, error) {
 			assert.Fail(t, "the anomalies fetch must not use the recommendations view's fetch")
@@ -69,7 +69,7 @@ func TestAnomalyInventoryKeepsDeletions(t *testing.T) {
 	eng, _, clients := anomalyRecsEngine(t, client)
 	data := &webData{
 		gate: make(chan struct{}, 1), eng: eng, clients: clients,
-		terraformSource: true, terraformPlanned: []engine.ResourceDescriptor{deleting},
+		hasInput: true, inputPlanned: []engine.ResourceDescriptor{deleting},
 	}
 	rows := []engine.OverviewRow{{URN: anomalyRecsWebURN, Status: engine.StatusDeleting}}
 

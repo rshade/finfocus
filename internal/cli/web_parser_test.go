@@ -10,12 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/rshade/ax-go"
 	"github.com/rshade/ax-go/axtest"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -24,6 +26,7 @@ import (
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/proto"
 	"github.com/rshade/finfocus/internal/webui"
 )
 
@@ -276,4 +279,104 @@ func parserOverviewSnapshot(
 	event, snapshot := webEvent(t, bufio.NewReader(response.Body))
 	require.Equal(t, "snapshot", event)
 	return snapshot
+}
+
+// parserTestCosts prices resources and has billed nothing.
+type parserTestCosts struct{ parserTestPrices }
+
+func (parserTestCosts) GetActualCost(
+	context.Context, *proto.GetActualCostRequest, ...grpc.CallOption,
+) (*proto.GetActualCostResponse, error) {
+	return &proto.GetActualCostResponse{}, nil
+}
+
+// Every page that prices resources must answer for a parser project. They used
+// to fail with 502 while Overview worked.
+//
+// Not parallel: webParseTarget reads the working directory.
+func TestWebParserProjectAnswersEveryPage(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("template.yaml", []byte("AWSTemplateFormatVersion: '2010-09-09'\n"), 0o600))
+	parsed := func(id string, action pbc.ParseAction) *pbc.ParsedResource {
+		return &pbc.ParsedResource{SourceId: id, Action: action, Resource: &pbc.ResourceDescriptor{
+			Provider: "aws", ResourceType: "aws:ec2/instance:Instance", Region: "us-east-1", Sku: "t3.micro",
+		}}
+	}
+	for _, tc := range []struct { //nolint:paralleltest // The parent sets the environment and working directory.
+		name           string
+		resources      []*pbc.ParsedResource
+		live, deployed []string
+	}{
+		{"declared", []*pbc.ParsedResource{
+			parsed("new", pbc.ParseAction_PARSE_ACTION_CREATE),
+			parsed("unspecified", pbc.ParseAction_PARSE_ACTION_UNSPECIFIED),
+		}, []string{"new", "unspecified"}, nil},
+		{"changed", []*pbc.ParsedResource{
+			parsed("kept", pbc.ParseAction_PARSE_ACTION_NO_CHANGE),
+			parsed("gone", pbc.ParseAction_PARSE_ACTION_DELETE),
+		}, []string{"kept"}, []string{"kept", "gone"}},
+		{"empty", nil, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clients := []*pluginhost.Client{
+				newFakeParserClient(t, &cliFakeParseServer{resp: &pbc.ParseResponse{Resources: tc.resources}}),
+				newResolverTestClient(false, parserTestCosts{}),
+			}
+			params := overviewParams{cfg: &config.Config{}}
+			cmd, _ := parserWebCommand()
+			eng := engine.New(clients, nil)
+			target := webParseTarget(params)
+			var source webui.ParserSource
+			target.reportParser = func(reported webui.ParserSource) { source = reported }
+			pipe := newOverviewPipeline(overviewPipelineConfig{
+				cmd: cmd, params: params, parser: target,
+				openPlugins: func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
+					return clients, func() {}, nil
+				},
+				newEngine: func(context.Context, *cobra.Command, []*pluginhost.Client) (*engine.Engine, func()) {
+					return eng, func() {}
+				},
+			})
+			now := time.Now()
+			data := newWebData(cmd, params, engine.DateRange{Start: now.AddDate(0, 0, -7), End: now}, nil)
+			data.eng, data.clients = eng, clients
+			// The dashboard reads the source here, before the pipeline finishes.
+			pipe.OnDataReady = func([]engine.OverviewRow, int, string) {
+				assert.NoError(t, data.setPipelineSource(t.Context(), pipe.Result()))
+			}
+			require.NoError(t, runOverviewPipeline(t.Context(), pipe))
+
+			ids := func(resources []engine.ResourceDescriptor) []string {
+				var out []string
+				for _, resource := range resources {
+					out = append(out, resource.ID)
+				}
+				return out
+			}
+			estimate, err := data.estimateResources(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, tc.live, ids(estimate))
+			deployed, err := data.deployedResources()
+			require.NoError(t, err)
+			assert.Equal(t, tc.deployed, ids(deployed))
+			assert.Equal(t, len(tc.deployed) == 0, source.DeclaresOnly)
+			fetch, asked := data.fetchRecommendations, []string(nil)
+			data.fetchRecommendations = func(ctx context.Context, cmd *cobra.Command, eng *engine.Engine,
+				resources []engine.ResourceDescriptor, include bool) (*engine.RecommendationsResult, error) {
+				asked = ids(resources)
+				return fetch(ctx, cmd, eng, resources, include)
+			}
+			_, err = data.recommendations(t.Context(), false)
+			require.NoError(t, err)
+			assert.Equal(t, tc.live, asked)
+			_, err = data.actualCosts(t.Context(), "", nil, false)
+			require.NoError(t, err)
+			_, err = data.assetRegister(t.Context(), false)
+			require.NoError(t, err)
+			costs, err := data.sessionForecastCosts(t.Context())
+			require.NoError(t, err)
+			assert.Len(t, costs, len(tc.live))
+		})
+	}
 }

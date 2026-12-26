@@ -232,7 +232,9 @@ func TestLoadParsedInput_ContentAndPathDispatch(t *testing.T) {
 	}, []*pluginhost.Client{client})
 	require.NoError(t, err)
 	require.Len(t, got, 1)
-	assert.Equal(t, webui.ParserSource{Input: "stack.yaml", Format: "cfn", Plugin: "fake-parser", Warnings: 1}, source)
+	assert.Equal(t, webui.ParserSource{
+		Input: "stack.yaml", Format: "cfn", Plugin: "fake-parser", Warnings: 1, DeclaresOnly: true,
+	}, source)
 	assert.Equal(t, "WebServer", got[0].ID)
 	assert.Equal(t, "us-east-1", got[0].Properties["region"])
 	assert.Equal(t, "t3.micro", got[0].Properties["sku"])
