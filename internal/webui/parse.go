@@ -2,7 +2,6 @@ package webui
 
 import (
 	"context"
-	"slices"
 
 	"github.com/rshade/finfocus/internal/engine"
 )
@@ -39,6 +38,9 @@ type ParserSource struct {
 	Input    string `json:"input"`
 	Plugin   string `json:"plugin,omitempty"`
 	Warnings int    `json:"warnings,omitempty"`
+	// DeclaresOnly says the parser named no resource that already exists. It
+	// covers the whole input, before any filter.
+	DeclaresOnly bool `json:"-"`
 }
 
 // SetParserSource sends parser metadata to live and reconnecting dashboards.
@@ -53,14 +55,12 @@ func (s *Session) SetParserSource(source ParserSource) {
 const parserActualCostNote = "FinFocus reads this project from its files, which don't say what is deployed, " +
 	"so there are no actual costs to show. Overview shows the projected costs."
 
-// parserDeclaresOnly reports whether a parser plugin supplied the resources and
-// says of none that it already exists.
+// parserDeclaresOnly reports whether the resources come from an input that says
+// of none that it already exists.
 func (s *Session) parserDeclaresOnly() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.parserSource != nil && !slices.ContainsFunc(s.rows, func(row engine.OverviewRow) bool {
-		return row.Status != engine.StatusCreating
-	})
+	return s.parserSource != nil && s.parserSource.DeclaresOnly
 }
 
 func overviewDeltaDisplay(t engine.OverviewTotals, display string) string {

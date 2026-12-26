@@ -590,13 +590,12 @@ func TestActualCostQueryExplainsParserProject(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name   string
-		parser bool
-		status engine.ResourceStatus
+		source *ParserSource
 		want   bool
 	}{
-		{"declared by a parser", true, engine.StatusCreating, true},
-		{"existing in a parser project", true, engine.StatusActive, false},
-		{"no parser", false, engine.StatusCreating, false},
+		{"declared by a parser", &ParserSource{Format: "cfn", DeclaresOnly: true}, true},
+		{"existing in a parser project, hidden by a filter", &ParserSource{Format: "cfn"}, false},
+		{"no parser", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -605,12 +604,12 @@ func TestActualCostQueryExplainsParserProject(t *testing.T) {
 					return &engine.CostResultWithErrors{}, nil
 				},
 			})
-			if tc.parser {
-				session.SetParserSource(ParserSource{Format: "cfn"})
+			if tc.source != nil {
+				session.SetParserSource(*tc.source)
 			}
 			session.SetData(
 				engine.New(nil, nil),
-				[]engine.OverviewRow{{URN: "a", Status: tc.status}},
+				[]engine.OverviewRow{{URN: "a", Status: engine.StatusCreating}},
 				engine.DateRange{},
 				"",
 			)

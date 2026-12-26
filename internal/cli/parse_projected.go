@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -175,7 +176,7 @@ func loadParsedInput(
 	}
 
 	parser := pluginhost.SelectParserPlugin(clients, params.inputFormat, mode)
-	params.publishParserSource(parser, 0)
+	params.publishParserSource(parser, 0, false)
 	if parser == nil {
 		return nil, fmt.Errorf(
 			"%w: %w",
@@ -213,11 +214,18 @@ func loadParsedInput(
 			parser.Name, params.inputFormat, params.inputPath, err)
 	}
 
-	if warnings := countParseWarnings(resp.GetWarnings()); warnings > 0 {
-		params.publishParserSource(parser, warnings)
-	}
+	resources := ingest.AdaptParseResponse(resp)
+	params.publishParserSource(parser, countParseWarnings(resp.GetWarnings()), declaresOnly(resources))
 	printParseWarnings(cmd, resp.GetWarnings())
-	return ingest.AdaptParseResponse(resp), nil
+	return resources, nil
+}
+
+// declaresOnly reports whether no parsed resource is said to exist already. A
+// resource with no action is only declared.
+func declaresOnly(resources []engine.ResourceDescriptor) bool {
+	return !slices.ContainsFunc(resources, func(resource engine.ResourceDescriptor) bool {
+		return resource.Operation != "" && engine.MapOperationToStatus(resource.Operation) != engine.StatusCreating
+	})
 }
 
 // parseLoadError wraps user-input parse errors as validation errors while

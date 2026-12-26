@@ -94,11 +94,13 @@ func parsedInputHasFile(target costProjectedParams, name string) bool {
 }
 
 // publishParserSource reports the actual input after content/path negotiation.
-func (p costProjectedParams) publishParserSource(parser *pluginhost.Client, warnings int) {
+func (p costProjectedParams) publishParserSource(parser *pluginhost.Client, warnings int, declaresOnly bool) {
 	if p.reportParser == nil {
 		return
 	}
-	source := webui.ParserSource{Format: p.inputFormat, Input: filepath.Base(p.inputPath), Warnings: warnings}
+	source := webui.ParserSource{
+		Format: p.inputFormat, Input: filepath.Base(p.inputPath), Warnings: warnings, DeclaresOnly: declaresOnly,
+	}
 	if parser != nil {
 		source.Plugin = parser.Name
 	}

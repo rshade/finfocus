@@ -326,8 +326,11 @@ func TestWebParserProjectAnswersEveryPage(t *testing.T) {
 			params := overviewParams{cfg: &config.Config{}}
 			cmd, _ := parserWebCommand()
 			eng := engine.New(clients, nil)
+			target := webParseTarget(params)
+			var source webui.ParserSource
+			target.reportParser = func(reported webui.ParserSource) { source = reported }
 			pipe := newOverviewPipeline(overviewPipelineConfig{
-				cmd: cmd, params: params, parser: webParseTarget(params),
+				cmd: cmd, params: params, parser: target,
 				openPlugins: func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
 					return clients, func() {}, nil
 				},
@@ -335,11 +338,14 @@ func TestWebParserProjectAnswersEveryPage(t *testing.T) {
 					return eng, func() {}
 				},
 			})
-			require.NoError(t, runOverviewPipeline(t.Context(), pipe))
 			now := time.Now()
 			data := newWebData(cmd, params, engine.DateRange{Start: now.AddDate(0, 0, -7), End: now}, nil)
 			data.eng, data.clients = eng, clients
-			require.NoError(t, data.setPipelineSource(t.Context(), pipe.Result()))
+			// The dashboard reads the source here, before the pipeline finishes.
+			pipe.OnDataReady = func([]engine.OverviewRow, int, string) {
+				assert.NoError(t, data.setPipelineSource(t.Context(), pipe.Result()))
+			}
+			require.NoError(t, runOverviewPipeline(t.Context(), pipe))
 
 			ids := func(resources []engine.ResourceDescriptor) []string {
 				var out []string
@@ -354,6 +360,7 @@ func TestWebParserProjectAnswersEveryPage(t *testing.T) {
 			deployed, err := data.deployedResources()
 			require.NoError(t, err)
 			assert.Equal(t, tc.deployed, ids(deployed))
+			assert.Equal(t, len(tc.deployed) == 0, source.DeclaresOnly)
 			fetch, asked := data.fetchRecommendations, []string(nil)
 			data.fetchRecommendations = func(ctx context.Context, cmd *cobra.Command, eng *engine.Engine,
 				resources []engine.ResourceDescriptor, include bool) (*engine.RecommendationsResult, error) {
