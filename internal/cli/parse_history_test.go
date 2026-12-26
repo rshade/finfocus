@@ -230,6 +230,29 @@ func TestParserHistoryFormatOverridesFileName(t *testing.T) {
 	assert.NotEqual(t, target("Chart.yaml"), target("kustomization.yaml"))
 }
 
+// Several templates are priced together, which is not the first one's total.
+//
+//nolint:paralleltest // parserHistoryProject changes the working directory and the global config.
+func TestParserHistoryOfSeveralTemplates(t *testing.T) {
+	dir := parserHistoryProject(t, map[string]string{"a.yaml": historyTestTemplate})
+	record := func(monthly float64) {
+		cmd, _ := preparedHistoryCmd(t, NewCostHistoryViewCmd())
+		recordProjection(t.Context(), cmd, costProjectedParams{inputPath: "."},
+			[]engine.CostResult{{ResourceID: "Server", ResourceType: "aws:ec2/instance:Instance", Monthly: monthly}})
+	}
+	totals := func(args ...string) []float64 {
+		cmd, _ := preparedHistoryCmd(t, NewCostHistoryViewCmd(), args...)
+		target, err := resolveHistoryReadTarget(cmd, dir)
+		require.NoError(t, err)
+		return recordedTotals(t, target)
+	}
+	record(42)
+	require.NoError(t, os.WriteFile("b.yaml", []byte(historyTestTemplate), 0o600))
+	record(84)
+	assert.Equal(t, []float64{84}, totals())
+	assert.Equal(t, []float64{42}, totals("--input", "a.yaml"))
+}
+
 // Every history command must act on the template --input names, above all prune,
 // which deletes.
 //
@@ -257,6 +280,13 @@ func TestHistoryCommandsUseTheInputTimeline(t *testing.T) {
 	require.NoError(t, runDiff(diff, dir))
 	assert.Contains(t, out.String(), "Template")
 	assert.NotContains(t, out.String(), "aws_instance.web")
+
+	view, out := preparedHistoryCmd(t, NewCostHistoryViewCmd(), "--input", "template.yaml", "--plain")
+	require.NoError(t, runView(view, viewDeps{dir: dir}))
+	assert.Contains(t, out.String(), "$7,031/mo")
+	assert.Contains(t, out.String(), "Template projected cost")
+	assert.NotContains(t, out.String(), "5,031")
+	assert.NotContains(t, out.String(), "Terraform")
 
 	export, out := preparedHistoryCmd(t, NewCostHistoryExportCmd(),
 		"--input", "template.yaml", "--format", "json")

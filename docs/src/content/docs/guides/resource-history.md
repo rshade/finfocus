@@ -129,6 +129,11 @@ finfocus cost history view --input template.yaml
 `--input` works with `view`, `list`, `diff`, `export`, and `prune`, and can't be
 combined with `--stack`.
 
+A timeline covers what one projection prices. A directory with one template uses
+that template's timeline. With several, `cost projected` prices them together and
+records that total in the directory's own timeline. To read the earlier timeline
+of the first template, pass `--input template.yaml`.
+
 ## Configuration
 
 ```yaml
