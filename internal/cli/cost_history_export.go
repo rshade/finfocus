@@ -51,6 +51,7 @@ provider's monthly cost.`,
 	cmd.Flags().String("from", "", "Export start date (YYYY-MM-DD)")
 	cmd.Flags().String("to", "", "Export end date (YYYY-MM-DD, inclusive)")
 	cmd.Flags().String("provider", "", "Report one provider's monthly cost")
+	addHistoryInputFlags(cmd)
 	return cmd
 }
 
@@ -63,7 +64,7 @@ func runExport(cmd *cobra.Command, dir string) error {
 	if err != nil {
 		return err
 	}
-	target, err := resolveHistoryCommandTarget(cmd, dir)
+	target, err := resolveHistoryReadTarget(cmd, dir)
 	if err != nil {
 		return err
 	}

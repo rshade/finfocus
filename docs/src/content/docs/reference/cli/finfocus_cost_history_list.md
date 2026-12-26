@@ -14,7 +14,7 @@ List stored cost histories for the current project
 ## Synopsis
 
 ```text
-Read stored cost history without running a plan. Terraform directories resolve the current project identity without --stack; --include-workspace opts into workspace scoping. Pulumi histories use --stack.
+Read stored cost history without running a plan. Terraform directories resolve the current project identity without --stack; --include-workspace opts into workspace scoping. CloudFormation, Bicep, Helm, and Kustomize projects have their own history: name one with --input when Terraform files share its directory. Pulumi histories use --stack.
 ```
 
 ```text
@@ -24,7 +24,9 @@ finfocus cost history list [flags]
 ## Options
 
 ```text
-  -h, --help[=true|false]   help for list
+  -h, --help[=true|false]     help for list
+      --input string          Template file or project directory whose history to use, as passed to cost projected --input
+      --input-format string   Format of --input (cfn, bicep, helm, kustomize); detected when omitted
 ```
 
 ## Options inherited from parent commands

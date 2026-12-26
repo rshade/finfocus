@@ -14,7 +14,7 @@ Delete old projected-cost snapshots for one stack
 ## Synopsis
 
 ```text
-Read stored cost history without running a plan. Terraform directories resolve the current project identity without --stack; --include-workspace opts into workspace scoping. Pulumi histories use --stack.
+Read stored cost history without running a plan. Terraform directories resolve the current project identity without --stack; --include-workspace opts into workspace scoping. CloudFormation, Bicep, Helm, and Kustomize projects have their own history: name one with --input when Terraform files share its directory. Pulumi histories use --stack.
 ```
 
 ```text
@@ -31,10 +31,12 @@ finfocus cost history prune [flags]
 ## Options
 
 ```text
-      --force[=true|false]   Skip the confirmation prompt
-  -h, --help[=true|false]    help for prune
-      --keep int             Keep the N most recent snapshots (0 = no limit)
-      --older-than string    Remove snapshots older than a duration (365d, 6m, 2y)
+      --force[=true|false]    Skip the confirmation prompt
+  -h, --help[=true|false]     help for prune
+      --input string          Template file or project directory whose history to use, as passed to cost projected --input
+      --input-format string   Format of --input (cfn, bicep, helm, kustomize); detected when omitted
+      --keep int              Keep the N most recent snapshots (0 = no limit)
+      --older-than string     Remove snapshots older than a duration (365d, 6m, 2y)
 ```
 
 ## Options inherited from parent commands

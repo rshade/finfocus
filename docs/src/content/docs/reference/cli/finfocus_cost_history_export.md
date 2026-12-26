@@ -39,10 +39,12 @@ finfocus cost history export [flags]
 ## Options
 
 ```text
-      --from string         Export start date (YYYY-MM-DD)
-  -h, --help[=true|false]   help for export
-      --provider string     Report one provider's monthly cost
-      --to string           Export end date (YYYY-MM-DD, inclusive)
+      --from string           Export start date (YYYY-MM-DD)
+  -h, --help[=true|false]     help for export
+      --input string          Template file or project directory whose history to use, as passed to cost projected --input
+      --input-format string   Format of --input (cfn, bicep, helm, kustomize); detected when omitted
+      --provider string       Report one provider's monthly cost
+      --to string             Export end date (YYYY-MM-DD, inclusive)
 ```
 
 ## Options inherited from parent commands

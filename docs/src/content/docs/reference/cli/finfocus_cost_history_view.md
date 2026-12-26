@@ -14,7 +14,7 @@ Chart stored projected costs for the current project
 ## Synopsis
 
 ```text
-Read stored cost history without running a plan. Terraform directories resolve the current project identity without --stack; --include-workspace opts into workspace scoping. Pulumi histories use --stack.
+Read stored cost history without running a plan. Terraform directories resolve the current project identity without --stack; --include-workspace opts into workspace scoping. CloudFormation, Bicep, Helm, and Kustomize projects have their own history: name one with --input when Terraform files share its directory. Pulumi histories use --stack.
 ```
 
 ```text
@@ -36,6 +36,8 @@ finfocus cost history view [flags]
       --from string                    Chart start date (YYYY-MM-DD)
       --height int                     Chart height in rows (default 15)
   -h, --help[=true|false]              help for view
+      --input string                   Template file or project directory whose history to use, as passed to cost projected --input
+      --input-format string            Format of --input (cfn, bicep, helm, kustomize); detected when omitted
       --no-annotations[=true|false]    Hide deployment annotations
       --no-budget[=true|false]         Hide the budget threshold line
       --output string                  Output format: plain, json (default "plain")

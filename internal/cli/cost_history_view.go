@@ -48,6 +48,7 @@ func NewCostHistoryViewCmd() *cobra.Command {
 	cmd.Flags().Bool("plain", false, "Force plain chart output")
 	cmd.Flags().String("currency", "", "Show snapshots in this currency (for example USD)")
 	cmd.Flags().Bool("strict", false, "Fail when the range contains more than one currency")
+	addHistoryInputFlags(cmd)
 	return cmd
 }
 
@@ -56,7 +57,7 @@ func runView(cmd *cobra.Command, deps viewDeps) error {
 	if err != nil {
 		return err
 	}
-	target, err := resolveHistoryCommandTarget(cmd, deps.dir)
+	target, err := resolveHistoryReadTarget(cmd, deps.dir)
 	if err != nil {
 		return err
 	}

@@ -24,6 +24,7 @@ func NewCostHistoryDiffCmd() *cobra.Command {
 	cmd.Flags().String("to", "", "End snapshot: version or date (default: latest)")
 	cmd.Flags().String("output", outputFormatTable, "Output format: table, json")
 	cmd.Flags().Float64("threshold", 0, "Hide changes at or below this monthly amount")
+	addHistoryInputFlags(cmd)
 	return cmd
 }
 
@@ -32,7 +33,7 @@ func runDiff(cmd *cobra.Command, dir string) error {
 	if err != nil {
 		return err
 	}
-	target, err := resolveHistoryCommandTarget(cmd, dir)
+	target, err := resolveHistoryReadTarget(cmd, dir)
 	if err != nil {
 		return err
 	}

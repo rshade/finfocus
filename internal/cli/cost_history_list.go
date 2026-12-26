@@ -13,7 +13,7 @@ import (
 
 // NewCostHistoryListCmd creates `cost history list`.
 func NewCostHistoryListCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List stored cost histories for the current project",
 		Long:  historyReadHelp,
@@ -21,6 +21,8 @@ func NewCostHistoryListCmd() *cobra.Command {
 			return runList(cmd, "")
 		},
 	}
+	addHistoryInputFlags(cmd)
+	return cmd
 }
 
 func runList(cmd *cobra.Command, dir string) error {
@@ -31,16 +33,24 @@ func runList(cmd *cobra.Command, dir string) error {
 	for _, issue := range issues {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Warning: skipped %s: %v\n", issue.Path, issue.Err)
 	}
-	includeWorkspace := terraformIncludeWorkspace(cmd)
-	target, isTerraform, err := terraformHistoryTargetContext(
-		commandContext(cmd),
-		dir,
-		includeWorkspace,
-	)
+	target, selected, err := inputHistoryTarget(cmd, dir)
 	if err != nil {
 		return err
 	}
-	if isTerraform {
+	if !selected {
+		target, selected, err = terraformHistoryTargetContext(
+			commandContext(cmd),
+			dir,
+			terraformIncludeWorkspace(cmd),
+		)
+	}
+	if err == nil && !selected && !stackSelected(cmd) {
+		target, selected, err = detectedParserHistoryTarget(commandContext(cmd), dir)
+	}
+	if err != nil {
+		return err
+	}
+	if selected {
 		filtered := stats[:0]
 		for _, item := range stats {
 			if item.Path == target.Path {

@@ -174,6 +174,12 @@ func (d *webData) openSessionHistory(ctx context.Context) (*history.CostDB, stri
 	if err != nil {
 		return nil, "", err
 	}
+	if parser := webParseTarget(d.params); !ok && parser != nil {
+		if target, err = parserHistoryTarget(ctx, d.historyDirOverride, *parser); err != nil {
+			return nil, "", err
+		}
+		ok = true
+	}
 	if !ok {
 		if strings.TrimSpace(stack) == "" {
 			return nil, "", fmt.Errorf("%w: the session has no stack", history.ErrNoCostHistory)

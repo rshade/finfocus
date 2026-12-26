@@ -1253,6 +1253,13 @@ Diff, forecast, and history:
   `FINFOCUS_HISTORY_ENABLED=false` disables only the resource-observation
   store. `pulumi stack history` is read in pages of 100 until a page adds
   nothing new.
+- A projection timeline is keyed by its source. `internal/sourceid` hashes a
+  namespace (`tf-id`, `parse-id-cfn`, ...), the git origin, and the path, so a
+  template and a Terraform root in one directory never share a history. The
+  `tf-id` input must not change: stored histories are found by it. Readers of
+  projections use `resolveHistoryReadTarget` (`--input`, Terraform, `--stack`,
+  then a detected parser project); `collect-daily` stays on
+  `resolveHistoryCommandTarget`.
 - Blast radius (`specs/1736-dependency-blast-radius/`): the graph lives on
   `stackload.Snapshot`; edges are Pulumi's dependency links without `parent`.
   `ComputeBlastRadius` fills all copy; the TUI and `overview.js` never format
