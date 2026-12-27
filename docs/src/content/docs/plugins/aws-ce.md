@@ -120,11 +120,14 @@ See [Routing](../guides/routing.md) for the full configuration.
   alone.
 - AWS bills storage to the bucket. The files in it have no cost of their own, and
   `cost actual` can't return one for a file that your stack manages.
-- A resource window that starts before the 14-day limit is refused in full.
-  Versions up to v0.1.6 count back 14 days from the current time. At 12:00 UTC
-  on December 20, they refuse a start of December 6 00:00 UTC. Later versions
-  count from midnight UTC, 14 calendar days before today, and accept it. See
-  [Known limits](../cost-calculations.md#known-limits).
+- AWS keeps resource cost from midnight UTC, 14 calendar days before today. When
+  a window starts earlier and ends after that point, the plugin returns the
+  billed days and estimates the earlier ones from the average billed day. It
+  refuses a window that ends before that point, or one with no complete billed
+  day to average. Versions up to v0.1.6 refuse any window that starts too early.
+  See [Known limits](../cost-calculations.md#known-limits).
+- An EC2 instance's cost includes its root disk from v0.1.7. AWS bills the disk
+  under `EC2 - Other`, so select that service too, or all services.
 - Missing billing data returns an error, not a zero cost.
 - Rightsizing must be enabled in Cost Management preferences, and Savings Plans
   recommendations must already exist in AWS.

@@ -288,17 +288,24 @@ cutoff has no calculated part.
 
 #### Known limits
 
-- **Cost Explorer keeps 14 days per resource.** If a window starts earlier, the
-  `aws-ce` plugin refuses the whole request. It doesn't yet use the days AWS does
-  have. If no other plugin returns an actual cost, FinFocus estimates one from the
-  list price, and `overview` marks it `estimate`. That needs the resource's
-  creation time and a projected price. Without them, `cost actual` leaves the
-  resource out, or shows $0 with `--fallback-estimate`. The `overview` default
-  starts on the first of the month, so this happens from mid-month. Pass a later
-  `--from` to see the bill.
-- **An EC2 instance's root disk is missing from its actual cost.** AWS bills the
-  disk under its own volume id, which `aws-ce` doesn't look up. Projected cost
-  for a deployed instance includes the disk, so the two differ by its price.
+- **Cost Explorer keeps 14 days per resource.** If a window starts earlier,
+  `aws-ce` v0.1.7 and later return the days AWS has as billed. They estimate each
+  earlier day from the average billed day, which can be too high if the resource
+  was stopped then. `overview` marks the cost `estimate`, and
+  `cost actual --basis billed` leaves the resource out. Pass a later `--from` to
+  see only the bill.
+- **Some windows have no billed days to use.** `aws-ce` refuses a window that
+  ends before the 14 days, or one with no complete billed day. Versions up to
+  v0.1.6 refuse any window that starts too early, which includes the `overview`
+  default from mid-month. If no other plugin returns an actual cost, FinFocus
+  estimates one from the list price, and `overview` marks it `estimate`. That
+  needs the resource's creation time and a projected price. Without them,
+  `cost actual` leaves the resource out, or shows $0 with `--fallback-estimate`.
+- **An EC2 instance's root disk needs its own setting.** AWS bills the disk under
+  its own volume id, and `aws-ce` v0.1.7 and later add it to the instance's actual
+  cost. Resource-level data must cover `EC2 - Other` or all services. Without it,
+  the disk's cost is missing or the lookup fails. Versions up to v0.1.6 always
+  leave the disk out.
 
 ### Resource Matching
 
