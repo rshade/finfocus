@@ -129,6 +129,8 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
   };
   // The view strip and the Settings panel: both are header route links.
   const navLinks = ['overview', 'cost'].map(routeLink);
+  const compareLink = routeLink('compare');
+  compareLink.hidden = true;
   const settingsLinks = ['plugins', 'config'].map(routeLink);
   const settingsLabel = node('span');
   settingsLabel.textContent = 'Settings';
@@ -164,7 +166,7 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
       if (selector === 'meta[name="finfocus-opened-from"]' && openedFrom !== undefined) return { content: openedFrom };
       return null;
     },
-    querySelectorAll: (selector) => (selector === '.app-header a[data-route]' ? [...navLinks, ...settingsLinks] : []),
+    querySelectorAll: (selector) => (selector === '.app-header a[data-route]' ? [...navLinks, compareLink, ...settingsLinks] : []),
     addEventListener: (name, fn) => docListeners.set(name, fn),
     get activeElement() {
       return doc.activeElement;
@@ -231,7 +233,8 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
         if (state.stacksResponse) return state.stacksResponse(url);
         return respond({ stacks: state.stacks });
       }
-      if (/\/api\/stacks\/[^/]+\/activate$/.test(url)) return respond({ name: 'x', state: 'loading' }, 202);
+      const activated = url.match(/\/api\/stacks\/([^/]+)\/activate$/);
+      if (activated) return respond({ name: activated[1], state: 'loading' }, 202);
       return respond({});
     },
   });
@@ -276,7 +279,7 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
     timers,
     log,
     mounts,
-    nodes: { view, tablist, announcer, status, navLinks, settingsLinks, settingsButton, settingsLabel, settingsPage, settingsPanel, notice },
+    nodes: { view, tablist, announcer, status, navLinks, compareLink, settingsLinks, settingsButton, settingsLabel, settingsPage, settingsPanel, notice },
     loc: location,
     doc,
     state,
@@ -1060,4 +1063,90 @@ test('a modified tab click is not a pick', async () => {
   }
   await t.hashchange('#/s/prod/overview');
   assert.deepEqual(activations(t), [], 'the page still waits for a pick');
+});
+
+// ---- the Compare view needs two stacks (#2647) -----------------------------
+
+test('the Compare link shows only on a page with two or more stacks', async () => {
+  const several = await setup({ stacks: entries('dev', 'prod') });
+  assert.equal(several.nodes.compareLink.hidden, false);
+  assert.equal(several.nodes.compareLink.href, '#/s/dev/compare');
+  const one = await setup({ stackName: 'dev', hash: '#/compare' });
+  assert.equal(one.nodes.compareLink.hidden, true);
+  assert.deepEqual(one.mounts.map((m) => m.view), ['overview'], 'its address opens the default view');
+  const prefixed = await setup({ prefix: '/s/dev', hash: '#/compare' });
+  assert.equal(prefixed.nodes.compareLink.hidden, true);
+  assert.deepEqual(prefixed.mounts.map((m) => m.view), ['overview']);
+});
+
+test('loading a stack for Compare keeps the selected stack and its one stream', async () => {
+  const t = await setup({ stacks: [{ name: 'dev', state: 'ready' }, { name: 'prod', state: 'idle' }], hash: '#/s/dev/compare' });
+  const { stacks } = t.mounts.at(-1).ctx;
+  assert.equal(stacks.active(), 'dev');
+  assert.deepEqual(Array.from(stacks.entries(), (e) => [e.name, e.state, e.notice]), [['dev', 'ready', null], ['prod', 'idle', null]]);
+  let changes = 0;
+  const off = stacks.onChange(() => { changes += 1; });
+  t.state.stacks = [{ name: 'dev', state: 'ready' }, { name: 'prod', state: 'loading' }];
+  await stacks.activate('prod');
+  await settle();
+  assert.equal(t.fetches.filter((f) => f.method === 'POST').at(-1).url, '/api/stacks/prod/activate');
+  assert.equal(changes, 1);
+  assert.equal(stacks.active(), 'dev');
+  assert.equal(t.loc.hash, '#/s/dev/compare');
+  assert.equal(t.openSources().length, 1);
+  assert.equal(t.EventSource.all.length, 1);
+
+  t.state.stacks = [{ name: 'dev', state: 'ready' }, { name: 'prod', state: 'locked' }];
+  t.timers.filter((timer) => timer.delay === t.ns.STACK_POLL_MS).at(-1).fn();
+  await settle();
+  assert.equal(changes, 2, 'the background poll reaches the view');
+  assert.equal(stacks.entries()[1].notice.href, '#/s/prod/overview');
+  off();
+  await stacks.refresh();
+  assert.equal(changes, 2);
+});
+
+test('a stack list that fails still reaches the view', async () => {
+  const t = await setup({ stacks: entries('dev', 'prod'), hash: '#/s/dev/compare' });
+  const answers = [];
+  t.mounts.at(-1).ctx.stacks.onChange((ok) => answers.push(ok));
+  await t.mounts.at(-1).ctx.stacks.refresh();
+  t.state.stacksResponse = () => Promise.reject(new Error('down'));
+  await t.mounts.at(-1).ctx.stacks.refresh();
+  assert.deepEqual(answers, [true, false]);
+});
+
+test('Compare reports its own two stacks, so the active stack notice stays away', async () => {
+  const t = await setup({ stacks: [{ name: 'dev', state: 'locked' }, { name: 'prod', state: 'ready' }], hash: '#/s/dev/cost' });
+  assert.equal(t.nodes.notice.hidden, false);
+  await t.hashchange('#/s/dev/compare');
+  assert.equal(t.nodes.notice.hidden, true);
+});
+
+test('a stack loaded for Compare is polled even when the first list read fails', async () => {
+  const t = await setup({ stacks: [{ name: 'dev', state: 'ready' }, { name: 'prod', state: 'idle' }], hash: '#/s/dev/compare' });
+  const { stacks } = t.mounts.at(-1).ctx;
+  t.state.stacksResponse = () => Promise.reject(new Error('down'));
+  const polls = () => t.timers.filter((timer) => timer.delay === t.ns.STACK_POLL_MS).length;
+  const before = polls();
+  await stacks.activate('prod');
+  assert.equal(stacks.entries()[1].state, 'loading');
+  assert.equal(polls(), before + 1);
+});
+
+test('a list read that fails when the active stack becomes ready is retried', async () => {
+  const t = await setup({ stacks: [{ name: 'dev', state: 'loading' }, { name: 'prod', state: 'ready' }], hash: '#/s/dev/compare' });
+  const { stacks } = t.mounts.at(-1).ctx;
+  t.state.stacksResponse = () => Promise.reject(new Error('down'));
+  t.emit(t.lastSource(), 'ready', {});
+  await settle();
+  assert.equal(stacks.entries()[0].state, 'loading');
+  const polls = t.timers.filter((timer) => timer.delay === t.ns.STACK_POLL_MS);
+  assert.equal(polls.length, 1);
+  t.state.stacksResponse = undefined;
+  t.state.stacks = [{ name: 'dev', state: 'ready' }, { name: 'prod', state: 'ready' }];
+  polls[0].fn();
+  await settle();
+  assert.equal(stacks.entries()[0].state, 'ready');
+  assert.equal(t.timers.filter((timer) => timer.delay === t.ns.STACK_POLL_MS).length, 1, 'a good answer ends the retry');
 });

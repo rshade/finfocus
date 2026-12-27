@@ -1478,7 +1478,7 @@ const webHeaderLayout = `() => {
 		.filter(e => !e.hidden);
 	const boxes = parts.map(e => e.getBoundingClientRect());
 	const oneRow = Math.max(...boxes.map(b => b.top)) < Math.min(...boxes.map(b => b.bottom));
-	const links = [...document.querySelectorAll('.app-nav a')].map(a => Math.round(a.getBoundingClientRect().top));
+	const links = [...document.querySelectorAll('.app-nav a')].filter(a => a.checkVisibility()).map(a => Math.round(a.getBoundingClientRect().top));
 	const nav = document.querySelector('.app-nav').getBoundingClientRect();
 	const settings = document.querySelector('#settings-menu').getBoundingClientRect();
 	const title = document.querySelector('.app-title').getBoundingClientRect();
@@ -1512,7 +1512,9 @@ func TestWebUISettingsDisclosure(t *testing.T) {
 		page := webPage(t, browser, s, scheme)
 		webWait(t, page, `() => document.querySelector('#settings-links a[data-route="logs"]')?.hidden === false`)
 
-		views, err := page.Evaluate(`() => [...document.querySelectorAll('.app-nav a')].map(a => a.dataset.route)`)
+		// Compare needs two stacks, so its link is in the page but hidden.
+		views, err := page.Evaluate(
+			`() => [...document.querySelectorAll('.app-nav a')].filter(a => a.checkVisibility()).map(a => a.dataset.route)`)
 		require.NoError(t, err)
 		assert.Equal(t,
 			[]any{"overview", "cost", "anomalies", "recommendations", "estimate", "forecast", "cluster", "carbon"}, views)
