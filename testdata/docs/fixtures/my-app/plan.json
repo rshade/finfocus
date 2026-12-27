@@ -1,0 +1,48 @@
+{
+  "steps": [
+    {
+      "op": "same",
+      "urn": "urn:pulumi:dev::my-app::aws:ec2/instance:Instance::web-server",
+      "newState": {
+        "urn": "urn:pulumi:dev::my-app::aws:ec2/instance:Instance::web-server",
+        "type": "aws:ec2/instance:Instance",
+        "custom": true,
+        "inputs": {
+          "instanceType": "m5.2xlarge",
+          "availabilityZone": "us-east-1a"
+        }
+      }
+    },
+    {
+      "op": "same",
+      "urn": "urn:pulumi:dev::my-app::aws:rds/instance:Instance::database",
+      "newState": {
+        "urn": "urn:pulumi:dev::my-app::aws:rds/instance:Instance::database",
+        "type": "aws:rds/instance:Instance",
+        "custom": true,
+        "inputs": {
+          "instanceClass": "db.t3.medium",
+          "engine": "postgres",
+          "availabilityZone": "us-east-1a"
+        }
+      }
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::my-app::aws:s3/bucket:Bucket::static-assets",
+      "newState": {
+        "urn": "urn:pulumi:dev::my-app::aws:s3/bucket:Bucket::static-assets",
+        "type": "aws:s3/bucket:Bucket",
+        "custom": true,
+        "inputs": {
+          "bucket": "my-app-static-assets",
+          "region": "us-east-1"
+        }
+      }
+    }
+  ],
+  "changeSummary": {
+    "same": 2,
+    "create": 1
+  }
+}

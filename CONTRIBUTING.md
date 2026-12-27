@@ -130,6 +130,7 @@ Run `make help` for a complete list. All available targets:
 | Target               | Description                                       |
 | -------------------- | ------------------------------------------------- |
 | `make docs-lint`     | Lint documentation markdown files                 |
+| `make docs-examples` | Rerun documented commands and update their output |
 | `make docs-vale`     | Lint documentation prose with Vale                |
 | `make docs-build`    | Build documentation site with Jekyll              |
 | `make docs-serve`    | Serve documentation locally (localhost:4000)      |

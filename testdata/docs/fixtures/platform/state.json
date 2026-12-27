@@ -1,0 +1,19 @@
+{
+  "version": 3,
+  "deployment": {
+    "manifest": {
+      "time": "DEPLOYED_AT",
+      "magic": "",
+      "version": ""
+    },
+    "resources": [
+      {
+        "urn": "urn:pulumi:dev::platform::pulumi:pulumi:Stack::platform-dev",
+        "type": "pulumi:pulumi:Stack",
+        "custom": false,
+        "created": "DEPLOYED_AT",
+        "modified": "DEPLOYED_AT"
+      }
+    ]
+  }
+}

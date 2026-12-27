@@ -17,6 +17,7 @@ require (
 	github.com/pulumi/esc-sdk/sdk v0.14.0
 	github.com/pulumi/pulumi-cloud-sdk/go v1.20261224.0
 	github.com/pulumi/pulumi/sdk/v3 v3.283.0
+	github.com/rogpeppe/go-internal v1.16.0
 	github.com/rs/zerolog v1.35.1
 	github.com/rshade/ax-go v0.10.0
 	github.com/rshade/finfocus-spec v0.8.8
@@ -35,6 +36,7 @@ require (
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
+	golang.org/x/tools v0.53.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1

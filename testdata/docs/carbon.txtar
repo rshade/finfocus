@@ -1,0 +1,36 @@
+# page: docs/src/content/docs/plugins/carbon.md
+# This page runs the real carbon plugin, built from plugins/carbon and served
+# by a local stand-in for the release API. The fixture plugin sets the prices.
+
+fixture-plugin aws-public
+cp my-app/plan.json plan.json
+
+exec bash -e install.sh
+stdout '^carbon +v?0\.1\.0 '
+cp stdout install.txt
+exec sed -n '/^SUSTAINABILITY SUMMARY/,$p' install.txt
+cmp stdout install.out
+
+exec bash -e utilization.sh
+cp stdout utilization.txt
+exec sed -n '/^SUSTAINABILITY SUMMARY/,$p' utilization.txt
+cmp stdout utilization.out
+
+-- install.sh --
+finfocus plugin install carbon
+finfocus plugin list
+finfocus cost projected --pulumi-json plan.json
+-- install.out --
+SUSTAINABILITY SUMMARY
+======================
+carbon_footprint:  8.75 kg
+  Equivalent to driving ~22 miles or charging ~1,065 smartphones
+
+-- utilization.sh --
+FINFOCUS_CARBON_UTILIZATION=0.25 finfocus cost projected --pulumi-json plan.json
+-- utilization.out --
+SUSTAINABILITY SUMMARY
+======================
+carbon_footprint:  6.64 kg
+  Equivalent to driving ~17 miles or charging ~808 smartphones
+

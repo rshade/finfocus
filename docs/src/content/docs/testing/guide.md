@@ -46,6 +46,34 @@ make test
 make test-race
 ```
 
+### Documentation Examples
+
+`make test` also runs the commands shown on the quickstart, the budgets guide,
+the carbon plugin page, and the `cost projected` reference page. Each page has a
+[`testscript`](https://pkg.go.dev/github.com/rogpeppe/go-internal/testscript)
+archive in `testdata/docs/`. The archive is the source for the page's commands
+and output. It runs the real `finfocus` binary against a fixture pricing plugin
+and a stand-in `pulumi`, so it runs offline without credentials. Its shell blocks
+need `bash` and `jq`, and the scripts skip on Windows.
+
+Each filled code block follows a comment with the archive file's name:
+
+```markdown
+<!-- example: overview.sh -->
+```
+
+To change an example, edit the archive, then refresh the output and the page:
+
+```bash
+make docs-examples
+```
+
+The tests fail when a command or its output changes, when a page differs from its
+archive, or when a covered page shows a `finfocus` command that no archive runs.
+To cover another page, add an archive whose first line is `# page: <path>`, and
+add the comments to the page. The generated reference pages take no comments.
+Edit the help text and copy the change into the archive.
+
 ### Integration Tests
 
 ```bash

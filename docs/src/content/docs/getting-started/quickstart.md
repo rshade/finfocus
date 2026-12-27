@@ -30,6 +30,7 @@ export PATH="$PWD/bin:$PATH"
 
 **Verify installation:**
 
+<!-- example: version.sh -->
 ```bash
 finfocus --version
 ```
@@ -38,22 +39,16 @@ finfocus --version
 
 Navigate into any Pulumi project directory and run finfocus with no arguments:
 
+<!-- example: launch.sh -->
 ```bash
 cd your-pulumi-project
 finfocus
 ```
 
 FinFocus auto-detects your project and stack, exports the current state, and
-runs `pulumi preview --json`, then opens an interactive cost dashboard:
-
-```text
-Resource                          Type                    Status  Actual(MTD)  Projected   Recs
-my-instance                       aws:ec2/instance:I...   ✓       $12.40       $15.00      2
-my-bucket                         aws:s3/bucket:Bucket    ✓       $0.83        $1.00       0
-my-db                             aws:rds/instance:I...   ✓       $48.20       $50.00      1
-
-Total Actual (MTD): $61.43    Projected Monthly: $66.00    Potential Savings: $45.00
-```
+runs `pulumi preview --json`, then opens an interactive cost dashboard. Each row
+compares a resource's actual cost for the month to date with its projected
+monthly cost. It also shows the status and the number of recommendations.
 
 Press `Enter` on any resource to drill into its cost breakdown and recommendations.
 Press `q` to quit.
@@ -64,19 +59,94 @@ Press `q` to quit.
 
 For scripts or CI/CD, use `--plain --yes` to skip the TUI and prompts:
 
+<!-- example: plain.sh -->
 ```bash
-# Plain text table
 finfocus overview --plain --yes
+```
 
-# JSON for scripting
+The table lists the resources the dashboard shows. This stack has two deployed
+resources, and its preview adds a bucket:
+
+<!-- vale Google.CodeLineLength = NO -->
+
+<!-- example: plain.out -->
+```text
+Overview: 3 resources, 1 pending changes, 1 plugins
+RESOURCE                            TYPE                      STATUS       ACTUAL(MTD)  PROJECTED           DELTA        DRIFT%  RECS  WARN
+--------                            ----                      ------       -----------  ---------           -----        ------  ----  ----
+urn:pulumi:dev::my-app::aws:ec2...  aws:ec2/instance:Inst...  ✓ active     $13.82       $280.32             -            -       1     -
+urn:pulumi:dev::my-app::aws:rds...  aws:rds/instance:Inst...  ✓ active     $2.59        $52.56              -            -       -     -
+urn:pulumi:dev::my-app::aws:s3/...  aws:s3/bucket:Bucket      + creating   -            $2.30               +$2.30       -       -     new
+
+SUMMARY                             dev                       3 resources  $16.41 USD   $335.18 USD         +$2.30 USD
+                                                                                        Potential Savings:  $140.16 USD
+                                                                                        1 pending changes
+```
+
+<!-- vale Google.CodeLineLength = YES -->
+
+Use JSON output for scripting:
+
+<!-- example: json.sh -->
+```bash
 finfocus overview --output json --yes | jq .summary
+```
 
-# Projected costs only (no state required)
+<!-- example: json.out -->
+```json
+{
+  "totalActualMTD": 16.41,
+  "projectedMonthly": 335.18,
+  "projectedDelta": 2.3,
+  "potentialSavings": 140.16,
+  "currency": "USD",
+  "actualCoverage": {
+    "priced": 2,
+    "unpriced": 0
+  },
+  "projectedCoverage": {
+    "priced": 3,
+    "unpriced": 0
+  },
+  "display": {
+    "projected": "$335.18",
+    "actual": "$16.41",
+    "delta": "+$2.30"
+  }
+}
+```
+
+To see projected costs only, run `cost projected`. It doesn't need a deployed
+stack:
+
+<!-- example: projected.sh -->
+```bash
 finfocus cost projected
+```
+
+<!-- example: projected.out -->
+```text
+Profile: default
+Basis: list
+COST DIFF
+Before     332.88 USD
+After      335.18 USD
+Change     +2.30 USD
+Resources  3 (1 create, 0 update, 0 delete, 2 unchanged)
+
+OP  RESOURCE                                  BEFORE  AFTER   CHANGE  CURRENCY
+=   aws:ec2/instance:Instance/urn:pulumi:...  280.32  280.32  +0.00   USD
+    On-demand, 730 hours/month
+=   aws:rds/instance:Instance/urn:pulumi:...  52.56  52.56  +0.00  USD
+    On-demand, 730 hours/month
++   aws:s3/bucket:Bucket/urn:pulumi:dev::...  0.00  2.30  +2.30  USD
+    On-demand, 730 hours/month
+Stack total: $335.18/mo across 3 resources (plan total $335.18/mo)
 ```
 
 ## Step 4: Filter by Provider or Type (1 minute)
 
+<!-- example: filter.sh -->
 ```bash
 # Only AWS resources
 finfocus overview --filter provider=aws --plain --yes
@@ -90,6 +160,7 @@ finfocus overview --filter type=aws:ec2/instance:Instance --plain --yes
 Create `~/.finfocus/config.hujson` with hierarchical budgets.
 The example shows the keys in YAML form. The file uses JSON syntax.
 
+<!-- example: budgets.yaml -->
 ```yaml
 cost:
   budgets:
@@ -104,6 +175,7 @@ cost:
 
 Budget status appears automatically in the overview. For projected costs:
 
+<!-- example: budget-scope.sh -->
 ```bash
 finfocus cost projected --budget-scope=provider
 finfocus cost projected --budget-scope=provider=aws
@@ -115,6 +187,7 @@ finfocus cost projected --budget-scope=provider=aws
 
 After a deploy, store only the checkpoint that just succeeded:
 
+<!-- example: collect.sh -->
 ```bash
 finfocus cost history collect --stack dev --versions 1
 ```
