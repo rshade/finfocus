@@ -30,6 +30,10 @@ type TestContext struct {
 	PreviewJSON string   // Path to the preview JSON file
 	AWSEnv      []string // AWS credentials from SDK
 	Cleanup     *CleanupManager
+	// FinFocusHome, when set, is the FINFOCUS_HOME for every finfocus and
+	// Pulumi process this test starts. The without-plugin test points it at
+	// an empty directory so that test does not see the pinned plugin.
+	FinFocusHome string
 }
 
 // NewTestContext creates a new TestContext with a unique ID.
@@ -208,6 +212,7 @@ func (tc *TestContext) RunFinFocus(ctx context.Context) (float64, error) {
 
 	// Run finfocus cost projected --pulumi-json <preview.json> --output json
 	cmd := newCommand(ctx, binaryPath, "cost", "projected", "--pulumi-json", tc.PreviewJSON, "--output", "json")
+	cmd.Env = tc.applyHome(os.Environ())
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -319,6 +324,16 @@ func (tc *TestContext) performCleanup(ctx context.Context) {
 	tc.T.Log("Cleanup successful")
 }
 
+// applyHome sets FINFOCUS_HOME when this test uses its own home. The
+// replacement is first in the list so a duplicate from the process
+// environment does not win.
+func (tc *TestContext) applyHome(env []string) []string {
+	if tc == nil || tc.FinFocusHome == "" {
+		return env
+	}
+	return setEnv(env, "FINFOCUS_HOME="+tc.FinFocusHome)
+}
+
 // Helper methods for running commands
 
 func (tc *TestContext) runCmd(ctx context.Context, dir string, name string, args ...string) error {
@@ -340,6 +355,7 @@ func (tc *TestContext) runCmdWithEnv(ctx context.Context, dir string, env []stri
 	if passphrase := os.Getenv("PULUMI_CONFIG_PASSPHRASE"); passphrase != "" {
 		cmd.Env = append(cmd.Env, "PULUMI_CONFIG_PASSPHRASE="+passphrase)
 	}
+	cmd.Env = tc.applyHome(cmd.Env)
 
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -368,6 +384,7 @@ func (tc *TestContext) runCmdOutput(ctx context.Context, dir string, env []strin
 	if passphrase != "" {
 		cmd.Env = append(cmd.Env, "PULUMI_CONFIG_PASSPHRASE="+passphrase)
 	}
+	cmd.Env = tc.applyHome(cmd.Env)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

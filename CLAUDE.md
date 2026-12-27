@@ -378,9 +378,22 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   (`internal/history/seedhistory`) is `go run` from the repo root (`cmd.Dir`),
   not a file outside the module. AWS E2E needs `PULUMI_CONFIG_PASSPHRASE` and
   `~/.pulumi/bin` on `PATH`.
-- The run-rate half of `make test-e2e-kind` installs aws-public into the real
-  `~/.finfocus`. `TestCostCluster_KindHistorical` uses a temp home: run
-  `test/e2e/kind/setup.sh`, apply `test/e2e/kind/prometheus.yaml`, then
+- `make test-e2e` gives the run a temporary `FINFOCUS_HOME` and installs
+  `aws-public` at `E2E_AWS_PUBLIC_VERSION` there once. That Makefile variable
+  is the only pin (Renovate bumps it); `make test-e2e E2E_AWS_PUBLIC_VERSION=vX.Y.Z`
+  selects another release. A failed install stops the run and prints the
+  installer error. The run does not add, change, or remove anything under the
+  developer's `~/.finfocus/plugins`. `TestProjectedCost_EC2_WithoutPlugin`
+  points its own finfocus and Pulumi processes at an empty home.
+  The runner exports that home before `go test`, so `test/e2e/aws` (its own
+  test process) uses it too. `-cleanup-plugins` does not uninstall the pin
+  during the run; the temporary home is deleted when the runner exits.
+  `-install-plugin` installs one extra plugin into that home.
+- The run-rate half of `make test-e2e-kind` uses its own temporary home. It
+  installs the kubernetes plugin built for that home and the same aws-public
+  pin (with `--metadata region=us-east-1`). `TestCostCluster_KindHistorical`
+  keeps a separate temp home: run `test/e2e/kind/setup.sh`, apply
+  `test/e2e/kind/prometheus.yaml`, then
   `go test -tags e2e_kind -run '^TestCostCluster_KindHistorical$' ./...` from
   `test/e2e` (its own module; a bare run from the repo root skips it) with
   `FINFOCUS_BINARY` set.
@@ -402,7 +415,9 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   Prometheus config and a window relative to now. A fixed date is rejected as
   out of bounds once a newer sample exists, and later falls out of the 15-day
   retention.
-- `make test-e2e-kind` pins `E2E_AWS_PUBLIC_VERSION` (Renovate bumps it).
+- `E2E_AWS_PUBLIC_VERSION` is the aws-public pin for `make test-e2e`, the
+  run-rate half of `make test-e2e-kind`, and the nightly E2E jobs (they read
+  the Makefile line; Renovate bumps it).
 - Web plugin e2e uses the production seams `FINFOCUS_CATALOG_FILE` and
   `FINFOCUS_GITHUB_API` (a stand-in catalog and GitHub API). They are not the
   user-configured registries in `specs/2022-custom-plugin-registries/`.

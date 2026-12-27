@@ -10,11 +10,33 @@ Prerequisites:
 - Fixtures available in `test/fixtures/plans/`.
 - AWS credentials configured (for multi-region and actual cost tests).
 
+`make test-e2e` creates a temporary `FINFOCUS_HOME` and installs `aws-public`
+at `E2E_AWS_PUBLIC_VERSION` (the pin in the Makefile) into that directory
+before any test runs. The version is logged at the start of the run. A failed
+install stops the run and prints the installer error. The developer's
+`~/.finfocus/plugins` is not added to, changed, or removed.
+`TestProjectedCost_EC2_WithoutPlugin` uses a second, empty home, so it runs
+on a machine that already has aws-public installed.
+
+Override the pin, or install one extra plugin into the same temporary home:
+
+```bash
+make test-e2e E2E_AWS_PUBLIC_VERSION=v0.3.0
+make test-e2e TEST_ARGS="-install-plugin github.com/rshade/finfocus-plugin-aws-costexplorer"
+```
+
+`make test-e2e` exports that home before `go test`, so `test/e2e/aws` uses the
+same plugins. The home is deleted when the runner exits.
+`-cleanup-plugins` does not uninstall the pinned plugin during the run.
+
 Run all E2E tests:
 
 ```bash
-go test -v -tags e2e ./test/e2e/...
+make test-e2e
 ```
+
+A direct `go test` needs the same pin. The Makefile exports it for `make test-e2e`.
+Set `E2E_AWS_PUBLIC_VERSION` to the value in the Makefile before the commands below.
 
 Run specific test suites:
 
@@ -129,13 +151,9 @@ The tests implement strict failure semantics:
 
 **Test fails with "No pricing data available":**
 
-```bash
-# Verify plugin installation
-./bin/finfocus plugin list
-
-# Install region-specific plugin if missing
-./bin/finfocus plugin install aws-public --version <version>
-```
+The run logs `e2e: FINFOCUS_HOME=...` and `e2e: aws-public <version>` before
+the tests. That home is temporary. A plugin installed under `~/.finfocus` is
+not the one the tests run.
 
 **Test timeout:**
 

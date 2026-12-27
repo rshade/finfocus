@@ -36,24 +36,22 @@ func findFinFocusBinaryForPlugin() string {
 }
 
 // InstallPlugin installs a plugin by name (e.g., "aws-public").
-// Returns true if installation was successful, false otherwise.
+// aws-public is installed at E2E_AWS_PUBLIC_VERSION.
 func (pm *PluginManager) InstallPlugin(ctx context.Context, name string) error {
-	pm.T.Logf("Installing plugin: %s", name)
-
-	cmd := newCommand(ctx, pm.BinaryPath, "plugin", "install", name, "--force")
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	err := cmd.Run()
-	if err != nil {
-		pm.T.Logf("Plugin install stdout: %s", stdout.String())
-		pm.T.Logf("Plugin install stderr: %s", stderr.String())
-		return fmt.Errorf("failed to install plugin %s: %w", name, err)
+	spec := name
+	if name == awsPublicPlugin {
+		pinned, err := awsPublicInstallSpec(os.Getenv("E2E_AWS_PUBLIC_VERSION"))
+		if err != nil {
+			return err
+		}
+		spec = pinned
 	}
-
-	pm.T.Logf("Plugin %s installed successfully", name)
-	pm.T.Logf("Output: %s", stdout.String())
+	pm.T.Logf("Installing plugin: %s", spec)
+	home := os.Getenv("FINFOCUS_HOME")
+	if err := runPluginCLI(ctx, pm.BinaryPath, home, "plugin", "install", spec, "--force"); err != nil {
+		return fmt.Errorf("failed to install plugin %s: %w", spec, err)
+	}
+	pm.T.Logf("Plugin %s installed successfully", spec)
 	return nil
 }
 
@@ -61,7 +59,7 @@ func (pm *PluginManager) InstallPlugin(ctx context.Context, name string) error {
 func (pm *PluginManager) RemovePlugin(ctx context.Context, name string) error {
 	pm.T.Logf("Removing plugin: %s", name)
 
-	cmd := newCommand(ctx, pm.BinaryPath, "plugin", "remove", name, "-y")
+	cmd := pluginCLICommand(ctx, pm.BinaryPath, os.Getenv("FINFOCUS_HOME"), "plugin", "remove", name, "--yes")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -77,23 +75,21 @@ func (pm *PluginManager) RemovePlugin(ctx context.Context, name string) error {
 	return nil
 }
 
-// IsPluginInstalled checks if a plugin is installed.
+// IsPluginInstalled reports whether name is installed in the run's
+// FINFOCUS_HOME. The match is the plugin name, not a substring, and it does
+// not treat a different version as the pinned aws-public.
 func (pm *PluginManager) IsPluginInstalled(ctx context.Context, name string) bool {
-	cmd := newCommand(ctx, pm.BinaryPath, "plugin", "list")
-	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-
-	err := cmd.Run()
+	_, ok, err := pluginVersion(ctx, pm.BinaryPath, os.Getenv("FINFOCUS_HOME"), name)
 	if err != nil {
+		pm.T.Logf("plugin list failed: %v", err)
 		return false
 	}
-
-	return strings.Contains(stdout.String(), name)
+	return ok
 }
 
 // ListPlugins returns the output of plugin list command.
 func (pm *PluginManager) ListPlugins(ctx context.Context) (string, error) {
-	cmd := newCommand(ctx, pm.BinaryPath, "plugin", "list")
+	cmd := pluginCLICommand(ctx, pm.BinaryPath, os.Getenv("FINFOCUS_HOME"), "plugin", "list")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -106,11 +102,27 @@ func (pm *PluginManager) ListPlugins(ctx context.Context) (string, error) {
 	return stdout.String(), nil
 }
 
-// EnsurePluginInstalled ensures a plugin is installed, installing it if not present.
+// EnsurePluginInstalled installs name when it is missing. aws-public is
+// installed at E2E_AWS_PUBLIC_VERSION, replacing a different version.
 func (pm *PluginManager) EnsurePluginInstalled(ctx context.Context, name string) error {
-	if pm.IsPluginInstalled(ctx, name) {
-		pm.T.Logf("Plugin %s already installed", name)
+	want := ""
+	if name == awsPublicPlugin {
+		spec, err := awsPublicInstallSpec(os.Getenv("E2E_AWS_PUBLIC_VERSION"))
+		if err != nil {
+			return err
+		}
+		want = strings.TrimPrefix(spec, awsPublicPlugin+"@")
+	}
+	got, ok, err := pluginVersion(ctx, pm.BinaryPath, os.Getenv("FINFOCUS_HOME"), name)
+	if err != nil {
+		return err
+	}
+	if ok && (want == "" || versionsEqual(got, want)) {
+		pm.T.Logf("Plugin %s %s already installed", name, got)
 		return nil
+	}
+	if ok {
+		pm.T.Logf("Plugin %s %s does not match pin %s", name, got, want)
 	}
 	return pm.InstallPlugin(ctx, name)
 }
@@ -125,23 +137,15 @@ func ShouldCleanupPlugins() bool {
 
 // CleanupPluginIfEnabled removes a plugin only if E2E_CLEANUP_PLUGINS is set.
 // This is useful for test teardown to restore the system state.
-func (pm *PluginManager) CleanupPluginIfEnabled(ctx context.Context, name string) {
+func (pm *PluginManager) CleanupPluginIfEnabled(_ context.Context, name string) {
 	if !ShouldCleanupPlugins() {
 		pm.T.Logf("Plugin cleanup disabled (set E2E_CLEANUP_PLUGINS=true to enable)")
 		return
 	}
-
-	if !pm.IsPluginInstalled(ctx, name) {
-		pm.T.Logf("Plugin %s not installed, skipping cleanup", name)
-		return
-	}
-
-	pm.T.Logf("Cleaning up plugin %s (E2E_CLEANUP_PLUGINS=true)", name)
-	if err := pm.RemovePlugin(ctx, name); err != nil {
-		pm.T.Logf("Warning: failed to remove plugin %s: %v", name, err)
-	} else {
-		pm.T.Logf("Plugin %s removed successfully", name)
-	}
+	// The pinned plugin is shared by every test in the process. Removing it
+	// here would make the next test fail. The temporary home is deleted when
+	// the process exits.
+	pm.T.Logf("leaving %s installed; the temporary FINFOCUS_HOME is removed when the run exits", name)
 }
 
 // DeferPluginCleanup returns a function suitable for defer that cleans up a plugin.

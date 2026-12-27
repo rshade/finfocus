@@ -19,7 +19,6 @@ import (
 )
 
 const (
-	awsPublicPlugin              = "aws-public"
 	capabilityResolveTypes       = "resolve_resource_types"
 	realTerraformStateFixture    = "../fixtures/terraform/aws-realistic/terraform.tfstate"
 	resolveTypesNotYetSupportMsg = "aws-public does not yet implement ResolveResourceTypes " +
@@ -129,7 +128,7 @@ func TestE2E_TerraformState_ResolveResourceTypesReadiness(t *testing.T) {
 	runFinFocusJSON(t, binary, cacheDir, &plugins, "plugin", "list", "--output", "json")
 	idx := slices.IndexFunc(plugins, func(p pluginListEntry) bool { return p.Name == awsPublicPlugin })
 	if idx < 0 {
-		t.Skipf("%s plugin not installed; install it with 'finfocus plugin install %s'", awsPublicPlugin, awsPublicPlugin)
+		t.Fatalf("%s is not installed in the e2e home", awsPublicPlugin)
 	}
 	plugin := plugins[idx]
 	if !slices.Contains(plugin.Capabilities, capabilityResolveTypes) {
