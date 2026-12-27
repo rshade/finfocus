@@ -151,7 +151,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .finfocus/history
-          key: cost-history-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: "cost-history-${{ github.ref_name }}-\
+            ${{ github.run_id }}-${{ github.run_attempt }}"
           restore-keys: |
             cost-history-${{ github.ref_name }}-
 
@@ -217,7 +218,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .finfocus/history
-          key: cost-history-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: "cost-history-${{ github.ref_name }}-\
+            ${{ github.run_id }}-${{ github.run_attempt }}"
           restore-keys: |
             cost-history-${{ github.ref_name }}-
 
