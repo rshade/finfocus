@@ -60,9 +60,9 @@ graph TB
 
     SpecLoader --> SpecFiles
 
-    classDef coreComponent fill:#4A90E2,stroke:#2E5C8A,color:#fff
-    classDef pluginComponent fill:#7ED321,stroke:#5A9E19,color:#fff
-    classDef storage fill:#F5A623,stroke:#C77F1B,color:#fff
+    classDef coreComponent fill:#4A90E2,stroke:#2E5C8A,color:#111
+    classDef pluginComponent fill:#7ED321,stroke:#5A9E19,color:#111
+    classDef storage fill:#F5A623,stroke:#C77F1B,color:#111
     classDef external fill:#BD10E0,stroke:#8B0AA8,color:#fff
 
     class CLI,Engine,Ingest,Registry coreComponent

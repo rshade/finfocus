@@ -97,11 +97,11 @@ flowchart TD
     DisplayOutput --> End([Done])
     DisplayError --> End
 
-    classDef inputNode fill:#E3F2FD,stroke:#1976D2
-    classDef processNode fill:#C8E6C9,stroke:#388E3C
-    classDef decisionNode fill:#FFF9C4,stroke:#F57C00
-    classDef errorNode fill:#FFCDD2,stroke:#C62828
-    classDef outputNode fill:#E1BEE7,stroke:#7B1FA2
+    classDef inputNode fill:#E3F2FD,stroke:#1976D2,color:#111
+    classDef processNode fill:#C8E6C9,stroke:#388E3C,color:#111
+    classDef decisionNode fill:#FFF9C4,stroke:#F57C00,color:#111
+    classDef errorNode fill:#FFCDD2,stroke:#C62828,color:#111
+    classDef outputNode fill:#E1BEE7,stroke:#7B1FA2,color:#111
 
     class Start,LoadPlan,GetParams,DisplayOutput,End inputNode
     class ParseJSON,ExtractResources,BuildDescriptors,BuildQuery processNode

@@ -162,6 +162,9 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   text and run `make docs-cli`. `TestCommittedReferenceIsCurrent` and the CI
   validate job fail on a stale tree. A new command also needs a link in
   `reference/cli-commands.md` (`TestOverviewLinksEveryPage`).
+- The docs site renders Mermaid with its dark theme in light mode too
+  (`docs/astro.config.mjs`), so node text defaults to `#ccc`. A `classDef` that
+  sets `fill` must also set `color` at 4.5:1 or better (#2213).
 - `pkill golangci-lint || true` clears a parallel-runner conflict. Lint can run
   longer than five minutes.
 - `docs/.vale.ini` lists every ai-tells rule at `suggestion`, because the
