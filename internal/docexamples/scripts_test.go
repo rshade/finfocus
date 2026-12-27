@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -42,6 +43,7 @@ func TestScripts(t *testing.T) {
 	}
 	root, err := filepath.Abs(repoRoot)
 	require.NoError(t, err)
+	trackSources(t, root)
 
 	bin, plugins := t.TempDir(), t.TempDir()
 	build(t, root, filepath.Join(bin, "finfocus"), "./cmd/finfocus")
@@ -114,6 +116,19 @@ func TestPagesMatchScripts(t *testing.T) {
 			assert.NotEmpty(t, docexamples.Commands(page))
 			assert.Empty(t, script.Uncovered(page), "%s documents commands %s does not run", script.Page, script.Name)
 		})
+	}
+}
+
+// trackSources lists the directories the binaries are built from. The builds run
+// in child processes, which go test's result cache does not see: without this, a
+// cached pass would hide a change to the CLI or the carbon plugin. The cache
+// records each directory the test opens, with its files' sizes and times.
+func trackSources(t *testing.T, root string) {
+	t.Helper()
+	for _, dir := range []string{"cmd", "internal", "pkg", "plugins/carbon"} {
+		require.NoError(t, filepath.WalkDir(filepath.Join(root, dir), func(_ string, _ fs.DirEntry, err error) error {
+			return err
+		}))
 	}
 }
 

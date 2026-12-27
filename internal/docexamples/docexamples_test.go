@@ -73,6 +73,15 @@ func TestRender(t *testing.T) {
 	assert.Equal(t, got, again)
 }
 
+func TestRenderKeepsLongerFence(t *testing.T) {
+	t.Parallel()
+	page := "<!-- example: run.out -->\n````text\nold\n```\nold\n````\nafter\n```text\nkept\n```\n"
+	got, err := parseSample(t).Render(page)
+	require.NoError(t, err)
+	want := "<!-- example: run.out -->\n````text\nfinfocus version 1.2.3\n````\nafter\n```text\nkept\n```\n"
+	assert.Equal(t, want, got)
+}
+
 func TestRenderErrors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -120,7 +129,8 @@ func TestCommands(t *testing.T) {
 		"```yaml\nsteps:\n  - run: finfocus cost projected\n```\n" +
 		"```text\nfinfocus version 1.2.3\n```\n" +
 		"```json\nfinfocus\n```\n" +
-		"```\n$ finfocus plugin list\n./bin/finfocus logs\n```\n"
+		"```\n$ finfocus plugin list\n./bin/finfocus logs\n```\n" +
+		"~~~bash\n```\nfinfocus updates\n~~~\n"
 	assert.Equal(t, []string{
 		"finfocus",
 		"finfocus overview",
@@ -129,6 +139,7 @@ func TestCommands(t *testing.T) {
 		"finfocus cost projected",
 		"finfocus plugin list",
 		"./bin/finfocus logs",
+		"finfocus updates",
 	}, docexamples.Commands(page))
 }
 

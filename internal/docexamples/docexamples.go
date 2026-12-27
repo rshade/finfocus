@@ -25,7 +25,6 @@ const (
 	scriptExt   = ".sh"
 	outputExt   = ".out"
 	configExt   = ".yaml"
-	fence       = "```"
 	pagePerm    = 0o644
 	runCommand  = "exec bash -e "
 	cmpCommand  = "cmp stdout "
@@ -116,14 +115,18 @@ func (s Script) Render(page string) (string, error) {
 			return "", err
 		}
 		open := i + 1
-		if open >= len(lines) || !strings.HasPrefix(lines[open], fence) {
+		var opener string
+		if open < len(lines) {
+			opener, _ = openFence(lines[open])
+		}
+		if opener == "" {
 			return "", fmt.Errorf("%w: %s: no code block follows the %s marker", ErrInvalidExample, s.Page, match[1])
 		}
-		length := slices.Index(lines[open+1:], fence)
+		length := slices.IndexFunc(lines[open+1:], func(line string) bool { return closesFence(line, opener) })
 		if length < 0 {
 			return "", fmt.Errorf("%w: %s: the %s code block is not closed", ErrInvalidExample, s.Page, match[1])
 		}
-		rendered = append(rendered, lines[open], content, fence)
+		rendered = append(rendered, lines[open], content, lines[open+1+length])
 		shown[match[1]] = true
 		i = open + 1 + length
 	}
@@ -133,6 +136,21 @@ func (s Script) Render(page string) (string, error) {
 		}
 	}
 	return strings.Join(rendered, "\n"), nil
+}
+
+// openFence returns the backticks or tildes that open a code block and the
+// block's language. The fence is empty when line opens no block.
+func openFence(line string) (string, string) {
+	match := regexp.MustCompile("^(`{3,}|~{3,})\\s*([^\\s`]*)").FindStringSubmatch(strings.TrimSpace(line))
+	if match == nil {
+		return "", ""
+	}
+	return match[1], match[2]
+}
+
+func closesFence(line, opener string) bool {
+	line = strings.TrimSpace(line)
+	return len(line) >= len(opener) && strings.Trim(line, opener[:1]) == ""
 }
 
 func (s Script) block(name string) (string, error) {
@@ -209,16 +227,21 @@ func Commands(page string) []string {
 	invocation := regexp.MustCompile(`^(?:.*[|;&(]\s*)?(?:\w+=\S*\s+)*(?:\S*/)?finfocus(?:\s|$)`)
 	prefix := regexp.MustCompile(`^(?:\$\s+|(?:- )?run:\s+)`)
 	var commands []string
-	inBlock, output := false, false
+	opener, output := "", false
 	for line := range strings.Lines(page) {
 		line = strings.TrimSpace(line)
-		if language, ok := strings.CutPrefix(line, fence); ok {
-			inBlock = !inBlock
+		if opener == "" {
+			var language string
+			opener, language = openFence(line)
 			output = slices.Contains([]string{"text", "json", "jsonc"}, language)
 			continue
 		}
+		if closesFence(line, opener) {
+			opener = ""
+			continue
+		}
 		line = prefix.ReplaceAllString(line, "")
-		if inBlock && !output && !strings.HasPrefix(line, commentMark) && invocation.MatchString(line) {
+		if !output && !strings.HasPrefix(line, commentMark) && invocation.MatchString(line) {
 			commands = append(commands, line)
 		}
 	}
