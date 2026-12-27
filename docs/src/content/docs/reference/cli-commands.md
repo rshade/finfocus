@@ -291,7 +291,8 @@ views read stored history without fetching Cloud snapshots.
 
 ## cost history
 
-Store and read projected-cost snapshots for a Pulumi stack or Terraform project.
+Store and read projected-cost snapshots for a Pulumi stack, Terraform project, or
+template that a parser plugin reads.
 Flags and examples: [`finfocus cost history`](./cli/finfocus_cost_history.md)
 and its subcommands.
 `collect` needs the Pulumi CLI and a cost plugin. In Terraform directories it exits
@@ -304,6 +305,10 @@ name is `unscoped`. Pass `--include-workspace` to include the workspace, overrid
 `cost.terraform.include_workspace` for one run. Use the same setting for projections
 and history queries. This flag is ignored for Pulumi. See the
 [Resource History Guide](../guides/resource-history.md#terraform-projected-cost-history).
+
+CloudFormation, Bicep, Helm, and Kustomize projections have
+[their own history](../guides/resource-history.md#template-projected-cost-history).
+Pass `--input` to read one from a directory that also contains Terraform files.
 
 ### cost history collect
 

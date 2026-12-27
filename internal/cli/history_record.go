@@ -23,8 +23,26 @@ import (
 	"github.com/rshade/finfocus/internal/resourcetype"
 )
 
-// recordTerraformProjection stores a successfully priced projection in the
-// Terraform project's timeline. History failures never fail the cost command.
+// recordProjection stores a successfully priced projection in the timeline of
+// the project cost projected read: a parser project, or a Terraform root.
+func recordProjection(
+	ctx context.Context,
+	cmd *cobra.Command,
+	params costProjectedParams,
+	results []engine.CostResult,
+) {
+	target, ok := resolveParseTarget(params)
+	if !ok {
+		recordTerraformProjection(ctx, cmd, results)
+		return
+	}
+	storeProjection(ctx, "Template", func(dir string) (historyTarget, error) {
+		return parserHistoryTarget(ctx, dir, target)
+	}, results)
+}
+
+// recordTerraformProjection stores a projection of the Terraform root in the
+// working directory. An explicit Pulumi or state input is not that root's plan.
 func recordTerraformProjection(
 	ctx context.Context,
 	cmd *cobra.Command,
@@ -38,6 +56,23 @@ func recordTerraformProjection(
 			}
 		}
 	}
+	source, err := DetectProjectSource(".")
+	if err != nil || source.Kind != ProjectKindTerraform {
+		return
+	}
+	storeProjection(ctx, "Terraform", func(dir string) (historyTarget, error) {
+		return resolveHistoryCommandTarget(cmd, dir)
+	}, results)
+}
+
+// storeProjection writes results to the timeline resolve names, when history is
+// on. A failure is only logged: it never fails the cost command.
+func storeProjection(
+	ctx context.Context,
+	source string,
+	resolve func(dir string) (historyTarget, error),
+	results []engine.CostResult,
+) {
 	cfg := config.GetGlobalConfig()
 	if cfg == nil {
 		cfg = config.New()
@@ -51,32 +86,28 @@ func recordTerraformProjection(
 	if !enabled {
 		return
 	}
-	source, err := DetectProjectSource(".")
-	if err != nil || source.Kind != ProjectKindTerraform {
-		return
-	}
-	log := logging.FromContext(ctx)
-	if err = writeTerraformProjection(ctx, cmd, cfg, results); err != nil {
-		log.Warn().
+	if err := writeProjection(ctx, cfg, source, resolve, results); err != nil {
+		logging.FromContext(ctx).Warn().
 			Ctx(ctx).
 			Err(err).
 			Str("component", "history").
 			Str("operation", "record_projection").
-			Msg("could not record Terraform projection")
+			Msgf("could not record %s projection", source)
 	}
 }
 
-func writeTerraformProjection(
+func writeProjection(
 	ctx context.Context,
-	cmd *cobra.Command,
 	cfg *config.Config,
+	source string,
+	resolve func(dir string) (historyTarget, error),
 	results []engine.CostResult,
 ) error {
 	dir := resolveHistoryDir(ctx, cfg, config.GetResolvedProjectDir())
 	if projectHistoryDirectoryRecheckFails(ctx, cfg, config.GetResolvedProjectDir(), dir) {
 		dir = filepath.Join(config.ResolveConfigDir(), "history")
 	}
-	target, err := resolveHistoryCommandTarget(cmd, dir)
+	target, err := resolve(dir)
 	if err != nil {
 		return err
 	}
@@ -92,7 +123,7 @@ func writeTerraformProjection(
 	if err != nil {
 		return err
 	}
-	snapshots, err := terraformProjectionSnapshots(results, stats.LastVersion)
+	snapshots, err := projectionSnapshots(results, stats.LastVersion)
 	if err != nil {
 		return err
 	}
@@ -100,7 +131,7 @@ func writeTerraformProjection(
 		annotation := history.CostAnnotation{
 			Version: snapshot.Version,
 			Kind:    "projection",
-			Message: "Terraform projected cost",
+			Message: source + " projected cost",
 		}
 		if err = db.Put(snapshot, annotation); err != nil {
 			return err
@@ -109,7 +140,7 @@ func writeTerraformProjection(
 	return nil
 }
 
-func terraformProjectionSnapshots(
+func projectionSnapshots(
 	results []engine.CostResult,
 	lastVersion uint64,
 ) ([]history.CostSnapshot, error) {

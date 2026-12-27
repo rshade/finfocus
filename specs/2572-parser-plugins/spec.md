@@ -18,6 +18,10 @@ detection fails. Select a COST_PARSE plugin advertising the format and mode.
 Respect its byte limit, validate responses, and preserve file and line
 diagnostics. The pricing engine prices the returned descriptors.
 
+Record each projection in a history of its own, keyed by the format and the
+input path, never in the history of a Terraform root in the same directory.
+The history commands find it from the working directory or from `--input`.
+
 ## Acceptance
 
 A fake parser yields priced resources in the CLI and web overview.

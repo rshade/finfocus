@@ -21,7 +21,7 @@ import (
 	"github.com/rshade/finfocus/internal/terraform"
 )
 
-const historyReadHelp = "Read stored cost history without running a plan. Terraform directories resolve the current project identity without --stack; --include-workspace opts into workspace scoping. Pulumi histories use --stack."
+const historyReadHelp = "Read stored cost history without running a plan. Terraform directories resolve the current project identity without --stack; --include-workspace opts into workspace scoping. CloudFormation, Bicep, Helm, and Kustomize projects have their own history: name one with --input when Terraform files share its directory. Pulumi histories use --stack."
 
 const (
 	historyOutputPlain   = "plain"
@@ -38,8 +38,8 @@ func NewCostHistoryCmd() *cobra.Command {
 		Long: `Stores and charts projected-cost timelines offline. collect reads successful
 Pulumi updates and needs the Pulumi CLI and cost plugins. collect-daily stores
 one actual-cost point per resource per UTC day and does not change that
-timeline. Terraform projections are recorded automatically under a stable
-project identity. view, list, diff, prune, and export resolve that identity
+timeline. Terraform, CloudFormation, Bicep, Helm, and Kustomize projections are
+recorded automatically under a stable project identity. view, list, diff, prune, and export resolve that identity
 without running a plan. Use --include-workspace or
 cost.terraform.include_workspace to scope Terraform history to its workspace.
 The flag is ignored for Pulumi.`,

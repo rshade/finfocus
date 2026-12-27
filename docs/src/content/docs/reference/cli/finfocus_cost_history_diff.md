@@ -14,7 +14,7 @@ Compare resources between two stored cost snapshots
 ## Synopsis
 
 ```text
-Read stored cost history without running a plan. Terraform directories resolve the current project identity without --stack; --include-workspace opts into workspace scoping. Pulumi histories use --stack.
+Read stored cost history without running a plan. Terraform directories resolve the current project identity without --stack; --include-workspace opts into workspace scoping. CloudFormation, Bicep, Helm, and Kustomize projects have their own history: name one with --input when Terraform files share its directory. Pulumi histories use --stack.
 ```
 
 ```text
@@ -31,11 +31,13 @@ finfocus cost history diff [flags]
 ## Options
 
 ```text
-      --from string         Start snapshot: version (v35) or date (YYYY-MM-DD)
-  -h, --help[=true|false]   help for diff
-      --output string       Output format: table, json (default "table")
-      --threshold float     Hide changes at or below this monthly amount
-      --to string           End snapshot: version or date (default: latest)
+      --from string           Start snapshot: version (v35) or date (YYYY-MM-DD)
+  -h, --help[=true|false]     help for diff
+      --input string          Template file or project directory whose history to use, as passed to cost projected --input
+      --input-format string   Format of --input (cfn, bicep, helm, kustomize); detected when omitted
+      --output string         Output format: table, json (default "table")
+      --threshold float       Hide changes at or below this monthly amount
+      --to string             End snapshot: version or date (default: latest)
 ```
 
 ## Options inherited from parent commands

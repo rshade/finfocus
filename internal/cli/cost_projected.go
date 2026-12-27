@@ -145,9 +145,9 @@ unknown (null in JSON).`,
 		"Path to tofu show -json output; does not run tofu")
 	cmd.Flags().StringVar(&params.terraformState, "terraform-state", "",
 		"Path to a Terraform state file (terraform.tfstate); mutually exclusive with --pulumi-json")
-	cmd.Flags().StringVar(&params.inputPath, "input", "",
+	cmd.Flags().StringVar(&params.inputPath, flagInput, "",
 		"File or directory to parse")
-	cmd.Flags().StringVar(&params.inputFormat, "input-format", "",
+	cmd.Flags().StringVar(&params.inputFormat, flagInputFormat, "",
 		"Parser format, e.g. cfn or helm")
 	cmd.Flags().StringArrayVar(&params.parseOptions, parseOptionFlag, []string{},
 		"Parser option as key=value")
@@ -518,7 +518,7 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 		audit.logFailure(ctx, budgetErr)
 		return toAxExitError(ctx, budgetErr)
 	}
-	recordTerraformProjection(ctx, cmd, diff.ListAfterCosts())
+	recordProjection(ctx, cmd, params, diff.ListAfterCosts())
 	audit.logSuccess(ctx, len(diff.Entries), diff.Summary.TotalAfter)
 	return nil
 }

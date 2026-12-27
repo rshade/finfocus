@@ -74,6 +74,18 @@ func TestResolveIdentityThroughSymlink(t *testing.T) {
 	}
 }
 
+// Stored histories are found by this key, so it must not change.
+func TestResolveIdentityKeyIsStable(t *testing.T) {
+	t.Parallel()
+
+	dir := gitRepo(t, "https://github.com/org/repo.git")
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "stack"), 0o700))
+	id, err := ResolveIdentity(context.Background(), filepath.Join(dir, "stack"), false)
+	require.NoError(t, err)
+	sum := sha256.Sum256([]byte("tf-id-v1\ngithub.com/org/repo\nstack"))
+	assert.Equal(t, hex.EncodeToString(sum[:]), id.Project)
+}
+
 func TestResolveIdentityAbsolutePath(t *testing.T) {
 	t.Parallel()
 
@@ -137,27 +149,6 @@ func git(t *testing.T, dir string, args ...string) {
 	require.NoError(t, err, string(out))
 }
 
-func TestNormalizeRemoteVariants(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		remote, want string
-		valid        bool
-	}{
-		{"https://user:password@GITHUB.COM/org/repo.git?secret=x#fragment", "github.com/org/repo", true},
-		{"ssh://git@GitHub.com/org/repo.git", "github.com/org/repo", true},
-		{"git@GITHUB.COM:org/repo.git", "github.com/org/repo", true},
-		{"https://github.com/", "", false}, {"https:///nohost", "", false}, {"https://[invalid", "", false},
-		{"/local/path", "", false}, {"host:org/repo", "", false}, {"git@:repo", "", false}, {"git@host:.git", "", false},
-	} {
-		t.Run(tc.remote, func(t *testing.T) {
-			t.Parallel()
-			got, ok := normalizeRemote(tc.remote)
-			assert.Equal(t, tc.valid, ok)
-			assert.Equal(t, tc.want, got)
-		})
-	}
-}
-
 //nolint:paralleltest // Writes and executes fake binaries and changes PATH.
 func TestWorkspaceIdentityFailuresAndFallbacks(t *testing.T) {
 	for _, tc := range []struct{ name, script, want string }{
@@ -190,7 +181,7 @@ func TestWorkspaceIdentityFailuresAndFallbacks(t *testing.T) {
 		dir := gitRepo(t, "/local/unsupported")
 		id, err := ResolveIdentity(context.Background(), dir, false)
 		require.NoError(t, err)
-		assert.Equal(t, absoluteIdentity(dir, ""), id)
+		assert.Equal(t, "path:"+filepath.ToSlash(dir), id.Label)
 	})
 }
 

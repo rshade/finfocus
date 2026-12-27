@@ -111,6 +111,29 @@ flag.
 2 without running a plan because Terraform plans contain no checkpoint list.
 For actual costs, pass `--terraform-state`. FinFocus doesn't plan for actual costs.
 
+## Template projected cost history
+
+`cost projected` also records CloudFormation, Bicep, Helm, and Kustomize
+projections. Each template or project directory has its own timeline. Its
+identity is the format plus the path, found the same way as for Terraform, so a
+template beside Terraform files never adds to the Terraform timeline.
+
+In a directory with only a template, the history commands find its timeline. If
+the directory also holds Terraform files, name the template with `--input`:
+
+```bash
+finfocus cost projected --input template.yaml
+finfocus cost history view --input template.yaml
+```
+
+`--input` works with `view`, `list`, `diff`, `export`, and `prune`, and can't be
+combined with `--stack`.
+
+A timeline covers what one projection prices. A directory with one template uses
+that template's timeline. With several, `cost projected` prices them together and
+records that total in the directory's own timeline. To read the earlier timeline
+of the first template, pass `--input template.yaml`.
+
 ## Configuration
 
 ```yaml

@@ -29,11 +29,12 @@ func NewCostHistoryPruneCmd() *cobra.Command {
 	cmd.Flags().Int("keep", 0, "Keep the N most recent snapshots (0 = no limit)")
 	cmd.Flags().String("older-than", "", "Remove snapshots older than a duration (365d, 6m, 2y)")
 	cmd.Flags().Bool("force", false, "Skip the confirmation prompt")
+	addHistoryInputFlags(cmd)
 	return cmd
 }
 
 func runPrune(cmd *cobra.Command, dir string) error {
-	target, err := resolveHistoryCommandTarget(cmd, dir)
+	target, err := resolveHistoryReadTarget(cmd, dir)
 	if err != nil {
 		return err
 	}
