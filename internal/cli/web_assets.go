@@ -61,7 +61,7 @@ func (d *webData) pricedAssets(
 	if err != nil {
 		return sessionAssets{}, err
 	}
-	listed, err := d.filterResources(ctx, resources)
+	listed, err := d.filterResources(resources)
 	if err != nil {
 		return sessionAssets{}, err
 	}
@@ -104,7 +104,7 @@ func (d *webData) deployedResources() ([]engine.ResourceDescriptor, error) {
 }
 
 // retiredAssets returns the destroyed resources that match the launch filters.
-// History keeps no properties or status, so a filter on one matches none.
+// The filters are valid: filterResources read them first.
 func (d *webData) retiredAssets(ctx context.Context, inventory assetInventory) ([]engine.RetiredAsset, error) {
 	cfg := d.historyConfig()
 	includeWorkspace := cfg != nil && cfg.Cost.Terraform.IncludeWorkspace
@@ -114,13 +114,7 @@ func (d *webData) retiredAssets(ctx context.Context, inventory assetInventory) (
 	}
 	shown := make([]engine.RetiredAsset, 0, len(retired))
 	for _, asset := range retired {
-		matched, filterErr := ApplyFilters(ctx, []engine.ResourceDescriptor{{
-			ID: asset.URN, Type: asset.Type, Provider: asset.Provider,
-		}}, d.params.filter)
-		if filterErr != nil {
-			return nil, filterErr
-		}
-		if len(matched) > 0 {
+		if matchesFiltersWithoutStatus(asset.Type, d.params.filter) {
 			shown = append(shown, asset)
 		}
 	}

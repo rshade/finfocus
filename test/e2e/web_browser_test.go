@@ -208,6 +208,9 @@ func (f webFixture) start(t *testing.T, source string, encrypted bool, fixtureEn
 		if list, ok := strings.CutPrefix(entry, "WEB_STACKS="); ok {
 			args = append(args, "--stack", list)
 		}
+		if filter, ok := strings.CutPrefix(entry, "WEB_FILTER="); ok {
+			args = append(args, "--filter", filter)
+		}
 	}
 	if slices.Contains(fixtureEnv, "WEB_STATE_ONLY=true") {
 		// The fixture deployment is 2025-06-15. Aging project sources keeps

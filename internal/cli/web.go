@@ -207,6 +207,9 @@ func runWebSession(cmd *cobra.Command, flags *webFlagValues) error {
 	if err := validateWebParseOptions(params); err != nil {
 		return toValidationError(ctx, err)
 	}
+	if _, err := validateAndApplyOverviewFilters(nil, params.filter); err != nil {
+		return toValidationError(ctx, err)
+	}
 	if _, err := resolveUsageProfile(cmd, usageProfileSource(params.cfg)); err != nil {
 		return toValidationError(ctx, err)
 	}

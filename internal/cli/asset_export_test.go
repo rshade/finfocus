@@ -312,15 +312,20 @@ func TestWebAssetRegisterAppliesTheLaunchFilter(t *testing.T) {
 		{URN: assetAPIURN, Type: "aws:ec2/instance:Instance"},
 		// The filter matches this recorded type but not the deployed one.
 		{URN: assetDBURN, Type: "aws:ec2/instance:Instance"},
-		{URN: bucketURN, Type: "aws:s3/bucket:Bucket"},
+		// A type that only starts with the filter's is another type.
+		{URN: bucketURN, Type: "aws:ec2/instance:InstanceExtra"},
 		{URN: oldAPIURN, Type: "aws:ec2/instance:Instance"},
 	}
 	seedHistory(t, dir, "dev", snapshot)
 
 	client := &assetPricingClient{}
 	clients := []*pluginhost.Client{{Name: "fixture", API: client}}
-	data := newWebData(&cobra.Command{}, overviewParams{stack: "dev", filter: []string{"type=aws:ec2/instance"}},
-		engine.DateRange{}, newAuditContext(t.Context(), "test", nil))
+	data := newWebData(
+		&cobra.Command{},
+		overviewParams{stack: "dev", filter: []string{"type=aws:ec2/instance:Instance"}},
+		engine.DateRange{},
+		newAuditContext(t.Context(), "test", nil),
+	)
 	data.eng, data.clients = engine.New(clients, nil).WithJobs(1), clients
 	data.snapshot = &stackload.Snapshot{
 		StackName: "dev", StateStatus: stackload.Status{Loaded: true},
@@ -339,6 +344,14 @@ func TestWebAssetRegisterAppliesTheLaunchFilter(t *testing.T) {
 	}
 	assert.Equal(t, []string{assetAPIURN, oldAPIURN}, urns)
 	assert.Len(t, client.actual, 1, "a hidden resource is not priced")
+
+	data.params.filter = []string{"status=active"}
+	register, err = data.assetRegister(t.Context(), true)
+	require.NoError(t, err)
+	require.Len(t, register.Assets, 2, "a destroyed resource has no status")
+	for _, asset := range register.Assets {
+		assert.False(t, asset.Retired, asset.URN)
+	}
 }
 
 // assetPricingClient prices every resource and bills it, except those whose
