@@ -344,6 +344,14 @@ func TestWebAssetRegisterAppliesTheLaunchFilter(t *testing.T) {
 	}
 	assert.Equal(t, []string{assetAPIURN, oldAPIURN}, urns)
 	assert.Len(t, client.actual, 1, "a hidden resource is not priced")
+
+	data.params.filter = []string{"status=active"}
+	register, err = data.assetRegister(t.Context(), true)
+	require.NoError(t, err)
+	require.Len(t, register.Assets, 2, "a destroyed resource has no status")
+	for _, asset := range register.Assets {
+		assert.False(t, asset.Retired, asset.URN)
+	}
 }
 
 // assetPricingClient prices every resource and bills it, except those whose

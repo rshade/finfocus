@@ -183,13 +183,16 @@ for existing state without running a plan.`,
 	return cmd
 }
 
-// checkOverviewInputs rejects an unsupported output format and, when the run
-// opted in to budget notifications, an invalid configuration.
-func checkOverviewInputs(cmd *cobra.Command, output string) error {
-	switch output {
+// checkOverviewInputs rejects an unsupported output format, a bad filter and,
+// when the run opted in to budget notifications, an invalid configuration.
+func checkOverviewInputs(cmd *cobra.Command, params overviewParams) error {
+	switch params.output {
 	case outputFormatTable, outputFormatJSON, outputFormatNDJSON:
 	default:
-		return unsupportedOutputError(cmd.Context(), output, "table, json, ndjson")
+		return unsupportedOutputError(cmd.Context(), params.output, "table, json, ndjson")
+	}
+	if _, err := validateAndApplyOverviewFilters(nil, params.filter); err != nil {
+		return toValidationError(cmd.Context(), err)
 	}
 	return validateNotifyConfig(cmd)
 }
@@ -211,11 +214,8 @@ func executeOverview(cmd *cobra.Command, params overviewParams) error {
 	if err := validateInfrastructureInputs(cmd); err != nil {
 		return toValidationError(ctx, err)
 	}
-	if err := checkOverviewInputs(cmd, params.output); err != nil {
+	if err := checkOverviewInputs(cmd, params); err != nil {
 		return err
-	}
-	if _, err := validateAndApplyOverviewFilters(nil, params.filter); err != nil {
-		return toValidationError(ctx, err)
 	}
 	audit := newAuditContext(ctx, "overview", map[string]string{
 		auditKeyPulumiState: params.pulumiState,
