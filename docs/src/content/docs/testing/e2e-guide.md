@@ -33,17 +33,17 @@ Before running end-to-end tests, ensure your environment meets the following req
 ## Quick Start
 
 1. **Plugin version** `make test-e2e` installs `aws-public` at
-   `E2E_AWS_PUBLIC_VERSION` into a temporary FinFocus home. The Makefile is
-   the only place that names that version. The run does not add, change, or
-   remove plugins under `~/.finfocus/plugins`. A failed install stops the run
-   and prints the installer error.
+   `E2E_AWS_PUBLIC_VERSION` into a temporary FinFocus home. Only the
+   Makefile names that version, and the run doesn't add, change, or
+   remove plugins under `~/.finfocus/plugins`. A failed install stops the
+   run and prints the installer error.
 
    ```bash
    # Optional: install a different release than the Makefile pin
    make test-e2e E2E_AWS_PUBLIC_VERSION=v0.3.0
 
-   # Optional: one extra plugin, installed into the same temporary home
-   make test-e2e TEST_ARGS="-install-plugin github.com/rshade/finfocus-plugin-aws-costexplorer"
+   # Optional: one extra plugin, in that same temporary home
+   make test-e2e TEST_ARGS="-install-plugin opencost"
    ```
 
 2. **Configure Environment** Export your AWS credentials.
