@@ -1,5 +1,6 @@
 import { el } from '../app.js';
 import { spotBadge } from '../spot.js';
+import { identifierNodes, propertyNameNodes } from '../text-breaks.js';
 
 // Cost values, deltas and pricing labels are computed and formatted by Go.
 export function mount(container, { api, stream }) {
@@ -14,9 +15,11 @@ export function mount(container, { api, stream }) {
   const resourceError = el('p', { id: 'estimate-resource-error', class: 'error-banner', role: 'alert' }); resourceError.hidden = true;
   const status = el('p', { role: 'status', text: 'Loading estimate resources…' });
   const comparison = el('div', { class: 'totals-bar', 'aria-label': 'Estimate comparison' });
-  const pricing = el('div', { 'aria-label': 'Pricing details' });
+  const pricing = el('div', { class: 'estimate-pricing', 'aria-label': 'Pricing details' });
   const body = el('tbody');
-  const details = el('dl', { class: 'estimate-details', 'aria-label': 'Read-only resource metadata' }); details.hidden = true;
+  const details = el('dl', { class: 'estimate-details' });
+  const metadata = el('section', { class: 'estimate-metadata', 'aria-labelledby': 'estimate-metadata-title' },
+    el('h3', { id: 'estimate-metadata-title', text: 'Resource metadata (read-only)' }), details); metadata.hidden = true;
   const table = el('table', { class: 'overview-table estimate-table', role: 'table' },
     el('caption', { text: 'Edit a current property value, then press Enter or leave the field to recalculate.' }),
     el('thead', {}, el('tr', {}, ...['Property', 'Original', 'Current', 'Cost delta'].map(text => el('th', { scope: 'col', text })))), body);
@@ -25,7 +28,7 @@ export function mount(container, { api, stream }) {
     el('label', { class: 'filter-label', for: 'estimate-mode' }, 'Pricing mode', mode),
     el('label', { class: 'filter-label estimate-show-all', for: 'estimate-show-all' }, showAll, 'Show all resources'),
     el('label', { class: 'filter-label estimate-show-all', for: 'estimate-show-advanced' }, showAdvanced, 'Show all properties')), resourceError, error, status, comparison, pricing,
-    el('div', { class: 'table-wrap' }, table), details);
+    el('div', { class: 'table-wrap' }, table), metadata);
 
   function begin(message) {
     requestAbort?.abort(); requestAbort = new AbortController();
@@ -62,8 +65,8 @@ export function mount(container, { api, stream }) {
   }
   function renderDetails(items) {
     details.replaceChildren();
-    for (const item of items ?? []) details.append(el('dt', { text: item.key }), el('dd', { text: item.value }));
-    details.hidden = !(items ?? []).length;
+    for (const item of items ?? []) details.append(el('dt', {}, ...propertyNameNodes(item.key)), el('dd', {}, ...identifierNodes(item.value)));
+    metadata.hidden = !(items ?? []).length;
   }
   function renderRows(properties, focusKey, keepSent = false) {
     // A result can land while the person types in another field, so that field keeps its unsent text and focus.
@@ -94,7 +97,7 @@ export function mount(container, { api, stream }) {
       if (typing.has(row.key)) input.value = typing.get(row.key);
       input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); recalculate(row.key); } });
       input.addEventListener('blur', () => { if (input.isConnected && input.value !== input.dataset.submitted) recalculate(); });
-      body.append(el('tr', { role: 'row' }, el('th', { scope: 'row', role: 'rowheader', text: row.key }),
+      body.append(el('tr', { role: 'row' }, el('th', { scope: 'row', role: 'rowheader' }, ...propertyNameNodes(row.key)),
         el('td', { role: 'cell', 'data-label': 'Original', text: row.originalValue }),
         el('td', { role: 'cell', 'data-label': 'Current' }, input),
         el('td', { role: 'cell', 'data-label': 'Cost delta', text: row.delta })));

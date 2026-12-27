@@ -1,6 +1,7 @@
 import { el } from '../app.js';
 import { spotBadge } from '../spot.js';
 import { appendResourceHistory, mountCostHistoryPanel } from '../history.js';
+import { identifierNodes } from '../text-breaks.js';
 
 // All totals, grouping, filtering, sorting, and sparkline coordinates come from Go.
 export function mount(container, { api, stream }) {
@@ -27,7 +28,7 @@ export function mount(container, { api, stream }) {
     el('label', { class: 'filter-label', for: 'cost-basis' }, 'Basis', basis),
     el('button', { type: 'submit', text: 'Apply' }));
   const body = el('tbody');
-  const table = el('table', { class: 'overview-table' }, el('caption', { text: 'Actual cost results' }),
+  const table = el('table', { class: 'overview-table cost-table' }, el('caption', { text: 'Actual cost results' }),
     el('thead', {}, el('tr', {}, ...['Resource / Period', 'Type / Providers', 'Actual Cost', 'Trend'].map(text => el('th', { scope: 'col', text })))), body);
   const previous = el('button', { type: 'button', text: 'Previous page' });
   const next = el('button', { type: 'button', text: 'Next page' });
@@ -38,7 +39,7 @@ export function mount(container, { api, stream }) {
   const dialog = el('dialog', { class: 'detail-panel passphrase-dialog', 'aria-labelledby': 'cost-detail-title' },
     el('h3', { id: 'cost-detail-title', text: 'Actual cost details' }), close, detailContent);
   const history = mountCostHistoryPanel({ api });
-  container.append(heading, form, error, status, summary, el('div', { class: 'table-wrap' }, table), pagination, history.element, dialog);
+  container.append(heading, form, error, status, summary, el('div', { class: 'table-wrap', role: 'region', tabindex: '0', 'aria-label': 'Scrollable actual costs' }, table), pagination, history.element, dialog);
 
   function closeDetails() {
     detailVersion += 1; detailAbort?.abort();
@@ -106,7 +107,7 @@ export function mount(container, { api, stream }) {
     for (const row of result.rows ?? []) {
       let resource = el('span', { text: row.id });
       if (row.canDetail) {
-        resource = el('button', { type: 'button', class: 'detail-button', dataset: { id: row.id, type: row.type }, text: row.id });
+        resource = el('button', { type: 'button', class: 'detail-button', dataset: { id: row.id, type: row.type } }, ...identifierNodes(row.id));
         resource.addEventListener('click', () => showDetail(row, resource, context));
       }
       const trend = el('td');
@@ -117,7 +118,7 @@ export function mount(container, { api, stream }) {
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
         line.setAttribute('points', row.trendPoints); line.setAttribute('fill', 'none'); line.setAttribute('stroke', 'currentColor'); line.setAttribute('stroke-width', '2'); svg.append(line); trend.append(svg);
       } else trend.append(el('span', { text: '—' }));
-      body.append(el('tr', {}, el('td', {}, resource), el('td', { text: row.providersDisplay || row.type }), el('td', { text: row.costDisplay }), trend));
+      body.append(el('tr', {}, el('td', {}, resource), el('td', {}, ...identifierNodes(row.providersDisplay || row.type)), el('td', { text: row.costDisplay }), trend));
     }
     if (!result.rows?.length) body.append(el('tr', {}, el('td', { colspan: '4', text: 'No actual costs match these filters.' })));
     previous.disabled = page <= 1; next.disabled = page >= totalPages;

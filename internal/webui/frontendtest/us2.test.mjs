@@ -178,6 +178,7 @@ test('recommendation lifecycle renders events in returned order with warnings',a
  const alert=dialog.querySelectorAll('.error-banner')[0];assert.equal(alert.hidden,false);assert.equal(alert.textContent,'aws: recommendation history unavailable');
  assert.equal(dialog.querySelector('section').attrs['aria-labelledby'],'recommendation-lifecycle-title');
  assert.equal(dialog.querySelectorAll('.table-wrap')[0].attrs.tabindex,'0');
+ assert.equal(dialog.querySelectorAll('.table-wrap')[0].attrs.role,'region');
  t.mounted.unmount();
 });
 
@@ -300,3 +301,22 @@ test('a linked cost recommendation shows the action display string, never the ra
  assert.match(text,/\[Modify\] Move to spot \(\$62\.00 USD\/mo savings\) SPOT · risk 0\.12/);
  assert.doesNotMatch(text,/RECOMMENDATION_ACTION_TYPE/);assert.match(text,/Smaller/);t.mounted.unmount();
 });
+
+const pieces=node=>node.children.map(c=>typeof c==='string'?c:`<${c.tagName}>`);
+test('a cost row keeps the full URN and type as text with breaks after separators',async()=>{
+ const urn='urn:pulumi:dev::app::my:component:Service$aws:ec2/instance:Instance::web-server';
+ const t=await setup('cost');const page=costPage(urn);page.rows[0].type='aws:ec2/instance:Instance';t.calls[0].resolve(page);await flush();
+ const button=t.container.querySelector('.detail-button');
+ assert.equal(button.textContent,urn);assert.equal(button.dataset.id,urn);
+ assert.deepEqual(pieces(button).slice(-3),['Instance::','<wbr>','web-server']);
+ const type=t.container.querySelector('tbody').querySelectorAll('td')[1];
+ assert.equal(type.textContent,'aws:ec2/instance:Instance');
+ assert.deepEqual(pieces(type),['aws:','<wbr>','ec2/','<wbr>','instance:','<wbr>','Instance']);
+ t.mounted.unmount();
+});
+for (const [view,label] of [['cost','Scrollable actual costs'],['recommendations','Scrollable recommendations']]) {
+ test(`${view} table scroller is a named region the keyboard can reach`,async()=>{
+  const t=await setup(view);const wrap=t.container.querySelector('.table-wrap');
+  assert.equal(wrap.attrs.tabindex,'0');assert.equal(wrap.attrs.role,'region');assert.equal(wrap.attrs['aria-label'],label);t.mounted.unmount();
+ });
+}
