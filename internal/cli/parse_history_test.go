@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -231,6 +232,97 @@ func TestParserHistoryFormatOverridesFileName(t *testing.T) {
 		return got.Path
 	}
 	assert.NotEqual(t, target("Chart.yaml"), target("kustomization.yaml"))
+}
+
+// A project reached through a symbolic link is one history. The link is
+// created here, so the test fails on Linux when a relative name and detection
+// hash apart. t.Chdir sets PWD to the link, which is the spelling Getwd keeps.
+func TestParserHistoryThroughSymbolicLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("os.Symlink may require elevation on Windows")
+	}
+	dir := parserHistoryProject(t, map[string]string{"template.yaml": historyTestTemplate})
+	project, err := os.Getwd()
+	require.NoError(t, err)
+	link := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(project, link))
+	t.Chdir(link)
+
+	record, _ := preparedHistoryCmd(t, NewCostHistoryViewCmd())
+	results := []engine.CostResult{{
+		ResourceID: "Web", ResourceType: "aws:ec2/instance:Instance", Monthly: 30,
+	}}
+	recordProjection(t.Context(), record,
+		costProjectedParams{inputPath: "template.yaml", inputFormat: formatCFN}, results)
+
+	assertListsTheHistory := func(t *testing.T, args ...string) {
+		t.Helper()
+		list, out := preparedHistoryCmd(t, NewCostHistoryListCmd(), args...)
+		require.NoError(t, runList(list, dir))
+		assert.NotContains(t, out.String(), "No cost history databases.")
+	}
+	assertListsTheHistory(t)
+	linkedFile := filepath.Join(link, "template.yaml")
+	assertListsTheHistory(t, "--input", "template.yaml")
+	assertListsTheHistory(t, "--input", linkedFile)
+
+	results[0].Monthly = 40
+	recordProjection(t.Context(), record,
+		costProjectedParams{inputPath: linkedFile, inputFormat: formatCFN}, results)
+	files, err := filepath.Glob(filepath.Join(dir, "*.history.db"))
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+
+	detected, _ := preparedHistoryCmd(t, NewCostHistoryViewCmd())
+	target, err := resolveHistoryReadTarget(detected, dir)
+	require.NoError(t, err)
+	assert.Equal(t, []float64{30, 40}, recordedTotals(t, target))
+	realFile := filepath.Join(project, "template.yaml")
+	for _, args := range [][]string{
+		{"--input", "template.yaml"},
+		{"--input", "."},
+		{"--input", linkedFile},
+		{"--input", realFile},
+		{"--input", link},
+	} {
+		cmd, _ := preparedHistoryCmd(t, NewCostHistoryViewCmd(), args...)
+		got, targetErr := resolveHistoryReadTarget(cmd, dir)
+		require.NoError(t, targetErr, args)
+		assert.Equal(t, target, got, args)
+	}
+
+	page, err := historyWebData(dir, "", nil).historyView(t.Context(), webui.HistoryViewQuery{})
+	require.NoError(t, err)
+	assert.Contains(t, redacted(t, page), "40")
+}
+
+// The chart directory itself is the symbolic link, so resolving only its parent
+// would keep the link spelling and split it from the real path.
+func TestParserHistoryDirectorySymbolicLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("os.Symlink may require elevation on Windows")
+	}
+	dir := parserHistoryProject(t, map[string]string{"Chart.yaml": "name: web\n"})
+	project, err := os.Getwd()
+	require.NoError(t, err)
+	link := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(project, link))
+	t.Chdir(link)
+
+	detected, _ := preparedHistoryCmd(t, NewCostHistoryViewCmd())
+	want, err := resolveHistoryReadTarget(detected, dir)
+	require.NoError(t, err)
+	for _, args := range [][]string{
+		{"--input", "."},
+		{"--input", "Chart.yaml"},
+		{"--input", link},
+		{"--input", project},
+	} {
+		cmd, _ := preparedHistoryCmd(t, NewCostHistoryViewCmd(), args...)
+		got, targetErr := resolveHistoryReadTarget(cmd, dir)
+		require.NoError(t, targetErr, args)
+		assert.Equal(t, want, got, args)
+	}
 }
 
 // Several templates are priced together, which is not the first one's total.
