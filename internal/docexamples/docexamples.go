@@ -207,7 +207,7 @@ func (s Script) uses(name string) bool {
 func (s Script) Uncovered(page string) []string {
 	covered := map[string]bool{}
 	for _, name := range s.executed() {
-		for line := range strings.Lines(s.files[name]) {
+		for line := range strings.Lines(joinContinued(s.files[name])) {
 			covered[strings.TrimSpace(line)] = true
 		}
 	}
@@ -220,6 +220,11 @@ func (s Script) Uncovered(page string) []string {
 	return missing
 }
 
+// joinContinued puts a shell command that spans lines on one line.
+func joinContinued(text string) string {
+	return regexp.MustCompile(`\s*\\\n\s*`).ReplaceAllString(text, " ")
+}
+
 // Commands returns the lines in page's code blocks that run finfocus. Text and
 // JSON blocks show output, so they are skipped. A shell prompt and the "run:" key
 // of a YAML step are dropped.
@@ -228,7 +233,7 @@ func Commands(page string) []string {
 	prefix := regexp.MustCompile(`^(?:\$\s+|(?:- )?run:\s+)`)
 	var commands []string
 	opener, output := "", false
-	for line := range strings.Lines(page) {
+	for line := range strings.Lines(joinContinued(page)) {
 		line = strings.TrimSpace(line)
 		if opener == "" {
 			var language string

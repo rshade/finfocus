@@ -148,6 +148,13 @@ func TestUncovered(t *testing.T) {
 	page := "```bash\nfinfocus --version\nfinfocus nope\nfinfocus overview\n```\n"
 	assert.Equal(t, []string{"finfocus overview"}, parseSample(t).Uncovered(page),
 		"a file that only a comment runs does not cover its commands")
+
+	continued, err := docexamples.Parse("page.txtar", []byte(
+		"# page: docs/page.md\nexec bash -e run.sh\n-- run.sh --\nfinfocus cost \\\n  --stack dev\n"))
+	require.NoError(t, err)
+	assert.Empty(t, continued.Uncovered("```bash\nfinfocus cost \\\n  --stack dev\n```\n"))
+	assert.Equal(t, []string{"finfocus cost --stack prod"},
+		continued.Uncovered("```bash\nfinfocus cost \\\n  --stack prod\n```\n"))
 }
 
 func TestSync(t *testing.T) {
