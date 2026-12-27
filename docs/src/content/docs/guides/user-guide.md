@@ -355,9 +355,16 @@ to print the chart. Redirected output also prints the chart by default.
 per currency in `<project>@<stack>.daily.db`. It doesn't change the projected
 timeline. With no dates, the window is the last 30 complete UTC days. A plugin
 that omits daily amounts is skipped, and a day it doesn't send is left as it
-was. Run it beside `collect` after a deploy when you want a baseline that isn't
-tied to checkpoints. `--output json` prints the stored, skipped, and
-failed counts.
+was. A later run keeps a stored billed amount when the new rows for that
+resource and UTC day are an estimate, including an estimate in another
+currency. A day written before provenance was recorded is kept the same way.
+A later bill still replaces a stored bill, and the store records a day as
+billed only when every row for that day is billed. The table and
+`--output json` report how many days were kept (`keptDays`), along with the
+stored, skipped, and failed counts. A dry run doesn't read the store, and it
+doesn't report kept days.
+Run it beside `collect` after a deploy when you want a baseline that isn't
+tied to checkpoints.
 
 Each stack of each project has one database, `<project>@<stack>.history.db`,
 so projects that share a stack name such as `dev` get separate histories. The

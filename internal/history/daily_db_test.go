@@ -20,17 +20,19 @@ func TestDailyDB_ReplaceLeavesDaysOutsideTheWrite(t *testing.T) {
 	written := time.Date(2026, 10, 31, 1, 0, 0, 0, time.UTC)
 	day1 := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	day2 := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
-	require.NoError(t, db.Replace([]DailyPoint{
+	_, err := db.Replace([]DailyPoint{
 		{ResourceID: "urn:a", Day: day1, Currency: "USD", Amount: 1, WrittenAt: written},
 		{ResourceID: "urn:a", Day: day2, Currency: "USD", Amount: 2, WrittenAt: written},
 		{ResourceID: "urn:a", Day: day1, Currency: "EUR", Amount: 9, WrittenAt: written},
-	}))
+	})
+	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
 	db = openDaily(t, path)
-	require.NoError(t, db.Replace([]DailyPoint{
+	_, err = db.Replace([]DailyPoint{
 		{ResourceID: "urn:a", Day: day2, Currency: "USD", Amount: 5, WrittenAt: written.Add(time.Hour)},
-	}))
+	})
+	require.NoError(t, err)
 	points, err := db.Points()
 	require.NoError(t, err)
 	require.Len(t, points, 3)
@@ -74,13 +76,14 @@ func TestDailyDB_RefusesTheOtherStore(t *testing.T) {
 
 	dailyPath := filepath.Join(dir, "demo@dev.daily.db")
 	daily := openDaily(t, dailyPath)
-	require.NoError(t, daily.Replace([]DailyPoint{{
+	_, err = daily.Replace([]DailyPoint{{
 		ResourceID: "urn:a",
 		Day:        time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 		Currency:   "USD",
 		Amount:     4,
 		WrittenAt:  time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC),
-	}}))
+	}})
+	require.NoError(t, err)
 	require.NoError(t, daily.Close())
 
 	_, err = OpenCostDBFor(dailyPath, "demo", "dev")
@@ -137,9 +140,10 @@ func TestOpenDailyDBRead_ReturnsStoredPoints(t *testing.T) {
 	db := openDaily(t, path)
 	written := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
 	day1 := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
-	require.NoError(t, db.Replace([]DailyPoint{
+	_, err := db.Replace([]DailyPoint{
 		{ResourceID: "urn:a", Day: day1, Currency: "USD", Amount: 3, WrittenAt: written},
-	}))
+	})
+	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
 	reader, err := OpenDailyDBRead(path, "demo", "dev")
@@ -252,13 +256,14 @@ func TestOpenDailyDBRead_NeverWrites(t *testing.T) {
 		t.Parallel()
 		path := filepath.Join(t.TempDir(), "demo@dev.daily.db")
 		db := openDaily(t, path)
-		require.NoError(t, db.Replace([]DailyPoint{{
+		_, err := db.Replace([]DailyPoint{{
 			ResourceID: "urn:a",
 			Day:        time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 			Currency:   "USD",
 			Amount:     4,
 			WrittenAt:  time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC),
-		}}))
+		}})
+		require.NoError(t, err)
 		require.NoError(t, db.Close())
 		before, readErr := os.ReadFile(path)
 		require.NoError(t, readErr)
@@ -273,6 +278,35 @@ func TestOpenDailyDBRead_NeverWrites(t *testing.T) {
 		require.NoError(t, readErr)
 		assert.Equal(t, before, after, "a daily read is never a write")
 	})
+}
+
+func TestDailyDB_BlankCurrencyStoresAsUSD(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "demo@dev.daily.db")
+	db := openDaily(t, path)
+	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	_, err := db.Replace([]DailyPoint{{
+		ResourceID: "urn:a", Day: day, Currency: "  ", Amount: 4, WrittenAt: day,
+	}})
+	require.NoError(t, err)
+
+	points, err := db.Points()
+	require.NoError(t, err)
+	require.Len(t, points, 1)
+	assert.Equal(t, "USD", points[0].Currency)
+	assert.InDelta(t, 4, points[0].Amount, 0)
+
+	_, err = db.Replace([]DailyPoint{{
+		ResourceID: "urn:a", Day: day, Currency: "USD", Amount: 7, WrittenAt: day,
+	}})
+	require.NoError(t, err)
+	points, err = db.Points()
+	require.NoError(t, err)
+	require.Len(t, points, 1, "a blank currency and USD are one stored series")
+	assert.Equal(t, "USD", points[0].Currency)
+	assert.InDelta(t, 7, points[0].Amount, 0)
+	require.NoError(t, db.Close())
 }
 
 func openDaily(t *testing.T, path string) *DailyDB {

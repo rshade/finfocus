@@ -127,6 +127,7 @@ func TestCollectDaily_StoresReplacesAndKeepsTimeline(t *testing.T) {
 	cmd, stdout, _ = dailyCmd(t, "--from", "2026-10-01", "--to", "2026-10-03")
 	require.NoError(t, runDailyCollect(cmd, deps))
 	assert.Contains(t, stdout.String(), "Stored 1 resources (1 points).")
+	assert.Contains(t, stdout.String(), "Kept 0 days.")
 
 	points := readDaily(t, dir)
 	assert.InDelta(t, 1, dailyAmount(points, "urn:ok", start, "USD"), 0)
@@ -289,7 +290,8 @@ func seedDaily(t *testing.T, dir string, point history.DailyPoint) {
 	require.NoError(t, err)
 	db, err := history.OpenDailyDB(filepath.Join(dir, name), "demo", "dev")
 	require.NoError(t, err)
-	require.NoError(t, db.Replace([]history.DailyPoint{point}))
+	_, err = db.Replace([]history.DailyPoint{point})
+	require.NoError(t, err)
 	require.NoError(t, db.Close())
 }
 
@@ -508,6 +510,185 @@ func TestCollectDaily_DryRunWritesAndPrunesNothing(t *testing.T) {
 	assert.True(t, report.DryRun)
 	assert.Equal(t, 1, report.StoredPoints, "the report says what a real run would store")
 	assert.Zero(t, report.PrunedPoints)
+	assert.Zero(t, report.KeptDays)
+}
+
+func TestCollectDaily_KeepsABilledDayAgainstAnEstimate(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	day := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	written := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	deps := dailyCollectDeps{
+		now: func() time.Time { return written },
+		load: func(context.Context, *cobra.Command) ([]engine.ResourceDescriptor, error) {
+			return []engine.ResourceDescriptor{{ID: "urn:web"}}, nil
+		},
+		price:   dailyObservationPrice(day, 10, "USD", true, false),
+		cfg:     config.New(),
+		dir:     dir,
+		project: "demo",
+		stack:   "dev",
+	}
+	cmd, stdout, _ := dailyCmd(t, "--from", "2026-12-03", "--to", "2026-12-04", "--output", "json")
+	require.NoError(t, runDailyCollect(cmd, deps))
+	var report dailyCollectReport
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &report))
+	assert.Equal(t, 0, report.KeptDays)
+
+	deps.price = dailyObservationPrice(day, 2.5, "USD", false, true)
+	deps.now = func() time.Time { return written.Add(24 * time.Hour) }
+	cmd, stdout, _ = dailyCmd(t, "--from", "2026-12-03", "--to", "2026-12-04", "--output", "json")
+	require.NoError(t, runDailyCollect(cmd, deps))
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &report))
+	assert.Equal(t, 1, report.KeptDays)
+	assert.Contains(t, stdout.String(), `"keptDays":1`)
+
+	points := readDaily(t, dir)
+	assert.InDelta(t, 10, dailyAmount(points, "urn:web", day, "USD"), 0)
+	assert.Equal(t, history.DailyProvenanceBilled, dailyProvenance(points, day, "USD"))
+	assert.False(t, dailyHasCurrency(points, "urn:web", day, "EUR"))
+}
+
+func TestCollectDaily_ReplacesABilledDayWithALaterBill(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	day := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	deps := dailyCollectDeps{
+		now: func() time.Time { return day.Add(24 * time.Hour) },
+		load: func(context.Context, *cobra.Command) ([]engine.ResourceDescriptor, error) {
+			return []engine.ResourceDescriptor{{ID: "urn:web"}}, nil
+		},
+		price:   dailyObservationPrice(day, 10, "USD", true, false),
+		cfg:     config.New(),
+		dir:     dir,
+		project: "demo",
+		stack:   "dev",
+	}
+	cmd, _, _ := dailyCmd(t, "--from", "2026-12-03", "--to", "2026-12-04")
+	require.NoError(t, runDailyCollect(cmd, deps))
+
+	deps.price = dailyObservationPrice(day, 12, "USD", true, false)
+	cmd, stdout, _ := dailyCmd(t, "--from", "2026-12-03", "--to", "2026-12-04")
+	require.NoError(t, runDailyCollect(cmd, deps))
+	assert.Contains(t, stdout.String(), "Kept 0 days.")
+	points := readDaily(t, dir)
+	assert.InDelta(t, 12, dailyAmount(points, "urn:web", day, "USD"), 0)
+	assert.Equal(t, history.DailyProvenanceBilled, dailyProvenance(points, day, "USD"))
+}
+
+func TestCollectDaily_KeepsABillAgainstAnotherCurrency(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	day := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	deps := dailyCollectDeps{
+		now: func() time.Time { return day.Add(24 * time.Hour) },
+		load: func(context.Context, *cobra.Command) ([]engine.ResourceDescriptor, error) {
+			return []engine.ResourceDescriptor{{ID: "urn:web"}}, nil
+		},
+		price:   dailyObservationPrice(day, 10, "USD", true, false),
+		cfg:     config.New(),
+		dir:     dir,
+		project: "demo",
+		stack:   "dev",
+	}
+	cmd, _, _ := dailyCmd(t, "--from", "2026-12-03", "--to", "2026-12-04")
+	require.NoError(t, runDailyCollect(cmd, deps))
+
+	deps.price = dailyObservationPrice(day, 2.5, "EUR", false, true)
+	cmd, stdout, _ := dailyCmd(t, "--from", "2026-12-03", "--to", "2026-12-04")
+	require.NoError(t, runDailyCollect(cmd, deps))
+	assert.Contains(t, stdout.String(), "Kept 1 days.")
+	points := readDaily(t, dir)
+	assert.InDelta(t, 10, dailyAmount(points, "urn:web", day, "USD"), 0)
+	assert.False(t, dailyHasCurrency(points, "urn:web", day, "EUR"))
+}
+
+func TestCollectDaily_DryRunOmitsTheKeptLine(t *testing.T) {
+	t.Parallel()
+
+	day := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	cmd, stdout, _ := dailyCmd(t, "--dry-run", "--from", "2026-12-03", "--to", "2026-12-04")
+	require.NoError(t, runDailyCollect(cmd, dailyCollectDeps{
+		now: func() time.Time { return day.Add(24 * time.Hour) },
+		load: func(context.Context, *cobra.Command) ([]engine.ResourceDescriptor, error) {
+			return []engine.ResourceDescriptor{{ID: "urn:web"}}, nil
+		},
+		price:   dailyObservationPrice(day, 2.5, "USD", false, true),
+		cfg:     config.New(),
+		dir:     t.TempDir(),
+		project: "demo",
+		stack:   "dev",
+	}))
+	assert.NotContains(t, stdout.String(), "Kept ")
+	assert.Contains(t, stdout.String(), "Dry run: nothing written or pruned.")
+}
+
+func TestCollectDailyPoints_MixedDayIsNotBilled(t *testing.T) {
+	t.Parallel()
+
+	day := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	points, report := collectDailyPoints(&engine.CostResultWithErrors{
+		Results: []engine.CostResult{
+			{
+				ResourceID: "urn:web",
+				DailyObservations: []engine.DailyObservation{
+					{Timestamp: day, Cost: 10, Currency: "USD", Billed: true},
+					{Timestamp: day.Add(time.Hour), Cost: 2, Currency: "USD", Estimated: true},
+				},
+			},
+			{
+				ResourceID: "urn:web",
+				DailyObservations: []engine.DailyObservation{
+					{Timestamp: day, Cost: 1, Currency: "EUR", Estimated: true},
+				},
+			},
+		},
+	}, nil, day.Add(48*time.Hour))
+	require.Empty(t, report.Errors)
+	require.Len(t, points, 2)
+	assert.InDelta(t, 12, dailyAmount(points, "urn:web", day, "USD"), 0)
+	assert.Equal(t, history.DailyProvenanceEstimated, dailyProvenance(points, day, "USD"))
+	assert.Equal(t, history.DailyProvenanceEstimated, dailyProvenance(points, day, "EUR"))
+
+	both := observedCosts([]engine.DailyObservation{{
+		Timestamp: day, Cost: 1, Currency: "USD", Billed: true, Estimated: true,
+	}})
+	require.Len(t, both, 1)
+	assert.Equal(t, history.DailyProvenanceEstimated, both[0].Provenance)
+}
+
+func dailyObservationPrice(day time.Time, cost float64, currency string, billed, estimated bool) dailyPricer {
+	return func(
+		context.Context, *cobra.Command, []engine.ResourceDescriptor, time.Time, time.Time,
+	) (*engine.CostResultWithErrors, error) {
+		return &engine.CostResultWithErrors{Results: []engine.CostResult{{
+			ResourceID: "urn:web",
+			DailyObservations: []engine.DailyObservation{{
+				Timestamp: day, Cost: cost, Currency: currency, Billed: billed, Estimated: estimated,
+			}},
+		}}}, nil
+	}
+}
+
+func dailyProvenance(points []history.DailyPoint, day time.Time, currency string) history.DailyProvenance {
+	for _, point := range points {
+		if point.ResourceID == "urn:web" && point.Day.Equal(day) && point.Currency == currency {
+			return point.Provenance
+		}
+	}
+	return "missing"
+}
+
+func dailyHasCurrency(points []history.DailyPoint, id string, day time.Time, currency string) bool {
+	for _, point := range points {
+		if point.ResourceID == id && point.Day.Equal(day) && point.Currency == currency {
+			return true
+		}
+	}
+	return false
 }
 
 // Config, the working directory, and the history directory are process-wide.
@@ -782,4 +963,20 @@ func TestDailyTarget_LegacyTimelineKeepsAShortStackName(t *testing.T) {
 	assert.Equal(t, "dev", target.Stack, "a qualified name would make DailyFileNameFor reject the slashes")
 	_, err = history.DailyFileNameFor(target.Project, target.Stack)
 	require.NoError(t, err)
+}
+
+func TestRenderDailyReport_PrintsPruneOnlyWhenPointsWereRemoved(t *testing.T) {
+	t.Parallel()
+
+	base := dailyCollectReport{Stack: "dev", From: "2026-10-01", To: "2026-10-08"}
+	var quiet bytes.Buffer
+	require.NoError(t, renderDailyReport(&quiet, outputFormatTable, base))
+	assert.Contains(t, quiet.String(), "0 resources failed.")
+	assert.NotContains(t, quiet.String(), "Pruned")
+
+	pruned := base
+	pruned.PrunedPoints = 3
+	var loud bytes.Buffer
+	require.NoError(t, renderDailyReport(&loud, outputFormatTable, pruned))
+	assert.Contains(t, loud.String(), "0 resources failed.\nPruned 3 daily points (retention policy).")
 }

@@ -9,9 +9,13 @@
 | `Currency` | Plugin currency, or `USD` when the plugin sent a blank. |
 | `Amount` | The day's amount. Zero is a real observation. |
 | `WrittenAt` | When this collect wrote the point. |
+| `Provenance` | `billed`, `estimated`, or empty. Empty is unknown, including a record written before the field existed. |
 
-Identity is `(ResourceID, Day, Currency)`. A later put of the same identity
-replaces `Amount` and `WrittenAt`. A different currency is a different point.
+Identity is `(ResourceID, Day, Currency)`. A later bill replaces `Amount`,
+`WrittenAt`, and `Provenance`. An estimate does not replace a stored bill or
+a stored unknown day, including when the estimate uses another currency. A
+different currency is a different point, and the keep rule applies to the
+whole resource-day.
 
 ## File
 
@@ -25,7 +29,7 @@ Bolt layout:
 | --- | --- |
 | `meta` / `daily_schema` | uint64 `1` |
 | `meta` / `project`, `meta` / `stack` | owner, same rules as the timeline |
-| `daily_points` / `resource \x00 YYYY-MM-DD \x00 currency` | JSON `{amount, written_at}` |
+| `daily_points` / `resource \x00 YYYY-MM-DD \x00 currency` | JSON `{amount, written_at, provenance?}`. `provenance` is omitted when unknown. |
 
 The timeline keys `version`, `snapshots`, and `annotations` are absent.
 `costSchemaVersion` stays `1`.
@@ -34,10 +38,11 @@ The timeline keys `version`, `snapshots`, and `annotations` are absent.
 
 | Field | Meaning |
 | --- | --- |
-| `storedResources` | Resources that gained or replaced at least one point |
-| `storedPoints` | Points written by this run |
+| `storedResources` | Resources with at least one point in this response |
+| `storedPoints` | Points in this response. A day the keep rule leaves unchanged is still counted. |
 | `skippedResources` | Resources with no daily series |
 | `prunedPoints` | Points deleted by the age policy |
+| `keptDays` | Resource-days left unchanged because a stored bill or an unlabeled day was not replaced by an estimate. A dry run reports 0. |
 | `errors` | `{resource, message}` for plugin failures and bad series |
 | `from`, `to` | Window that was priced |
 

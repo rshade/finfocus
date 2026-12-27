@@ -54,6 +54,7 @@ type dailyCollectReport struct {
 	StoredPoints     int                  `json:"storedPoints"`
 	SkippedResources int                  `json:"skippedResources"`
 	PrunedPoints     int                  `json:"prunedPoints"`
+	KeptDays         int                  `json:"keptDays"`
 	DryRun           bool                 `json:"dryRun,omitempty"`
 	Errors           []dailyResourceError `json:"errors"`
 	skippedIDs       []string
@@ -67,6 +68,10 @@ func NewCostHistoryCollectDailyCmd() *cobra.Command {
 		Long: `Prices actual cost for the stack and stores one point per resource, UTC day,
 and currency. A day the plugin does not send is left untouched. The projected
 timeline is not modified.
+
+A later run does not replace a stored billed day with an estimate, including
+an estimate in another currency. A day stored with no provenance is kept the
+same way. A later bill still replaces a stored bill.
 
 The default window is the last 30 complete UTC days. --from and --to accept
 YYYY-MM-DD or RFC3339, the same formats as cost actual.`,
@@ -144,11 +149,12 @@ func runDailyCollect(cmd *cobra.Command, deps dailyCollectDeps) error {
 		report.DryRun = true
 		warnDailySkips(cmd, report.skippedIDs, report.Errors)
 	} else {
-		pruned, writeErr := writeDailyPoints(cmd, deps, dir, target, points, report.skippedIDs, report.Errors)
+		pruned, kept, writeErr := writeDailyPoints(cmd, deps, dir, target, points, report.skippedIDs, report.Errors)
 		if writeErr != nil {
 			return writeErr
 		}
 		report.PrunedPoints = pruned
+		report.KeptDays = kept
 	}
 	if err = renderDailyReport(cmd.OutOrStdout(), format, report); err != nil {
 		return err
@@ -590,6 +596,9 @@ func mergeDailyPoints(points []history.DailyPoint) ([]history.DailyPoint, []stri
 		k := key{point.ResourceID, point.Day.Unix(), point.Currency}
 		if at, seen := index[k]; seen {
 			merged[at].Amount += point.Amount
+			merged[at].Provenance = history.FoldDailyProvenance([]history.DailyProvenance{
+				merged[at].Provenance, point.Provenance,
+			})
 			if math.IsInf(merged[at].Amount, 0) {
 				overflow[point.ResourceID] = struct{}{}
 			}
@@ -598,6 +607,7 @@ func mergeDailyPoints(points []history.DailyPoint) ([]history.DailyPoint, []stri
 		index[k] = len(merged)
 		merged = append(merged, point)
 	}
+	history.StampDailyProvenance(merged)
 	return merged, mapKeys(overflow)
 }
 
@@ -607,9 +617,22 @@ func observedCosts(points []engine.DailyObservation) []history.ObservedCost {
 	}
 	out := make([]history.ObservedCost, len(points))
 	for i, point := range points {
-		out[i] = history.ObservedCost{At: point.Timestamp, Amount: point.Cost, Currency: point.Currency}
+		out[i] = history.ObservedCost{
+			At: point.Timestamp, Amount: point.Cost, Currency: point.Currency,
+			Provenance: observationProvenance(point),
+		}
 	}
 	return out
+}
+
+func observationProvenance(point engine.DailyObservation) history.DailyProvenance {
+	if point.Estimated {
+		return history.DailyProvenanceEstimated
+	}
+	if point.Billed {
+		return history.DailyProvenanceBilled
+	}
+	return history.DailyProvenanceUnknown
 }
 
 // failUnansweredResources turns the engine's per-resource errors into failures.
@@ -732,21 +755,26 @@ func writeDailyPoints(
 	points []history.DailyPoint,
 	skipped []string,
 	errs []dailyResourceError,
-) (int, error) {
+) (int, int, error) {
 	warnDailySkips(cmd, skipped, errs)
 	name, err := history.DailyFileNameFor(target.Project, target.Stack)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	db, err := history.OpenDailyDB(joinDailyPath(dir, name), target.Project, target.Stack)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer func() { _ = db.Close() }()
-	if err = db.Replace(points); err != nil {
-		return 0, err
+	kept, err := db.Replace(points)
+	if err != nil {
+		return 0, 0, err
 	}
-	return pruneDailyAge(db, deps.cfg, deps.now(), failedDailyResources(errs))
+	pruned, err := pruneDailyAge(db, deps.cfg, deps.now(), failedDailyResources(errs))
+	if err != nil {
+		return 0, 0, err
+	}
+	return pruned, kept, nil
 }
 
 func warnDailySkips(cmd *cobra.Command, skipped []string, errs []dailyResourceError) {
@@ -804,12 +832,23 @@ func renderDailyReport(w io.Writer, format string, report dailyCollectReport) er
 		stored = "Dry run: nothing written or pruned. Would store"
 	}
 	_, err := fmt.Fprintf(w, "Daily actuals for %s\nWindow: %s to %s\n%s %d resources (%d points).\n"+
-		"Skipped %d resources with no daily costs.\n%d resources failed.\n",
+		"Skipped %d resources with no daily costs.\n",
 		label, report.From, report.To, stored,
 		report.StoredResources, report.StoredPoints,
-		report.SkippedResources, len(report.Errors))
-	if err != nil || report.PrunedPoints == 0 {
+		report.SkippedResources)
+	if err != nil {
 		return err
+	}
+	if !report.DryRun {
+		if _, err = fmt.Fprintf(w, "Kept %d days.\n", report.KeptDays); err != nil {
+			return err
+		}
+	}
+	if _, err = fmt.Fprintf(w, "%d resources failed.\n", len(report.Errors)); err != nil {
+		return err
+	}
+	if report.PrunedPoints == 0 {
+		return nil
 	}
 	_, err = fmt.Fprintf(w, "Pruned %d daily points (retention policy).\n", report.PrunedPoints)
 	return err

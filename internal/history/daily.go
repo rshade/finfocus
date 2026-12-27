@@ -30,6 +30,73 @@ var ErrTimelineAsDaily = errors.New(
 	"refusing to open a projected cost timeline as daily actuals",
 )
 
+// DailyProvenance records whether a stored day came from a bill.
+// The empty value is unknown: the plugin did not say, or the record was
+// written before provenance was stored.
+type DailyProvenance string
+
+const (
+	// DailyProvenanceUnknown is a day with no recorded provenance.
+	DailyProvenanceUnknown DailyProvenance = ""
+	// DailyProvenanceBilled is a day the plugin marked billed.
+	DailyProvenanceBilled DailyProvenance = "billed"
+	// DailyProvenanceEstimated is a day the plugin marked estimated.
+	DailyProvenanceEstimated DailyProvenance = "estimated"
+)
+
+// NormalizeDailyProvenance maps anything other than billed or estimated to unknown.
+func NormalizeDailyProvenance(value DailyProvenance) DailyProvenance {
+	switch value {
+	case DailyProvenanceBilled, DailyProvenanceEstimated:
+		return value
+	case DailyProvenanceUnknown:
+		return DailyProvenanceUnknown
+	default:
+		return DailyProvenanceUnknown
+	}
+}
+
+// FoldDailyProvenance labels one resource-day from its rows.
+// The day is estimated when any row is estimated, billed when every row is
+// billed, and unknown otherwise.
+func FoldDailyProvenance(values []DailyProvenance) DailyProvenance {
+	allBilled := len(values) > 0
+	for _, value := range values {
+		normalized := NormalizeDailyProvenance(value)
+		if normalized == DailyProvenanceEstimated {
+			return DailyProvenanceEstimated
+		}
+		if normalized != DailyProvenanceBilled {
+			allBilled = false
+		}
+	}
+	if allBilled {
+		return DailyProvenanceBilled
+	}
+	return DailyProvenanceUnknown
+}
+
+// StampDailyProvenance sets every point of a resource and UTC day to that
+// day's fold, across currencies. It updates points in place.
+func StampDailyProvenance(points []DailyPoint) {
+	rows := make(map[string][]DailyProvenance, len(points))
+	for _, point := range points {
+		id := dailyDayKey(point)
+		rows[id] = append(rows[id], point.Provenance)
+	}
+	folded := make(map[string]DailyProvenance, len(rows))
+	for id, values := range rows {
+		folded[id] = FoldDailyProvenance(values)
+	}
+	for i := range points {
+		points[i].Provenance = folded[dailyDayKey(points[i])]
+	}
+}
+
+func dailyDayKey(point DailyPoint) string {
+	return point.ResourceID + "\x00" + point.Day.UTC().Format(time.DateOnly)
+}
+
 // DailyPoint is one resource's actual cost for one UTC day and one currency.
 type DailyPoint struct {
 	ResourceID string
@@ -37,6 +104,7 @@ type DailyPoint struct {
 	Currency   string
 	Amount     float64
 	WrittenAt  time.Time
+	Provenance DailyProvenance
 }
 
 // DailyFileName maps a stack name to `<sanitized>.daily.db`.
@@ -69,9 +137,10 @@ func IsDailyActualsFile(name string) bool {
 
 // ObservedCost is one plugin-reported bucket before it is folded onto a UTC day.
 type ObservedCost struct {
-	At       time.Time
-	Amount   float64
-	Currency string
+	At         time.Time
+	Amount     float64
+	Currency   string
+	Provenance DailyProvenance
 }
 
 // PointsFromObservations folds timestamped buckets into one point per UTC day
@@ -88,6 +157,7 @@ func PointsFromObservations(resourceID string, observed []ObservedCost, written 
 	}
 	sums := make(map[dayKey]float64)
 	order := make([]dayKey, 0, len(observed))
+	dayRows := make(map[string][]DailyProvenance)
 	for _, item := range observed {
 		if item.At.IsZero() {
 			continue
@@ -107,6 +177,7 @@ func PointsFromObservations(resourceID string, observed []ObservedCost, written 
 			order = append(order, key)
 		}
 		sums[key] += item.Amount
+		dayRows[key.day] = append(dayRows[key.day], item.Provenance)
 	}
 	if len(order) == 0 {
 		return nil, nil
@@ -126,6 +197,7 @@ func PointsFromObservations(resourceID string, observed []ObservedCost, written 
 			Currency:   key.currency,
 			Amount:     sums[key],
 			WrittenAt:  written.UTC(),
+			Provenance: FoldDailyProvenance(dayRows[key.day]),
 		})
 	}
 	return points, nil
@@ -150,13 +222,14 @@ func normalizeDailyCurrency(currency string) string {
 }
 
 func dailyPointKey(point DailyPoint) ([]byte, error) {
-	if err := validateDailyIdentity(point.ResourceID, point.Currency); err != nil {
+	currency := normalizeDailyCurrency(point.Currency)
+	if err := validateDailyIdentity(point.ResourceID, currency); err != nil {
 		return nil, err
 	}
 	day := point.Day.UTC()
 	if day.IsZero() {
 		return nil, errors.New("daily point day is required")
 	}
-	encoded := point.ResourceID + "\x00" + day.Format(time.DateOnly) + "\x00" + point.Currency
+	encoded := point.ResourceID + "\x00" + day.Format(time.DateOnly) + "\x00" + currency
 	return []byte(encoded), nil
 }
