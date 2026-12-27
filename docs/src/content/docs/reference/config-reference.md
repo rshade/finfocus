@@ -372,7 +372,7 @@ Global budget applied to all resources.
 | `period`            | string  | `monthly` | Budget period (daily, weekly, monthly, yearly).                                    |
 | `alerts`            | list    | `[]`      | List of alert definitions.                                                         |
 | `exit_on_threshold` | boolean | `false`   | Whether to exit CI/CD when the budget threshold is reached (global and per-scope). |
-| `exit_code`         | number  | 2         | Exit code when budget exceeded (CI/CD integration).                                |
+| `exit_code`         | number  | 1         | Exit code when budget exceeded (CI/CD integration). Use 0 to only warn.            |
 
 #### `cost.budgets.providers`
 
@@ -401,7 +401,7 @@ Per-resource-type budgets for category control.
 
 | Option            | Type   | Default         | Description                                                    |
 | ----------------- | ------ | --------------- | -------------------------------------------------------------- |
-| `<type>`          | object | -               | Full resource type, such as `aws:ec2/instance:Instance`, with budget settings. |
+| `<type>`          | object | -               | Resource type, in full or short form (`aws:ec2/instance`).     |
 | `<type>.amount`   | number | -               | **Required**. Type budget limit.                               |
 | `<type>.currency` | string | Global currency | Must match global budget currency.                             |
 

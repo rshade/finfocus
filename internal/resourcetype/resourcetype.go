@@ -108,6 +108,24 @@ func ExtractPackage(resourceType string) string {
 	return resourceType
 }
 
+// ShortTypeToken returns token without a type name that its module path already
+// spells, such as "aws:ec2/instance:Instance" → "aws:ec2/instance". ok is false
+// for a token whose module does not name one type ("aws-native:ec2:Instance",
+// "kubernetes:apps/v1:Deployment"), because shortening it would name a whole
+// module.
+func ShortTypeToken(token string) (string, bool) {
+	parts := strings.Split(token, ":")
+	if len(parts) != pulumiTokenParts {
+		return "", false
+	}
+	pkg, module, name := parts[0], parts[1], parts[2]
+	_, leaf, found := strings.Cut(module, "/")
+	if pkg == "" || !found || name == "" || leaf != lowerFirst(name) {
+		return "", false
+	}
+	return pkg + ":" + module, true
+}
+
 // BridgedTerraformType returns the Terraform resource type behind a token that
 // Pulumi's Terraform bridge generated, such as "aws:index/ebsVolume:EbsVolume"
 // → "aws_ebs_volume". The bridge puts every resource in the "index" module and

@@ -369,9 +369,27 @@ func (e *ScopedBudgetEvaluator) GetProviderBudget(provider string) *config.Scope
 	return e.providerIndex[resourcetype.NormalizeProvider(provider)]
 }
 
-// GetTypeBudget returns the budget for a resource type, or nil if not configured.
+// GetTypeBudget returns the budget configured under exactly this name, or nil.
+// Use TypeBudgetKeys to find the budgets that a resource counts toward.
 func (e *ScopedBudgetEvaluator) GetTypeBudget(resourceType string) *config.ScopedBudget {
 	return e.typeIndex[resourceType]
+}
+
+// TypeBudgetKeys returns the configured type budgets that cover resourceType: its
+// full token and its short form ("aws:ec2/instance"). Both names are exact, so a
+// resource counts toward each one that is configured.
+func (e *ScopedBudgetEvaluator) TypeBudgetKeys(resourceType string) []string {
+	names := []string{resourceType}
+	if short, ok := resourcetype.ShortTypeToken(resourceType); ok {
+		names = append(names, short)
+	}
+	var keys []string
+	for _, name := range names {
+		if e.GetTypeBudget(name) != nil {
+			keys = append(keys, name)
+		}
+	}
+	return keys
 }
 
 // MatchTagBudgets returns all tag budgets that match the given tags.
@@ -620,9 +638,8 @@ func (e *ScopedBudgetEvaluator) AllocateCostToType(
 		AllocatedScopes: []string{},
 	}
 
-	// Check if type budget exists (exact match, case-sensitive)
-	if budget := e.GetTypeBudget(resourceType); budget != nil {
-		allocation.AllocatedScopes = append(allocation.AllocatedScopes, fmt.Sprintf("type:%s", resourceType))
+	for _, key := range e.TypeBudgetKeys(resourceType) {
+		allocation.AllocatedScopes = append(allocation.AllocatedScopes, fmt.Sprintf("type:%s", key))
 
 		logger := logging.FromContext(ctx).With().
 			Str("component", "engine").
@@ -706,9 +723,9 @@ func (e *ScopedBudgetEvaluator) AllocateCosts(
 	}
 
 	// Allocate to type budget if configured
-	if e.GetTypeBudget(resourceType) != nil {
+	for _, key := range e.TypeBudgetKeys(resourceType) {
 		allocation.AllocatedScopes = append(allocation.AllocatedScopes,
-			fmt.Sprintf("type:%s", resourceType))
+			fmt.Sprintf("type:%s", key))
 	}
 
 	logger := logging.FromContext(ctx).With().

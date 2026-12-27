@@ -766,7 +766,7 @@ type scopedSpend struct {
 }
 
 // allocateScopedSpend counts each of spend.Results toward the global scope,
-// its provider, its type when a type budget exists, and the highest-priority
+// its provider, every type budget that covers its type, and the highest-priority
 // tag budget its resource's spend.Tags match. Priority-tie warnings are kept
 // once each. It reports false when ctx ends first.
 func allocateScopedSpend(
@@ -800,8 +800,8 @@ func allocateScopedSpend(
 			}
 		}
 
-		if eval.GetTypeBudget(cost.ResourceType) != nil {
-			allocated.typ[cost.ResourceType] += amount
+		for _, key := range eval.TypeBudgetKeys(cost.ResourceType) {
+			allocated.typ[key] += amount
 		}
 	}
 	return allocated, true

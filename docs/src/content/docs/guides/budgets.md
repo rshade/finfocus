@@ -320,7 +320,6 @@ cost:
       amount: 500.00
       currency: USD
       exit_on_threshold: true
-      exit_code: 1
       alerts:
         - threshold: 100
           type: forecasted
@@ -341,8 +340,8 @@ finfocus cost projected --pulumi-json plan.json || {
 
 By using `type: forecasted` at 100% threshold, FinFocus checks if the _new_ infrastructure plan will push total costs
 over budget: it compares the plan's monthly estimate with the budget, and the result doesn't depend on the day of the
-month. With `exit_on_threshold: true` and `exit_code: 1`, it exits with code 1 when the estimate is at or over the
-budget, stopping the deployment.
+month. With `exit_on_threshold: true`, it exits with code 1 when the estimate is at or over the budget, stopping the
+deployment. Set `exit_code` to use another code.
 
 See [complete example](https://github.com/rshade/finfocus/blob/main/docs/src/content/docs/examples/config-budgets/cicd-integration.yaml).
 
@@ -551,7 +550,8 @@ cost:
     types:
       'aws:ec2/instance:Instance':
         amount: 2000.00
-      'aws:rds/instance:Instance':
+      # The short form works too
+      'aws:rds/instance':
         amount: 3000.00
       'gcp:compute/instance:Instance':
         amount: 1500.00
@@ -584,7 +584,7 @@ BY TYPE
 -------
 aws:ec2/instance:Instance:
   Budget:  2,000.00 | Projected:  1,401.60 (70.1%) | Status: OK
-aws:rds/instance:Instance:
+aws:rds/instance:
   Budget:  3,000.00 | Projected:  1,401.60 (46.7%) | Status: OK
 gcp:compute/instance:Instance:
   Budget:  1,500.00 | Projected:  567.21 (37.8%) | Status: OK
@@ -592,9 +592,11 @@ gcp:compute/instance:Instance:
 
 **Key Points:**
 
-- Resource types use exact matching (case-sensitive)
-- Use the full Pulumi resource type, such as `aws:ec2/instance:Instance`. A
-  shorter form such as `aws:ec2/instance` matches no resource
+- Resource types are case-sensitive, and patterns aren't supported
+- Use the full Pulumi resource type, such as `aws:ec2/instance:Instance`, or its
+  short form, `aws:ec2/instance`. A resource counts toward both when you set both
+- Types without a short form, such as `aws-native:ec2:Instance` and
+  `kubernetes:apps/v1:Deployment`, need the full type
 - All type budgets must use the same currency as the global budget
 - Each resource's cost counts toward its type budget AND the global budget
 - Resource types without a budget don't appear in the BY TYPE section

@@ -1182,6 +1182,12 @@ Budgets:
   (`engine.BudgetTagIndex`), or tag budgets read $0 (#2319). `cost actual`
   evaluates the per-resource rows, including when the listing is grouped. A
   grouped month-to-date window reuses those rows.
+- `BudgetsConfig.GlobalBudget()` is the one resolver of the global budget's exit
+  settings. An unset exit code is 1; a resolved 0 means the user asked for a
+  warning only. Never copy `ExitCode` out of a nil pointer as 0.
+- A type budget key is the full token or its short form (`aws:ec2/instance`,
+  `resourcetype.ShortTypeToken`). `TypeBudgetKeys` returns every configured key
+  that covers a resource, and the cost counts toward each.
 - Overview config budgets (`specs/2280-overview-scoped-budgets/`) go through
   `overviewConfigBudget` → `scopedBudgetResult`, the evaluation the exit code
   uses; never evaluate a scope a second way for display. `--budget-scope` is

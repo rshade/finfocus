@@ -697,23 +697,7 @@ func BuildConfigBudgetResult(
 		return nil
 	}
 
-	global := budgetsCfg.Global
-	budgetConfig := config.BudgetConfig{
-		Amount:   global.Amount,
-		Currency: global.Currency,
-		Period:   global.Period,
-		Alerts:   global.Alerts,
-	}
-	if global.ExitOnThreshold != nil {
-		budgetConfig.ExitOnThreshold = *global.ExitOnThreshold
-	} else {
-		budgetConfig.ExitOnThreshold = budgetsCfg.ExitOnThreshold
-	}
-	if global.ExitCode != nil {
-		budgetConfig.ExitCode = *global.ExitCode
-	} else if budgetsCfg.ExitCode != nil {
-		budgetConfig.ExitCode = *budgetsCfg.ExitCode
-	}
+	budgetConfig := budgetsCfg.GlobalBudget()
 
 	// Default currency to USD when not specified but budget is enabled.
 	if budgetConfig.Currency == "" {
