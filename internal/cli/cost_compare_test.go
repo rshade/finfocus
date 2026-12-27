@@ -315,12 +315,21 @@ func TestCostCompare_RejectsATerraformRoot(t *testing.T) {
 func TestCostCompare_ExplainsTheEstimateMark(t *testing.T) {
 	t.Parallel()
 
-	comparison := engine.StackComparison{StackA: "dev", StackB: "prod", EstimateNote: "* includes an estimate"}
+	comparison := engine.StackComparison{
+		StackA: "dev", StackB: "prod", EstimateNote: "* includes an estimate",
+		PairedTotal: 1,
+		Paired: []engine.ComparePairedRow{{
+			Key: "web", CostA: 10, CostADisplay: "$10.00*", EstimatedA: true, CostB: 30, CostBDisplay: "$30.00",
+		}},
+	}
 	var table, lines bytes.Buffer
 	require.NoError(t, writeCostCompareTable(&table, comparison))
+	assert.Regexp(t, `web .*\$10\.00\* .*\$30\.00 `, table.String())
 	assert.Contains(t, table.String(), "* includes an estimate")
 	require.NoError(t, writeCostCompareNDJSON(&lines, comparison))
 	assert.Contains(t, lines.String(), `"estimateNote":"* includes an estimate"`)
+	assert.Contains(t, lines.String(), `"estimatedA":true`)
+	assert.NotContains(t, lines.String(), `"estimatedB"`)
 	table.Reset()
 	require.NoError(t, writeCostCompareTable(&table, engine.StackComparison{StackA: "dev", StackB: "prod"}))
 	assert.NotContains(t, table.String(), "*")

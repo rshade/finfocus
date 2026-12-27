@@ -220,7 +220,7 @@ func TestWebParseOptionValidation(t *testing.T) {
 		name, want string
 		args       []string
 	}{
-		{"not key=value", "expected key=value", []string{"--parse-option", "region"}},
+		{"not key=value", "expected key=value", []string{"--parse-option", "CANARY"}},
 		{"no parser project", "applies only to a project a parser plugin reads", []string{"--parse-option", "a=b"}},
 		{"explicit Pulumi source", "applies only to a project a parser plugin reads",
 			[]string{"--parse-option", "a=b", "--pulumi-state", "state.json"}},
@@ -230,6 +230,7 @@ func TestWebParseOptionValidation(t *testing.T) {
 				append([]string{"--web", "--no-browser"}, tc.args...))
 			assert.Equal(t, int(ax.ExitValidation), result.ExitCode)
 			assert.Contains(t, string(result.Stderr), tc.want)
+			assert.NotContains(t, string(result.Stderr), "CANARY", "an option's text can be a secret")
 		})
 	}
 }

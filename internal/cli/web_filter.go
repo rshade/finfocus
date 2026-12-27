@@ -21,6 +21,9 @@ func (d *webData) filterResources(
 	var statuses, others []string
 	for _, filter := range d.params.filter {
 		if parts := splitFilter(filter); len(parts) == filterKeyValueParts && parts[0] == filterKeyStatus {
+			if err := engine.ValidateFilter(filter); err != nil {
+				return nil, err
+			}
 			statuses = append(statuses, parts[1])
 			continue
 		}

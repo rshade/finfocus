@@ -66,6 +66,16 @@ func TestWebFilterResources(t *testing.T) {
 	}
 }
 
+func TestWebFilterResources_RejectsAnEmptyStatus(t *testing.T) {
+	t.Parallel()
+
+	for _, filter := range []string{"status=", "status=  "} {
+		data := &webData{params: overviewParams{filter: []string{filter}}}
+		_, err := data.filterResources(t.Context(), nil)
+		require.ErrorContains(t, err, "must be non-empty", filter)
+	}
+}
+
 func TestWebPagesApplyAStatusFilter(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	client := &assetPricingClient{}
