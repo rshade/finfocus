@@ -214,6 +214,9 @@ func executeOverview(cmd *cobra.Command, params overviewParams) error {
 	if err := checkOverviewInputs(cmd, params.output); err != nil {
 		return err
 	}
+	if _, err := validateAndApplyOverviewFilters(nil, params.filter); err != nil {
+		return toValidationError(ctx, err)
+	}
 	audit := newAuditContext(ctx, "overview", map[string]string{
 		auditKeyPulumiState: params.pulumiState,
 		auditKeyPulumiJSON:  params.pulumiJSON,

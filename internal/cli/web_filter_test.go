@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rshade/ax-go"
+	"github.com/rshade/ax-go/axtest"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -79,6 +81,23 @@ func TestWebFilterResources_RejectsABadFilter(t *testing.T) {
 		data := &webData{params: overviewParams{filter: []string{filter}}}
 		_, err := data.filterResources(nil)
 		require.ErrorContains(t, err, want, filter)
+	}
+}
+
+// Not parallel: NewRootCmd mutates process-wide config resolution.
+func TestBadLaunchFilterExitsAsAUserError(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_SKIP_MIGRATION_CHECK", "1")
+	t.Chdir(t.TempDir())
+	for _, command := range [][]string{{"overview"}, {"cost", "anomalies"}, {"--web", "--no-browser"}} {
+		for filter, want := range map[string]string{
+			"status= ": "must be non-empty", "region=us-east-1": "unknown filter key",
+		} {
+			args := append(slices.Clone(command), "--filter", filter)
+			result := axtest.Run(t.Context(), t, NewRootCmd("test"), args)
+			assert.Equal(t, int(ax.ExitValidation), result.ExitCode, "%v", args)
+			assert.Contains(t, string(result.Stderr), want, "%v", args)
+		}
 	}
 }
 
