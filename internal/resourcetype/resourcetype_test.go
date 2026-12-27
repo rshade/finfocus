@@ -130,6 +130,32 @@ func TestNormalizeProvider(t *testing.T) {
 	}
 }
 
+func TestShortTypeToken(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		token string
+		want  string
+		ok    bool
+	}{
+		{"aws:ec2/instance:Instance", "aws:ec2/instance", true},
+		{"azure:compute/virtualMachine:VirtualMachine", "azure:compute/virtualMachine", true},
+		{"aws-native:ec2:Instance", "", false},
+		{"kubernetes:apps/v1:Deployment", "", false},
+		{"aws:ec2/instance", "", false},
+		{"aws:ec2/instance:", "", false},
+		{"aws_instance", "", false},
+		{"", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.token, func(t *testing.T) {
+			t.Parallel()
+			got, ok := ShortTypeToken(tt.token)
+			assert.Equal(t, tt.ok, ok)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
 func TestBridgedTerraformType(t *testing.T) {
 	t.Parallel()
 

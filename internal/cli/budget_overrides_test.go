@@ -60,7 +60,7 @@ func TestLegacyBudgetConfigPrecedence(t *testing.T) {
 			wantCode: 3,
 		},
 		{
-			name: "parent beats zero value",
+			name: "parent beats default",
 			budgets: &config.BudgetsConfig{
 				ExitOnThreshold: true,
 				ExitCode:        &parentCode,
@@ -70,10 +70,10 @@ func TestLegacyBudgetConfigPrecedence(t *testing.T) {
 			wantCode: 4,
 		},
 		{
-			name:     "zero value when nothing is set",
+			name:     "code defaults to 1 when nothing is set",
 			budgets:  &config.BudgetsConfig{Global: &config.ScopedBudget{}},
 			wantExit: false,
-			wantCode: 0,
+			wantCode: 1,
 		},
 	}
 

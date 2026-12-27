@@ -13,6 +13,27 @@ import (
 	"github.com/rshade/finfocus/internal/engine"
 )
 
+func TestTypeBudgetKeys(t *testing.T) {
+	t.Parallel()
+	budget := &config.ScopedBudget{Amount: 10}
+	eval := engine.NewScopedBudgetEvaluator(&config.BudgetsConfig{Types: map[string]*config.ScopedBudget{
+		"aws:ec2/instance":          budget,
+		"aws:rds/instance":          budget,
+		"aws:rds/instance:Instance": budget,
+		"aws:s3/bucket":             {Amount: 0},
+	}})
+	assert.Equal(t, []string{"aws:ec2/instance"}, eval.TypeBudgetKeys("aws:ec2/instance:Instance"))
+	assert.Equal(t, []string{"aws:rds/instance:Instance", "aws:rds/instance"},
+		eval.TypeBudgetKeys("aws:rds/instance:Instance"), "a resource counts toward both names")
+	assert.Empty(t, eval.TypeBudgetKeys("aws:s3/bucket:Bucket"), "a disabled budget covers nothing")
+	assert.Empty(t, eval.TypeBudgetKeys("aws:ec2/instanceProfile:InstanceProfile"))
+
+	allocation := eval.AllocateCosts(t.Context(), "aws:ec2/instance:Instance", nil, 5)
+	assert.Contains(t, allocation.AllocatedScopes, "type:aws:ec2/instance")
+	allocation = eval.AllocateCostToType(t.Context(), "aws:rds/instance:Instance", 5)
+	assert.Equal(t, []string{"type:aws:rds/instance:Instance", "type:aws:rds/instance"}, allocation.AllocatedScopes)
+}
+
 // TestScopeType tests ScopeType constants and methods.
 func TestScopeType(t *testing.T) {
 	t.Parallel()

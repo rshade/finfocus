@@ -374,6 +374,23 @@ func (b *BudgetsConfig) GetGlobalCurrency() string {
 	return b.Global.Currency
 }
 
+// GlobalBudget returns the global budget with its exit settings resolved: the
+// global scope's own value, then the shared one, then the default. ExitCode is
+// always final, so 0 means the user asked for a warning only.
+func (b *BudgetsConfig) GlobalBudget() BudgetConfig {
+	if b == nil || b.Global == nil {
+		return BudgetConfig{ExitCode: b.GetEffectiveExitCode(nil)}
+	}
+	return BudgetConfig{
+		Amount:          b.Global.Amount,
+		Currency:        b.Global.Currency,
+		Period:          b.Global.Period,
+		Alerts:          b.Global.Alerts,
+		ExitOnThreshold: b.GetEffectiveExitOnThreshold(b.Global.ExitOnThreshold),
+		ExitCode:        b.GetEffectiveExitCode(b.Global.ExitCode),
+	}
+}
+
 // GetEffectiveExitOnThreshold returns the exit_on_threshold setting for a given scope.
 // It checks the scope's setting first, then falls back to the global setting.
 func (b *BudgetsConfig) GetEffectiveExitOnThreshold(scopeOverride *bool) bool {

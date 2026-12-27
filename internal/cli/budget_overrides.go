@@ -61,28 +61,9 @@ func storedBudgetFlagOverrides(cmd *cobra.Command) BudgetFlagOverrides {
 }
 
 // legacyBudgetConfig resolves the global budget's exit settings.
-// Precedence is CLI override, then the scoped budget field, then the parent
-// budgets config, then the zero value.
+// Precedence is CLI override, then BudgetsConfig.GlobalBudget.
 func legacyBudgetConfig(budgets *config.BudgetsConfig, overrides BudgetFlagOverrides) config.BudgetConfig {
-	budget := config.BudgetConfig{}
-	if budgets != nil && budgets.Global != nil {
-		global := budgets.Global
-		budget.Amount = global.Amount
-		budget.Currency = global.Currency
-		budget.Period = global.Period
-		budget.Alerts = global.Alerts
-		if global.ExitOnThreshold != nil {
-			budget.ExitOnThreshold = *global.ExitOnThreshold
-		} else {
-			budget.ExitOnThreshold = budgets.ExitOnThreshold
-		}
-		if global.ExitCode != nil {
-			budget.ExitCode = *global.ExitCode
-		} else if budgets.ExitCode != nil {
-			budget.ExitCode = *budgets.ExitCode
-		}
-	}
-	return applyBudgetFlagOverrides(budget, overrides)
+	return applyBudgetFlagOverrides(budgets.GlobalBudget(), overrides)
 }
 
 func applyBudgetFlagOverrides(budget config.BudgetConfig, overrides BudgetFlagOverrides) config.BudgetConfig {

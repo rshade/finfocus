@@ -87,7 +87,8 @@ type BudgetConfig struct {
 	// When true, the CLI will exit with the configured exit code on threshold violation.
 	ExitOnThreshold bool `yaml:"exit_on_threshold,omitempty" json:"exit_on_threshold,omitempty"`
 	// ExitCode is the exit code to use when a threshold is exceeded.
-	// Only validated when ExitOnThreshold is true. Defaults to 1 if not set.
+	// Only validated when ExitOnThreshold is true, where 0 means warning only.
+	// BudgetsConfig.GlobalBudget applies the default of 1 when none is configured.
 	// Must be in range 0-255 (Unix standard).
 	ExitCode int `yaml:"exit_code,omitempty" json:"exit_code,omitempty"`
 }
