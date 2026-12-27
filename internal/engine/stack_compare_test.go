@@ -422,7 +422,7 @@ func TestCompareStacks_MarksEstimates(t *testing.T) {
 		return r
 	}
 	a := []OverviewRow{row("dev", "web", 10, true), row("dev", "db", 5, false)}
-	b := []OverviewRow{row("prod", "web", 30, false), row("prod", "db", 6, false), row("prod", "cache", 2, true)}
+	b := []OverviewRow{row("prod", "web", 30, false), row("prod", "db", 6, true), row("prod", "cache", 2, true)}
 
 	got, err := CompareStacks(a, b, CompareOptions{StackA: "dev", StackB: "prod", Basis: CompareBasisActual})
 	require.NoError(t, err)
@@ -432,6 +432,8 @@ func TestCompareStacks_MarksEstimates(t *testing.T) {
 	assert.Equal(t, "$10.00*", got.Paired[0].CostADisplay)
 	assert.Equal(t, "$30.00", got.Paired[0].CostBDisplay)
 	assert.Equal(t, "$5.00", got.Paired[1].CostADisplay)
+	assert.True(t, got.Paired[1].EstimatedB)
+	assert.Equal(t, "$6.00*", got.Paired[1].CostBDisplay)
 	require.Len(t, got.OnlyInB, 1)
 	assert.True(t, got.OnlyInB[0].Estimated)
 	assert.Equal(t, "$2.00*", got.OnlyInB[0].CostDisplay)
@@ -439,7 +441,13 @@ func TestCompareStacks_MarksEstimates(t *testing.T) {
 	assert.Equal(t, "$38.00*", got.TotalBDisplay)
 	assert.NotEmpty(t, got.EstimateNote)
 
+	for _, rows := range [][]OverviewRow{a, b} {
+		for i := range rows {
+			rows[i].ProjectedCost = &ProjectedCostData{MonthlyCost: 7, Currency: "USD"}
+		}
+	}
 	got, err = CompareStacks(a, b, CompareOptions{StackA: "dev", StackB: "prod"})
 	require.NoError(t, err)
+	assert.Equal(t, "$14.00", got.TotalADisplay)
 	assert.Empty(t, got.EstimateNote, "a projected price is never an actual-cost estimate")
 }

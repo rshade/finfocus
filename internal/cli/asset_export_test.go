@@ -310,7 +310,8 @@ func TestWebAssetRegisterAppliesTheLaunchFilter(t *testing.T) {
 	snapshot := viewSnap(1, time.January, 1, map[string]float64{"aws": 1})
 	snapshot.Resources = []history.CostResource{
 		{URN: assetAPIURN, Type: "aws:ec2/instance:Instance"},
-		{URN: assetDBURN, Type: "aws:rds/instance:Instance"},
+		// The filter matches this recorded type but not the deployed one.
+		{URN: assetDBURN, Type: "aws:ec2/instance:Instance"},
 		{URN: bucketURN, Type: "aws:s3/bucket:Bucket"},
 		{URN: oldAPIURN, Type: "aws:ec2/instance:Instance"},
 	}
