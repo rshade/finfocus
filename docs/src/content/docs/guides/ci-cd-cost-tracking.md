@@ -1,6 +1,6 @@
 ---
 title: CI/CD Cost Tracking
-description: Record a projected snapshot and daily actuals after each pulumi up.
+description: Record a projected snapshot after each deploy, and daily costs on a schedule.
 ---
 
 Run `finfocus cost history collect` as a post-deploy step so each successful
@@ -22,16 +22,27 @@ records the update that just finished. A retry that finds the same version
 prints `No new versions to collect.` and doesn't call the pricer again.
 
 ```bash
+TO=$(date -u +%F)
+FROM=$(date -u -d "$TO -14 days" +%F)
 finfocus cost history collect --stack dev --versions 1
-finfocus cost history collect-daily --stack dev
+finfocus cost history collect-daily --stack dev --from "$FROM" --to "$TO"
 ```
 
 `collect-daily` is a separate step. It prices actual cost and stores one
 point per resource per UTC day. It doesn't read checkpoints and it doesn't
 modify the projected database. The default window is the last 30 complete
-UTC days. Pass `--from` and `--to` to correct a shorter range. Days outside
-that response stay stored. `--output json` prints how many resources were
-stored, how many had no daily series, and which ones failed.
+UTC days. Days outside the response are left in the database.
+`--output json` prints how
+many resources were stored, how many had no daily series, and which ones
+failed.
+
+`date` in these examples is GNU `date`. `$TO` is the start of the current
+UTC day, and `$FROM` is 14 days earlier, so the request is 14 complete UTC
+days. Resource-level AWS Cost Explorer data covers that long. A request
+that starts earlier asks `aws-ce` v0.1.7 and later for estimated amounts on
+the older days. The
+[cost calculations](../cost-calculations.md) page describes that limit. A
+plugin that bills a longer history can use a longer `--from`.
 
 The parent `cost --stack` flag is required. History subcommands don't
 declare a second copy.
@@ -55,10 +66,19 @@ directory, so a CI job that sets `FINFOCUS_HOME` must install plugins into
 that home. A plugin installed only under the runner's real `~/.finfocus`
 is invisible to the collect step.
 
-Hosted runners delete the home directory when the job ends. Upload or
-cache the history directory if the next deploy should continue the same
-timeline. A job that starts from an empty directory still records the
-checkpoint for that run, and it has no older snapshots to chart.
+## Between runs
+
+Hosted runners delete the home directory when the job ends. The next run
+continues the same timeline only when it restores the history directory. A
+job that starts from an empty directory still records that run, and it has
+no older snapshots or days to chart.
+
+The history files hold costs and resource IDs. Don't cache that directory,
+and don't upload it as a job artifact, in a public repository.
+
+A cache isn't a backup. The next section states how long GitHub and GitLab
+keep a cache and an artifact, and who can read each one. Copy the directory
+somewhere you control when you need to keep it.
 
 ## GitHub Actions
 
@@ -69,16 +89,54 @@ for the runner and checks its checksum. There is no raw
 `finfocus-linux-amd64` asset on the release.
 
 `actions/cache` restores the newest `history/` directory from earlier runs
-on this branch. The exact `run_id` key never matches, so `restore-keys`
-does the restore. The upload step keeps a copy you can download from that
-run.
+on this branch, then from the default branch. Each key includes the run
+id and the run attempt. An older cache misses that key, and a rerun does
+too. `restore-keys` does the restore. GitHub doesn't
+update a cache in place. A successful job saves a new cache under its own
+key. One run at a time uses the `cost-history` concurrency group. A newer
+waiting run replaces an older waiting run. The next run that does start
+restores the newest cache and collects the billed window again.
+
+Who can read it:
+
+- A cache. Anyone who can open a pull request against the repository can
+  read caches on the base branch. A fork can open that pull request.
+  GitHub's [cache guidance][gh-cache] says not to store sensitive data there.
+  GitHub deletes a cache that hasn't been accessed in 7 days. It also
+  deletes older caches when the repository is over its cache size, 10 GB
+  unless an administrator raises it
+  ([eviction][gh-cache-limits]).
+- An artifact. A signed-in user with read access to the repository can
+  download it. In a public repository, that's any signed-in user. GitHub
+  keeps artifacts for 90 days unless the repository sets another retention,
+  and deleting the workflow run deletes the artifact
+  ([downloading artifacts][gh-artifacts]).
+
+A push to `main` isn't enough to keep the 14-day billed window. Add the
+scheduled workflow below, on the default branch. GitHub runs
+[`schedule`][gh-schedule] only from that branch, and it can start late. In
+a public repository, GitHub turns scheduled workflows off after 60 days
+without repository activity. A fork of a public repository starts with
+those workflows off
+([disabling a workflow][gh-disable]).
+
+The cache and upload steps are skipped when the repository is public.
+`collect-daily` exports the stack. The job needs the Pulumi CLI on `PATH`.
 
 ```yaml
-name: Deploy Infrastructure
+name: deploy infrastructure
 
 on:
   push:
     branches: [main]
+
+concurrency:
+  group: cost-history-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
 
 jobs:
   deploy:
@@ -88,34 +146,101 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Restore cost history
+      - name: restore cost history
+        if: github.event.repository.visibility != 'public'
         uses: actions/cache@v4
         with:
           path: .finfocus/history
-          key: cost-history-${{ github.ref_name }}-${{ github.run_id }}
+          key: "cost-history-${{ github.ref_name }}-\
+            ${{ github.run_id }}-${{ github.run_attempt }}"
           restore-keys: |
             cost-history-${{ github.ref_name }}-
 
-      - name: Setup Pulumi
+      - name: set up Pulumi
         uses: pulumi/actions@v7
 
-      - name: Deploy infrastructure
+      - name: deploy the stack
         run: pulumi up -y --stack dev
         env:
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
 
-      - name: Install finfocus
+      - name: install finfocus
         run: |
           curl -fsSL https://finfocus.dev/install.sh | sh
 
-      - name: Record cost snapshot
+      - name: record the cost snapshot
         run: |
+          TO=$(date -u +%F)
+          FROM=$(date -u -d "$TO -14 days" +%F)
           finfocus cost history collect --stack dev --versions 1
-          finfocus cost history collect-daily --stack dev
+          finfocus cost history collect-daily --stack dev \
+            --from "$FROM" --to "$TO"
         env:
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
 
-      - name: Upload cost history
+      - name: upload cost history
+        if: github.event.repository.visibility != 'public'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cost-history
+          path: .finfocus/history
+```
+
+`workflow_dispatch` runs the same job without waiting for the cron. The
+schedule itself still has to live on the default branch.
+
+```yaml
+name: collect daily costs
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: cost-history-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    env:
+      FINFOCUS_HOME: ${{ github.workspace }}/.finfocus
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: restore cost history
+        if: github.event.repository.visibility != 'public'
+        uses: actions/cache@v4
+        with:
+          path: .finfocus/history
+          key: "cost-history-${{ github.ref_name }}-\
+            ${{ github.run_id }}-${{ github.run_attempt }}"
+          restore-keys: |
+            cost-history-${{ github.ref_name }}-
+
+      - name: set up Pulumi
+        uses: pulumi/actions@v7
+
+      - name: install finfocus
+        run: |
+          curl -fsSL https://finfocus.dev/install.sh | sh
+
+      - name: record daily costs
+        run: |
+          TO=$(date -u +%F)
+          FROM=$(date -u -d "$TO -14 days" +%F)
+          finfocus cost history collect-daily --stack dev \
+            --from "$FROM" --to "$TO"
+        env:
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+
+      - name: upload cost history
+        if: github.event.repository.visibility != 'public'
         uses: actions/upload-artifact@v4
         with:
           name: cost-history
@@ -126,34 +251,107 @@ Install a cost plugin into `$FINFOCUS_HOME` before the collect step, and
 give the job the cloud credentials that plugin expects. Those steps depend
 on the plugin, so they aren't pinned here.
 
+[gh-cache]: https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+[gh-cache-limits]: https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+[gh-artifacts]: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts
+[gh-schedule]: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+[gh-disable]: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows
+
 ## GitLab CI
 
 GitLab cache paths are relative to the project directory. Set
 `FINFOCUS_HOME` inside the workspace, then cache `.finfocus/history/`.
-`$CI_ENVIRONMENT_NAME` is the stack name when the environment matches the
-Pulumi stack. The job image needs `pulumi`, `finfocus`, and a cost plugin
-on `PATH`.
+`STACK` is the Pulumi stack name. The job image needs `pulumi`,
+`finfocus`, and a cost plugin on `PATH`. Use the cache and the artifact
+only in a private project.
+
+GitLab doesn't update a cache by a new key. The same `key` is the copy the
+next pipeline restores, when the runner can read it. Cache files live on
+the runner, or in object storage when a distributed cache is configured.
+Treat a missing cache as normal. A
+[`resource_group`][gl-resource-group] lets one of these jobs run at a time,
+so two pipelines don't start from the same copy.
+
+Who can read it:
+
+- A cache. GitLab appends `-protected` when the pipeline is for a protected
+  branch or tag the user can merge, or when the user is a Maintainer or
+  Owner. Other pipelines get `-non_protected`
+  ([cache key names][gl-cache-keys]). The key below includes the stack and
+  the branch, so another branch doesn't read this history.
+- An artifact. The default [`artifacts:access`][gl-access] is `all`. In a
+  public project, that lets anyone download the artifact, including
+  anonymous users. `developer` limits download to the Developer, Maintainer,
+  and Owner roles. Job artifacts expire after 30 days unless `expire_in`
+  sets another lifetime. A cache is the reusable copy, and GitLab describes
+  it as safe to lose ([cache and artifacts][gl-cache]).
+
+Create the daily run as a [pipeline schedule][gl-schedule] on the default
+branch. The schedule runs as its owner, and that user must be allowed to
+merge to the branch. If the owner is blocked or removed, the schedule
+becomes inactive until someone takes ownership. GitLab doesn't turn a
+public project's schedule off after 60 days of inactivity. The `rules`
+below select that schedule. A push still uses the deploy job.
 
 ```yaml
 deploy:
   stage: deploy
+  resource_group: cost-history
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" &&
+        $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   variables:
     FINFOCUS_HOME: $CI_PROJECT_DIR/.finfocus
+    STACK: dev
   script:
-    - pulumi up -y --stack "$CI_ENVIRONMENT_NAME"
-    - finfocus cost history collect --stack "$CI_ENVIRONMENT_NAME" --versions 1
-    - finfocus cost history collect-daily --stack "$CI_ENVIRONMENT_NAME"
+    - pulumi up -y --stack "$STACK"
+    - finfocus cost history collect --stack "$STACK" --versions 1
+    - TO=$(date -u +%F)
+    - FROM=$(date -u -d "$TO -14 days" +%F)
+    - finfocus cost history collect-daily --stack "$STACK"
+      --from "$FROM" --to "$TO"
   cache:
-    key: cost-history-$CI_ENVIRONMENT_NAME
+    key: cost-history-$STACK-$CI_COMMIT_REF_SLUG
     paths:
       - .finfocus/history/
   artifacts:
+    access: developer
+    expire_in: 30 days
+    paths:
+      - .finfocus/history/
+
+collect-daily:
+  stage: deploy
+  resource_group: cost-history
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+  variables:
+    FINFOCUS_HOME: $CI_PROJECT_DIR/.finfocus
+    STACK: dev
+  script:
+    - TO=$(date -u +%F)
+    - FROM=$(date -u -d "$TO -14 days" +%F)
+    - finfocus cost history collect-daily --stack "$STACK"
+      --from "$FROM" --to "$TO"
+  cache:
+    key: cost-history-$STACK-$CI_COMMIT_REF_SLUG
+    paths:
+      - .finfocus/history/
+  artifacts:
+    access: developer
+    expire_in: 30 days
     paths:
       - .finfocus/history/
 ```
 
 The cache is what the next pipeline restores. The artifact is the copy you
 can download from this pipeline.
+
+[gl-resource-group]: https://docs.gitlab.com/ci/yaml/#resource_group
+[gl-cache-keys]: https://docs.gitlab.com/ci/caching/#cache-key-names
+[gl-access]: https://docs.gitlab.com/ci/yaml/#artifactsaccess
+[gl-cache]: https://docs.gitlab.com/ci/caching/#how-cache-is-different-from-artifacts
+[gl-schedule]: https://docs.gitlab.com/ci/pipelines/schedules/
 
 ## Shell wrapper
 
@@ -168,8 +366,10 @@ echo "Deploying stack: $STACK"
 pulumi up -y --stack "$STACK"
 
 echo "Recording cost snapshot..."
+TO=$(date -u +%F)
+FROM=$(date -u -d "$TO -14 days" +%F)
 finfocus cost history collect --stack "$STACK" --versions 1
-finfocus cost history collect-daily --stack "$STACK"
+finfocus cost history collect-daily --stack "$STACK" --from "$FROM" --to "$TO"
 
 echo "Done. View cost history with:"
 echo "  finfocus cost history view --stack $STACK"
