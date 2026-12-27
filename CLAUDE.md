@@ -87,6 +87,7 @@ make test-e2e-kind     # kind cluster: run-rate, then historical (Prometheus)
 make lint              # golangci-lint, markdownlint, actionlint
 make validate          # go mod tidy -diff, go vet
 make docs-cli          # Regenerate the CLI reference (docs/.../reference/cli/)
+make docs-examples     # Rerun documented commands (testdata/docs) and update their output in the pages
 make docs-lint
 make docs-vale         # Vale prose lint; VALE_FILES=<paths> (full tree has a backlog)
 make docs-vale-branch  # Vale on lines this branch adds, every level (BASE=origin/main); clean before a PR
@@ -162,6 +163,14 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   text and run `make docs-cli`. `TestCommittedReferenceIsCurrent` and the CI
   validate job fail on a stale tree. A new command also needs a link in
   `reference/cli-commands.md` (`TestOverviewLinksEveryPage`).
+- Commands and sample output on the quickstart, budgets, carbon, and
+  `cost projected` pages come from `testdata/docs/*.txtar` (testscript, run by
+  `internal/docexamples` with the real binary, #2198). Never edit a block under an
+  `<!-- example: ... -->` comment: edit the archive and run `make docs-examples`.
+  The generated page has no comments, so copy a changed `Example` into
+  `cost-projected.txtar`. Fixture prices are fixed, and the stand-in `pulumi`
+  dates the stack 36 hours ago so drift never shows. Keep new output free of
+  dates and month-to-date math.
 - The docs site renders Mermaid with its dark theme in light mode too
   (`docs/astro.config.mjs`), so node text defaults to `#ccc`. A `classDef` that
   sets `fill` must also set `color` at 4.5:1 or better (#2213).

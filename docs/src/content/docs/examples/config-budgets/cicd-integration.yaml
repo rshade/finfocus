@@ -11,6 +11,10 @@ cost:
       amount: 500.00
       currency: USD
 
+      # Exit with code 1 when an alert is exceeded.
+      exit_on_threshold: true
+      exit_code: 1
+
       alerts:
         # Trigger alert if the NEW plan's monthly estimate reaches 100% of budget.
         # For cost projected, the forecast is the monthly estimate itself, so
@@ -21,8 +25,7 @@ cost:
 # Usage in CI Pipeline:
 #   finfocus cost projected --pulumi-json plan.json || exit 1
 #
-# Note: FinFocus exits with code 0 by default even on alerts.
-# Set exit_on_threshold: true and exit_code: 1 under global, or pass
-# --exit-on-threshold --exit-code 1, to exit non-zero when an alert is
-# exceeded. An exit code of 0 only warns. Every configured alert is then a
-# gate: an 80% actual alert would fail the run at 80%.
+# Note: Without exit_on_threshold and exit_code, or --exit-on-threshold and
+# --exit-code 1, FinFocus exits with code 0 even on alerts. An exit code of 0
+# only warns. Every configured alert is a gate: an 80% actual alert would fail
+# the run at 80%.

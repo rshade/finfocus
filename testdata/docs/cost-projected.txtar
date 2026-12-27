@@ -1,0 +1,52 @@
+# page: docs/src/content/docs/reference/cli/finfocus_cost_projected.md
+# `make docs-cli` generates this page from the command's help, so the page has
+# no markers. Edit costProjectedExample in internal/cli/cost_projected.go and
+# copy the change here.
+
+fixture-plugin aws-plugin
+cp my-app/Pulumi.yaml my-app/plan.json my-app/state.json .
+mkdir custom-specs
+
+exec bash -e detect.sh
+stdout -count=2 '^Stack total: \$335\.18/mo across 3 resources'
+
+exec bash -e filter.sh
+stdout '^After +280\.32 USD$'
+! stdout 'aws:s3'
+
+exec bash -e json.sh
+stdout '"totalMonthly": 335\.18'
+
+exec bash -e sources.sh
+stdout -count=3 '^After +335\.18 USD$'
+
+exec bash -e explain.sh
+stdout '^After +335\.18 USD$'
+
+-- detect.sh --
+# Auto-detect from Pulumi project
+finfocus cost projected
+
+# Specific stack
+finfocus cost projected --stack production
+-- filter.sh --
+# Filter resources by type
+finfocus cost projected --pulumi-json plan.json --filter "type=aws:ec2/instance"
+-- json.sh --
+# Output as JSON
+finfocus cost projected --pulumi-json plan.json --output json
+-- sources.sh --
+# Explicit file (existing behavior)
+finfocus cost projected --pulumi-json plan.json
+
+# Use a specific adapter plugin
+finfocus cost projected --pulumi-json plan.json --adapter aws-plugin
+
+# Use custom spec directory
+finfocus cost projected --pulumi-json plan.json --spec-dir ./custom-specs
+-- explain.sh --
+# Price from plugin GetPricingSpec before local YAML
+finfocus cost projected --pulumi-json plan.json --pricing-spec-fallback
+
+# Show how each price was derived
+finfocus cost projected --pulumi-json plan.json --explain

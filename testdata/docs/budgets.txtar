@@ -1,0 +1,306 @@
+# page: docs/src/content/docs/guides/budgets.md
+# The first examples price my-app. The scoped ones price platform, a plan with
+# resources in two clouds and team, env, and cost-center tags.
+
+fixture-plugin aws-public
+cp my-app/Pulumi.yaml my-app/plan.json my-app/state.json .
+
+configure quickstart.yaml
+exec bash -e projected.sh
+cmp stdout projected.out
+
+configure single.yaml
+exec bash -e projected.sh
+stdout '^Budget: \$1000\.00/monthly$'
+
+configure multiple.yaml
+exec bash -e projected.sh
+stdout '^Budget: \$2000\.00/monthly$'
+
+configure cicd.yaml
+exec bash -e cicd.sh
+! stdout 'Budget exceeded!'
+
+# The other direction of the CI example: a plan over budget stops the pipeline.
+cp platform/Pulumi.yaml platform/plan.json platform/state.json .
+! exec bash -e cicd.sh
+stdout '^Budget exceeded!$'
+
+configure provider.yaml
+exec bash -e provider.sh
+stdout -count=4 '^BY PROVIDER$'
+exec bash -e projected.sh
+cp stdout provider.txt
+exec sed -n '/^BUDGET STATUS/,$p' provider.txt
+cmp stdout provider.out
+
+configure tag.yaml
+exec bash -e tag.sh
+stdout -count=2 '^BY TAG$'
+exec bash -e projected.sh
+cp stdout tag.txt
+exec sed -n '/^BUDGET STATUS/,$p' tag.txt
+cmp stdout tag.out
+
+configure type.yaml
+exec bash -e type.sh
+stdout -count=2 '^BY TYPE$'
+exec bash -e projected.sh
+cp stdout type.txt
+exec sed -n '/^BUDGET STATUS/,$p' type.txt
+cmp stdout type.out
+
+# A crossed threshold with a destination prints a hint, and a dry run names
+# the destination. Neither sends anything.
+configure notify.config
+exec bash -e projected.sh
+cp stderr hint.txt
+exec grep '^budget notifications' hint.txt
+cmp stdout hint.out
+env FINFOCUS_NOTIFY_SLACK_URL=https://hooks.slack.example/services/T0/B0/X0
+exec bash -e dry-run.sh
+cp stderr dry-run.txt
+exec grep '^dry-run:' dry-run.txt
+cmp stdout dry-run.out
+
+-- projected.sh --
+finfocus cost projected --pulumi-json plan.json
+-- quickstart.yaml --
+# yaml-language-server: $schema=https://finfocus.dev/schemas/config.json
+cost:
+  budgets:
+    global:
+      amount: 500.00
+      currency: USD
+      period: monthly
+      alerts:
+        - threshold: 80
+          type: actual
+        - threshold: 100
+          type: forecasted
+-- projected.out --
+Profile: default
+Basis: list
+COST DIFF
+Before     332.88 USD
+After      335.18 USD
+Change     +2.30 USD
+Resources  3 (1 create, 0 update, 0 delete, 2 unchanged)
+
+OP  RESOURCE                                  BEFORE  AFTER   CHANGE  CURRENCY
+=   aws:ec2/instance:Instance/urn:pulumi:...  280.32  280.32  +0.00   USD
+    On-demand, 730 hours/month
+=   aws:rds/instance:Instance/urn:pulumi:...  52.56  52.56  +0.00  USD
+    On-demand, 730 hours/month
++   aws:s3/bucket:Bucket/urn:pulumi:dev::...  0.00  2.30  +2.30  USD
+    On-demand, 730 hours/month
+Stack total: $335.18/mo across 3 resources (plan total $335.18/mo)
+
+BUDGET STATUS
+=============
+Budget: $500.00/monthly
+Projected: $335.18 (67.0%)
+Status: [OK] Within budget
+-- single.yaml --
+cost:
+  budgets:
+    global:
+      amount: 1000.00
+      currency: USD
+      period: monthly
+      alerts:
+        - threshold: 100
+          type: actual
+-- multiple.yaml --
+cost:
+  budgets:
+    global:
+      amount: 2000.00
+      currency: USD
+      alerts:
+        - threshold: 50
+          type: actual
+          # Early warning at 50%
+        - threshold: 80
+          type: forecasted
+          # Warning if projected to reach 80%
+        - threshold: 100
+          type: actual
+          # Critical alert at 100%
+-- cicd.yaml --
+cost:
+  budgets:
+    global:
+      amount: 500.00
+      currency: USD
+      exit_on_threshold: true
+      exit_code: 1
+      alerts:
+        - threshold: 100
+          type: forecasted
+-- cicd.sh --
+# In your CI pipeline script
+finfocus cost projected --pulumi-json plan.json || {
+  echo "Budget exceeded!"
+  exit 1
+}
+-- provider.yaml --
+cost:
+  budgets:
+    # Global budget applies to all resources (required when scopes defined)
+    global:
+      amount: 5000.00
+      currency: USD
+      period: monthly
+      alerts:
+        - threshold: 80
+          type: actual
+
+    # Per-provider budgets
+    providers:
+      aws:
+        amount: 3000.00
+      gcp:
+        amount: 2000.00
+      azure:
+        amount: 1000.00
+-- provider.sh --
+# View all budgets including provider breakdown
+finfocus cost projected --pulumi-json plan.json
+
+# Filter to show only provider budgets
+finfocus cost projected --pulumi-json plan.json --budget-scope=provider
+
+# Filter to a specific provider
+finfocus cost projected --pulumi-json plan.json --budget-scope=provider=aws
+
+# The stack overview takes the same filter
+finfocus overview --plain --yes --budget-scope=provider
+-- provider.out --
+BUDGET STATUS
+=============
+Overall Health: CRITICAL
+
+GLOBAL
+------
+  Budget: $5,000.00 | Projected: $3,370.41 (67.4%) | Status: OK
+
+BY PROVIDER
+-----------
+AWS:
+  Budget:  3,000.00 | Projected:  2,803.20 (93.4%) | Status: CRITICAL
+AZURE:
+  Budget:  1,000.00 | Projected:  0.00 (0.0%) | Status: OK
+GCP:
+  Budget:  2,000.00 | Projected:  567.21 (28.4%) | Status: OK
+
+CRITICAL SCOPES:
+  - provider:aws
+-- tag.yaml --
+cost:
+  budgets:
+    # Global budget applies to all resources (required when scopes defined)
+    global:
+      amount: 10000.00
+      currency: USD
+      period: monthly
+
+    # Per-tag budgets with priority ordering
+    tags:
+      - selector: 'team:platform'
+        priority: 100
+        amount: 3000.00
+      - selector: 'team:backend'
+        priority: 100
+        amount: 2500.00
+      - selector: 'env:prod'
+        priority: 50
+        amount: 5000.00
+      - selector: 'cost-center:*'
+        priority: 10
+        amount: 1000.00
+-- tag.sh --
+# View all budgets including tag breakdown
+finfocus cost projected --pulumi-json plan.json
+
+# Filter to show only budgets by tag
+finfocus cost projected --pulumi-json plan.json --budget-scope=tag
+-- tag.out --
+BUDGET STATUS
+=============
+Overall Health: OK
+
+GLOBAL
+------
+  Budget: $10,000.00 | Projected: $3,370.41 (33.7%) | Status: OK
+
+BY TAG
+------
+team:platform:
+  Budget:  3,000.00 | Projected:  1,121.28 (37.4%) | Status: OK
+team:backend:
+  Budget:  2,500.00 | Projected:  1,681.92 (67.3%) | Status: OK
+env:prod:
+  Budget:  5,000.00 | Projected:  567.21 (11.3%) | Status: OK
+cost-center:*:
+  Budget:  1,000.00 | Projected:  0.00 (0.0%) | Status: OK
+
+-- type.yaml --
+cost:
+  budgets:
+    # Global budget applies to all resources (required when scopes defined)
+    global:
+      amount: 10000.00
+      currency: USD
+      period: monthly
+
+    # Per-resource-type budgets
+    types:
+      'aws:ec2/instance:Instance':
+        amount: 2000.00
+      'aws:rds/instance:Instance':
+        amount: 3000.00
+      'gcp:compute/instance:Instance':
+        amount: 1500.00
+-- type.sh --
+# View all budgets including type breakdown
+finfocus cost projected --pulumi-json plan.json
+
+# Filter to show only resource type budgets
+finfocus cost projected --pulumi-json plan.json --budget-scope=type
+-- type.out --
+BUDGET STATUS
+=============
+Overall Health: OK
+
+GLOBAL
+------
+  Budget: $10,000.00 | Projected: $3,370.41 (33.7%) | Status: OK
+
+BY TYPE
+-------
+aws:ec2/instance:Instance:
+  Budget:  2,000.00 | Projected:  1,401.60 (70.1%) | Status: OK
+aws:rds/instance:Instance:
+  Budget:  3,000.00 | Projected:  1,401.60 (46.7%) | Status: OK
+gcp:compute/instance:Instance:
+  Budget:  1,500.00 | Projected:  567.21 (37.8%) | Status: OK
+
+-- notify.config --
+cost:
+  budgets:
+    global:
+      amount: 100
+      currency: USD
+      alerts:
+        - threshold: 80
+          type: actual
+          notifications:
+            - type: slack
+              url: ${FINFOCUS_NOTIFY_SLACK_URL}
+-- hint.out --
+budget notifications for 1 exceeded threshold(s) were not sent; pass --notify or set FINFOCUS_NOTIFY=true
+-- dry-run.sh --
+finfocus cost projected --pulumi-json plan.json --notify --dry-run
+-- dry-run.out --
+dry-run: would notify slack for global budget, 80% actual threshold

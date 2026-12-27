@@ -1,0 +1,124 @@
+# page: docs/src/content/docs/getting-started/quickstart.md
+# The my-app stack in fixtures/ has two deployed resources and a preview that
+# adds a third.
+
+fixture-plugin aws-public
+exec mv my-app your-pulumi-project
+
+exec bash -e version.sh
+stdout '^finfocus version '
+
+# Without a terminal, finfocus prints the plain table instead of the dashboard.
+exec bash -e launch.sh
+stdout '^SUMMARY +dev +2 resources +\$16\.41 USD +\$332\.88 USD'
+
+# The remaining steps run inside the project.
+cp your-pulumi-project/Pulumi.yaml your-pulumi-project/plan.json your-pulumi-project/state.json .
+
+exec bash -e plain.sh
+cp stdout plain.txt
+exec sed 's/ *$//' plain.txt
+cmp stdout plain.out
+
+exec bash -e projected.sh
+cmp stdout projected.out
+
+exec bash -e filter.sh
+stdout -count=1 '^Overview: 3 resources,'
+stdout -count=1 '^Overview: 1 resources,'
+stdout -count=1 'aws:s3/bucket:Bucket'
+
+configure budgets.yaml
+exec bash -e budget-scope.sh
+stdout '^BY PROVIDER$'
+! stdout '^GLOBAL$'
+stdout -count=2 '^  Budget:  3,000\.00 \| Projected:  335\.18 \(11\.2%\) \| Status: OK$'
+
+exec bash -e collect.sh
+exists home/history/my-app@dev.history.db
+
+[!jq] skip 'the JSON example needs jq on PATH, not a version manager shim'
+exec bash -e json.sh
+cmp stdout json.out
+
+-- version.sh --
+finfocus --version
+-- launch.sh --
+cd your-pulumi-project
+finfocus
+-- plain.sh --
+finfocus overview --plain --yes
+-- plain.out --
+Overview: 3 resources, 1 pending changes, 1 plugins
+RESOURCE                            TYPE                      STATUS       ACTUAL(MTD)  PROJECTED           DELTA        DRIFT%  RECS  WARN
+--------                            ----                      ------       -----------  ---------           -----        ------  ----  ----
+urn:pulumi:dev::my-app::aws:ec2...  aws:ec2/instance:Inst...  ✓ active     $13.82       $280.32             -            -       1     -
+urn:pulumi:dev::my-app::aws:rds...  aws:rds/instance:Inst...  ✓ active     $2.59        $52.56              -            -       -     -
+urn:pulumi:dev::my-app::aws:s3/...  aws:s3/bucket:Bucket      + creating   -            $2.30               +$2.30       -       -     new
+
+SUMMARY                             dev                       3 resources  $16.41 USD   $335.18 USD         +$2.30 USD
+                                                                                        Potential Savings:  $140.16 USD
+                                                                                        1 pending changes
+-- json.sh --
+finfocus overview --output json --yes | jq .summary
+-- json.out --
+{
+  "totalActualMTD": 16.41,
+  "projectedMonthly": 335.18,
+  "projectedDelta": 2.3,
+  "potentialSavings": 140.16,
+  "currency": "USD",
+  "actualCoverage": {
+    "priced": 2,
+    "unpriced": 0
+  },
+  "projectedCoverage": {
+    "priced": 3,
+    "unpriced": 0
+  },
+  "display": {
+    "projected": "$335.18",
+    "actual": "$16.41",
+    "delta": "+$2.30"
+  }
+}
+-- projected.sh --
+finfocus cost projected
+-- projected.out --
+Profile: default
+Basis: list
+COST DIFF
+Before     332.88 USD
+After      335.18 USD
+Change     +2.30 USD
+Resources  3 (1 create, 0 update, 0 delete, 2 unchanged)
+
+OP  RESOURCE                                  BEFORE  AFTER   CHANGE  CURRENCY
+=   aws:ec2/instance:Instance/urn:pulumi:...  280.32  280.32  +0.00   USD
+    On-demand, 730 hours/month
+=   aws:rds/instance:Instance/urn:pulumi:...  52.56  52.56  +0.00  USD
+    On-demand, 730 hours/month
++   aws:s3/bucket:Bucket/urn:pulumi:dev::...  0.00  2.30  +2.30  USD
+    On-demand, 730 hours/month
+Stack total: $335.18/mo across 3 resources (plan total $335.18/mo)
+-- filter.sh --
+# Only AWS resources
+finfocus overview --filter provider=aws --plain --yes
+
+# Only EC2 instances
+finfocus overview --filter type=aws:ec2/instance:Instance --plain --yes
+-- budgets.yaml --
+cost:
+  budgets:
+    global:
+      amount: 5000.00
+      currency: USD
+      period: monthly
+    providers:
+      aws:
+        amount: 3000.00
+-- budget-scope.sh --
+finfocus cost projected --budget-scope=provider
+finfocus cost projected --budget-scope=provider=aws
+-- collect.sh --
+finfocus cost history collect --stack dev --versions 1

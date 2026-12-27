@@ -401,7 +401,7 @@ Per-resource-type budgets for category control.
 
 | Option            | Type   | Default         | Description                                                    |
 | ----------------- | ------ | --------------- | -------------------------------------------------------------- |
-| `<type>`          | object | -               | Resource type (e.g., `aws:ec2/instance`) with budget settings. |
+| `<type>`          | object | -               | Full resource type, such as `aws:ec2/instance:Instance`, with budget settings. |
 | `<type>.amount`   | number | -               | **Required**. Type budget limit.                               |
 | `<type>.currency` | string | Global currency | Must match global budget currency.                             |
 
@@ -457,9 +457,9 @@ cost:
         priority: 50
         amount: 5000.00
     types:
-      'aws:ec2/instance':
+      'aws:ec2/instance:Instance':
         amount: 2000.00
-      'aws:rds/instance':
+      'aws:rds/instance:Instance':
         amount: 3000.00
 ```
 

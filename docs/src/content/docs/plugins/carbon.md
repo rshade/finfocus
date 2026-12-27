@@ -24,10 +24,22 @@ estimate is the one shown for its rows.
 
 ## Install and Run
 
+<!-- example: install.sh -->
 ```bash
 finfocus plugin install carbon
 finfocus plugin list
 finfocus cost projected --pulumi-json plan.json
+```
+
+With a pricing plugin installed too, the cost table ends with the carbon total.
+For a plan with one `m5.2xlarge` instance:
+
+<!-- example: install.out -->
+```text
+SUSTAINABILITY SUMMARY
+======================
+carbon_footprint:  8.75 kg
+  Equivalent to driving ~22 miles or charging ~1,065 smartphones
 ```
 
 The plugin releases independently under `carbon-vX.Y.Z`. To build it from
@@ -38,8 +50,19 @@ missing monetary pricing.
 
 ## Configure Utilization
 
+<!-- example: utilization.sh -->
 ```bash
 FINFOCUS_CARBON_UTILIZATION=0.25 finfocus cost projected --pulumi-json plan.json
+```
+
+The same plan with the setting at 0.25:
+
+<!-- example: utilization.out -->
+```text
+SUSTAINABILITY SUMMARY
+======================
+carbon_footprint:  6.64 kg
+  Equivalent to driving ~17 miles or charging ~808 smartphones
 ```
 
 The default is 0.5. Values must be finite fractions in [0, 1]. The plugin advertises

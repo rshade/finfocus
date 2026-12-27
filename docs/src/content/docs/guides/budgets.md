@@ -59,6 +59,7 @@ Get started with budgets in under 5 minutes.
 Create or edit your `~/.finfocus/config.hujson` to define a budget.
 The example shows the keys in YAML form. The file uses JSON syntax.
 
+<!-- example: quickstart.yaml -->
 ```yaml
 # yaml-language-server: $schema=https://finfocus.dev/schemas/config.json
 cost:
@@ -78,6 +79,7 @@ cost:
 
 Run a cost projection to see how your infrastructure compares to the budget:
 
+<!-- example: projected.sh -->
 ```bash
 finfocus cost projected --pulumi-json plan.json
 ```
@@ -86,12 +88,30 @@ finfocus cost projected --pulumi-json plan.json
 
 **Expected Output:**
 
+<!-- example: projected.out -->
 ```text
-Budget: $500.00 (75% used)
-[=====================>......] $375.00 / $500.00
+Profile: default
+Basis: list
+COST DIFF
+Before     332.88 USD
+After      335.18 USD
+Change     +2.30 USD
+Resources  3 (1 create, 0 update, 0 delete, 2 unchanged)
 
-RESOURCE                          ADAPTER     MONTHLY   CURRENCY  NOTES
-aws:ec2/instance:Instance         aws-spec    $375.00   USD       t3.xlarge
+OP  RESOURCE                                  BEFORE  AFTER   CHANGE  CURRENCY
+=   aws:ec2/instance:Instance/urn:pulumi:...  280.32  280.32  +0.00   USD
+    On-demand, 730 hours/month
+=   aws:rds/instance:Instance/urn:pulumi:...  52.56  52.56  +0.00  USD
+    On-demand, 730 hours/month
++   aws:s3/bucket:Bucket/urn:pulumi:dev::...  0.00  2.30  +2.30  USD
+    On-demand, 730 hours/month
+Stack total: $335.18/mo across 3 resources (plan total $335.18/mo)
+
+BUDGET STATUS
+=============
+Budget: $500.00/monthly
+Projected: $335.18 (67.0%)
+Status: [OK] Within budget
 ```
 
 ![Budget status box with a usage bar and forecasted threshold warnings](./screenshots/budget-tty-mode.png)
@@ -221,6 +241,7 @@ Practical examples for common budget scenarios.
 
 **Configuration:**
 
+<!-- example: single.yaml -->
 ```yaml
 cost:
   budgets:
@@ -235,6 +256,7 @@ cost:
 
 **Usage:**
 
+<!-- example: projected.sh -->
 ```bash
 finfocus cost projected --pulumi-json plan.json
 ```
@@ -254,6 +276,7 @@ See [complete example](https://github.com/rshade/finfocus/blob/main/docs/src/con
 
 **Configuration:**
 
+<!-- example: multiple.yaml -->
 ```yaml
 cost:
   budgets:
@@ -289,12 +312,15 @@ See [complete example](https://github.com/rshade/finfocus/blob/main/docs/src/con
 
 **Configuration:**
 
+<!-- example: cicd.yaml -->
 ```yaml
 cost:
   budgets:
     global:
       amount: 500.00
       currency: USD
+      exit_on_threshold: true
+      exit_code: 1
       alerts:
         - threshold: 100
           type: forecasted
@@ -302,6 +328,7 @@ cost:
 
 **Usage:**
 
+<!-- example: cicd.sh -->
 ```bash
 # In your CI pipeline script
 finfocus cost projected --pulumi-json plan.json || {
@@ -314,8 +341,8 @@ finfocus cost projected --pulumi-json plan.json || {
 
 By using `type: forecasted` at 100% threshold, FinFocus checks if the _new_ infrastructure plan will push total costs
 over budget: it compares the plan's monthly estimate with the budget, and the result doesn't depend on the day of the
-month. With `exit_on_threshold` on, or `--exit-on-threshold`, it returns a non-zero exit code when the estimate is at
-or over the budget, stopping the deployment.
+month. With `exit_on_threshold: true` and `exit_code: 1`, it exits with code 1 when the estimate is at or over the
+budget, stopping the deployment.
 
 See [complete example](https://github.com/rshade/finfocus/blob/main/docs/src/content/docs/examples/config-budgets/cicd-integration.yaml).
 
@@ -336,6 +363,7 @@ Track and limit spending per cloud provider (AWS, GCP, Azure).
 
 **Configuration:**
 
+<!-- example: provider.yaml -->
 ```yaml
 cost:
   budgets:
@@ -360,6 +388,7 @@ cost:
 
 **Usage:**
 
+<!-- example: provider.sh -->
 ```bash
 # View all budgets including provider breakdown
 finfocus cost projected --pulumi-json plan.json
@@ -376,21 +405,27 @@ finfocus overview --plain --yes --budget-scope=provider
 
 **Example Output:**
 
+<!-- example: provider.out -->
 ```text
 BUDGET STATUS
-═════════════════════════════════════════════════════════════
+=============
+Overall Health: CRITICAL
 
 GLOBAL
-  Budget: $5,000.00  |  Spend: $3,250.00 (65.0%)
-  ████████████████████░░░░░░░░░░  OK
+------
+  Budget: $5,000.00 | Projected: $3,370.41 (67.4%) | Status: OK
 
 BY PROVIDER
-───────────────────────────────────────────────────────────────
-  aws      Budget: $3,000.00 | Spend: $2,100.00 (70.0%)  OK
-  gcp      Budget: $2,000.00 | Spend: $1,150.00 (57.5%)  OK
-  azure    Budget: $1,000.00 | Spend: $0.00 (0.0%)       OK
+-----------
+AWS:
+  Budget:  3,000.00 | Projected:  2,803.20 (93.4%) | Status: CRITICAL
+AZURE:
+  Budget:  1,000.00 | Projected:  0.00 (0.0%) | Status: OK
+GCP:
+  Budget:  2,000.00 | Projected:  567.21 (28.4%) | Status: OK
 
-Overall Health: OK
+CRITICAL SCOPES:
+  - provider:aws
 ```
 
 **Key Points:**
@@ -406,6 +441,7 @@ Track costs by resource tags (e.g., `team:platform`, `env:prod`) with priority-b
 
 **Configuration:**
 
+<!-- example: tag.yaml -->
 ```yaml
 cost:
   budgets:
@@ -433,6 +469,7 @@ cost:
 
 **Usage:**
 
+<!-- example: tag.sh -->
 ```bash
 # View all budgets including tag breakdown
 finfocus cost projected --pulumi-json plan.json
@@ -443,21 +480,26 @@ finfocus cost projected --pulumi-json plan.json --budget-scope=tag
 
 **Example Output:**
 
+<!-- example: tag.out -->
 ```text
 BUDGET STATUS
-═════════════════════════════════════════════════════════════
+=============
+Overall Health: OK
 
 GLOBAL
-  Budget: $10,000.00  |  Spend: $6,500.00 (65.0%)
-  ████████████████████░░░░░░░░░░  OK
+------
+  Budget: $10,000.00 | Projected: $3,370.41 (33.7%) | Status: OK
 
 BY TAG
-───────────────────────────────────────────────────────────────
-  team:platform  Budget: $3,000.00 | Spend: $2,100.00 (70.0%)  OK
-  team:backend   Budget: $2,500.00 | Spend: $1,500.00 (60.0%)  OK
-  env:prod       Budget: $5,000.00 | Spend: $4,200.00 (84.0%)  WARNING
-
-Overall Health: WARNING
+------
+team:platform:
+  Budget:  3,000.00 | Projected:  1,121.28 (37.4%) | Status: OK
+team:backend:
+  Budget:  2,500.00 | Projected:  1,681.92 (67.3%) | Status: OK
+env:prod:
+  Budget:  5,000.00 | Projected:  567.21 (11.3%) | Status: OK
+cost-center:*:
+  Budget:  1,000.00 | Projected:  0.00 (0.0%) | Status: OK
 ```
 
 **Tag Selector Patterns:**
@@ -491,10 +533,11 @@ When a resource matches several budgets by tag, cost is allocated to the highest
 
 ### Resource Type Budgets
 
-Track and limit spending per resource type (e.g., `aws:ec2/instance`, `gcp:compute/instance`).
+Track and limit spending per resource type, such as `aws:ec2/instance:Instance`.
 
 **Configuration:**
 
+<!-- example: type.yaml -->
 ```yaml
 cost:
   budgets:
@@ -506,16 +549,17 @@ cost:
 
     # Per-resource-type budgets
     types:
-      'aws:ec2/instance':
+      'aws:ec2/instance:Instance':
         amount: 2000.00
-      'aws:rds/instance':
+      'aws:rds/instance:Instance':
         amount: 3000.00
-      'gcp:compute/instance':
+      'gcp:compute/instance:Instance':
         amount: 1500.00
 ```
 
 **Usage:**
 
+<!-- example: type.sh -->
 ```bash
 # View all budgets including type breakdown
 finfocus cost projected --pulumi-json plan.json
@@ -526,29 +570,34 @@ finfocus cost projected --pulumi-json plan.json --budget-scope=type
 
 **Example Output:**
 
+<!-- example: type.out -->
 ```text
 BUDGET STATUS
-═════════════════════════════════════════════════════════════
+=============
+Overall Health: OK
 
 GLOBAL
-  Budget: $10,000.00  |  Spend: $5,500.00 (55.0%)
-  █████████████████░░░░░░░░░░░░░░  OK
+------
+  Budget: $10,000.00 | Projected: $3,370.41 (33.7%) | Status: OK
 
 BY TYPE
-───────────────────────────────────────────────────────────────
-  aws:ec2/instance  Budget: $2,000.00 | Spend: $1,200.00 (60.0%)  OK
-  aws:rds/instance  Budget: $3,000.00 | Spend: $2,700.00 (90.0%)  CRITICAL
-
-Overall Health: CRITICAL
+-------
+aws:ec2/instance:Instance:
+  Budget:  2,000.00 | Projected:  1,401.60 (70.1%) | Status: OK
+aws:rds/instance:Instance:
+  Budget:  3,000.00 | Projected:  1,401.60 (46.7%) | Status: OK
+gcp:compute/instance:Instance:
+  Budget:  1,500.00 | Projected:  567.21 (37.8%) | Status: OK
 ```
 
 **Key Points:**
 
 - Resource types use exact matching (case-sensitive)
-- Type is extracted from Pulumi resource type (e.g., `aws:ec2/instance:Instance` → `aws:ec2/instance`)
+- Use the full Pulumi resource type, such as `aws:ec2/instance:Instance`. A
+  shorter form such as `aws:ec2/instance` matches no resource
 - All type budgets must use the same currency as the global budget
 - Each resource's cost counts toward its type budget AND the global budget
-- Unconfigured resource types don't appear in the BY TYPE section
+- Resource types without a budget don't appear in the BY TYPE section
 
 ---
 
@@ -701,6 +750,7 @@ and counts as false.
 When a run doesn't opt in and a crossed threshold has destinations, nothing
 is sent and stderr shows one hint:
 
+<!-- example: hint.out -->
 ```text
 budget notifications for 1 exceeded threshold(s) were not sent; pass --notify or set FINFOCUS_NOTIFY=true
 ```
@@ -725,10 +775,12 @@ can't change that step for runs that receive secrets.
 
 ### Preview With Dry Run
 
+<!-- example: dry-run.sh -->
 ```bash
 finfocus cost projected --pulumi-json plan.json --notify --dry-run
 ```
 
+<!-- example: dry-run.out -->
 ```text
 dry-run: would notify slack for global budget, 80% actual threshold
 ```

@@ -1,0 +1,95 @@
+{
+  "steps": [
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::platform::aws:ec2/instance:Instance::api-1",
+      "newState": {
+        "urn": "urn:pulumi:dev::platform::aws:ec2/instance:Instance::api-1",
+        "type": "aws:ec2/instance:Instance",
+        "custom": true,
+        "inputs": {
+          "instanceType": "m5.4xlarge",
+          "availabilityZone": "us-east-1a",
+          "tags": {
+            "team": "platform",
+            "env": "prod"
+          }
+        }
+      }
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::platform::aws:ec2/instance:Instance::api-2",
+      "newState": {
+        "urn": "urn:pulumi:dev::platform::aws:ec2/instance:Instance::api-2",
+        "type": "aws:ec2/instance:Instance",
+        "custom": true,
+        "inputs": {
+          "instanceType": "m5.4xlarge",
+          "availabilityZone": "us-east-1b",
+          "tags": {
+            "team": "platform",
+            "env": "prod"
+          }
+        }
+      }
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::platform::aws:ec2/instance:Instance::worker",
+      "newState": {
+        "urn": "urn:pulumi:dev::platform::aws:ec2/instance:Instance::worker",
+        "type": "aws:ec2/instance:Instance",
+        "custom": true,
+        "inputs": {
+          "instanceType": "m5.2xlarge",
+          "availabilityZone": "us-east-1a",
+          "tags": {
+            "team": "backend",
+            "env": "staging"
+          }
+        }
+      }
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::platform::aws:rds/instance:Instance::orders-db",
+      "newState": {
+        "urn": "urn:pulumi:dev::platform::aws:rds/instance:Instance::orders-db",
+        "type": "aws:rds/instance:Instance",
+        "custom": true,
+        "inputs": {
+          "instanceClass": "db.r5.4xlarge",
+          "engine": "postgres",
+          "availabilityZone": "us-east-1a",
+          "tags": {
+            "team": "backend",
+            "env": "prod"
+          }
+        }
+      }
+    },
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::platform::gcp:compute/instance:Instance::analytics",
+      "newState": {
+        "urn": "urn:pulumi:dev::platform::gcp:compute/instance:Instance::analytics",
+        "type": "gcp:compute/instance:Instance",
+        "custom": true,
+        "inputs": {
+          "machineType": "n2-standard-16",
+          "zone": "us-central1-a",
+          "labels": {
+            "env": "prod"
+          },
+          "tags": {
+            "env": "prod"
+          }
+        }
+      }
+    }
+  ],
+  "changeSummary": {
+    "create": 5
+  }
+}

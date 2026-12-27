@@ -409,6 +409,11 @@ inspect: build ## Launch the MCP Inspector for interactive testing
 docs-cli: ## Regenerate the CLI reference (docs/src/content/docs/reference/cli) from the command tree
 	go run ./tools/gendocs
 
+.PHONY: docs-examples
+docs-examples: ## Rerun the documented commands (testdata/docs) and copy them and their output into the docs pages
+	UPDATE_DOCS_EXAMPLES=1 go test -count=1 -run '^TestScripts$$' ./internal/docexamples
+	go run ./tools/gendocexamples
+
 .PHONY: docs-lint
 docs-lint:
 	@echo "Linting documentation..."
@@ -550,6 +555,7 @@ help:
 	@echo "Documentation targets:"
 	@echo "  docs-cli         - Regenerate the CLI reference from the command tree"
 	@echo "  docs-lint        - Lint documentation markdown"
+	@echo "  docs-examples    - Rerun documented commands and update their output"
 	@echo "  docs-vale        - Lint documentation prose with Vale (VALE_FILES=<paths>)"
 	@echo "  docs-vale-setup  - Download and check Vale styles for this worktree"
 	@echo "  docs-vale-staged - Lint added lines in staged documentation"
