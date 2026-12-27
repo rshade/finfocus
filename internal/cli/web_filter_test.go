@@ -37,7 +37,10 @@ func TestWebFilterResources(t *testing.T) {
 		"none":            {nil, []string{"kept", "changed", "new", "bucket", "left"}},
 		"active":          {[]string{"status=active"}, []string{"kept", "bucket"}},
 		"creating":        {[]string{"status=creating"}, []string{"new"}},
-		"status and type": {[]string{"status=active", "type=aws:ec2"}, []string{"kept"}},
+		"status and type": {[]string{"status=active", "type=" + typ}, []string{"kept"}},
+		"whole type":      {[]string{"type=" + typ}, []string{"kept", "changed", "new", "left"}},
+		"part of a type":  {[]string{"type=aws:ec2"}, []string{}},
+		"provider":        {[]string{"provider=aws", "status=creating"}, []string{"new"}},
 		"two statuses":    {[]string{"status=active", "status=creating"}, []string{}},
 	} {
 		for source, data := range map[string]*webData{
@@ -54,7 +57,7 @@ func TestWebFilterResources(t *testing.T) {
 					}
 				}
 				data.params.filter = tc.filter
-				got, err := data.filterResources(t.Context(), inventory)
+				got, err := data.filterResources(inventory)
 				require.NoError(t, err)
 				ids := make([]string, 0, len(got))
 				for _, resource := range got {
@@ -66,14 +69,31 @@ func TestWebFilterResources(t *testing.T) {
 	}
 }
 
-func TestWebFilterResources_RejectsAnEmptyStatus(t *testing.T) {
+func TestWebFilterResources_RejectsABadFilter(t *testing.T) {
 	t.Parallel()
 
-	for _, filter := range []string{"status=", "status=  "} {
+	for filter, want := range map[string]string{
+		"status=": "must be non-empty", "type": "expected key=value", "region=us-east-1": "unknown filter key",
+	} {
 		data := &webData{params: overviewParams{filter: []string{filter}}}
-		_, err := data.filterResources(t.Context(), nil)
-		require.ErrorContains(t, err, "must be non-empty", filter)
+		_, err := data.filterResources(nil)
+		require.ErrorContains(t, err, want, filter)
 	}
+}
+
+// A Terraform type can start with another one.
+func TestWebFilterResources_TerraformTypeIsNotAPrefix(t *testing.T) {
+	t.Parallel()
+
+	data := &webData{hasInput: true, params: overviewParams{
+		filter: []string{"status=active", "type=aws_s3_bucket"},
+	}}
+	got, err := data.filterResources([]engine.ResourceDescriptor{
+		{ID: "bucket", Type: "aws_s3_bucket"}, {ID: "policy", Type: "aws_s3_bucket_policy"},
+	})
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "bucket", got[0].ID)
 }
 
 func TestWebPagesApplyAStatusFilter(t *testing.T) {

@@ -319,8 +319,12 @@ func TestWebAssetRegisterAppliesTheLaunchFilter(t *testing.T) {
 
 	client := &assetPricingClient{}
 	clients := []*pluginhost.Client{{Name: "fixture", API: client}}
-	data := newWebData(&cobra.Command{}, overviewParams{stack: "dev", filter: []string{"type=aws:ec2/instance"}},
-		engine.DateRange{}, newAuditContext(t.Context(), "test", nil))
+	data := newWebData(
+		&cobra.Command{},
+		overviewParams{stack: "dev", filter: []string{"type=aws:ec2/instance:Instance"}},
+		engine.DateRange{},
+		newAuditContext(t.Context(), "test", nil),
+	)
 	data.eng, data.clients = engine.New(clients, nil).WithJobs(1), clients
 	data.snapshot = &stackload.Snapshot{
 		StackName: "dev", StateStatus: stackload.Status{Loaded: true},

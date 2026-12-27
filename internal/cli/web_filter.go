@@ -4,34 +4,21 @@
 package cli
 
 import (
-	"context"
 	"slices"
 
 	"github.com/rshade/finfocus/internal/engine"
 )
 
 // filterResources applies the launch filters to the resources of a page that
-// reads the inventory. A status is what Overview shows for the resource, not a
-// property of it, so ApplyFilters alone would match none. The caller holds the
-// query gate.
-func (d *webData) filterResources(
-	ctx context.Context,
-	resources []engine.ResourceDescriptor,
-) ([]engine.ResourceDescriptor, error) {
-	var statuses, others []string
-	for _, filter := range d.params.filter {
-		if parts := splitFilter(filter); len(parts) == filterKeyValueParts && parts[0] == filterKeyStatus {
-			if err := engine.ValidateFilter(filter); err != nil {
-				return nil, err
-			}
-			statuses = append(statuses, parts[1])
-			continue
-		}
-		others = append(others, filter)
+// reads the inventory, by Overview's own rule: the whole type, and the status
+// Overview shows for the resource. The caller holds the query gate.
+func (d *webData) filterResources(resources []engine.ResourceDescriptor) ([]engine.ResourceDescriptor, error) {
+	filters := d.params.filter
+	if len(filters) == 0 {
+		return resources, nil
 	}
-	resources, err := ApplyFilters(ctx, resources, others)
-	if err != nil || len(statuses) == 0 {
-		return resources, err
+	if _, err := validateAndApplyOverviewFilters(nil, filters); err != nil {
+		return nil, err
 	}
 	planned := map[string]engine.ResourceStatus{}
 	if !d.hasInput && d.snapshot != nil {
@@ -39,18 +26,28 @@ func (d *webData) filterResources(
 	}
 	matched := make([]engine.ResourceDescriptor, 0, len(resources))
 	for _, resource := range resources {
-		// Overview has no row, and so no status, for a resource history adds
-		// after it left the stack.
-		if _, left := resource.Properties[engine.PropertyPulumiLastSeen]; left {
+		_, left := resource.Properties[engine.PropertyPulumiLastSeen]
+		if left {
+			if matchesFiltersWithoutStatus(resource.Type, filters) {
+				matched = append(matched, resource)
+			}
 			continue
 		}
 		status, ok := planned[resource.ID]
 		if !ok {
 			status = engine.MapOperationToStatus(resource.Operation)
 		}
-		if !slices.ContainsFunc(statuses, func(want string) bool { return want != status.String() }) {
+		if matchesOverviewFilters(engine.OverviewRow{Type: resource.Type, Status: status}, filters) {
 			matched = append(matched, resource)
 		}
 	}
 	return matched, nil
+}
+
+// matchesFiltersWithoutStatus filters a resource that left the stack. Overview
+// has no row for it, and so no status: a status filter matches none.
+func matchesFiltersWithoutStatus(resourceType string, filters []string) bool {
+	return !slices.ContainsFunc(filters, func(filter string) bool {
+		return splitFilter(filter)[0] == filterKeyStatus
+	}) && matchesOverviewFilters(engine.OverviewRow{Type: resourceType}, filters)
 }

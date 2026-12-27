@@ -922,9 +922,11 @@ Web session:
   read `Descriptors()`; Cost reads `ActualDescriptors()`. Overview appends
   plan-only creates with `engine.AppendPlanOnlyRows` and prices only those.
 - A page that reads the inventory applies `--filter` through
-  `webData.filterResources`, never `ApplyFilters`: `status` is the Overview
-  row's status, not a property, so `ApplyFilters` alone matches nothing and the
-  page is empty. The asset register looks up destroyed resources against the
+  `webData.filterResources`, which calls Overview's `matchesOverviewFilters`,
+  never `ApplyFilters`. That one is for the `cost` commands: it matches part of
+  a type (`aws_s3_bucket` also keeps `aws_s3_bucket_policy`) and reads `status`
+  as a property, so the pages would list other resources than Overview. The
+  type is compared before plugins resolve Terraform names. The asset register looks up destroyed resources against the
   unfiltered inventory, or a live resource the filter hides is listed as retired.
 - Dashboard push (`internal/cli/web_push.go`, `specs/2279-cost-push-pulumi/`)
   exists only with `--allow-push`. It prices deployed state through
