@@ -89,8 +89,9 @@ for the runner and checks its checksum. There is no raw
 `finfocus-linux-amd64` asset on the release.
 
 `actions/cache` restores the newest `history/` directory from earlier runs
-on this branch, then from the default branch. The exact `run_id` key never
-matches an older cache, so `restore-keys` does the restore. GitHub doesn't
+on this branch, then from the default branch. Each key includes the run
+id and the run attempt. An older cache misses that key, and a rerun does
+too. `restore-keys` does the restore. GitHub doesn't
 update a cache in place. A successful job saves a new cache under its own
 key. One run at a time uses the `cost-history` concurrency group. A newer
 waiting run replaces an older waiting run. The next run that does start
@@ -150,7 +151,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .finfocus/history
-          key: cost-history-${{ github.ref_name }}-${{ github.run_id }}
+          key: cost-history-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             cost-history-${{ github.ref_name }}-
 
@@ -216,7 +217,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .finfocus/history
-          key: cost-history-${{ github.ref_name }}-${{ github.run_id }}
+          key: cost-history-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             cost-history-${{ github.ref_name }}-
 
