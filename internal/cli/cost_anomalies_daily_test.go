@@ -48,7 +48,8 @@ func seedDailyStore(t *testing.T, dir, name string, points []history.DailyPoint)
 	t.Helper()
 	db, err := history.OpenDailyDB(filepath.Join(dir, name), "myproj", "dev")
 	require.NoError(t, err)
-	require.NoError(t, db.Replace(points))
+	_, err = db.Replace(points)
+	require.NoError(t, err)
 	require.NoError(t, db.Close())
 }
 

@@ -1270,6 +1270,10 @@ Diff, forecast, and history:
   (#2339). Stored checkpoints are never repriced. `collect-daily` stores only
   timestamped plugin buckets (`specs/1924-daily-actuals/`). Its request sets
   `ExactWindow`, so a calculated tail is never stored as billed.
+  `DailyDB.Replace` keeps a stored billed day, and a day with no provenance,
+  when the new rows for that resource and UTC day are estimated, including an
+  estimate in another currency. A later bill still replaces a stored bill.
+  The rule is one count per resource-day (`keptDays`). Schema version stays 1.
   `FINFOCUS_HISTORY_ENABLED=false` disables only the resource-observation
   store. `pulumi stack history` is read in pages of 100 until a page adds
   nothing new.

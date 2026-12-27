@@ -32,10 +32,11 @@ is `runDailyCollect`. Mapping is `collectDailyPoints`. Storage is
 ## Human summary
 
 Stdout states the window, stored resources, stored points, skipped
-resources, and failures. Skips and length mismatches also warn on stderr.
-JSON stdout is the collect report. JSON field names are `storedResources`,
-`storedPoints`, `skippedResources`, `prunedPoints`, `errors`, `from`, `to`,
-`stack`, and `project`.
+resources, kept days, and failures. A dry run does not read the store, omits
+the kept-days line, and still prints `keptDays` as 0. Skips and length
+mismatches also warn on stderr. JSON stdout is the collect report. JSON field
+names are `storedResources`, `storedPoints`, `skippedResources`,
+`prunedPoints`, `keptDays`, `errors`, `from`, `to`, `stack`, and `project`.
 
 ## MCP
 

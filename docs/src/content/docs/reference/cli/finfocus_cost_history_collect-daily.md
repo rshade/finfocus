@@ -18,6 +18,10 @@ Prices actual cost for the stack and stores one point per resource, UTC day,
 and currency. A day the plugin does not send is left untouched. The projected
 timeline is not modified.
 
+A later run does not replace a stored billed day with an estimate, including
+an estimate in another currency. A day stored with no provenance is kept the
+same way. A later bill still replaces a stored bill.
+
 The default window is the last 30 complete UTC days. --from and --to accept
 YYYY-MM-DD or RFC3339, the same formats as cost actual.
 ```

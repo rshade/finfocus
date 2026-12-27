@@ -35,16 +35,18 @@ which resources failed.
    command runs, **Then** it prices that window the same way `finfocus cost
    actual` accepts dates.
 4. **Given** `--output json`, **When** the command finishes, **Then** the
-   summary has `storedResources`, `storedPoints`, `skippedResources`, and
-   `errors`. `--output table` prints the same counts.
+   summary has `storedResources`, `storedPoints`, `skippedResources`,
+   `keptDays`, and `errors`. `--output table` prints the same counts. A dry
+   run reports `keptDays` as 0 and omits the kept-days line.
 
 ---
 
 ### User Story 2 - Correct a day without erasing the rest (Priority: P1)
 
 Billing data arrives late. The operator runs the command again over a short
-window. Days the plugin sends replace the stored amount. Every other stored
-day stays.
+window. A billed day in the new response replaces the stored amount. An
+estimate does not replace a stored bill or an unlabeled day. Every other
+stored day stays.
 
 **Why this priority**: A collect that deleted days outside the response would
 make a short correction wipe the baseline the follow-up issue needs.
@@ -56,9 +58,14 @@ and a new amount, and read both days back.
 
 1. **Given** a stored day outside the new response, **When** the operator
    collects again, **Then** that day and its amount are unchanged.
-2. **Given** a stored day that the new response includes, **When** the
-   operator collects again, **Then** the stored amount is the new amount.
-3. **Given** one resource fails at the plugin, **When** other resources
+2. **Given** a stored day that the new response includes as a bill, or as an
+   unlabeled amount when the stored day is not a bill, **When** the operator
+   collects again, **Then** the stored amount is the new amount.
+3. **Given** a stored billed day, or a day stored with no provenance, **When**
+   a later collect reports that day as an estimate, including an estimate in
+   another currency, **Then** the stored amount stays and the summary counts
+   the day as kept.
+4. **Given** one resource fails at the plugin, **When** other resources
    succeed, **Then** the failed resource gains no points and loses none, the
    successes are stored, and the command reports the failure.
 
@@ -166,8 +173,12 @@ other store fails.
   MUST NOT split the window total across the days. A day that is not in the
   series MUST NOT be stored as zero. A zero that is in the series MUST be
   stored.
-- **FR-007**: Re-collecting MUST replace only the days present in the new
-  response. A failed resource MUST leave its stored points unchanged.
+- **FR-007**: Re-collecting MUST write a day from the new response only when
+  the keep rule allows it, and MUST leave every other stored day unchanged.
+  A stored billed day, and a stored day with no provenance, MUST stay when
+  the new rows for that resource and UTC day are estimated, including an
+  estimate in another currency. A later billed amount MUST replace a stored
+  billed amount. A failed resource MUST leave its stored points unchanged.
 - **FR-008**: Two currencies for one resource MUST remain two series and MUST
   NOT be summed.
 - **FR-009**: The projected timeline file and its schema version MUST stay
@@ -181,7 +192,9 @@ other store fails.
 - **FR-012**: The command MUST be excluded from the MCP tool list, together
   with `cost history collect`, and MUST stay out of the pinned tool list.
 - **FR-013**: The summary MUST report resources stored, resources skipped
-  because the daily series was absent, and per-resource errors. Resource
+  because the daily series was absent, days kept by the keep rule, and
+  per-resource errors. A dry run MUST NOT read the store and MUST report no
+  kept days. Resource
   errors MUST exit non-zero after successes are stored. Validation errors
   MUST exit 2.
 - **FR-014**: The command MUST NOT record resource-observation history, MUST
@@ -190,12 +203,13 @@ other store fails.
 
 ### Key Entities
 
-- **Daily point**: One resource, one UTC day, one currency, one amount, and
-  the time the point was written.
+- **Daily point**: One resource, one UTC day, one currency, one amount, the
+  time the point was written, and an optional provenance of billed,
+  estimated, or unknown.
 - **Daily series file**: The per-stack file that holds daily points. It is
   not the projected checkpoint timeline.
 - **Collect summary**: Counts of stored resources, stored points, skipped
-  resources, pruned points, and the resource errors.
+  resources, kept days, pruned points, and the resource errors.
 
 ## Web UI Fit *(mandatory)*
 
@@ -242,8 +256,9 @@ other store fails.
 
 - **SC-001**: For a fixture with a daily series, every returned day is stored
   and every omitted day is absent (100% of fixture days).
-- **SC-002**: Re-running an overlapping window replaces only the days in the
-  new response (0 days outside that response change).
+- **SC-002**: Re-running an overlapping window changes only the days in the
+  new response that the keep rule writes (0 days outside that response
+  change, and a stored bill stays when the new rows are estimates).
 - **SC-003**: A missing series produces 0 stored points for that resource and
   does not create a zero point for any day in the window.
 - **SC-004**: A projected timeline used by view and diff is byte-for-byte

@@ -1,6 +1,7 @@
 package history
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,8 +25,9 @@ type DailyDB struct {
 }
 
 type dailyRecord struct {
-	Amount    float64   `json:"amount"`
-	WrittenAt time.Time `json:"written_at"`
+	Amount     float64         `json:"amount"`
+	WrittenAt  time.Time       `json:"written_at"`
+	Provenance DailyProvenance `json:"provenance,omitempty"`
 }
 
 // OpenDailyDB creates or opens the daily actuals file for stack of project.
@@ -230,23 +232,139 @@ func writeDailyOwner(meta *bolt.Bucket, project, stack string) error {
 	return initProject(meta, project)
 }
 
-// Replace upserts points. Days and currencies absent from points stay stored.
-func (d *DailyDB) Replace(points []DailyPoint) error {
+// Replace writes each resource's UTC day when the stored day allows it.
+// A day is one resource across every currency.
+//
+// The incoming day is estimated when any point is estimated, billed when
+// every point is billed, and unknown otherwise. The stored day is billed
+// when any stored currency is billed, unknown when any other stored currency
+// has no provenance, and estimated only when every stored currency is estimated.
+//
+// Nothing stored is written. A stored bill is replaced only by a bill. A
+// stored unknown day is kept when the incoming day is estimated, because a
+// record from before provenance may be a bill. An estimate replaces only an
+// estimate. Currencies absent from an allowed write stay stored.
+//
+// The count is the number of resource-days left unchanged. points is not modified.
+func (d *DailyDB) Replace(points []DailyPoint) (int, error) {
 	if d == nil || d.db == nil {
-		return errors.New("daily actuals are not open")
+		return 0, errors.New("daily actuals are not open")
 	}
-	return d.db.Update(func(tx *bolt.Tx) error {
+	incoming := slices.Clone(points)
+	StampDailyProvenance(incoming)
+	if err := validateDailyPoints(incoming); err != nil {
+		return 0, err
+	}
+	kept := 0
+	err := d.db.Update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket([]byte(dailyBucketPoints))
 		if bucket == nil {
 			return errors.New("daily points bucket is missing")
 		}
-		for _, point := range points {
-			if err := putDailyPoint(bucket, point); err != nil {
-				return err
-			}
-		}
-		return nil
+		var writeErr error
+		kept, writeErr = replaceDailyDays(bucket, incoming)
+		return writeErr
 	})
+	if err != nil {
+		return 0, err
+	}
+	return kept, nil
+}
+
+func validateDailyPoints(points []DailyPoint) error {
+	for i := range points {
+		if _, err := dailyPointKey(points[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func replaceDailyDays(bucket *bolt.Bucket, incoming []DailyPoint) (int, error) {
+	kept := 0
+	seen := make(map[string]struct{}, len(incoming))
+	for _, point := range incoming {
+		id := dailyDayKey(point)
+		if _, done := seen[id]; done {
+			continue
+		}
+		seen[id] = struct{}{}
+		stored, present, err := storedDailyClass(bucket, point.ResourceID, point.Day)
+		if err != nil {
+			return 0, err
+		}
+		if keepDailyDay(stored, present, point.Provenance) {
+			kept++
+			continue
+		}
+		if err = putDailyDay(bucket, incoming, point.ResourceID, point.Day); err != nil {
+			return 0, err
+		}
+	}
+	return kept, nil
+}
+
+func putDailyDay(bucket *bolt.Bucket, points []DailyPoint, resourceID string, day time.Time) error {
+	want := day.UTC().Format(time.DateOnly)
+	for _, point := range points {
+		if point.ResourceID != resourceID || point.Day.UTC().Format(time.DateOnly) != want {
+			continue
+		}
+		if err := putDailyPoint(bucket, point); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func storedDailyClass(bucket *bolt.Bucket, resourceID string, day time.Time) (DailyProvenance, bool, error) {
+	prefix := []byte(resourceID + "\x00" + day.UTC().Format(time.DateOnly) + "\x00")
+	var billed, unknown, found bool
+	cursor := bucket.Cursor()
+	for key, value := cursor.Seek(prefix); key != nil && bytes.HasPrefix(key, prefix); key, value = cursor.Next() {
+		found = true
+		var record dailyRecord
+		if err := json.Unmarshal(value, &record); err != nil {
+			return "", false, fmt.Errorf("decoding daily point: %w", err)
+		}
+		switch NormalizeDailyProvenance(record.Provenance) {
+		case DailyProvenanceBilled:
+			billed = true
+		case DailyProvenanceEstimated:
+			continue
+		case DailyProvenanceUnknown:
+			unknown = true
+		default:
+			unknown = true
+		}
+	}
+	if !found {
+		return "", false, nil
+	}
+	switch {
+	case billed:
+		return DailyProvenanceBilled, true, nil
+	case unknown:
+		return DailyProvenanceUnknown, true, nil
+	default:
+		return DailyProvenanceEstimated, true, nil
+	}
+}
+
+func keepDailyDay(stored DailyProvenance, present bool, incoming DailyProvenance) bool {
+	if !present {
+		return false
+	}
+	switch stored {
+	case DailyProvenanceBilled:
+		return incoming != DailyProvenanceBilled
+	case DailyProvenanceEstimated:
+		return false
+	case DailyProvenanceUnknown:
+		return incoming == DailyProvenanceEstimated
+	default:
+		return incoming == DailyProvenanceEstimated
+	}
 }
 
 func putDailyPoint(bucket *bolt.Bucket, point DailyPoint) error {
@@ -255,8 +373,9 @@ func putDailyPoint(bucket *bolt.Bucket, point DailyPoint) error {
 		return err
 	}
 	body, err := json.Marshal(dailyRecord{
-		Amount:    point.Amount,
-		WrittenAt: point.WrittenAt.UTC(),
+		Amount:     point.Amount,
+		WrittenAt:  point.WrittenAt.UTC(),
+		Provenance: NormalizeDailyProvenance(point.Provenance),
 	})
 	if err != nil {
 		return fmt.Errorf("encoding daily point: %w", err)
@@ -313,6 +432,7 @@ func decodeDailyPoint(key, value []byte) (DailyPoint, error) {
 		Currency:   parts[2],
 		Amount:     record.Amount,
 		WrittenAt:  record.WrittenAt.UTC(),
+		Provenance: NormalizeDailyProvenance(record.Provenance),
 	}, nil
 }
 
