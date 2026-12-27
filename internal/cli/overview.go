@@ -232,16 +232,15 @@ func executeOverview(cmd *cobra.Command, params overviewParams) error {
 	}
 
 	// 1. Validate flags
-	if params.exitCode < config.MinExitCode || params.exitCode > config.MaxExitCode {
-		return fmt.Errorf("--exit-code must be between %d and %d, got %d",
-			config.MinExitCode, config.MaxExitCode, params.exitCode)
+	if err := validateExitCode(params.exitCode); err != nil {
+		return toValidationError(ctx, err)
 	}
 
 	pt := logging.StartPhase(ctx, "cli", "overview", "date_validation")
 	dateRange, err := resolveOverviewDateRange(params.fromStr, params.toStr, time.Now())
 	pt.Done(ctx)
 	if err != nil {
-		return fmt.Errorf("invalid date range: %w", err)
+		return toValidationError(ctx, fmt.Errorf("invalid date range: %w", err))
 	}
 
 	// 2. Determine if we should use interactive TUI or plain text (early, before data load).

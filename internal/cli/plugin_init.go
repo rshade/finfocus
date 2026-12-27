@@ -1209,10 +1209,10 @@ This command creates a new directory structure for plugin development including:
 func RunPluginInit(ctx context.Context, cmd *cobra.Command, opts *PluginInitOptions) error {
 	// Validate plugin name
 	if !IsValidPluginName(opts.Name) {
-		return fmt.Errorf(
+		return toValidationError(ctx, fmt.Errorf(
 			"invalid plugin name: %s (must contain only lowercase letters, numbers, and hyphens)",
 			opts.Name,
-		)
+		))
 	}
 
 	// Validate providers

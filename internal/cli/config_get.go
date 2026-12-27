@@ -64,7 +64,7 @@ A setting the plugin marks secret stays [REDACTED].`,
 						err, path, section, section,
 					)
 				}
-				return fmt.Errorf("failed to get config value: %w", err)
+				return toValidationError(cmd.Context(), fmt.Errorf("failed to get config value: %w", err))
 			}
 
 			if machineOutputRequested(cmd) {

@@ -138,12 +138,12 @@ func executeDismiss(cmd *cobra.Command, recommendationID string, params dismissP
 
 	// Validate reason
 	if _, err := proto.ParseDismissalReason(params.reason); err != nil {
-		return fmt.Errorf("invalid reason: %w", err)
+		return toValidationError(ctx, fmt.Errorf("invalid reason: %w", err))
 	}
 
 	// Validate "other" requires --note
 	if strings.EqualFold(params.reason, "other") && params.note == "" {
-		return errors.New("--note is required when reason is 'other'")
+		return toValidationError(ctx, errors.New("--note is required when reason is 'other'"))
 	}
 
 	// Unify --force and global --yes
@@ -250,17 +250,17 @@ func executeSnooze(cmd *cobra.Command, recommendationID string, params snoozePar
 	// Parse the --until date
 	expiresAt, err := parseSnoozeDate(params.until)
 	if err != nil {
-		return err
+		return toValidationError(ctx, err)
 	}
 
 	// Validate future date
 	if !expiresAt.After(time.Now()) {
-		return fmt.Errorf("snooze date must be in the future: %s", params.until)
+		return toValidationError(ctx, fmt.Errorf("snooze date must be in the future: %s", params.until))
 	}
 
 	// Validate reason
 	if _, reasonErr := proto.ParseDismissalReason(params.reason); reasonErr != nil {
-		return fmt.Errorf("invalid reason: %w", reasonErr)
+		return toValidationError(ctx, fmt.Errorf("invalid reason: %w", reasonErr))
 	}
 
 	// Unify --force and global --yes

@@ -216,7 +216,7 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 
 	scoringCfg := config.New().Scoring.Resolve()
 	if flagErr := validateScoringFlags(params, scoringCfg); flagErr != nil {
-		return flagErr
+		return toValidationError(ctx, flagErr)
 	}
 
 	log.Debug().Ctx(ctx).Str("operation", "cost_recommendations").Str("plan_path", params.pulumiJSONPath).
@@ -282,7 +282,7 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 
 	filteredResult, filteredRecommendations, paginationMeta, err := buildRecommendationsView(ctx, result, params)
 	if err != nil {
-		return err
+		return toValidationError(ctx, err)
 	}
 
 	// Render output
@@ -317,7 +317,7 @@ func prepareRecommendationResources(
 //nolint:gochecknoglobals // Test seam for the plugin connections, like openDismissPlugins.
 var openRecommendationPlugins = openPlugins
 
-// loadRecommendationsResources classifies saved Terraform plan errors as invalid
+// loadRecommendationsResources classifies saved plan and state errors as invalid
 // input. The snapshot is the Pulumi stack load the resources came from, used to
 // locate each recommendation; it is nil for Terraform input.
 func loadRecommendationsResources(
@@ -332,12 +332,15 @@ func loadRecommendationsResources(
 		pulumiState:    params.pulumiState,
 		terraformState: params.terraformState,
 	}, audit)
-	if err != nil && params.terraformPlan != "" {
+	if err != nil && (params.terraformPlan != "" || params.terraformState != "") {
 		return nil, false, nil, toValidationError(ctx, err)
+	}
+	if err != nil {
+		return nil, false, nil, pulumiInputError(ctx, err, params.pulumiState, params.pulumiJSONPath)
 	}
 	// Recommend for each URN once, from the replacement's new state, never for
 	// the resource a replacement removes.
-	return collapseLiveReplacements(resources), unchanged, snapshot, err
+	return collapseLiveReplacements(resources), unchanged, snapshot, nil
 }
 
 // completeRecommendations finishes a fetched result the same way for the CLI

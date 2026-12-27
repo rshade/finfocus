@@ -228,6 +228,7 @@ func NewSetupCmdWithRunner(runner *SetupRunner) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "setup",
+		Args:  cobra.NoArgs,
 		Short: "Bootstrap the FinFocus environment",
 		Long: `Sets up the FinFocus environment by creating directories, initializing
 configuration, installing the Pulumi analyzer, and installing default plugins.

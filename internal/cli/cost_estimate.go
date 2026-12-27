@@ -431,7 +431,7 @@ func executeSingleResourceEstimate(
 	// Parse property overrides
 	overrides, err := ParsePropertyOverrides(params.Properties)
 	if err != nil {
-		return fmt.Errorf("parsing properties: %w", err)
+		return toValidationError(ctx, fmt.Errorf("parsing properties: %w", err))
 	}
 	if typeErr := validateEstimateResourceType(params.Provider, params.ResourceType); typeErr != nil {
 		return toValidationError(ctx, typeErr)
@@ -516,7 +516,7 @@ func executePlanBasedEstimate(
 	// Parse modifications
 	modifications, err := ParseModifications(params.Modify)
 	if err != nil {
-		return fmt.Errorf("parsing modifications: %w", err)
+		return toValidationError(ctx, fmt.Errorf("parsing modifications: %w", err))
 	}
 
 	log.Debug().Ctx(ctx).

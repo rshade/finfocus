@@ -437,6 +437,9 @@ func validateActualParams(params costActualParams) error {
 	if params.jobs < 0 {
 		return fmt.Errorf("--jobs must be non-negative, got %d", params.jobs)
 	}
+	if _, group := parseTagFilter(params.groupBy); !engine.GroupBy(group).IsValid() {
+		return fmt.Errorf("invalid --group-by value %q", params.groupBy)
+	}
 	if !isValidOutputFormat(engine.OutputFormat(config.GetOutputFormat(params.output))) {
 		return fmt.Errorf("unsupported output format: %s (supported: table, json, ndjson)", params.output)
 	}

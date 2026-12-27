@@ -137,6 +137,7 @@ Projection commands accept --terraform-plan for saved show -json output and
 	cmd.AddCommand(newCarbonCmd(), newCostCmd(), newPluginCmd(), newConfigCmd(), newAssetCmd())
 	cmd.AddCommand(NewAnalyzerCmd(), NewOverviewCmd(), NewSetupCmd(), newLogsCmd())
 	cmd.AddCommand(newMCPServerCmd(cmd, ver, &lifecycle), newSchemaCmd(cmd, ver))
+	wrapArgumentErrors(cmd)
 	applyMCPExclusions(cmd)
 	closeLoggingOnFailure(cmd, &lifecycle)
 
@@ -354,7 +355,14 @@ func newCostCmd() *cobra.Command {
 				return toValidationError(cmd.Context(), err)
 			}
 			if err := validateBudgetFlagOverrides(cfg, overrides); err != nil {
+				if overrides.ExitCode != nil && errors.Is(err, config.ErrExitCodeOutOfRange) {
+					return toValidationError(commandContext(cmd), err)
+				}
 				return err
+			}
+			// The budget configuration only checks exit codes when thresholds are active.
+			if err := validateExitCode(flags.ExitCode); err != nil {
+				return toValidationError(commandContext(cmd), err)
 			}
 			return validateCostConfig(cmd, costConfigPaths(cfg))
 		},

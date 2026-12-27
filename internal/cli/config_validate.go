@@ -71,6 +71,9 @@ The report includes:
 func runConfigValidate(cmd *cobra.Command, file, output string, verbose bool) error {
 	path, data, missingDefault, err := readConfigForValidate(file)
 	if err != nil {
+		if file != "" {
+			return toValidationError(cmd.Context(), err)
+		}
 		return err
 	}
 	var (
