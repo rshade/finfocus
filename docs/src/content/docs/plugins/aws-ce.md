@@ -110,9 +110,16 @@ See [Routing](../guides/routing.md) for the full configuration.
 
 ## Limits
 
-- Resource-level cost needs the Cost Explorer resource opt-in, at daily
-  granularity, and looks back 14 days. EC2 is the only resource type checked
-  against a live account.
+- Resource-level cost needs daily resource-level data in Cost Explorer, and looks
+  back 14 days. The management account turns that data on for each service in
+  [Cost Management preferences](https://docs.aws.amazon.com/cost-management/latest/userguide/ce-configuring-data.html),
+  so select S3 to see bucket cost. AWS makes the data available within 48 hours.
+- EC2 instances and S3 buckets are the only resource types checked against a
+  live account. The S3 check used v0.1.7.
+- A bucket needs its ARN in the stack or state. The plugin refuses a bucket name
+  alone.
+- AWS bills storage to the bucket. The files in it have no cost of their own, and
+  `cost actual` can't return one for a file that your stack manages.
 - A resource window that starts before the 14-day limit is refused in full.
   Versions up to v0.1.6 count back 14 days from the current time. At 12:00 UTC
   on December 20, they refuse a start of December 6 00:00 UTC. Later versions

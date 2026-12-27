@@ -66,6 +66,7 @@ aws-public doesn't support `aws:kinesis/stream:Stream`.
   Plans or negotiated discounts.
 - **Usage-based cost needs usage.** An S3 bucket with no known size shows $0, because its cost depends on what you store.
   FinFocus counts that $0 as a price, so the bucket isn't listed as unpriced.
+  Once the bucket is deployed, the [aws-ce](../plugins/aws-ce.md#limits) plugin can report its billed cost.
 - **FinFocus covers what's in your stacks.** Resources created by hand don't appear in the overview.
 
 ## Try it on one stack
