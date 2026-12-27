@@ -25,18 +25,19 @@ func TestWebFilterResources(t *testing.T) {
 	resources := []engine.ResourceDescriptor{
 		{ID: "kept", Type: typ}, {ID: "changed", Type: typ, Operation: "update"},
 		{ID: "new", Type: typ, Operation: "create"}, {ID: "bucket", Type: "aws:s3/bucket:Bucket"},
+		{ID: "vm", Type: "azure:compute/virtualMachine:VirtualMachine", Operation: "create"},
 		{ID: "left", Type: typ, Properties: map[string]any{engine.PropertyPulumiLastSeen: "2026-12-01T00:00:00Z"}},
 	}
 	steps := []engine.PlanStep{
-		{URN: "changed", Op: "update"}, {URN: "new", Op: "create"},
+		{URN: "changed", Op: "update"}, {URN: "new", Op: "create"}, {URN: "vm", Op: "create"},
 	}
 	for name, tc := range map[string]struct {
 		filter []string
 		want   []string
 	}{
-		"none":            {nil, []string{"kept", "changed", "new", "bucket", "left"}},
+		"none":            {nil, []string{"kept", "changed", "new", "bucket", "vm", "left"}},
 		"active":          {[]string{"status=active"}, []string{"kept", "bucket"}},
-		"creating":        {[]string{"status=creating"}, []string{"new"}},
+		"creating":        {[]string{"status=creating"}, []string{"new", "vm"}},
 		"status and type": {[]string{"status=active", "type=" + typ}, []string{"kept"}},
 		"whole type":      {[]string{"type=" + typ}, []string{"kept", "changed", "new", "left"}},
 		"part of a type":  {[]string{"type=aws:ec2"}, []string{}},
@@ -73,7 +74,7 @@ func TestWebFilterResources_RejectsABadFilter(t *testing.T) {
 	t.Parallel()
 
 	for filter, want := range map[string]string{
-		"status=": "must be non-empty", "type": "expected key=value", "region=us-east-1": "unknown filter key",
+		"status=": "must be non-empty", "status=  ": "must be non-empty", "type": "expected key=value", "region=us-east-1": "unknown filter key",
 	} {
 		data := &webData{params: overviewParams{filter: []string{filter}}}
 		_, err := data.filterResources(nil)

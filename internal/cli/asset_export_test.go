@@ -312,7 +312,8 @@ func TestWebAssetRegisterAppliesTheLaunchFilter(t *testing.T) {
 		{URN: assetAPIURN, Type: "aws:ec2/instance:Instance"},
 		// The filter matches this recorded type but not the deployed one.
 		{URN: assetDBURN, Type: "aws:ec2/instance:Instance"},
-		{URN: bucketURN, Type: "aws:s3/bucket:Bucket"},
+		// A type that only starts with the filter's is another type.
+		{URN: bucketURN, Type: "aws:ec2/instance:InstanceExtra"},
 		{URN: oldAPIURN, Type: "aws:ec2/instance:Instance"},
 	}
 	seedHistory(t, dir, "dev", snapshot)

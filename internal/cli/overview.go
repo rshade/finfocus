@@ -816,7 +816,7 @@ func validateAndApplyOverviewFilters(
 				f,
 			)
 		}
-		if parts[0] == "" || parts[1] == "" {
+		if strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
 			return nil, fmt.Errorf(
 				"invalid filter %q: key and value must be non-empty",
 				f,
