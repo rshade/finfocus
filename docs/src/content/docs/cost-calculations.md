@@ -291,9 +291,9 @@ cutoff has no calculated part.
 - **Cost Explorer keeps 14 days per resource.** If a window starts earlier,
   `aws-ce` v0.1.7 and later return the days AWS has as billed. They estimate each
   earlier day from the average billed day, which can be too high if the resource
-  was stopped then. `overview` marks the cost `estimate`, and
-  `cost actual --basis billed` leaves the resource out. Pass a later `--from` to
-  see only the bill.
+  was stopped then. `overview` marks the cost `estimate`. Unless another plugin
+  has the bill, `cost actual --basis billed` leaves the resource out, or shows $0
+  with `--fallback-estimate`. Pass a later `--from` to see only the bill.
 - **Some windows have no billed days to use.** `aws-ce` refuses a window that
   ends before the 14 days, or one with no complete billed day. Versions up to
   v0.1.6 refuse any window that starts too early, which includes the `overview`
