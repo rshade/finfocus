@@ -165,6 +165,10 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
 - The docs site renders Mermaid with its dark theme in light mode too
   (`docs/astro.config.mjs`), so node text defaults to `#ccc`. A `classDef` that
   sets `fill` must also set `color` at 4.5:1 or better (#2213).
+- CI cost tracking (`docs/src/content/docs/guides/ci-cd-cost-tracking.md`):
+  the deploy and daily examples share `cost-history-${{ github.ref_name }}`
+  and set `queue: max`. The default single pending slot lets a scheduled
+  collect cancel a queued push before `pulumi up`.
 - `pkill golangci-lint || true` clears a parallel-runner conflict. Lint can run
   longer than five minutes.
 - `docs/.vale.ini` lists every ai-tells rule at `suggestion`, because the

@@ -93,9 +93,13 @@ on this branch, then from the default branch. Each key includes the run
 id and the run attempt. An older cache misses that key, and a rerun does
 too. `restore-keys` does the restore. GitHub doesn't
 update a cache in place. A successful job saves a new cache under its own
-key. One run at a time uses the `cost-history` concurrency group. A newer
-waiting run replaces an older waiting run. The next run that does start
-restores the newest cache and collects the billed window again.
+key. The deploy workflow and the daily workflow share the `cost-history`
+concurrency group, so only one of them writes that directory at a time.
+`queue: max` keeps each waiting run, up to GitHub's limit of 100. A later
+scheduled or manual collection waits behind a push that hasn't started.
+`cancel-in-progress: false` leaves a deploy that's already running in
+place. The next run restores the newest cache and collects the billed
+window again.
 
 Who can read it:
 
@@ -133,6 +137,7 @@ on:
 concurrency:
   group: cost-history-${{ github.ref_name }}
   cancel-in-progress: false
+  queue: max
 
 permissions:
   actions: write
@@ -200,6 +205,7 @@ on:
 concurrency:
   group: cost-history-${{ github.ref_name }}
   cancel-in-progress: false
+  queue: max
 
 permissions:
   actions: write
