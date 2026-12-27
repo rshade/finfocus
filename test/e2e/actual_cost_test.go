@@ -120,9 +120,7 @@ func TestIntegration_ActualCost_StaticFixtures(t *testing.T) {
 
 	ctx := context.Background()
 	pm := NewPluginManager(t)
-	if !pm.IsPluginInstalled(ctx, "aws-public") {
-		t.Skip("aws-public plugin not installed - required for actual cost integration tests")
-	}
+	require.True(t, pm.IsPluginInstalled(ctx, "aws-public"), "aws-public is not installed in the e2e home")
 
 	t.Run("WithTimestamps", func(t *testing.T) {
 		statePath := writeStateCreatedAgo(t, "../fixtures/state/valid-state.json", 30*24*time.Hour)

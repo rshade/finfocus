@@ -278,12 +278,30 @@ test-e2e:
 # Pinned so a just-published release whose assets are still uploading cannot break the run.
 # renovate: datasource=github-releases depName=rshade/finfocus-plugin-aws-public
 E2E_AWS_PUBLIC_VERSION?=v0.3.5
+export E2E_AWS_PUBLIC_VERSION
 
 .PHONY: test-e2e-kind
-test-e2e-kind: build install-kubernetes build-prometheus
+test-e2e-kind: build build-kubernetes build-prometheus
 	./test/e2e/kind/setup.sh
-	./bin/finfocus plugin install aws-public@$(E2E_AWS_PUBLIC_VERSION) --metadata region=us-east-1 --force
-	cd test/e2e && FINFOCUS_BINARY=$(CURDIR)/bin/finfocus go test -tags e2e_kind -run 'TestCostCluster_Kind($$|_)' -v -timeout 10m ./...
+	set -eu; \
+	command -v jq >/dev/null 2>&1 || { echo "test-e2e-kind requires jq" >&2; exit 1; }; \
+	home="$$(mktemp -d)"; \
+	trap 'rm -rf "$$home"' EXIT; \
+	kver_raw="$$(jq -r '."plugins/kubernetes" // empty' .release-please-manifest.json)"; \
+	if [ -z "$$kver_raw" ]; then echo "kubernetes version missing from .release-please-manifest.json" >&2; exit 1; fi; \
+	kver="v$$kver_raw"; \
+	kdir="$$home/plugins/kubernetes/$$kver"; \
+	mkdir -p "$$kdir"; \
+	cp bin/finfocus-plugin-kubernetes "$$kdir/"; \
+	jq --arg v "$$kver" '.version = $$v' plugins/kubernetes/plugin.manifest.json > "$$kdir/plugin.manifest.json"; \
+	chmod 644 "$$kdir/plugin.manifest.json"; \
+	ver='$(E2E_AWS_PUBLIC_VERSION)'; \
+	case "$$ver" in v*) ;; *) ver="v$$ver" ;; esac; \
+	echo "e2e-kind: FINFOCUS_HOME=$$home"; \
+	echo "e2e-kind: aws-public $$ver"; \
+	FINFOCUS_HOME="$$home" ./bin/finfocus plugin install "aws-public@$$ver" --metadata region=us-east-1 --force; \
+	FINFOCUS_HOME="$$home" ./bin/finfocus plugin list; \
+	cd test/e2e && FINFOCUS_HOME="$$home" FINFOCUS_BINARY="$(CURDIR)/bin/finfocus" go test -tags e2e_kind -run 'TestCostCluster_Kind($$|_)' -v -timeout 10m ./...
 	kubectl --context "kind-$${KIND_CLUSTER:-finfocus-e2e}" apply -f test/e2e/kind/prometheus.yaml
 	kubectl --context "kind-$${KIND_CLUSTER:-finfocus-e2e}" -n monitoring rollout status deployment/prometheus --timeout=180s
 	cd test/e2e && FINFOCUS_BINARY=$(CURDIR)/bin/finfocus go test -tags e2e_kind -run '^TestCostCluster_KindHistorical$$' -v -timeout 15m ./...
@@ -564,7 +582,7 @@ help:
 	@echo "  docs-serve       - Serve documentation locally (http://localhost:4000)"
 	@echo "  docs-validate    - Validate documentation structure"
 	@echo ""
-	@echo "E2E test options (make test-e2e TEST_ARGS='...'):"
+	@echo "E2E test options (make test-e2e TEST_ARGS='...' E2E_AWS_PUBLIC_VERSION=vX.Y.Z):"
 	@echo "  -run TestName    - Run specific test"
 	@echo "  -short           - Run without verbose output"
 	@echo "  -timeout N       - Set timeout to N minutes"

@@ -19,18 +19,21 @@ import (
 //
 // Expected behavior: $0.00 cost (no plugin to provide pricing)
 func TestProjectedCost_EC2_WithoutPlugin(t *testing.T) {
-	// Check if we should skip this test (if plugins are pre-installed)
-	pm := NewPluginManager(t)
+	// This test uses an empty home so it runs even when the developer, or the
+	// rest of this e2e run, has aws-public installed.
+	empty := t.TempDir()
+	tc := NewTestContext(t, "e2e-ec2-noplugin")
+	tc.FinFocusHome = empty
 	ctx := context.Background()
 
-	if pm.IsPluginInstalled(ctx, "aws-public") {
-		t.Skip("Skipping 'without plugin' test - aws-public plugin is already installed. Run TestProjectedCost_EC2_WithPlugin instead.")
-	}
-
-	tc := NewTestContext(t, "e2e-ec2-noplugin")
+	binary := findFinFocusBinary()
+	require.NotEmpty(t, binary, "finfocus binary not found - run 'make build' first")
+	_, installed, err := pluginVersion(ctx, binary, empty, awsPublicPlugin)
+	require.NoError(t, err)
+	require.False(t, installed, "without-plugin home %s already has aws-public", empty)
 
 	// Setup Project - this deploys real AWS infrastructure using CLI commands
-	err := tc.SetupProject(ctx, "fixtures/ec2")
+	err = tc.SetupProject(ctx, "fixtures/ec2")
 	require.NoError(t, err, "Failed to setup project")
 	defer tc.Teardown(ctx)
 
@@ -122,24 +125,15 @@ func TestProjectedCost_EC2(t *testing.T) {
 
 	t.Logf("Expected cost: $%.4f/month, Calculated cost: $%.4f/month", expectedCost, calculatedCost)
 
-	// Check if we have a plugin installed to determine expected behavior
 	pm := NewPluginManager(t)
-	hasPlugin := pm.IsPluginInstalled(ctx, "aws-public")
+	require.True(t, pm.IsPluginInstalled(ctx, awsPublicPlugin), "aws-public is not installed in the e2e home")
 
-	if hasPlugin {
-		// With plugin, validate cost is within tolerance
-		validator := NewDefaultCostValidator(5.0) // 5% tolerance
-		err = validator.ValidateProjected(calculatedCost, expectedCost)
-		assert.NoError(t, err, "Projected cost validation failed")
+	validator := NewDefaultCostValidator(5.0) // 5% tolerance
+	err = validator.ValidateProjected(calculatedCost, expectedCost)
+	assert.NoError(t, err, "Projected cost validation failed")
 
-		// Log detailed comparison report
-		report := validator.Compare(calculatedCost, expectedCost)
-		LogComparisonReport(t, report)
-	} else {
-		// Without plugin, just log the result
-		t.Logf("No aws-public plugin installed - cost validation skipped (got $%.2f)", calculatedCost)
-		t.Log("To run full cost validation, install plugin with: finfocus plugin install aws-public")
-	}
+	report := validator.Compare(calculatedCost, expectedCost)
+	LogComparisonReport(t, report)
 }
 
 // TestProjectedCost_EBS verifies the projected cost calculation for an EBS volume.

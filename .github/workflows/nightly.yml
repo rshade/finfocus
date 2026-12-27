@@ -170,6 +170,12 @@ jobs:
           FINFOCUS_LOG_FORMAT: text
           FINFOCUS_BINARY: ${{ github.workspace }}/bin/finfocus
         run: |
+          pin="$(sed -n 's/^E2E_AWS_PUBLIC_VERSION?=//p' Makefile)"
+          if [ -z "$pin" ]; then
+            echo "E2E_AWS_PUBLIC_VERSION is missing from the Makefile" >&2
+            exit 1
+          fi
+          export E2E_AWS_PUBLIC_VERSION="$pin"
           cd test/e2e
           go test -v -tags e2e -timeout 100m ./...
 
@@ -223,6 +229,12 @@ jobs:
           FINFOCUS_LOG_FORMAT: text
           FINFOCUS_BINARY: ${{ github.workspace }}/bin/finfocus
         run: |
+          pin="$(sed -n 's/^E2E_AWS_PUBLIC_VERSION?=//p' Makefile)"
+          if [ -z "$pin" ]; then
+            echo "E2E_AWS_PUBLIC_VERSION is missing from the Makefile" >&2
+            exit 1
+          fi
+          export E2E_AWS_PUBLIC_VERSION="$pin"
           cd test/e2e
           go test -v -tags e2e -timeout 20m -run "TestAnalyzer" ./...
 

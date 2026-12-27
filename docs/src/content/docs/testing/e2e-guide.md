@@ -32,15 +32,18 @@ Before running end-to-end tests, ensure your environment meets the following req
 
 ## Quick Start
 
-1. **Install Required Plugins** The E2E tests rely on the `aws-public` plugin for fallback pricing and `aws-costexplorer`
-   for actual billing data validation.
+1. **Plugin version** `make test-e2e` installs `aws-public` at
+   `E2E_AWS_PUBLIC_VERSION` into a temporary FinFocus home. The Makefile is
+   the only place that names that version. The run does not add, change, or
+   remove plugins under `~/.finfocus/plugins`. A failed install stops the run
+   and prints the installer error.
 
    ```bash
-   # Install public plugin
-   finfocus plugin install github.com/rshade/finfocus-plugin-aws-public
+   # Optional: install a different release than the Makefile pin
+   make test-e2e E2E_AWS_PUBLIC_VERSION=v0.3.0
 
-   # (Optional) Install Cost Explorer plugin if testing actual costs
-   finfocus plugin install github.com/rshade/finfocus-plugin-aws-costexplorer
+   # Optional: one extra plugin, installed into the same temporary home
+   make test-e2e TEST_ARGS="-install-plugin github.com/rshade/finfocus-plugin-aws-costexplorer"
    ```
 
 2. **Configure Environment** Export your AWS credentials.
@@ -67,10 +70,12 @@ Before running end-to-end tests, ensure your environment meets the following req
 
 The `make test-e2e` command orchestrates the entire testing process. It:
 
-1. Builds the core binary and plugins.
-2. Sets up a temporary Pulumi project.
-3. Runs the test suite which interacts with AWS.
-4. Cleans up resources after tests complete.
+1. Builds the core binary.
+2. Installs the pinned `aws-public` into a temporary FinFocus home and logs that version.
+3. Sets up a temporary Pulumi project.
+4. Runs the test suite which interacts with AWS.
+5. Cleans up resources after tests complete. The temporary FinFocus home is
+   removed. The developer's plugin directory is unchanged.
 
 ### Custom Test Arguments
 

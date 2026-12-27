@@ -17,6 +17,13 @@ echo -e "${GREEN}FinFocus E2E Test Runner${NC}"
 echo "=============================="
 echo ""
 
+# The Makefile is the only pin. make test-e2e exports this variable.
+if [ -z "${E2E_AWS_PUBLIC_VERSION:-}" ]; then
+    echo -e "${RED}ERROR: E2E_AWS_PUBLIC_VERSION is empty. Run make test-e2e, which exports the Makefile pin.${NC}"
+    exit 1
+fi
+echo "  E2E_AWS_PUBLIC_VERSION: ${E2E_AWS_PUBLIC_VERSION}"
+
 # Check for required tools
 echo -e "${YELLOW}Checking prerequisites...${NC}"
 
@@ -143,8 +150,8 @@ while [[ $# -gt 0 ]]; do
             echo "  -short               Disable verbose output"
             echo "  -timeout minutes     Set test timeout (default: 60)"
             echo "  -debug               Enable trace-level logging"
-            echo "  -install-plugin name Install a plugin before running tests"
-            echo "  -cleanup-plugins     Remove plugins after tests (E2E_CLEANUP_PLUGINS=true)"
+            echo "  -install-plugin name Install one extra plugin into the temporary home"
+            echo "  -cleanup-plugins     Kept for compatibility; the temporary home is deleted at exit"
             echo "  -h, --help           Show this help message"
             exit 0
             ;;
@@ -168,27 +175,39 @@ if [ -n "${DEBUG_MODE}" ]; then
     echo "  DEBUG_MODE: enabled"
 fi
 if [ -n "${INSTALL_PLUGIN}" ]; then
-    echo "  INSTALL_PLUGIN: ${INSTALL_PLUGIN}"
+    echo "  INSTALL_PLUGIN: ${INSTALL_PLUGIN} (temporary home)"
+    export E2E_EXTRA_PLUGINS="${INSTALL_PLUGIN}"
 fi
 if [ -n "${CLEANUP_PLUGINS}" ]; then
-    echo "  E2E_CLEANUP_PLUGINS: enabled"
+    echo "  E2E_CLEANUP_PLUGINS: set (plugins stay installed until the temporary home is deleted)"
 fi
 
-# Install plugin if requested
-if [ -n "${INSTALL_PLUGIN}" ]; then
-    echo ""
-    echo -e "${YELLOW}Installing plugin: ${INSTALL_PLUGIN}...${NC}"
-    if "${FINFOCUS_BINARY}" plugin install "${INSTALL_PLUGIN}" --force; then
-        echo -e "${GREEN}Plugin ${INSTALL_PLUGIN} installed successfully${NC}"
-    else
-        echo -e "${RED}WARNING: Failed to install plugin ${INSTALL_PLUGIN}${NC}"
-        echo "Tests will continue but may fail if they require this plugin"
-    fi
-
-    # Show installed plugins
-    echo ""
-    echo -e "${YELLOW}Installed plugins:${NC}"
-    "${FINFOCUS_BINARY}" plugin list || true
+# One home for every package `go test ./...` starts, including test/e2e/aws.
+E2E_HOME="$(mktemp -d)"
+trap 'rm -rf "$E2E_HOME"' EXIT
+export FINFOCUS_HOME="${E2E_HOME}"
+PIN_VERSION="${E2E_AWS_PUBLIC_VERSION}"
+case "${PIN_VERSION}" in
+    v*) ;;
+    *) PIN_VERSION="v${PIN_VERSION}" ;;
+esac
+echo "e2e: FINFOCUS_HOME=${FINFOCUS_HOME}"
+echo "e2e: installing aws-public@${PIN_VERSION}"
+"${FINFOCUS_BINARY}" plugin install "aws-public@${PIN_VERSION}" --force
+echo "e2e: aws-public ${PIN_VERSION}"
+printf '%s\n' "${PIN_VERSION}" > "${FINFOCUS_HOME}/.finfocus-e2e-managed"
+if [ -n "${E2E_EXTRA_PLUGINS:-}" ]; then
+    case "${E2E_EXTRA_PLUGINS}" in
+        aws-public|aws-public@*)
+            echo -e "${RED}ERROR: aws-public comes from E2E_AWS_PUBLIC_VERSION, not -install-plugin${NC}"
+            exit 1
+            ;;
+    esac
+    echo "e2e: installing ${E2E_EXTRA_PLUGINS}"
+    "${FINFOCUS_BINARY}" plugin install "${E2E_EXTRA_PLUGINS}" --force
+    # The test packages must not install it again. Two processes installing
+    # into this home at once fail the run.
+    unset E2E_EXTRA_PLUGINS
 fi
 
 # Run the tests

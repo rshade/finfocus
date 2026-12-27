@@ -75,7 +75,7 @@ func testFallbackBehavior(t *testing.T, region string) {
 
 		awsPlugin := findAWSPlugin(plugins)
 		if awsPlugin == nil {
-			t.Skip("AWS plugin not found, cannot simulate unavailability")
+			t.Fatal("aws-public is not installed in the e2e home")
 		}
 
 		t.Logf("Simulating plugin unavailability for: %s", awsPlugin.Name)
@@ -241,7 +241,7 @@ func TestMultiRegion_Plugin_VersionValidation(t *testing.T) {
 	require.NoError(t, err, "Failed to get loaded plugins")
 
 	if len(plugins) == 0 {
-		t.Skip("No plugins loaded, cannot test version validation")
+		t.Fatal("aws-public is not installed in the e2e home")
 	}
 
 	for _, plugin := range plugins {
@@ -317,7 +317,7 @@ func TestMultiRegion_Fallback_Integration(t *testing.T) {
 	require.NoError(t, err, "Failed to get plugin information")
 
 	if len(plugins) == 0 {
-		t.Skip("No plugins available for fallback testing")
+		t.Fatal("aws-public is not installed in the e2e home")
 	}
 
 	// Log current plugin state
