@@ -104,6 +104,16 @@ func TestPagesMatchScripts(t *testing.T) {
 	t.Parallel()
 	scripts, err := docexamples.Load(repoRoot)
 	require.NoError(t, err)
+	pages := make([]string, 0, len(scripts))
+	for _, script := range scripts {
+		pages = append(pages, script.Page)
+	}
+	assert.Subset(t, pages, []string{
+		"docs/src/content/docs/getting-started/quickstart.md",
+		"docs/src/content/docs/guides/budgets.md",
+		"docs/src/content/docs/plugins/carbon.md",
+		"docs/src/content/docs/reference/cli/finfocus_cost_projected.md",
+	}, "these pages must keep an archive")
 	for _, script := range scripts {
 		t.Run(script.Name, func(t *testing.T) {
 			t.Parallel()

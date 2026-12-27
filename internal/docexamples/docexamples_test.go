@@ -157,6 +157,8 @@ func TestUncovered(t *testing.T) {
 	assert.Empty(t, continued.Uncovered("```bash\nfinfocus cost \\\n  --stack dev\n```\n"))
 	assert.Equal(t, []string{"finfocus cost --stack prod"},
 		continued.Uncovered("```bash\nfinfocus cost \\\n  --stack prod\n```\n"))
+	assert.Equal(t, []string{"finfocus cost--stack dev"},
+		continued.Uncovered("```bash\nfinfocus cost\\\n--stack dev\n```\n"), "bash joins the words")
 }
 
 func TestSync(t *testing.T) {

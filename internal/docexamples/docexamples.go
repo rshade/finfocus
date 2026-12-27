@@ -220,9 +220,11 @@ func (s Script) Uncovered(page string) []string {
 	return missing
 }
 
-// joinContinued puts a shell command that spans lines on one line.
+// joinContinued puts a shell command that spans lines on one line, as bash does,
+// and reduces the space between its words so that indentation does not matter.
 func joinContinued(text string) string {
-	return regexp.MustCompile(`\s*\\\n\s*`).ReplaceAllString(text, " ")
+	joined := strings.ReplaceAll(text, "\\\n", "")
+	return regexp.MustCompile(`[ \t]+`).ReplaceAllString(joined, " ")
 }
 
 // Commands returns the lines in page's code blocks that run finfocus. Text and
