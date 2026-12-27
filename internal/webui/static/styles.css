@@ -2132,6 +2132,57 @@ circle.history-plot {
   overflow-wrap: break-word;
 }
 
+/* Compare: long resource keys wrap so the amounts stay in view. */
+.compare-status p {
+  margin: 0.5rem 0;
+}
+
+.compare-status a {
+  color: var(--link);
+}
+
+.compare-results .totals-bar p {
+  margin: 0;
+}
+
+.compare-wrap {
+  margin: 0.75rem 0 1.25rem;
+}
+
+/* A centered caption of a table wider than a phone starts out of view. */
+.compare-table caption {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+.compare-table {
+  min-width: 0;
+}
+
+.compare-paired {
+  min-width: 44rem;
+}
+
+.compare-table .col-num {
+  text-align: right;
+}
+
+.compare-table td,
+.compare-table .compare-resource {
+  vertical-align: top;
+}
+
+.compare-table .compare-resource,
+.compare-table td:not(.col-num) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.compare-table .compare-resource {
+  font-weight: 400;
+}
+
 .unpriced-link a,
 .unpriced-back a {
   color: var(--link);

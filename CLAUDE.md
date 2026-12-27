@@ -325,7 +325,9 @@ malformed input files, bad dates) exit 2 through `toValidationError`
   switch runs unmount, `stream.reset()`, activate, start, mount. The root
   `--stack` is a list while subcommand `--stack` flags are strings: never read it
   with `GetString` or `Value.String()` (a list renders as `[dev]`); use
-  `stackFlagName`. `--import-cloud-history` rejects a list. The
+  `stackFlagName`. `--import-cloud-history` rejects a list. A view that covers
+  more than the active stack (Compare, #2647) reads `ctx.stacks` and never polls
+  `/api/stacks` itself. Its states are unknown until the first `onChange(true)`. The
   e2e fixture `pulumi.sh` supports `WEB_STACKS`, `WEB_STATE_DIR`, and
   `WEB_FAIL_STACK`. A table that is loading already has a `No resources.` row, so
   wait for a real resource name, not `tbody tr`.

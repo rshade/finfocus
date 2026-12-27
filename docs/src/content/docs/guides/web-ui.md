@@ -52,7 +52,7 @@ which stack's costs are on screen. That's the stack `--stack` names, or the
 workspace's selected stack (`pulumi stack select`) when you leave `--stack`
 out. A plan or state file and Terraform don't show a tab.
 
-To compare stacks in one page, give `--stack` a list:
+To open several stacks in one page, give `--stack` a list:
 
 ```bash
 finfocus --web --stack dev,prod
@@ -77,6 +77,27 @@ Every name must be a stack of the project in the working directory. An unknown
 name stops the command with exit code 2 and lists the stacks the project has. A
 list needs the project's own stacks, so it can't be combined with
 `--pulumi-json` or `--pulumi-state`.
+
+### Compare two stacks
+
+With two or more stacks, the header has a **Compare** link. It shows why two
+stacks cost different amounts:
+
+1. Choose **Compare**, and then pick the two stacks. The first is the stack
+   whose tab is selected.
+2. If a stack isn't loaded, choose **Load**. The comparison appears when both
+   stacks are ready. A locked or failed stack links to its Overview instead.
+3. Read the two totals, the gap, and the ratio, and then the resources both
+   stacks have, with the largest difference first.
+
+Resources that only one stack has are in their own lists. So are resources
+without a price, which the totals leave out. Comparing doesn't change the
+selected tab.
+
+The view compares projected monthly list prices, like
+[`finfocus cost compare`](../reference/cli-commands.md#cost-compare). The command
+prices deployed state, so the two differ while a stack's tab shows a preview.
+To compare actual cost, use the command.
 
 ## Explore saved cost history
 
@@ -535,8 +556,8 @@ see [Plugin communication errors](../troubleshooting.md#plugin-communication-err
 ## Limitations
 
 - Pulumi only. `--terraform-state` isn't a `--web` flag.
-- A stack list needs a Pulumi project. There are no totals or comparisons across
-  stacks, and each tab is independent.
+- A stack list needs a Pulumi project. There are no totals across stacks.
+  [Compare](#compare-two-stacks) covers two stacks at a time, projected cost only.
 - Loopback listener only. There is no option to listen on a non-loopback
   address and no built-in TLS. To reach the dashboard from other devices, put
   an HTTPS proxy on the same machine in front of it

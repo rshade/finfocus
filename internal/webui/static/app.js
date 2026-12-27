@@ -5,8 +5,8 @@
 //
 // View module contract: each view lives at ./views/<name>.js and exports
 //   export function mount(container, ctx) -> { unmount? } | void
-// where ctx = { api, stream, visibility, el, navigate }. Views subscribe to
-// stream events in mount and must unsubscribe in unmount. A view that opens
+// where ctx = { api, stream, visibility, stacks, el, navigate }. Views subscribe
+// to stream events in mount and must unsubscribe in unmount. A view that opens
 // its own event stream releases it through ctx.visibility while the tab is
 // hidden.
 //
@@ -27,11 +27,16 @@ const ROUTES = {
   forecast: () => import('./views/forecast.js'),
   cluster: () => import('./views/cluster.js'),
   carbon: () => import('./views/carbon.js'),
+  compare: () => import('./views/compare.js'),
   plugins: () => import('./views/plugins.js'),
   config: () => import('./views/config.js'),
   logs: () => import('./views/logs.js'),
 };
 const DEFAULT_ROUTE = 'overview';
+
+// Views that need two or more stacks. On any other page their links stay
+// hidden and their addresses open the default view.
+const MULTI_STACK_ROUTES = new Set(['compare']);
 
 const OVERVIEW_STREAM_EVENTS = [
   'snapshot',
@@ -112,7 +117,7 @@ export function withBase(path) {
 }
 
 // root: true sends the request to the root server, outside any stack prefix.
-// Only the stack list and activation routes live there.
+// Only the stack list, comparison, and activation routes live there.
 async function request(path, { method = 'GET', body, signal, root = false } = {}) {
   const init = { method, credentials: 'same-origin', signal };
   if (body !== undefined) {
@@ -493,13 +498,19 @@ export class OverviewStream {
   }
 }
 
+// viewFor is the view a name in the address opens on this page.
+function viewFor(name) {
+  const known = Object.hasOwn(ROUTES, name) && (stackState.multi || !MULTI_STACK_ROUTES.has(name));
+  return known ? name : DEFAULT_ROUTE;
+}
+
 // resolveRoute reads the address. Without tabs it is #/<view>. With tabs it is
 // #/s/<stack>/<view>; an address with no stack or an unknown one goes to the
 // first stack, and an unknown view goes to the default view.
 function resolveRoute() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   if (!stackState.multi) {
-    return { stack: '', view: Object.hasOwn(ROUTES, parts[0]) ? parts[0] : DEFAULT_ROUTE };
+    return { stack: '', view: viewFor(parts[0]) };
   }
   let stackName = '';
   let viewName = parts[0];
@@ -510,7 +521,7 @@ function resolveRoute() {
   const known = stackState.entries.some((entry) => entry.name === stackName);
   return {
     stack: known ? stackName : stackState.entries[0].name,
-    view: Object.hasOwn(ROUTES, viewName) ? viewName : DEFAULT_ROUTE,
+    view: viewFor(viewName),
   };
 }
 
@@ -559,10 +570,31 @@ const settingsMenu = createSettingsMenu();
 const viewNav = document.querySelector('.app-nav');
 const viewStrip = viewNav ? createViewStrip(viewNav) : null;
 
+const stackListeners = new Set();
+
+// The stack list for a view that covers more than the active stack. The shell
+// keeps the states current; onChange runs with true after each answer of the
+// stack list endpoint and with false after a failure. The states are unknown
+// until the first answer, so a view calls refresh when it mounts. activate starts a stack without selecting it.
+const stacks = {
+  active: () => stackState.active,
+  entries: () => stackState.entries.map((entry) => ({ ...entry, notice: stackEntryNotice(entry) })),
+  refresh: () => refreshStackList(),
+  async activate(name) {
+    applyStackStates([await postActivate(name)]);
+    await refreshStackList();
+  },
+  onChange(fn) {
+    stackListeners.add(fn);
+    return () => stackListeners.delete(fn);
+  },
+};
+
 const ctx = {
   api,
   stream,
   visibility,
+  stacks,
   el,
   navigate(name) {
     location.hash = stackState.multi ? `#/s/${stackState.active}/${name}` : `#/${name}`;
@@ -584,6 +616,9 @@ const STACK_NOTICES = {
   locked: { text: 'needs a passphrase.', link: 'Open Overview to unlock it.' },
   failed: { text: 'failed to load.', link: 'Open Overview for details.' },
 };
+// Overview shows the prompt and the failure itself, and Compare reports the
+// state of the two stacks it compares, which may not include the active one.
+const VIEWS_WITHOUT_NOTICE = new Set(['overview', 'compare']);
 const TAB_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End']);
 const tabNodes = new Map();
 let currentView = DEFAULT_ROUTE;
@@ -657,6 +692,9 @@ function buildStackChrome() {
   stackTabs.addEventListener('click', onTabClick);
   for (const event of ['error', 'passphrase_required', 'snapshot', 'ready']) {
     stream.on(event, refreshStackList);
+  }
+  for (const link of document.querySelectorAll(HEADER_ROUTE_LINKS)) {
+    if (MULTI_STACK_ROUTES.has(link.dataset.route)) link.hidden = false;
   }
 }
 
@@ -762,15 +800,20 @@ function updateSingleStack() {
   updateStackNotice();
 }
 
+// stackEntryNotice is what to say about a listed stack that needs its Overview,
+// or null.
+function stackEntryNotice({ name, state }) {
+  const notice = STACK_NOTICES[state];
+  return notice ? { key: `${name}:${state}`, name, href: `#/s/${name}/overview`, ...notice } : null;
+}
+
 // activeStackNotice is what the notice should say on the current view, or
-// undefined. Overview shows the prompt and the failure itself.
+// undefined.
 function activeStackNotice() {
-  if (currentView === 'overview') return undefined;
+  if (VIEWS_WITHOUT_NOTICE.has(currentView)) return undefined;
   if (stackState.multi) {
     const entry = stackState.entries.find((item) => item.name === stackState.active);
-    const notice = entry && STACK_NOTICES[entry.state];
-    if (!notice) return undefined;
-    return { key: `${entry.name}:${entry.state}`, name: entry.name, href: `#/s/${entry.name}/overview`, ...notice };
+    return entry && stackEntryNotice(entry);
   }
   const notice = STACK_NOTICES[singleStack.state];
   if (!notice) return undefined;
@@ -798,35 +841,46 @@ function updateStackNotice() {
   stackNotice.hidden = false;
 }
 
+// applyStackStates copies the server's states onto the listed stacks.
+function applyStackStates(fresh) {
+  for (const entry of stackState.entries) {
+    const next = fresh.find((item) => item?.name === entry.name);
+    if (next && typeof next.state === 'string') entry.state = next.state;
+  }
+}
+
+const postActivate = (name) => api.post(`/api/stacks/${encodeURIComponent(name)}/activate`, {}, { root: true });
+
 // refreshStackList reads the stack states again. The error event arrives before
 // passphrase_required, so refreshes can overlap; only the newest answer counts.
 async function refreshStackList() {
   const version = ++stackListVersion;
+  let ok = false;
   try {
     const data = await api.get('/api/stacks', { root: true });
     if (version !== stackListVersion) return;
-    const fresh = Array.isArray(data?.stacks) ? data.stacks : [];
-    for (const entry of stackState.entries) {
-      const next = fresh.find((item) => item?.name === entry.name);
-      if (next && typeof next.state === 'string') entry.state = next.state;
-    }
+    applyStackStates(Array.isArray(data?.stacks) ? data.stacks : []);
     updateStackChrome();
+    ok = true;
   } catch (err) {
     console.error('stack list refresh failed', err);
   }
-  if (version === stackListVersion) pollLoadingStacks();
+  if (version !== stackListVersion) return;
+  pollLoadingStacks({ includeActive: !ok });
+  for (const listener of stackListeners) listener(ok);
 }
 
 // pollLoadingStacks schedules one more refresh while a stack other than the
 // selected one is loading, including after a failed refresh, so one dropped
-// request cannot leave a finished stack marked loading. At most one poll is
-// pending at a time.
-function pollLoadingStacks() {
+// request cannot leave a finished stack marked loading. A failed refresh also
+// retries for the selected stack, whose last stream event may have asked for
+// it. At most one poll is pending at a time.
+function pollLoadingStacks({ includeActive }) {
   if (stackPollTimer !== null) return;
-  const background = stackState.entries.some(
-    (entry) => entry.name !== stackState.active && entry.state === 'loading',
+  const loading = stackState.entries.some(
+    (entry) => entry.state === 'loading' && (includeActive || entry.name !== stackState.active),
   );
-  if (!background) return;
+  if (!loading) return;
   stackPollTimer = setTimeout(() => {
     stackPollTimer = null;
     refreshStackList();
@@ -902,7 +956,7 @@ async function switchStack(name, version) {
   stackState.active = name;
   updateStackChrome();
   try {
-    await api.post(`/api/stacks/${encodeURIComponent(name)}/activate`, {}, { root: true });
+    await postActivate(name);
   } catch (err) {
     console.error('activating stack "%s" failed', name, err);
   }

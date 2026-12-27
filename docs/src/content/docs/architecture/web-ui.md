@@ -183,7 +183,7 @@ The root server adds three routes that a stack's own tree doesn't have:
   `finfocus cost compare --output json` prints, from the rows both sessions
   already hold (`engine.CompareStacks`). A session's rows include its preview,
   while the command compares deployed state. The route never starts a stack: one
-  that isn't `ready` answers `503 not_ready`. No page calls it yet.
+  that isn't `ready` answers `503 not_ready`. The Compare view calls it.
 
 When there are two or more stacks, the root page names them in
 `<meta name="finfocus-stacks">`, written like the base prefix. The shell reads
@@ -210,7 +210,14 @@ stack is `locked` or `failed` on any other view, `#stack-notice` (above `#view`,
 `role="status"`) says so and links to that stack's Overview. It's rewritten only
 when the stack or state changes, so a refresh doesn't announce it again.
 `app.js` keeps one stack state: `base()` returns `/s/<active>` while the page
-lists stacks, and the two root-only routes pass `{ root: true }`.
+lists stacks, and the root-only routes pass `{ root: true }`.
+
+Compare is the one view that covers more than the active stack. Its link and
+address work only on a page that lists stacks (`MULTI_STACK_ROUTES`). It reads
+the shell's stack list through `ctx.stacks` (`entries`, `refresh`, `activate`,
+`onChange`), so it has no poll of its own, and loading a stack from it neither
+selects that stack nor opens a second stream. It reports the state of the two
+stacks it compares, so the shell doesn't show `#stack-notice` there.
 
 Only one overview stream is open, for the active stack. On a switch the shell
 unmounts the view, resets the stream (closing it and dropping its snapshot),
@@ -359,7 +366,8 @@ reads as part of the page rather than an add-on:
    view links are the stack-scoped views. Process-wide and configuration
    pages (Plugins, Config, Logs) go in the Settings disclosure, a button that
    shows and hides a list of plain links. A new view link has to fit the
-   one-row header in a window 1280 pixels wide.
+   one-row header in a window 1280 pixels wide. Compare is hidden with one
+   stack, and with several, the tabs can move the view links to their own row.
 2. The view heading.
 3. A toolbar (`.toolbar`): filter, sort, and an apply or run button.
 4. A status line (`role="status"`) for loading, progress, and errors.
