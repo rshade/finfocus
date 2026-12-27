@@ -11,6 +11,10 @@ sidebar:
 
 Asset register and CMDB export commands
 
+```text
+finfocus asset [flags]
+```
+
 ## Options
 
 ```text

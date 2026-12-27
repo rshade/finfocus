@@ -24,6 +24,10 @@ cost.terraform.include_workspace to scope Terraform history to its workspace.
 The flag is ignored for Pulumi.
 ```
 
+```text
+finfocus cost history [flags]
+```
+
 ## Options
 
 ```text

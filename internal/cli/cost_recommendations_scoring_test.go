@@ -158,6 +158,7 @@ func TestValidateScoringFlags(t *testing.T) {
 			"invalid score filter",
 		},
 		{"dry run with scoring", costRecommendationsParams{scoringDryRun: true}, enabled, ""},
+		{"documented category filter", costRecommendationsParams{filter: []string{"category=rightsize"}}, disabled, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

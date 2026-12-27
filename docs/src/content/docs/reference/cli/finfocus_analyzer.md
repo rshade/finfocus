@@ -21,6 +21,10 @@ It communicates with the Pulumi engine via gRPC and returns cost diagnostics
 that appear in the CLI output.
 ```
 
+```text
+finfocus analyzer [flags]
+```
+
 ## Examples
 
 ```bash

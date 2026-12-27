@@ -11,6 +11,10 @@ sidebar:
 
 Manage custom plugin registries
 
+```text
+finfocus plugin registry [flags]
+```
+
 ## Options
 
 ```text

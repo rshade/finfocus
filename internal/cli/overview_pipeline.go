@@ -1096,7 +1096,7 @@ func loadTUIOverviewPreview(
 		return base.WithPlan(preview.Plan), nil
 	}
 	if p.cfg.params.pulumiJSON != "" || ctx.Err() != nil {
-		return nil, err
+		return nil, pulumiInputError(ctx, err, "", p.cfg.params.pulumiJSON)
 	}
 	if pw != nil && p.cfg.retryPassphrase && p.cfg.passphrases != nil && rejectedPassphrase(err) {
 		return nil, err

@@ -35,8 +35,8 @@ type mcpExclusion struct {
 
 // mcpExcludedCommands are the commands withheld from the MCP tool list via
 // ax-go's node-only mcp.Exclude: each stays in --help and __schema --as=ax, and
-// its subcommands remain tools. Cobra's help command and pure group commands
-// need no entry; ax-go skips them itself.
+// its subcommands remain tools. wrapArgumentErrors excludes group commands
+// when it attaches their help handlers. ax-go skips Cobra's help command.
 //
 //nolint:gochecknoglobals // Immutable exclusion policy table.
 var mcpExcludedCommands = []mcpExclusion{

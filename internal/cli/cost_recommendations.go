@@ -207,15 +207,8 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 	ctx := cmd.Context()
 	log := logging.FromContext(ctx)
 	params.output = resolveOutputFormatWithConfig(cmd, params.output)
-	if !isValidOutputFormat(engine.OutputFormat(config.GetOutputFormat(params.output))) {
-		return unsupportedOutputError(ctx, params.output, "table, json, ndjson")
-	}
-	if err := validateRecommendationsInputs(cmd, params); err != nil {
-		return toValidationError(ctx, err)
-	}
-
 	scoringCfg := config.New().Scoring.Resolve()
-	if flagErr := validateScoringFlags(params, scoringCfg); flagErr != nil {
+	if flagErr := validateRecommendationOptions(cmd, params, scoringCfg); flagErr != nil {
 		return toValidationError(ctx, flagErr)
 	}
 
@@ -227,6 +220,14 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 	resources, unchanged, snapshot, err := loadRecommendationsResources(ctx, cmd, params, audit)
 	if err != nil {
 		return err
+	}
+
+	// Neither path builds the normal view. Apply the same flag checks to
+	// an empty result before reporting success or previewing the scorer.
+	if unchanged || params.scoringDryRun {
+		if _, _, _, viewErr := buildRecommendationsView(ctx, &engine.RecommendationsResult{}, params); viewErr != nil {
+			return toValidationError(ctx, viewErr)
+		}
 	}
 
 	if unchanged {
@@ -299,6 +300,18 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 
 	audit.logSuccess(ctx, len(filteredRecommendations), filteredResult.TotalSavings)
 	return nil
+}
+
+func validateRecommendationOptions(
+	cmd *cobra.Command, params costRecommendationsParams, scoring config.ResolvedScoring,
+) error {
+	if !isValidOutputFormat(engine.OutputFormat(config.GetOutputFormat(params.output))) {
+		return unsupportedOutputError(cmd.Context(), params.output, "table, json, ndjson")
+	}
+	if err := validateRecommendationsInputs(cmd, params); err != nil {
+		return err
+	}
+	return validateScoringFlags(params, scoring)
 }
 
 // prepareRecommendationResources resolves Terraform types using the same plugin and cache path as projected cost.

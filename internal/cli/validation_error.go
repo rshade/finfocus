@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"github.com/rshade/ax-go"
+	"github.com/rshade/ax-go/mcp"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/rshade/finfocus/internal/stackload"
 )
@@ -33,8 +35,19 @@ func toValidationError(ctx context.Context, err error) error {
 // Cobra checks positional arguments before the pre-run hooks. Wrap the
 // validators there so execution failures keep their own exit codes.
 func wrapArgumentErrors(root *cobra.Command) {
-	root.Args = validateRootArgs
+	// A trailing --help must not hide an unknown command name.
+	root.Flags().SetInterspersed(false)
+	root.Args = validateCommandName
 	walkCommands(root, func(cmd *cobra.Command) {
+		if !cmd.Runnable() && cmd.HasSubCommands() && cmd.Args == nil {
+			// Cobra skips Args for non-runnable groups. A bare group must
+			// still show help before any config, logging or plugin setup.
+			cmd.Flags().SetInterspersed(false)
+			cmd.Args = commandGroupArgs
+			cmd.RunE = commandGroupArgs
+			mcp.Exclude(cmd)
+			return
+		}
 		if check := cmd.Args; check != nil {
 			cmd.Args = func(c *cobra.Command, args []string) error {
 				return toValidationError(commandContext(c), check(c, args))
@@ -43,9 +56,16 @@ func wrapArgumentErrors(root *cobra.Command) {
 	})
 }
 
+func commandGroupArgs(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return pflag.ErrHelp
+	}
+	return toValidationError(commandContext(cmd), validateCommandName(cmd, args))
+}
+
 // Setting Args replaces Cobra's default unknown-command check. Keep its
 // suggestions for misspelled command names.
-func validateRootArgs(cmd *cobra.Command, args []string) error {
+func validateCommandName(cmd *cobra.Command, args []string) error {
 	err := cobra.NoArgs(cmd, args)
 	if err == nil || cmd.DisableSuggestions {
 		return err

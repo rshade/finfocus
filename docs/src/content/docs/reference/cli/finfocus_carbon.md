@@ -11,6 +11,10 @@ sidebar:
 
 Query provider-reported historical carbon emissions
 
+```text
+finfocus carbon [flags]
+```
+
 ## Options
 
 ```text

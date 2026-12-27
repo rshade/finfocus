@@ -13,6 +13,8 @@ import (
 	"github.com/rshade/ax-go/axtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/rshade/finfocus/internal/stackload"
 )
 
 func TestToValidationError(t *testing.T) {
@@ -128,6 +130,10 @@ func TestInvalidCommandInputs(t *testing.T) {
 		{[]string{"logs", "extra"}, `unknown command "extra" for "finfocus logs"`},
 		{[]string{"nosuch"}, `unknown command "nosuch" for "finfocus"`},
 		{[]string{"costt"}, "Did you mean this?\n\tcost"},
+		{[]string{"nosuch", "--help"}, `unknown command "nosuch" for "finfocus"`},
+		{[]string{"costt", "-h"}, "Did you mean this?\n\tcost"},
+		{[]string{"plugin", "bogus"}, `unknown command "bogus" for "finfocus plugin"`},
+		{[]string{"cost", "bogus", "--help"}, `unknown command "bogus" for "finfocus cost"`},
 		{[]string{"cost", "projected", "--pulumi-json", plan, "--exit-code", "999"}, "--exit-code must be between"},
 		{[]string{"cost", "actual", "--pulumi-state", state, "--exit-code", "999"}, "--exit-code must be between"},
 		{[]string{"cost", "actual", "--pulumi-state", state, "--group-by", "bogus"}, "invalid --group-by"},
@@ -147,6 +153,54 @@ func TestInvalidCommandInputs(t *testing.T) {
 			assert.Contains(t, msg, tt.errContains)
 		})
 	}
+}
+
+//nolint:paralleltest // NewRootCmd and the test use process-wide configuration.
+func TestCommandGroupHelp(t *testing.T) {
+	isolateClusterTestConfig(t)
+	for _, args := range [][]string{{"plugin"}, {"plugin", "--help"}, {"cost", "-h"}, {"cost", "actual", "--help"}} {
+		res := axtest.Run(t.Context(), t, NewRootCmd("test"), args)
+		require.Equal(t, 0, res.ExitCode, "%v: %s", args, res.Stderr)
+		assert.Contains(t, string(res.Stdout), "Usage:")
+		assert.Empty(t, res.Stderr)
+	}
+}
+
+//nolint:paralleltest // The command reads its scoring settings from the process-wide config.
+func TestRecommendationFlagsBeforeEarlyReturn(t *testing.T) {
+	isolateClusterTestConfig(t)
+	require.NoError(t, os.WriteFile(filepath.Join(os.Getenv("FINFOCUS_HOME"), "config.hujson"),
+		[]byte(`{"scoring":{"enabled":true,"plugin":"scorer"}}`), 0o600))
+	noop := filepath.Join(t.TempDir(), "no-op.json")
+	require.NoError(t, os.WriteFile(noop, []byte(`{"format_version":"1.2","resource_changes":[
+		{"address":"aws_instance.same","mode":"managed","type":"aws_instance",
+		"change":{"actions":["no-op"],"after":{"instance_type":"t3.micro"}}}]}`), 0o600))
+	plan := filepath.Join("..", "..", "testdata", "overview", "plan-mixed-changes.json")
+	for _, source := range [][]string{{"--terraform-plan", noop}, {"--pulumi-json", plan, "--scoring-dry-run"}} {
+		for _, tc := range []struct{ flag, value, errContains string }{
+			{"--sort", "bogus", "invalid sort field"},
+			{"--limit", "-1", "limit cannot be negative"},
+			{"--filter", "action=INVALID_TYPE", "invalid action type"},
+		} {
+			args := append([]string{"cost", "recommendations"}, source...)
+			args = append(args, tc.flag, tc.value)
+			res := axtest.Run(t.Context(), t, NewRootCmd("test"), args)
+			require.Equal(t, ax.ExitValidation, res.ExitCode, "%v: %s", args, res.Stderr)
+			code, msg := errorEnvelope(t, res.Stderr)
+			assert.Equal(t, "validation_error", code)
+			assert.Contains(t, msg, tc.errContains)
+		}
+	}
+}
+
+func TestOverviewSavedPreviewFailure(t *testing.T) {
+	t.Parallel()
+	p := &OverviewPipeline{}
+	p.cfg.params.pulumiJSON = filepath.Join(t.TempDir(), "missing.json")
+	_, err := loadTUIOverviewPreview(t.Context(), p, &stackload.Snapshot{}, nil)
+	require.Error(t, err)
+	assert.Equal(t, ax.ExitValidation, ax.ErrorExitCode(err))
+	assert.ErrorContains(t, err, "loading Pulumi plan")
 }
 
 // A failed live export has no user-supplied file to correct.
