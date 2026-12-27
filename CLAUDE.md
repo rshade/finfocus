@@ -901,6 +901,11 @@ Web session:
   settings pages, and e2e `webRoute` opens Settings first. `app.js` statically
   imports `header-nav.js`, which imports nothing: every harness that
   evaluates `app.js` links it through `linkApp` (`frontendtest/view_linker.mjs`).
+- Long URNs, ARNs, types, and property names wrap through
+  `static/text-breaks.js` (`<wbr>` hints, so `textContent` stays exact); never
+  shorten one in JavaScript. A new `static/*.js` import also needs a target in
+  `frontendtest/view_linker.mjs`. Auto table layout keeps nowrap amounts in view
+  only while the text columns can wrap (`.cost-table`, #1905).
 - The browser formats nothing and classifies nothing. Amounts, periods, and
   policy come from Go (`internal/viewmodel`) as display strings.
 - Overview detail **Declared at** sits after Type. `display.declaredAt` is

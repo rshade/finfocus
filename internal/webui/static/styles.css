@@ -1243,6 +1243,13 @@ dd.declared-at-note {
 .recommendations-table td,
 .recommendations-table .detail-button { white-space: normal; overflow-wrap: anywhere; }
 
+/* Long identities and types wrap; periods, amounts, and trends do not, so they stay in view. */
+.cost-table { min-width: 34rem; }
+.cost-table td:nth-child(2),
+.cost-table .detail-button { white-space: normal; overflow-wrap: anywhere; }
+.cost-table .detail-button,
+.recommendations-table .detail-button { text-align: left; }
+
 /* Keep What-If controls and long state properties inside the viewport. */
 .estimate-toolbar .filter-label {
   flex: 1 1 18rem;
@@ -1262,15 +1269,29 @@ dd.declared-at-note {
   min-width: 0;
 }
 
-.estimate-details {
-  display: grid;
-  grid-template-columns: minmax(8rem, max-content) 1fr;
-  gap: 0.25rem 1rem;
-  margin: 1rem 0 0;
+.estimate-pricing pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.estimate-details[hidden] {
-  display: none;
+.estimate-metadata {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.estimate-metadata h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.estimate-details {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0;
 }
 
 .estimate-details dt {
@@ -1294,12 +1315,21 @@ dd.declared-at-note {
   vertical-align: top;
 }
 
-.estimate-table thead th:nth-child(1) { width: 18%; }
-.estimate-table thead th:nth-child(2) { width: 30%; }
-.estimate-table thead th:nth-child(3) { width: 34%; }
-.estimate-table thead th:nth-child(4) { width: 18%; }
+.estimate-table thead th:nth-child(1) { width: 23%; }
+.estimate-table thead th:nth-child(2) { width: 29%; }
+.estimate-table thead th:nth-child(3) { width: 33%; }
+.estimate-table thead th:nth-child(4) { width: 15%; }
 
 @media (max-width: 48rem) {
+  .estimate-details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .estimate-details dd + dt {
+    margin-top: 0.5rem;
+  }
+
   .estimate-toolbar .filter-label {
     flex-basis: auto;
     width: 100%;

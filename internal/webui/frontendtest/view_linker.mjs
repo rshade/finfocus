@@ -7,6 +7,7 @@ const chartUrl = new URL('../static/history-chart.js', import.meta.url).href;
 const historyUrl = new URL('../static/history.js', import.meta.url).href;
 const headerNavUrl = new URL('../static/header-nav.js', import.meta.url).href;
 const declaredAtUrl = new URL('../static/declared-at.js', import.meta.url).href;
+const textBreaksUrl = new URL('../static/text-breaks.js', import.meta.url).href;
 
 // Link app.js against its one static import, header-nav.js, which imports
 // nothing. Every harness that evaluates the real app.js links it here.
@@ -48,8 +49,14 @@ export async function linkView(mod, app, context, view) {
     if (new URL(specifier, declaredAtUrl).href !== appUrl) throw new Error(`declared-at.js imports unexpected module ${specifier}`);
     return app;
   });
+  const textBreaks = new vm.SourceTextModule(await readFile(new URL(textBreaksUrl), 'utf8'), { context });
+  await textBreaks.link((specifier) => {
+    if (new URL(specifier, textBreaksUrl).href !== appUrl) throw new Error(`text-breaks.js imports unexpected module ${specifier}`);
+    return app;
+  });
   await mod.link((specifier) => {
     const target = new URL(specifier, viewUrl).href;
+    if (target === textBreaksUrl) return textBreaks;
     if (target === spotUrl) return spot;
     if (target === declaredAtUrl) return declaredAt;
     if (target === appUrl) return app;

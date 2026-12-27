@@ -444,9 +444,28 @@ test('identity details render as a read-only list with no input, and never enter
  const input=t.container.querySelector('.estimate-input');input.value='t3.large';input.dispatch('keydown',{key:'Enter'});
  assert.deepEqual(JSON.parse(JSON.stringify(t.calls.at(-1).body.overrides)),{instanceType:'t3.large'});t.mounted.unmount();
 });
-test('the identity details list is hidden when the resource has none',async()=>{
+test('the identity details group is hidden when the resource has none',async()=>{
  const t=await withProperties([row('instanceType','t3.micro',{class:'pricing',defaultVisible:true})]);
- assert.equal(detailsOf(t).hidden,true);t.mounted.unmount();
+ assert.equal(t.container.querySelector('.estimate-metadata').hidden,true);t.mounted.unmount();
+});
+test('identity details are a headed group whose values break after separators',async()=>{
+ const arn='arn:aws:ec2:us-east-1:1:instance/i-1';
+ const t=await withProperties([row('instanceType','t3.micro',{class:'pricing',defaultVisible:true})],{details:[{key:'arn',value:arn},{key:'pulumi:cloudId',value:'i-1'}]});
+ const group=t.container.querySelector('.estimate-metadata');assert.equal(group.hidden,false);
+ const heading=group.querySelector('h3');assert.equal(heading.textContent,'Resource metadata (read-only)');
+ assert.equal(group.attrs['aria-labelledby'],heading.id);
+ const value=group.querySelector('dd');assert.equal(value.textContent,arn);
+ assert.deepEqual(value.children.slice(-3).map(c=>typeof c==='string'?c:c.tagName),['instance/','wbr','i-1']);
+ assert.deepEqual(group.querySelectorAll('dt')[1].children.map(c=>typeof c==='string'?c:c.tagName),['pulumi:','wbr','cloud','wbr','Id']);t.mounted.unmount();
+});
+test('a long property name breaks between its words and stays exact in the label and the request',async()=>{
+ const key='rootBlockDevice.enableXffClientIPv4Port';
+ const t=await withProperties([row(key,'1',{defaultVisible:true})]);
+ const name=t.container.querySelector('tbody').querySelector('th');assert.equal(name.textContent,key);
+ assert.deepEqual(name.children.filter(c=>typeof c==='string'),['root','Block','Device.','enable','Xff','Client','IPv4','Port']);
+ const input=t.container.querySelector('.estimate-input');assert.equal(input.attrs['aria-label'],`Current ${key}`);
+ input.value='2';input.dispatch('keydown',{key:'Enter'});
+ assert.deepEqual(JSON.parse(JSON.stringify(t.calls.at(-1).body.overrides)),{[key]:'2'});t.mounted.unmount();
 });
 test('a failed baseline still shows identity details',async()=>{
  const t=await setup('estimate');

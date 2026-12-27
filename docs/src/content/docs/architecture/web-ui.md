@@ -378,9 +378,16 @@ reads as part of the page rather than an add-on:
 The Estimate view fills these slots with a property editor. Its table lists
 pricing inputs, the toolbar holds **Show all properties** beside **Show all
 resources**, the status line carries the fallback note, and a read-only
-definition list of identity metadata (`.estimate-details`) sits in slot 7. The
-rows, their class, and their default visibility come from
+definition list of identity metadata (`.estimate-details`), under its own
+heading, sits in slot 7. The rows, their class, and their default visibility come from
 `viewmodel.BuildEstimatePropertyPlan`; the page only renders and filters them.
+
+The page itself never scrolls sideways. A table that can be wider than the
+window scrolls inside its `.table-wrap`, which is a named region
+(`role="region"`, `tabindex="0"`, and an `aria-label`) so it takes keyboard
+focus and scrolls with the arrow keys. Long names wrap rather than push amounts out of view: `text-breaks.js` adds
+break points to a URN, an ARN, a type, or a property name without changing its
+text.
 
 The Overview is the reference. A feature that adds columns, badges, deltas, or
 a detail section extends it. A feature with its own data and controls becomes
