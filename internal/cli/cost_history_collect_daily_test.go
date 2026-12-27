@@ -964,3 +964,19 @@ func TestDailyTarget_LegacyTimelineKeepsAShortStackName(t *testing.T) {
 	_, err = history.DailyFileNameFor(target.Project, target.Stack)
 	require.NoError(t, err)
 }
+
+func TestRenderDailyReport_PrintsPruneOnlyWhenPointsWereRemoved(t *testing.T) {
+	t.Parallel()
+
+	base := dailyCollectReport{Stack: "dev", From: "2026-10-01", To: "2026-10-08"}
+	var quiet bytes.Buffer
+	require.NoError(t, renderDailyReport(&quiet, outputFormatTable, base))
+	assert.Contains(t, quiet.String(), "0 resources failed.")
+	assert.NotContains(t, quiet.String(), "Pruned")
+
+	pruned := base
+	pruned.PrunedPoints = 3
+	var loud bytes.Buffer
+	require.NoError(t, renderDailyReport(&loud, outputFormatTable, pruned))
+	assert.Contains(t, loud.String(), "0 resources failed.\nPruned 3 daily points (retention policy).")
+}

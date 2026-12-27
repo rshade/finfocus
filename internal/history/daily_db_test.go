@@ -280,6 +280,35 @@ func TestOpenDailyDBRead_NeverWrites(t *testing.T) {
 	})
 }
 
+func TestDailyDB_BlankCurrencyStoresAsUSD(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "demo@dev.daily.db")
+	db := openDaily(t, path)
+	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	_, err := db.Replace([]DailyPoint{{
+		ResourceID: "urn:a", Day: day, Currency: "  ", Amount: 4, WrittenAt: day,
+	}})
+	require.NoError(t, err)
+
+	points, err := db.Points()
+	require.NoError(t, err)
+	require.Len(t, points, 1)
+	assert.Equal(t, "USD", points[0].Currency)
+	assert.InDelta(t, 4, points[0].Amount, 0)
+
+	_, err = db.Replace([]DailyPoint{{
+		ResourceID: "urn:a", Day: day, Currency: "USD", Amount: 7, WrittenAt: day,
+	}})
+	require.NoError(t, err)
+	points, err = db.Points()
+	require.NoError(t, err)
+	require.Len(t, points, 1, "a blank currency and USD are one stored series")
+	assert.Equal(t, "USD", points[0].Currency)
+	assert.InDelta(t, 7, points[0].Amount, 0)
+	require.NoError(t, db.Close())
+}
+
 func openDaily(t *testing.T, path string) *DailyDB {
 	t.Helper()
 	db, err := OpenDailyDB(path, "demo", "dev")

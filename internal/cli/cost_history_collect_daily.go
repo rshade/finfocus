@@ -844,8 +844,11 @@ func renderDailyReport(w io.Writer, format string, report dailyCollectReport) er
 			return err
 		}
 	}
-	if _, err = fmt.Fprintf(w, "%d resources failed.\n", len(report.Errors)); err != nil || report.PrunedPoints == 0 {
+	if _, err = fmt.Fprintf(w, "%d resources failed.\n", len(report.Errors)); err != nil {
 		return err
+	}
+	if report.PrunedPoints == 0 {
+		return nil
 	}
 	_, err = fmt.Fprintf(w, "Pruned %d daily points (retention policy).\n", report.PrunedPoints)
 	return err

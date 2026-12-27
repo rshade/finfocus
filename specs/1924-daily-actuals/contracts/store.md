@@ -18,8 +18,9 @@
   is not modified.
 - `(*DailyDB).Points() ([]DailyPoint, error)` returns every point, sorted by
   resource, day, then currency.
-- `(*DailyDB).PruneBefore(day time.Time) (int, error)` deletes points whose
-  UTC day is strictly before `day`.
+- `(*DailyDB).PruneBefore(day time.Time, keep []string) (int, error)` deletes
+  points whose UTC day is strictly before `day`. Resource ids in `keep` stay
+  stored, including days older than `day`.
 - `(*DailyDB).Close() error` closes the file once.
 
 `OpenCostDB` / `OpenCostDBFor` on a daily file returns `ErrDailyFileAsTimeline`
@@ -29,7 +30,8 @@ and does not add timeline buckets.
 
 `dailySchemaVersion` is 1. A different value fails with
 `unsupported daily actuals schema version`. `costSchemaVersion` is unchanged.
-The key is unchanged. `provenance` is an optional JSON field on the stored
+The key is unchanged. A blank or whitespace-only currency is stored as USD.
+`provenance` is an optional JSON field on the stored
 record: `billed`, `estimated`, or absent. An absent field, and any other
 value, reads as unknown.
 

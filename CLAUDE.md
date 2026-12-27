@@ -1273,7 +1273,8 @@ Diff, forecast, and history:
   `DailyDB.Replace` keeps a stored billed day, and a day with no provenance,
   when the new rows for that resource and UTC day are estimated, including an
   estimate in another currency. A later bill still replaces a stored bill.
-  The rule is one count per resource-day (`keptDays`). Schema version stays 1.
+  The rule is one count per resource-day (`keptDays`). A blank or whitespace
+  currency is stored as USD on the daily key. Schema version stays 1.
   `FINFOCUS_HISTORY_ENABLED=false` disables only the resource-observation
   store. `pulumi stack history` is read in pages of 100 until a page adds
   nothing new.

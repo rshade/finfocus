@@ -222,13 +222,14 @@ func normalizeDailyCurrency(currency string) string {
 }
 
 func dailyPointKey(point DailyPoint) ([]byte, error) {
-	if err := validateDailyIdentity(point.ResourceID, point.Currency); err != nil {
+	currency := normalizeDailyCurrency(point.Currency)
+	if err := validateDailyIdentity(point.ResourceID, currency); err != nil {
 		return nil, err
 	}
 	day := point.Day.UTC()
 	if day.IsZero() {
 		return nil, errors.New("daily point day is required")
 	}
-	encoded := point.ResourceID + "\x00" + day.Format(time.DateOnly) + "\x00" + point.Currency
+	encoded := point.ResourceID + "\x00" + day.Format(time.DateOnly) + "\x00" + currency
 	return []byte(encoded), nil
 }

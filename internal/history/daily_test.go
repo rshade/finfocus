@@ -56,6 +56,20 @@ func TestPointsFromObservations_GroupsDaysAndCurrencies(t *testing.T) {
 	require.ErrorContains(t, err, "not a finite amount")
 }
 
+func TestPointsFromObservations_BlankCurrencyIsUSD(t *testing.T) {
+	t.Parallel()
+
+	day := time.Date(2026, 10, 1, 15, 0, 0, 0, time.UTC)
+	points, err := PointsFromObservations("urn:a", []ObservedCost{
+		{At: day, Amount: 1, Currency: ""},
+		{At: day.Add(time.Hour), Amount: 2, Currency: "  "},
+	}, day)
+	require.NoError(t, err)
+	require.Len(t, points, 1)
+	assert.Equal(t, "USD", points[0].Currency)
+	assert.InDelta(t, 3, points[0].Amount, 0)
+}
+
 func TestPointsFromObservations_RejectsASumThatOverflows(t *testing.T) {
 	t.Parallel()
 
