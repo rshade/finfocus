@@ -84,6 +84,24 @@ func TestTagMap(t *testing.T) {
 			value: map[string]any{"4dabf18193072939515e22adb298388d": "1", "plaintext": `{"team":"platform"}`},
 			want:  map[string]string{},
 		},
+		{
+			name: "credentials nested in a value are left out",
+			value: map[string]any{
+				"owner": map[string]any{"name": "ops", "password": "LEAK", "extra": secret},
+				"teams": []any{map[string]any{"id": "a", "api_token": "LEAK"}, secret, "b"},
+			},
+			want: map[string]string{"owner": "map[name:ops]", "teams": "[map[id:a] b]"},
+		},
+		{
+			name:  "a value with only nested credentials is left out",
+			value: map[string]any{"team": "platform", "owner": map[string]any{"password": "LEAK"}},
+			want:  map[string]string{"team": "platform"},
+		},
+		{
+			name:  "an empty nested value is kept",
+			value: map[string]any{"owner": map[string]any{}},
+			want:  map[string]string{"owner": "map[]"},
+		},
 		{name: "nil", value: nil, want: map[string]string{}},
 		{name: "unsupported type", value: "team=platform", want: map[string]string{}},
 	}

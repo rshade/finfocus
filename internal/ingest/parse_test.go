@@ -193,6 +193,28 @@ func TestBuildParseOptions(t *testing.T) {
 	}
 }
 
+func TestBuildParseOptionsErrorsNeverPrintTheValue(t *testing.T) {
+	t.Parallel()
+
+	for name, entries := range map[string][]string{
+		"no equals sign": {"release=web", "hunter2"},
+		"no key":         {"release=web", "=hunter2"},
+		"not UTF-8":      {"release=web", "password=hunter2\xff"},
+		"empty segment":  {"a..b=hunter2"},
+		"conflict":       {"a=x", "a.b=hunter2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, err := ingest.BuildParseOptions(entries)
+			require.Error(t, err)
+			assert.NotContains(t, err.Error(), "hunter2")
+			assert.Contains(t, err.Error(), "--parse-option")
+		})
+	}
+	_, err := ingest.BuildParseOptions([]string{"release=web", "hunter2"})
+	require.ErrorContains(t, err, "entry 2")
+}
+
 func TestBuildParseFileRequest(t *testing.T) {
 	t.Parallel()
 

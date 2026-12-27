@@ -115,9 +115,11 @@ func SpotExposureFromCosts(results []CostResult) *SpotExposure {
 }
 
 // ComputeSpotExposureChange compares the spot cost before and after a diff. It
-// returns nil when neither side holds a spot row or the currencies differ.
+// returns nil when neither side holds a spot row or the currencies differ, and
+// when a resource's previous properties are unknown: its spot cost before the
+// change is then unknown, not $0.
 func ComputeSpotExposureChange(diff *DiffResult) *SpotExposureChange {
-	if diff == nil {
+	if diff == nil || diff.Summary.BaselineUnavailable {
 		return nil
 	}
 	before := make([]CostResult, 0, len(diff.Entries))

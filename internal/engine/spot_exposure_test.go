@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"math"
 	"testing"
 
@@ -282,4 +283,25 @@ func TestComputeSpotExposureChange(t *testing.T) {
 	}
 
 	assert.Nil(t, ComputeSpotExposureChange(nil))
+}
+
+func TestComputeSpotExposureChange_UnknownBaseline(t *testing.T) {
+	t.Parallel()
+
+	entry := buildDiffEntry(
+		ResourceDescriptor{ID: "a", BaselineUnavailable: true},
+		DiffOperationUpdate,
+		nil,
+		spotCost(300, 0.18),
+	)
+	diff := &DiffResult{Entries: []DiffEntry{entry}}
+	addDiffSummary(&diff.Summary, entry)
+	assert.Nil(t, ComputeSpotExposureChange(diff), "an unknown previous cost is not $0")
+
+	var table, body bytes.Buffer
+	writeDiffSummary(&table, diff)
+	assert.Contains(t, table.String(), SpotExposureLabel)
+	assert.NotContains(t, table.String(), SpotChangeLabel)
+	require.NoError(t, renderDiffJSON(&body, diff))
+	assert.NotContains(t, body.String(), `"spotChange"`)
 }

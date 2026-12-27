@@ -51,6 +51,8 @@ type CompareResourceCost struct {
 	CostDisplay   string  `json:"costDisplay"`
 	Currency      string  `json:"currency,omitempty"`
 	PricedEntries int     `json:"pricedEntries,omitempty"`
+	// Estimated says the actual cost includes an estimate.
+	Estimated bool `json:"estimated,omitempty"`
 }
 
 // ComparePairedRow describes a resource present and priced on both stacks.
@@ -70,6 +72,9 @@ type ComparePairedRow struct {
 	CostBDisplay           string  `json:"costBDisplay"`
 	DeltaDisplay           string  `json:"deltaDisplay"`
 	Currency               string  `json:"currency,omitempty"`
+	// EstimatedA and EstimatedB say that stack's actual cost includes an estimate.
+	EstimatedA bool `json:"estimatedA,omitempty"`
+	EstimatedB bool `json:"estimatedB,omitempty"`
 }
 
 // CompareUnpricedRow describes a resource that could not be compared because it
@@ -96,6 +101,7 @@ type StackComparison struct {
 	CurrencyMixed   bool                  `json:"currencyMixed,omitempty"`
 	TotalsWithheld  bool                  `json:"totalsWithheld,omitempty"`
 	Note            string                `json:"note,omitempty"`
+	EstimateNote    string                `json:"estimateNote,omitempty"`
 	TotalA          *float64              `json:"totalA,omitempty"`
 	TotalB          *float64              `json:"totalB,omitempty"`
 	Gap             *float64              `json:"gap,omitempty"`
@@ -116,15 +122,27 @@ type StackComparison struct {
 }
 
 type compareSideEntry struct {
-	key      string
-	urn      string
-	typ      string
-	cost     float64
-	currency string
-	priced   bool
-	unpriced bool
-	count    int
-	reason   string
+	key       string
+	urn       string
+	typ       string
+	cost      float64
+	currency  string
+	priced    bool
+	unpriced  bool
+	estimated bool
+	count     int
+	reason    string
+}
+
+// compareEstimateNote explains the mark compareCostDisplay adds.
+const compareEstimateNote = "* includes an estimate from the plugin or the stack state"
+
+func compareCostDisplay(cost float64, estimated bool) string {
+	display := FormatOverviewCurrency(cost)
+	if estimated {
+		display += "*"
+	}
+	return display
 }
 
 // lacksPrice reports a resource the stack has but could not price in full. A
@@ -198,8 +216,11 @@ func CompareStacks(a, b []OverviewRow, opts CompareOptions) (StackComparison, er
 type comparePairing struct {
 	result         *StackComparison
 	totalA, totalB float64
-	currency       string
-	mixed          bool
+	// estimatedA and estimatedB say a priced resource of that stack is estimated.
+	estimatedA, estimatedB bool
+
+	currency string
+	mixed    bool
 }
 
 // add files one resource. A nil entry is a stack that does not have it.
@@ -209,6 +230,8 @@ func (p *comparePairing) add(key string, a, b *compareSideEntry) {
 		p.addUnpriced(key, a, b, unpricedA, unpricedB)
 		return
 	}
+	p.estimatedA = p.estimatedA || a != nil && a.estimated
+	p.estimatedB = p.estimatedB || b != nil && b.estimated
 	switch {
 	case b == nil:
 		p.totalA += a.cost
@@ -229,8 +252,10 @@ func (p *comparePairing) add(key string, a, b *compareSideEntry) {
 			CostA:        a.cost,
 			CostB:        b.cost,
 			Delta:        delta,
-			CostADisplay: FormatOverviewCurrency(a.cost),
-			CostBDisplay: FormatOverviewCurrency(b.cost),
+			CostADisplay: compareCostDisplay(a.cost, a.estimated),
+			CostBDisplay: compareCostDisplay(b.cost, b.estimated),
+			EstimatedA:   a.estimated,
+			EstimatedB:   b.estimated,
 			DeltaDisplay: FormatOverviewDelta(delta),
 			Currency:     p.recordCurrency(a.currency),
 		})
@@ -266,7 +291,8 @@ func (p *comparePairing) oneSided(entry *compareSideEntry) CompareResourceCost {
 		URN:           entry.urn,
 		Type:          entry.typ,
 		Cost:          entry.cost,
-		CostDisplay:   FormatOverviewCurrency(entry.cost),
+		CostDisplay:   compareCostDisplay(entry.cost, entry.estimated),
+		Estimated:     entry.estimated,
 		Currency:      p.recordCurrency(entry.currency),
 		PricedEntries: entry.count,
 	}
@@ -282,6 +308,9 @@ func (p *comparePairing) recordCurrency(currency string) string {
 
 func (p *comparePairing) setTotals() {
 	result := p.result
+	if p.estimatedA || p.estimatedB {
+		result.EstimateNote = compareEstimateNote
+	}
 	if p.mixed {
 		result.CurrencyMixed = true
 		result.TotalsWithheld = true
@@ -291,8 +320,8 @@ func (p *comparePairing) setTotals() {
 	result.Currency = cmp.Or(p.currency, compareDefaultCurrency)
 	gap := p.totalB - p.totalA
 	result.TotalA, result.TotalB, result.Gap = &p.totalA, &p.totalB, &gap
-	result.TotalADisplay = FormatOverviewCurrency(p.totalA)
-	result.TotalBDisplay = FormatOverviewCurrency(p.totalB)
+	result.TotalADisplay = compareCostDisplay(p.totalA, p.estimatedA)
+	result.TotalBDisplay = compareCostDisplay(p.totalB, p.estimatedB)
 	result.GapDisplay = FormatOverviewDelta(gap)
 	result.RatioDisplay = overviewTotalUnavailable
 	if p.totalA > 0 {
@@ -383,6 +412,7 @@ func aggregateCompareSide(rows []OverviewRow, basis string) (map[string]*compare
 		}
 		entry.priced = true
 		entry.cost += cost
+		entry.estimated = entry.estimated || basis == CompareBasisActual && row.actualFromEstimate
 		entry.count++
 		if entry.currency == "" {
 			entry.currency = cur
