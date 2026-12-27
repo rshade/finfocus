@@ -232,22 +232,31 @@ func Commands(page string) []string {
 	invocation := regexp.MustCompile(`^(?:.*[|;&(]\s*)?(?:\w+=\S*\s+)*(?:\S*/)?finfocus(?:\s|$)`)
 	prefix := regexp.MustCompile(`^(?:\$\s+|(?:- )?run:\s+)`)
 	var commands []string
+	var block strings.Builder
 	opener, output := "", false
-	for line := range strings.Lines(joinContinued(page)) {
-		line = strings.TrimSpace(line)
+	for raw := range strings.Lines(page) {
+		line := strings.TrimSpace(raw)
 		if opener == "" {
 			var language string
 			opener, language = openFence(line)
 			output = slices.Contains([]string{"text", "json", "jsonc"}, language)
 			continue
 		}
-		if closesFence(line, opener) {
-			opener = ""
+		if !closesFence(line, opener) {
+			block.WriteString(raw)
 			continue
 		}
-		line = prefix.ReplaceAllString(line, "")
-		if !output && !strings.HasPrefix(line, commentMark) && invocation.MatchString(line) {
-			commands = append(commands, line)
+		opener = ""
+		content := block.String()
+		block.Reset()
+		if output {
+			continue
+		}
+		for command := range strings.Lines(joinContinued(content)) {
+			command = prefix.ReplaceAllString(strings.TrimSpace(command), "")
+			if !strings.HasPrefix(command, commentMark) && invocation.MatchString(command) {
+				commands = append(commands, command)
+			}
 		}
 	}
 	return commands

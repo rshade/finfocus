@@ -130,7 +130,8 @@ func TestCommands(t *testing.T) {
 		"```text\nfinfocus version 1.2.3\n```\n" +
 		"```json\nfinfocus\n```\n" +
 		"```\n$ finfocus plugin list\n./bin/finfocus logs\n```\n" +
-		"~~~bash\n```\nfinfocus updates\n~~~\n"
+		"~~~bash\n```\nfinfocus updates\n~~~\n" +
+		"A hard line break\\\n```bash\nfinfocus version\n```\n"
 	assert.Equal(t, []string{
 		"finfocus",
 		"finfocus overview",
@@ -140,6 +141,7 @@ func TestCommands(t *testing.T) {
 		"finfocus plugin list",
 		"./bin/finfocus logs",
 		"finfocus updates",
+		"finfocus version",
 	}, docexamples.Commands(page))
 }
 
