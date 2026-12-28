@@ -151,3 +151,11 @@ finfocus.v1.UnitMetricRow.subject: "#2576"
 finfocus.v1.UnitMetricRow.unit: "#2576"
 finfocus.v1.UnitMetricSourceService: "#2576"
 finfocus.v1.UnitMetricSourceService.GetUnitMetrics: "#2576"
+
+# finfocus-spec v0.8.9
+finfocus.v1.ActualCostData.billed_coverage: "#2688"
+finfocus.v1.BilledCoverage.end: "#2688"
+finfocus.v1.BilledCoverage.settled_before: "#2688"
+finfocus.v1.BilledCoverage.source_retention: "#2688"
+finfocus.v1.BilledCoverage.start: "#2688"
+finfocus.v1.GetActualCostResponse.billed_coverage: "#2688"
