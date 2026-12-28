@@ -94,7 +94,12 @@ func (p *plugin) EstimateCost(_ context.Context, req *pbc.EstimateCostRequest) (
 	if req.GetAttributes().GetFields()["instanceType"].GetStringValue() == "t3.large" {
 		units = 4
 	}
-	return &pbc.EstimateCostResponse{Currency: "USD", CostMonthly: p.rate * units}, nil
+	resp := &pbc.EstimateCostResponse{Currency: "USD", CostMonthly: p.rate * units}
+	if p.name != "webalternate" {
+		storage := p.rate / 5
+		resp.CostBreakdown = map[string]float64{"compute": resp.GetCostMonthly() - storage, "storage": storage}
+	}
+	return resp, nil
 }
 func (p *plugin) GetRecommendations(_ context.Context, req *pbc.GetRecommendationsRequest) (*pbc.GetRecommendationsResponse, error) {
 	recs := []*pbc.Recommendation{}

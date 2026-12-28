@@ -535,3 +535,137 @@ test('estimate shows the server support line and drops it when the next result h
  edit('4').resolve({display:baseline().display});await flush();
  assert.doesNotMatch(t.container.textContent,/Support:/);t.mounted.unmount();
 });
+
+test('estimate renders baseline and modified breakdowns in server order using breakdown-list', async () => {
+  const t = await setup('estimate');
+  t.calls[0].resolve({ resources: [{ id: 'urn:a', type: 'aws:ec2:Instance' }] });
+  await flush();
+  t.calls[1].resolve({
+    ...baseline(),
+    display: {
+      ...baseline().display,
+      baselineBreakdown: [
+        { name: 'Compute', costDisplay: '$40.00' },
+        { name: 'Storage', costDisplay: '$20.00' },
+      ],
+      modifiedBreakdown: [
+        { name: 'Compute', costDisplay: '$80.00' },
+        { name: 'Storage', costDisplay: '$20.00' },
+      ],
+    },
+  });
+  await flush();
+  const container = t.container.querySelector('.estimate-breakdowns');
+  assert.equal(container.hidden, false);
+  const sections = container.querySelectorAll('.estimate-breakdown');
+  assert.equal(sections.length, 2);
+  assert.equal(sections[0].querySelector('h3').textContent, 'Baseline cost breakdown');
+  assert.deepEqual(sections[0].querySelectorAll('dt').map((n) => n.textContent), ['Compute', 'Storage']);
+  assert.deepEqual(sections[0].querySelectorAll('dd').map((n) => n.textContent), ['$40.00', '$20.00']);
+  assert.equal(sections[0].querySelector('dl').className, 'detail-list breakdown-list');
+  assert.equal(sections[1].querySelector('h3').textContent, 'Modified cost breakdown');
+  assert.deepEqual(sections[1].querySelectorAll('dt').map((n) => n.textContent), ['Compute', 'Storage']);
+  assert.deepEqual(sections[1].querySelectorAll('dd').map((n) => n.textContent), ['$80.00', '$20.00']);
+
+  // Changing a property updates the modified breakdown.
+  const size = t.container.querySelectorAll('.estimate-input').find((n) => n.dataset.key === 'size');
+  size.value = '4';
+  size.dispatch('keydown', { key: 'Enter' });
+  t.calls.at(-1).resolve({
+    display: {
+      ...baseline().display,
+      baselineBreakdown: [{ name: 'Compute', costDisplay: '$40.00' }],
+      modifiedBreakdown: [{ name: 'Compute', costDisplay: '$120.00' }],
+    },
+  });
+  await flush();
+  assert.deepEqual(container.querySelectorAll('.estimate-breakdown')[1].querySelectorAll('dd').map((n) => n.textContent), ['$120.00']);
+  t.mounted.unmount();
+});
+
+test('estimate shows only the side that has breakdown parts and hides both when absent', async () => {
+  const t = await setup('estimate');
+  t.calls[0].resolve({ resources: [{ id: 'urn:real', type: 'aws:ec2:Instance' }] });
+  await flush();
+  t.calls[1].resolve({
+    ...baseline(),
+    display: {
+      ...baseline().display,
+      modifiedBreakdown: [{ name: 'Compute', costDisplay: '$50.00' }],
+    },
+  });
+  await flush();
+  const container = t.container.querySelector('.estimate-breakdowns');
+  assert.equal(container.hidden, false);
+  const sections = container.querySelectorAll('.estimate-breakdown');
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].querySelector('h3').textContent, 'Modified cost breakdown');
+
+  // Recalculation with no breakdowns hides the container with no heading or empty list.
+  const size = t.container.querySelectorAll('.estimate-input').find((n) => n.dataset.key === 'size');
+  size.value = '3';
+  size.dispatch('keydown', { key: 'Enter' });
+  t.calls.at(-1).resolve(baseline());
+  await flush();
+  assert.equal(container.hidden, true);
+  assert.equal(container.querySelectorAll('.estimate-breakdown').length, 0);
+  t.mounted.unmount();
+});
+
+test('estimate clears breakdowns on failure, on another resource, and on an empty list', async () => {
+  const t = await setup('estimate');
+  t.calls[0].resolve({ resources: [{ id: 'urn:a', type: 'aws:ec2:Instance' }, { id: 'urn:b', type: 'aws:rds:Instance' }] });
+  await flush();
+  t.calls[1].resolve({
+    ...baseline(),
+    display: {
+      ...baseline().display,
+      baselineBreakdown: [{ name: 'Compute', costDisplay: '$40.00' }],
+      modifiedBreakdown: [{ name: 'Compute', costDisplay: '$40.00' }],
+    },
+  });
+  await flush();
+  const container = t.container.querySelector('.estimate-breakdowns');
+  assert.equal(container.hidden, false);
+
+  // Failure clears breakdowns.
+  const size = t.container.querySelectorAll('.estimate-input').find((n) => n.dataset.key === 'size');
+  size.value = '99';
+  size.dispatch('keydown', { key: 'Enter' });
+  t.calls.at(-1).reject(Object.assign(new Error('estimate data unavailable'), { status: 502 }));
+  await flush();
+  assert.equal(container.hidden, true);
+  assert.equal(container.querySelectorAll('.estimate-breakdown').length, 0);
+
+  // Restore breakdowns, then switching resource clears them immediately.
+  size.value = '2';
+  size.dispatch('keydown', { key: 'Enter' });
+  t.calls.at(-1).resolve({
+    ...baseline(),
+    display: {
+      ...baseline().display,
+      baselineBreakdown: [{ name: 'Storage', costDisplay: '$10.00' }],
+    },
+  });
+  await flush();
+  assert.equal(container.hidden, false);
+  const picker = t.container.querySelector('#estimate-resource');
+  picker.value = 'urn:b';
+  picker.dispatch('change');
+  assert.equal(container.hidden, true);
+  assert.equal(container.querySelectorAll('.estimate-breakdown').length, 0);
+
+  // A refreshed list with no resources clears them too.
+  t.calls.at(-1).resolve({
+    ...baseline(),
+    display: { ...baseline().display, baselineBreakdown: [{ name: 'Compute', costDisplay: '$15.00' }] },
+  });
+  await flush();
+  assert.equal(container.hidden, false);
+  t.emit('ready');
+  t.calls.at(-1).resolve({ resources: [], hiddenCount: 0 });
+  await flush();
+  assert.equal(container.hidden, true);
+  assert.equal(container.querySelectorAll('.estimate-breakdown').length, 0);
+  t.mounted.unmount();
+});

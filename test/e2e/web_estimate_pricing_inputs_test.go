@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mxschmitt/playwright-go"
@@ -58,6 +59,12 @@ func TestWebUIEstimatePricingInputs(t *testing.T) {
 	webType(t, page, "[aria-label='Current instanceType']", "t3.large")
 	require.NoError(t, page.Keyboard().Press("Enter"))
 	webWait(t, page, `() => document.querySelector('.totals-bar')?.textContent.includes('↑')`)
+	parts, err := page.Locator(".estimate-breakdowns").InnerText()
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"Baseline", "cost", "breakdown", "compute", "$8.00", "storage", "$2.00",
+		"Modified", "cost", "breakdown", "compute", "$38.00", "storage", "$2.00",
+	}, strings.Fields(parts), "each side lists the parts the plugin reported")
 
 	require.NoError(t, page.Locator("#estimate-show-advanced").Check())
 	assert.Equal(t, []string{"instanceType", "tenancy", "ami", "subnetId"}, estimateInputKeys(t, page))

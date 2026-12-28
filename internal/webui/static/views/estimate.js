@@ -15,6 +15,8 @@ export function mount(container, { api, stream }) {
   const resourceError = el('p', { id: 'estimate-resource-error', class: 'error-banner', role: 'alert' }); resourceError.hidden = true;
   const status = el('p', { role: 'status', text: 'Loading estimate resources…' });
   const comparison = el('div', { class: 'totals-bar', 'aria-label': 'Estimate comparison' });
+  const breakdowns = el('div', { class: 'estimate-breakdowns' });
+  breakdowns.hidden = true;
   const pricing = el('div', { class: 'estimate-pricing', 'aria-label': 'Pricing details' });
   const body = el('tbody');
   const details = el('dl', { class: 'estimate-details' });
@@ -27,7 +29,7 @@ export function mount(container, { api, stream }) {
     el('label', { class: 'filter-label', for: 'estimate-resource' }, 'Resource', resource),
     el('label', { class: 'filter-label', for: 'estimate-mode' }, 'Pricing mode', mode),
     el('label', { class: 'filter-label estimate-show-all', for: 'estimate-show-all' }, showAll, 'Show all resources'),
-    el('label', { class: 'filter-label estimate-show-all', for: 'estimate-show-advanced' }, showAdvanced, 'Show all properties')), resourceError, error, status, comparison, pricing,
+    el('label', { class: 'filter-label estimate-show-all', for: 'estimate-show-advanced' }, showAdvanced, 'Show all properties')), resourceError, error, status, comparison, breakdowns, pricing,
     el('div', { class: 'table-wrap' }, table), metadata);
 
   function begin(message) {
@@ -41,6 +43,7 @@ export function mount(container, { api, stream }) {
     if (err.status === 503) { status.textContent = 'Waiting for stack data…'; return; }
     error.textContent = err.message; error.hidden = false; status.textContent = 'Unable to calculate estimate.';
     comparison.replaceChildren();
+    renderBreakdowns();
     if (err.data?.display || err.data?.pricingModes) renderFailure(err.data);
   }
   function finish(current) { if (alive && current === generation) table.setAttribute('aria-busy', 'false'); }
@@ -62,6 +65,25 @@ export function mount(container, { api, stream }) {
       pricing.append(el('p', { text: `${item.label}: ${item.rate}` }));
       if (item.detailsDisplay) pricing.append(el('pre', { text: item.detailsDisplay }));
     }
+  }
+  function renderBreakdowns(display) {
+    const children = [];
+    for (const [key, title] of [
+      ['baselineBreakdown', 'Baseline cost breakdown'],
+      ['modifiedBreakdown', 'Modified cost breakdown'],
+    ]) {
+      const values = display?.[key];
+      if (values?.length) {
+        children.push(
+          el('section', { class: 'estimate-breakdown' },
+            el('h3', { text: title }),
+            el('dl', { class: 'detail-list breakdown-list' },
+              values.flatMap(item => [el('dt', { text: item.name }), el('dd', { text: item.costDisplay })]))),
+        );
+      }
+    }
+    breakdowns.replaceChildren(...children);
+    breakdowns.hidden = children.length === 0;
   }
   function renderDetails(items) {
     details.replaceChildren();
@@ -115,6 +137,7 @@ export function mount(container, { api, stream }) {
     comparison.replaceChildren(el('p', { text: `Baseline: ${display.baseline}` }, spotBadge(display.baselineSpot)),
       el('p', { text: `Modified: ${display.modified}` }, spotBadge(display.modifiedSpot)), el('p', { text: `Change: ${display.change}` }));
     if (display.supportTransition) comparison.append(el('p', { text: display.supportTransition }));
+    renderBreakdowns(display);
     renderModes(result);
     renderRows(display.properties, focusKey);
     status.textContent = display.note ? `Estimate calculated. ${display.note}` : 'Estimate calculated.';
@@ -145,7 +168,7 @@ export function mount(container, { api, stream }) {
   }
   function selectResource() {
     mode.replaceChildren(el('option', { value: '', text: 'Automatic provider' })); mode.value = '';
-    body.replaceChildren(); comparison.replaceChildren(); pricing.replaceChildren(); renderDetails([]); lastDisplay = undefined;
+    body.replaceChildren(); comparison.replaceChildren(); renderBreakdowns(); pricing.replaceChildren(); renderDetails([]); lastDisplay = undefined;
     recalculate();
   }
   async function loadResources() {
@@ -177,7 +200,7 @@ export function mount(container, { api, stream }) {
         requestAbort?.abort(); generation += 1; calculationPending = false;
         error.hidden = true;
         mode.replaceChildren(el('option', { value: '', text: 'Automatic provider' })); mode.value = '';
-        body.replaceChildren(); comparison.replaceChildren(); pricing.replaceChildren(); renderDetails([]); lastDisplay = undefined;
+        body.replaceChildren(); comparison.replaceChildren(); renderBreakdowns(); pricing.replaceChildren(); renderDetails([]); lastDisplay = undefined;
         status.textContent = result.hiddenCount > 0
           ? 'Only known non-billable resources are available. Enable Show all resources to inspect them.'
           : 'No resources available for estimation. Check the stack and launch filters.';
