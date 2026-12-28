@@ -123,6 +123,16 @@ func (p pricesOnly) Name(context.Context, *pbc.NameRequest, ...grpc.CallOption) 
 	return &pbc.NameResponse{Name: "prices-only"}, nil
 }
 
+// GetPluginInfo keeps the suite from calling the nil embedded client. The runner
+// recovers from that fault, but on Windows it can crash the process (golang/go#81238).
+func (p pricesOnly) GetPluginInfo(
+	context.Context,
+	*pbc.GetPluginInfoRequest,
+	...grpc.CallOption,
+) (*pbc.GetPluginInfoResponse, error) {
+	return &pbc.GetPluginInfoResponse{Name: "prices-only", Providers: []string{p.provider}}, nil
+}
+
 func (p pricesOnly) GetProjectedCost(
 	ctx context.Context,
 	req *pbc.GetProjectedCostRequest,
@@ -174,6 +184,7 @@ func TestKubernetesOnlyPlugin_NoFlagsSkipsInsteadOfFailing(t *testing.T) {
 	}
 	for name, result := range results {
 		assert.NotEqual(t, StatusFail, result.Status, "%s: %s", name, result.Error)
+		assert.NotEqual(t, StatusError, result.Status, "%s: %s", name, result.Error)
 	}
 }
 
@@ -188,6 +199,7 @@ func TestKubernetesOnlyPlugin_ProbeFlagsLetPricingProbesPass(t *testing.T) {
 	assert.Equal(t, StatusSkip, results["GetProjectedCost_PermissionDenied"].Status)
 	for name, result := range results {
 		assert.NotEqual(t, StatusFail, result.Status, "%s: %s", name, result.Error)
+		assert.NotEqual(t, StatusError, result.Status, "%s: %s", name, result.Error)
 	}
 }
 
