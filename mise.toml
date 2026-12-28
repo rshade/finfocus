@@ -77,7 +77,7 @@ jq = "1.8.2"
 "go:golang.org/x/tools/gopls" = "0.24.0"
 
 # Local secret scanning; no make target invokes it.
-trufflehog = "3.100.2"
+trufflehog = "3.101.0"
 
 # ------------------------------------------------------------------------- env
 
