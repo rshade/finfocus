@@ -1084,7 +1084,7 @@ async function renderRoute() {
     mod = await ROUTES[name]();
   } catch (err) {
     if (version !== routeVersion) return;
-    console.error(`failed to load view "${name}"`, err);
+    console.error('failed to load view', name, err);
     showViewError(
       'View unavailable',
       `The "${name}" view could not be loaded. It may not be built yet.`,
@@ -1121,7 +1121,7 @@ async function renderRoute() {
     activeView = mounted;
   } catch (err) {
     if (version !== routeVersion) return;
-    console.error(`view "${name}" failed to mount`, err);
+    console.error('view failed to mount', name, err);
     showViewError('View failed to load', err instanceof Error ? err.message : String(err), focusGainsAtStart);
     return;
   }
