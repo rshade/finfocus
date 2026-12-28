@@ -110,9 +110,14 @@ type Server struct {
 	listener   net.Listener
 	httpServer *http.Server
 
-	// unusedConns are accepted connections that have not read a request.
-	// net/http treats http.StateNew as busy for five seconds, so Shutdown
-	// closes them itself instead of waiting out that delay.
+	// afterRequestByte, when set, runs from the connection read that first
+	// receives request bytes, before that read returns to net/http. Tests hold
+	// a connection in StateNew after bytes have arrived.
+	afterRequestByte func()
+
+	// unusedConns are accepted connections still in StateNew.
+	// net/http treats one as busy for five seconds. Shutdown closes one
+	// that has not read a request byte instead of waiting out that delay.
 	unusedMu       sync.Mutex
 	unusedConns    map[net.Conn]struct{}
 	unusedDraining bool
@@ -227,16 +232,21 @@ func (s *Server) Serve() error {
 	if listener == nil {
 		return errors.New("webui: Listen must be called before Serve")
 	}
-	return s.httpServer.Serve(listener)
+	return s.httpServer.Serve(&requestByteListener{
+		Listener:  listener,
+		afterByte: s.afterRequestByte,
+	})
 }
 
 // Shutdown gracefully stops the server, waiting for in-flight requests until
 // ctx expires. Keep-alives are disabled first so idle browser connections do
-// not outlive the drain. Connections that have not sent a request are closed
-// before that drain: net/http treats a new connection as busy for five
-// seconds, which would hold interrupt for the whole budget. If the graceful
-// drain does not finish in time, the remaining connections are force-closed:
-// the server must always stop on interrupt (FR-015).
+// not outlive the drain. Connections that have not read a request byte are
+// closed before that drain: net/http treats a new connection as busy for five
+// seconds, which would hold interrupt for the whole budget. A connection that
+// has already read request bytes stays open. net/http still calls it StateNew
+// until that read finishes, and closing it would drop the request before the
+// handler runs. If the graceful drain does not finish in time, the remaining
+// connections are force-closed: the server must always stop on interrupt (FR-015).
 func (s *Server) Shutdown(ctx context.Context) error {
 	if s.httpServer == nil {
 		return nil
@@ -278,14 +288,15 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	return listenerErr
 }
 
-// trackConnState records connections that have not read a request yet and
-// drops them once Shutdown has started. A later state means the connection
-// sent a byte or finished, so the drain owns it from then on.
+// trackConnState records connections that have not left [http.StateNew] and
+// drops an unused one once Shutdown has started. StateNew lasts until the
+// request has been read, so a connection that already has request bytes is
+// left for the drain.
 func (s *Server) trackConnState(conn net.Conn, state http.ConnState) {
 	s.unusedMu.Lock()
 	defer s.unusedMu.Unlock()
 	if state == http.StateNew {
-		if s.unusedDraining {
+		if s.unusedDraining && !requestBytesStarted(conn) {
 			_ = conn.Close()
 			return
 		}
@@ -298,17 +309,57 @@ func (s *Server) trackConnState(conn net.Conn, state http.ConnState) {
 	delete(s.unusedConns, conn)
 }
 
-// closeUnusedConns marks shutdown and closes every connection still waiting
-// for its first request byte. One that arrives afterwards is closed from
-// trackConnState, which sees the same flag.
+// closeUnusedConns marks shutdown and closes every connection that has not
+// read a request byte. One that arrives afterwards is closed from
+// trackConnState, which sees the same flag. A connection that has already
+// read bytes is left alone so its handler can still start.
 func (s *Server) closeUnusedConns() {
 	s.unusedMu.Lock()
 	defer s.unusedMu.Unlock()
 	s.unusedDraining = true
 	for conn := range s.unusedConns {
+		if requestBytesStarted(conn) {
+			continue
+		}
 		_ = conn.Close()
 	}
 	s.unusedConns = nil
+}
+
+// requestByteListener records whether an accepted connection has read any
+// request bytes. [http.Server] reports StateNew until that read finishes.
+type requestByteListener struct {
+	net.Listener
+
+	afterByte func()
+}
+
+func (l *requestByteListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &requestByteConn{Conn: conn, afterByte: l.afterByte}, nil
+}
+
+type requestByteConn struct {
+	net.Conn
+
+	started   atomic.Bool
+	afterByte func()
+}
+
+func (c *requestByteConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 && c.started.CompareAndSwap(false, true) && c.afterByte != nil {
+		c.afterByte()
+	}
+	return n, err
+}
+
+func requestBytesStarted(conn net.Conn) bool {
+	counted, ok := conn.(*requestByteConn)
+	return ok && counted.started.Load()
 }
 
 // Run listens, then serves until ctx is canceled or SIGINT/SIGTERM arrives.

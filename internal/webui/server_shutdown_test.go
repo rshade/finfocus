@@ -151,6 +151,65 @@ func TestShutdownClosesUnusedConnectionArrivingDuringDrain(t *testing.T) {
 	}
 }
 
+func TestShutdownKeepsConnectionThatAlreadyReadRequestBytes(t *testing.T) {
+	t.Parallel()
+	s, err := New(Options{})
+	require.NoError(t, err)
+	held := make(chan struct{})
+	release := make(chan struct{})
+	free := sync.OnceFunc(func() { close(release) })
+	s.afterRequestByte = func() {
+		close(held)
+		<-release
+	}
+	require.NoError(t, s.Listen())
+	served := make(chan error, 1)
+	go func() { served <- s.Serve() }()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = s.Shutdown(ctx)
+		<-served
+	})
+	t.Cleanup(free)
+
+	conn, err := net.Dial("tcp", s.Addr().String())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	_, err = conn.Write([]byte("GET /partial HTTP/1.1\r\nHost: " + s.Addr().String() + "\r\n"))
+	require.NoError(t, err)
+	select {
+	case <-held:
+	case <-time.After(2 * time.Second):
+		require.FailNow(t, "server never read the partial request")
+	}
+
+	done := make(chan time.Duration, 1)
+	go func() {
+		start := time.Now()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = s.Shutdown(ctx)
+		done <- time.Since(start)
+	}()
+
+	_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	buf := make([]byte, 8)
+	_, readErr := conn.Read(buf)
+	var timeout net.Error
+	require.Error(t, readErr)
+	require.ErrorAs(t, readErr, &timeout)
+	require.True(t, timeout.Timeout(), "shutdown closed a connection that had already read request bytes: %v", readErr)
+
+	free()
+	select {
+	case elapsed := <-done:
+		assert.Greater(t, elapsed, 100*time.Millisecond)
+	case <-time.After(3 * time.Second):
+		require.FailNow(t, "shutdown did not finish after the partial read was released")
+	}
+}
+
 func TestShutdownClosesUnusedConnectionWithTwoStacks(t *testing.T) {
 	t.Parallel()
 	s, err := New(Options{})
