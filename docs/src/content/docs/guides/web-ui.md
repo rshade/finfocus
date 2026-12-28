@@ -285,6 +285,11 @@ visible if you switch to a plugin that drops the row.
   "Pricing inputs are not curated for this resource type; all safe properties
   are shown."
 
+When the plugin reports what a price is made of, such as compute and storage,
+the page lists those parts under the comparison. **Baseline cost breakdown** covers
+the original price, and **Modified cost breakdown** covers the edited one. The
+lists update with each recalculation. A side without reported parts has no list.
+
 A usage metric that the plugin's pricing spec names also counts as a pricing
 input when a property has exactly that name. Credential-like properties and
 Pulumi secrets never appear.
