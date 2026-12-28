@@ -13,6 +13,9 @@ const WARM_LOAD_LIMIT_MS = 20000;
 const PAUSE_LIMIT_MS = 100;
 const WORKLOAD_SECONDS = Number(process.env.FINFOCUS_PERF_SECONDS ?? 60);
 const TYPING_INTERVAL_MS = 40;
+// The pause limit is a timing check that shared runners can break on their own,
+// so only the nightly workflow sets this. Pull requests skip it.
+const CHECK_PAUSE = process.env.FINFOCUS_PERF_PAUSE === '1';
 
 const results = { loads: [], workload: {} };
 
@@ -113,7 +116,8 @@ suite('performance with 300 resources', function () {
     }
   });
 
-  test('typing for the workload adds no pause over the limit and starts no pricing', async () => {
+  test('typing for the workload adds no pause over the limit and starts no pricing', async function () {
+    if (!CHECK_PAUSE) this.skip();
     const editor = await vscode.window.showTextDocument(fixtureUri(SOURCE_FILE));
     const baseline = await measure(editor, WORKLOAD_SECONDS);
     await vscode.commands.executeCommand('workbench.action.files.revert');

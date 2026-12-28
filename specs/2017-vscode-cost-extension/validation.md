@@ -938,3 +938,19 @@ close-out.
   `web-ui`, `effort/small`; 2026-11-18).
 - [ ] Generate tasks.md with explicit coverage of these gates; no gate may
   be checked off from a documentation assertion alone.
+
+## Windows locations, .NET, and the pause limit (2026-12-27)
+
+These close the three findings listed in #2267. T067, T073, and T074 stay open.
+
+- **Windows locations**: Pulumi records them from v3.279.0. In the Windows job
+  of `test-vscode-extension-real-cli.yml`, all six v3.278.0 runs checked have
+  none, and all eight runs checked on v3.279.0 and v3.280.0 have them. The
+  fixture did not change. The annotation comparison now runs on Windows too.
+- **.NET**: still no location with Pulumi v3.283.0
+  (`test-sourcepos-dotnet.yml`, 2026-12-25). The extension README said .NET
+  records a column, which was wrong. It and the guide now say it records none.
+- **Pause limit**: it failed on `macos-latest` with 195 ms, and again on
+  2026-12-23 with 124.5 ms although the test keeps the smaller of two windows.
+  It now runs in `nightly.yml` on all three OSes, not on pull requests. The
+  300-resource warm loads still run on pull requests.

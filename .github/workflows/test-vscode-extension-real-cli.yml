@@ -119,9 +119,9 @@ jobs:
         working-directory: packages/vscode-finfocus
         run: xvfb-run -a node_modules/.bin/vscode-test --label stable --grep 'annotations against the real CLI'
 
-      # Not on Windows: Pulumi (3.277.0) records no source position for a Node.js
-      # program there (see the step above), so there is no location to compare.
+      # Windows needs Pulumi 3.279.0 or later: earlier versions record no source
+      # position there, and the test then fails for want of a location.
       - name: Annotations against the real CLI
-        if: runner.os == 'macOS'
+        if: runner.os != 'Linux'
         working-directory: packages/vscode-finfocus
         run: node_modules/.bin/vscode-test --label stable --grep 'annotations against the real CLI'

@@ -152,4 +152,5 @@ resource: the .NET SDK does not record where a resource is declared, so
 YAML. The extension therefore draws no inline annotation in a .NET project
 and still lists the resources in its tree. `state.json` is that recording. The
 CI job asserts every resource is present and that a location, if Pulumi ever
-records one, names the right file and line.
+records one, names the right file and line. On 2026-12-25 the job still found
+none with Pulumi v3.283.0.

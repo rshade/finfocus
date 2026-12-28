@@ -60,9 +60,10 @@ Hover for the resource name, projected, actual, delta, and status.
 
 - **Recorded positions.** The line is the position Pulumi recorded when the
   resource was created, taken from the innermost stack frame inside the project.
-  Dependencies under `node_modules` or `site-packages` are skipped. Node.js,
-  Python, and .NET record a column; Go records none. YAML programs record no
-  project frames, so they get no annotations.
+  Dependencies under `node_modules` or `site-packages` are skipped. Node.js
+  and Python record a column; Go records none. YAML and .NET programs record no
+  position in the project, so they get no annotations. On Windows, Node.js
+  programs need Pulumi 3.279.0 or later.
 - **Shared lines.** Resources created by one helper or loop share a line. It
   shows `N resources`, and the hover lists each resource's own figures. They are
   never added together.

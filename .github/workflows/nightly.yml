@@ -542,6 +542,45 @@ jobs:
           path: benchmark-results.txt
           retention-days: 30
 
+  # Timing check kept out of pull requests: a busy shared runner can fail it
+  # with no change to the extension.
+  vscode-extension-performance:
+    name: VS Code extension typing pause (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    if: ${{ github.event_name != 'release' || (startsWith(github.event.release.tag_name, 'v') && !startsWith(github.event.release.tag_name, 'vscode-finfocus-')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: packages/vscode-finfocus
+    env:
+      FINFOCUS_PERF_PAUSE: '1'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typing pause (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm run test:editor --grep 'performance with 300 resources'
+
+      - name: Typing pause
+        if: runner.os != 'Linux'
+        run: pnpm run test:editor --grep 'performance with 300 resources'
+
   # Post-test AWS resource cleanup
   aws-cleanup:
     name: AWS E2E Cleanup
@@ -685,7 +724,7 @@ jobs:
   notify-failure:
     name: Notify on Failure
     runs-on: ubuntu-latest
-    needs: [cross-platform-tests, integration, e2e, analyzer-e2e, analyzer-policy-pack, analyzer-policy-pack-windows, deep-fuzz, cross-platform-builds, benchmarks, aws-cleanup]
+    needs: [cross-platform-tests, integration, e2e, analyzer-e2e, analyzer-policy-pack, analyzer-policy-pack-windows, deep-fuzz, cross-platform-builds, benchmarks, vscode-extension-performance, aws-cleanup]
     if: always() && github.event_name == 'schedule' && failure()
     steps:
       - name: Create failure issue
