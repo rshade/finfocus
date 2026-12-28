@@ -853,6 +853,10 @@ General:
   aborted web request, is not cached. Reject an unknown `--output` before
   `pricingUpdates` starts that lookup.
 - `config validate` and every `cost` pre-run share `ValidateConfigSource`.
+- A command that leaves `Args` unset rejects every positional argument:
+  `wrapArgumentErrors` gives it `validateCommandName` (exit 2 with a spelling
+  suggestion), because Cobra would accept and ignore them. A command that takes
+  arguments must declare `Args`.
 - Do not put `--plain` on the `cost` parent (`cost history view` has its own).
   Resolve modes with `tui.DetectResolvedOutputMode`, never
   `DetectOutputModeFor`.

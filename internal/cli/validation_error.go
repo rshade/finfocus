@@ -48,10 +48,14 @@ func wrapArgumentErrors(root *cobra.Command) {
 			mcp.Exclude(cmd)
 			return
 		}
-		if check := cmd.Args; check != nil {
-			cmd.Args = func(c *cobra.Command, args []string) error {
-				return toValidationError(commandContext(c), check(c, args))
-			}
+		check := cmd.Args
+		if check == nil {
+			// Cobra accepts any argument here, so a mistyped subcommand of a
+			// runnable command such as cost recommendations would be ignored.
+			check = validateCommandName
+		}
+		cmd.Args = func(c *cobra.Command, args []string) error {
+			return toValidationError(commandContext(c), check(c, args))
 		}
 	})
 }

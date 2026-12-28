@@ -1,6 +1,7 @@
 package pagination_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -49,6 +50,16 @@ func TestPaginationParams_Validate(t *testing.T) {
 				PageSize: 25,
 			},
 			wantErr: false,
+		},
+		{
+			name:   "largest page whose offset fits",
+			params: pagination.PaginationParams{Page: math.MaxInt/2 + 1, PageSize: 2},
+		},
+		{
+			name:    "page offset overflows",
+			params:  pagination.PaginationParams{Page: math.MaxInt/2 + 2, PageSize: 2},
+			wantErr: true,
+			errMsg:  "page is too large for the page-size",
 		},
 		{
 			name: "page and offset mutual exclusion",
@@ -301,6 +312,13 @@ func TestPaginationParams_ApplyToSlice(t *testing.T) {
 		wantEnd    int
 		wantLength int
 	}{
+		{
+			name:       "offset plus limit overflows",
+			params:     pagination.PaginationParams{Offset: 1, Limit: math.MaxInt},
+			wantStart:  1,
+			wantEnd:    100,
+			wantLength: 99,
+		},
 		{
 			name: "first page of 20",
 			params: pagination.PaginationParams{

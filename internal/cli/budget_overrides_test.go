@@ -8,6 +8,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/rshade/ax-go"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -154,6 +155,7 @@ func TestCostCmd_InvalidExitCodeRejected(t *testing.T) {
 	err = cmd.PersistentPreRunE(cmd, []string{})
 	require.Error(t, err)
 	require.ErrorContains(t, err, "invalid budget configuration")
+	assert.Equal(t, ax.ExitValidation, ax.ErrorExitCode(err))
 	assert.Nil(t, config.GetGlobalConfig().Cost.Budgets.Global.ExitOnThreshold)
 	assert.Nil(t, config.GetGlobalConfig().Cost.Budgets.Global.ExitCode)
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/rshade/ax-go"
 	"github.com/rshade/ax-go/axtest"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -138,6 +139,16 @@ func TestInvalidCommandInputs(t *testing.T) {
 		{[]string{"cost", "actual", "--pulumi-state", state, "--exit-code", "999"}, "--exit-code must be between"},
 		{[]string{"cost", "actual", "--pulumi-state", state, "--group-by", "bogus"}, "invalid --group-by"},
 		{recs("--filter", "bogus"), "invalid recommendation filter"},
+		{recs("bogus"), `unknown command "bogus" for "finfocus cost recommendations"`},
+		{recs("dismis"), "Did you mean this?\n\tdismiss"},
+		{recs("--page", "9223372036854775807", "--page-size", "2"), "page is too large for the page-size"},
+		{[]string{"cost", "recommendations", "--pulumi-state", missing}, "loading Pulumi state"},
+		{[]string{"cost", "recommendations", "--terraform-state", missing}, "no such file"},
+		{[]string{"cost", "recommendations", "dismiss", "rec", "--reason", "other"}, "--note is required"},
+		{[]string{"cost", "recommendations", "snooze", "rec", "--until", "2999-01-01", "--reason", "bogus"},
+			"invalid dismissal reason"},
+		{overview("extra"), `unknown command "extra" for "finfocus overview"`},
+		{[]string{"cost", "history", "prune", "extra"}, `unknown command "extra" for "finfocus cost history prune"`},
 		{[]string{"plugin", "list", "extra"}, `unknown command "extra" for "finfocus plugin list"`},
 		{
 			[]string{"setup", "extra", "--skip-analyzer", "--skip-plugins"},
@@ -180,6 +191,7 @@ func TestRecommendationFlagsBeforeEarlyReturn(t *testing.T) {
 		for _, tc := range []struct{ flag, value, errContains string }{
 			{"--sort", "bogus", "invalid sort field"},
 			{"--limit", "-1", "limit cannot be negative"},
+			{"--page-size=2", "--page=9223372036854775807", "page is too large for the page-size"},
 			{"--filter", "action=INVALID_TYPE", "invalid action type"},
 		} {
 			args := append([]string{"cost", "recommendations"}, source...)
@@ -201,6 +213,26 @@ func TestOverviewSavedPreviewFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, ax.ExitValidation, ax.ErrorExitCode(err))
 	assert.ErrorContains(t, err, "loading Pulumi plan")
+}
+
+func TestOverviewSavedStateFailureInTUI(t *testing.T) {
+	t.Parallel()
+	p := &OverviewPipeline{}
+	p.cfg.params.pulumiState = filepath.Join(t.TempDir(), "missing.json")
+	_, err := pulumiTUIOverviewLoader(t.Context(), p)
+	require.Error(t, err)
+	assert.Equal(t, ax.ExitValidation, ax.ErrorExitCode(err))
+	assert.ErrorContains(t, err, "loading Pulumi state")
+}
+
+// Cobra accepts any argument when a command leaves Args unset.
+//
+//nolint:paralleltest // NewRootCmd uses process-wide configuration.
+func TestEveryCommandChecksItsArguments(t *testing.T) {
+	isolateClusterTestConfig(t)
+	walkCommands(NewRootCmd("test"), func(cmd *cobra.Command) {
+		assert.NotNil(t, cmd.Args, "%s ignores unexpected arguments", cmd.CommandPath())
+	})
 }
 
 // A failed live export has no user-supplied file to correct.

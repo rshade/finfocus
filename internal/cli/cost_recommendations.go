@@ -653,9 +653,9 @@ func applyPaginationWindow(
 		return []engine.Recommendation{}
 	}
 
-	end := offset + limit
-	if limit == 0 || end > len(recommendations) {
-		end = len(recommendations)
+	end := len(recommendations)
+	if limit > 0 && limit < end-offset {
+		end = offset + limit
 	}
 
 	return recommendations[offset:end]
