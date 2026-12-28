@@ -353,6 +353,10 @@ malformed input files, bad dates) exit 2 through `toValidationError`
 - **Expected plugin failures**: log expected errors with `t.Logf`; fail only
   when the required error is absent. `connection refused`, `context deadline
   exceeded`, or `EOF` in logs of a passing test are normal.
+- **No recovered nil dereference in a test**: a fake that embeds a nil interface
+  must define every method the code calls. `recover()` hides the fault on Linux,
+  but on Windows Go 1.27 can crash the whole test binary with "exception
+  dispatched below goroutine stack bottom" (golang/go#81238, #2506).
 - Coverage targets (80%, 95% on critical paths) are in the constitution.
 - **Frontend tests** (`internal/webui/frontendtest`): never pass a DOM double
   to `assert.equal` or `deepEqual`. Write `assert.ok(a === b, 'why')`. On a
