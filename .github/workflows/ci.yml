@@ -21,7 +21,7 @@ jobs:
     name: Test
     runs-on: ubuntu-latest
     permissions:
-      pull-requests: write
+      contents: read
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -60,6 +60,10 @@ jobs:
           mise exec node -- make test-frontend
 
       - name: Run integration tests
+        env:
+          # A test downloads a plugin release with gh. Anonymous requests share
+          # the runner IP's rate limit. Not GITHUB_TOKEN, which finfocus reads.
+          GH_TOKEN: ${{ github.token }}
         run: |
           go test -v -race ./test/integration/...
 
@@ -444,7 +448,9 @@ jobs:
             echo "BENCHEOF"
           } >> "$GITHUB_ENV"
 
+      # A pull request from a fork gets a read-only token and cannot comment.
       - name: Post PR comment
+        if: github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v9
         with:
           script: |
