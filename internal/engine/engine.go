@@ -151,7 +151,7 @@ type Engine struct {
 	pricingDiscoveryCache map[string]PricingDiscovery
 	supportsCache         map[supportsCacheKey]supportsResult // Supports() cache, per client
 	supportsMu            sync.RWMutex                        // Guards supportsCache
-	envDigest             string                              // Settings digest of the clients this engine retained
+	envDigest             string                              // Identity and settings digest of the cost clients this engine retained
 	projectedBasis        config.ProjectedBasis               // list (default) or billed; see WithProjectedBasis
 	clock                 func() time.Time                    // nil uses time.Now; tests pin the billed window
 	commitments           commitmentIndex                     // contract commitment ends, read once per engine
@@ -4114,7 +4114,9 @@ func (e *Engine) recommendationsCacheKey(
 	if includeDismissed {
 		key += "/include-dismissed"
 	}
-	return key + recommendationsCacheFormat + e.usageProfileCacheSuffix()
+	// The same clients digest as projected and actual cost. Recommendations
+	// otherwise reuse one plugin's answer after --adapter or an uninstall.
+	return key + recommendationsCacheFormat + pluginEnvCacheSuffix(e.envDigest) + e.usageProfileCacheSuffix()
 }
 
 // recommendationsCacheFormat versions the stored RecommendationsResult JSON. It

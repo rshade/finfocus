@@ -441,7 +441,7 @@ func TestGetRecommendationsForResources_CachedEntryWithErrorsIsBypassed(t *testi
 
 	excluded := loadExcludedRecommendationIDs(ctx, eng.dismissalStore)
 	key := eng.recommendationsCacheKey(resources, excluded, false)
-	require.True(t, strings.HasSuffix(key, "/recs-v7"))
+	require.Contains(t, key, "/recs-v7")
 	stale, err := json.Marshal(RecommendationsResult{
 		Currency:        "USD",
 		Recommendations: []Recommendation{{ID: "stale"}},
@@ -473,8 +473,8 @@ func TestGetRecommendationsForResources_IgnoresLegacyRecsV4CacheEntry(t *testing
 
 	excluded := loadExcludedRecommendationIDs(ctx, eng.dismissalStore)
 	key := eng.recommendationsCacheKey(resources, excluded, false)
-	require.True(t, strings.HasSuffix(key, "/recs-v7"))
-	legacyKey := strings.TrimSuffix(key, "/recs-v7") + "/recs-v6"
+	require.Contains(t, key, "/recs-v7")
+	legacyKey := strings.Replace(key, "/recs-v7", "/recs-v6", 1)
 	legacy, err := json.Marshal(RecommendationsResult{
 		Currency:        "USD",
 		Recommendations: []Recommendation{{ID: "rec-1"}},
