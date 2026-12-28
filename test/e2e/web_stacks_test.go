@@ -118,6 +118,19 @@ func TestWebUIMultiStackTabs(t *testing.T) {
 	assert.Equal(t, []any{"false"}, webHeaderNames(t, page, "dev"))
 
 	assert.Equal(t, "prod", webFocusedStack(t, page), "focus stays on the selected tab")
+	download, err := page.ExpectDownload(func() error {
+		return page.Locator(".asset-export-button").Click()
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "assets.csv", download.SuggestedFilename())
+	register := filepath.Join(t.TempDir(), "assets.csv")
+	require.NoError(t, download.SaveAs(register))
+	exported, err := os.ReadFile(register)
+	require.NoError(t, err)
+	assert.Contains(t, string(exported), "web-1", "the export covers the selected stack")
+	assert.NotContains(t, string(exported), "existing", "the export leaves out the other stack")
+
+	webTab(t, page, `[role="tab"][aria-selected="true"]`)
 	require.NoError(t, page.Keyboard().Press("End"))
 	webWait(t, page, webOnStack("bad")+
 		` && document.querySelector('[role="tab"][data-stack="bad"]')?.getAttribute('aria-label') === 'bad, failed'`)

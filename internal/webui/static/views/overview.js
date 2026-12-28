@@ -12,6 +12,7 @@
 // page, expanded set).
 
 import { el, mergeRunStatus } from '../app.js';
+import { assetExport } from '../asset-export.js';
 import { declaredAtRow } from '../declared-at.js';
 import { appendResourceHistory } from '../history.js';
 import { basisTag, spotBadge } from '../spot.js';
@@ -291,6 +292,8 @@ export function mount(container, ctx) {
   const pushReason = el('span', { id: 'push-reason', class: 'push-reason' });
   pushReason.hidden = true;
 
+  const registerExport = assetExport({ api, signal: aborter.signal, fallbackFocus: heading });
+
   const toolbar = el(
     'div',
     { class: 'toolbar', role: 'group', 'aria-label': 'Overview controls' },
@@ -300,6 +303,7 @@ export function mount(container, ctx) {
     previewReason,
     pushButton,
     pushReason,
+    registerExport.controls,
   );
   // The status region stays mounted while empty: a live region that appears
   // together with its text is not reliably announced.
@@ -370,6 +374,7 @@ export function mount(container, ctx) {
       checklist,
       progressLine,
       toolbar,
+      registerExport.status,
       pushStatusPanel,
       stateNote,
       detectHint,
@@ -1368,6 +1373,7 @@ export function mount(container, ctx) {
   function onSnapshot(data) {
     state.ready = Boolean(data?.ready);
     state.loading = !state.ready;
+    registerExport.setReady(state.ready);
     state.phases.clear();
     state.rowsByUrn.clear();
     const phases = pick(data, 'phases');
@@ -1522,6 +1528,7 @@ export function mount(container, ctx) {
     if (totals) state.totals = totals;
     state.ready = true;
     state.loading = false;
+    registerExport.setReady(true);
     state.passphraseRequired = false;
     renderUnlockPrompt();
     for (const [phase, info] of state.phases) {
