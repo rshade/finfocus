@@ -653,7 +653,7 @@ a pattern rule never selects its plugin.
 Routing decisions are designed to be fast:
 
 - **Provider extraction**: ~10 nanoseconds per resource (simple string split)
-- **Glob pattern match**: ~100 nanoseconds per resource (filepath.Match)
+- **Glob pattern match**: ~100 nanoseconds per resource (`filepath.Match`)
 - **Regex pattern match**: ~200 nanoseconds per resource (compiled regex cache)
 - **Priority sorting**: ~O(n log n) where n = matching plugins
 

@@ -141,7 +141,7 @@ or a decision.*
   - [ ] Satisfy Google.Headings and re-enable it
         ([#2229](https://github.com/rshade/finfocus/issues/2229)) [L]
         *Future Enhancements milestone*
-  - [ ] Restore Google.Spacing and Google.LyHyphens to error
+  - [x] Restore Google.Spacing and Google.LyHyphens to error
         ([#2230](https://github.com/rshade/finfocus/issues/2230)) [S]
         *v0.5.19 milestone*
   - [ ] Restore Vale.Spelling and Vale.Terms to error
