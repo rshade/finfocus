@@ -131,7 +131,7 @@ func TestAdaptTerraformPlanCopiesUnknownsOutsideTheResponse(t *testing.T) {
 	resp, err := parser.Parse(context.Background(), req)
 	require.NoError(t, err)
 
-	descriptors := ingest.AdaptTerraformPlan(resp, parser.Operations(), parser.Before())
+	descriptors := ingest.AdaptTerraformPlan(resp, parser.Operations(), parser.Before(), parser.NestedUnknown())
 	var fresh engine.ResourceDescriptor
 	for _, descriptor := range descriptors {
 		if descriptor.ID == "terraform_data.fresh_list" {
@@ -222,15 +222,13 @@ func TestTerraformPlanCancelledAndWrongFile(t *testing.T) {
 
 func TestTerraformPlanNestedValueMarkers(t *testing.T) {
 	t.Parallel()
-	raw := []byte(
-		`{"format_version":"1.2","resource_changes":[{"address":"aws_instance.nested","mode":"managed","type":"aws_instance","module_address":"module.compute","change":{"actions":["update"],"before":{"id":"old","arn":"old-arn","secret":"before"},"before_sensitive":{"secret":true},"after":{"nullable":null,"settings":[{"secret":"hidden","known":"yes","pending":null},{"known":"also yes"}],"id":"new","arn":"new-arn"},"after_sensitive":{"settings":[{"secret":true},false]},"after_unknown":{"settings":[{"pending":true},false]}}}]}`,
-	)
+	raw := readPlanFixture(t, "nested-markers.json")
 	parser := &ingest.TerraformPlanParser{}
 	req := ingest.TerraformPlanRequest(raw)
 	response, err := parser.Parse(context.Background(), req)
 	require.NoError(t, err)
 	require.NoError(t, pluginsdk.ValidateParseResponse(req, response))
-	resources := ingest.AdaptTerraformPlan(response, parser.Operations(), parser.Before())
+	resources := ingest.AdaptTerraformPlan(response, parser.Operations(), parser.Before(), parser.NestedUnknown())
 	require.Len(t, resources, 1)
 	resource := resources[0]
 	assert.Equal(t, "update", resource.Operation)
@@ -239,8 +237,11 @@ func TestTerraformPlanNestedValueMarkers(t *testing.T) {
 	assert.Equal(t, "module.compute", resource.Properties[ingest.PropertyTerraformModule])
 	assert.Contains(t, resource.Properties, "nullable")
 	assert.Nil(t, resource.Properties["nullable"])
-	assert.Equal(t, []string{"settings"}, response.GetResources()[0].GetUnknownProperties())
-	assert.NotContains(t, resource.Properties, "settings")
+	assert.Equal(t, []string{"items"}, response.GetResources()[0].GetUnknownProperties())
+	assert.NotContains(t, resource.Properties, "items")
+	want := []any{map[string]any{"known": "yes"}, map[string]any{"known": "also yes"}}
+	assert.Equal(t, want, resource.Properties["settings"])
+	assert.Equal(t, []any{"items", "settings.pending"}, resource.Properties[ingest.PropertyTerraformUnknown])
 }
 
 func TestTerraformPlanAdapterAllActions(t *testing.T) {
@@ -251,14 +252,14 @@ func TestTerraformPlanAdapterAllActions(t *testing.T) {
 		ingest.TerraformPlanRequest(readPlanFixture(t, "show.json")),
 	)
 	require.NoError(t, err)
-	resources := ingest.AdaptTerraformPlan(response, parser.Operations(), parser.Before())
+	resources := ingest.AdaptTerraformPlan(response, parser.Operations(), parser.Before(), parser.NestedUnknown())
 	require.Len(t, resources, len(response.GetResources()))
 	for _, resource := range resources {
 		assert.Equal(t, parser.Operations()[resource.ID], resource.Operation)
 		assert.Equal(t, parser.Before()[resource.ID], resource.OldProperties)
 		assert.NotContains(t, parser.SkippedProviders(), resource.Provider)
 	}
-	assert.Nil(t, ingest.AdaptTerraformPlan(nil, nil, nil))
+	assert.Nil(t, ingest.AdaptTerraformPlan(nil, nil, nil, nil))
 }
 
 func TestTerraformPlanSkipsUnrecognizedManagedAction(t *testing.T) {
@@ -363,9 +364,7 @@ func TestTerraformPlanSensitivityTransitions(t *testing.T) {
 
 func TestTerraformPlanSensitivityListUnionPreservesPositions(t *testing.T) {
 	t.Parallel()
-	raw := []byte(
-		`{"format_version":"1.2","resource_changes":[{"address":"aws_instance.list","mode":"managed","type":"aws_instance","change":{"actions":["update"],"before":{"settings":[{"token":"old-0","known":"zero"},{"token":"old-1","known":"one"},{"token":"old-2","known":"two"}]},"after":{"settings":[{"token":"new-0","known":"zero"},{"token":"new-1","known":"one"},{"token":"new-2","known":"two"}]},"before_sensitive":{"settings":[true,false,{"token":true}]},"after_sensitive":{"settings":[false,{"token":true},false]}}}]}`,
-	)
+	raw := readPlanFixture(t, "sensitive-positions.json")
 	parser := &ingest.TerraformPlanParser{}
 	req := ingest.TerraformPlanRequest(raw)
 	response, err := parser.Parse(context.Background(), req)
@@ -375,6 +374,8 @@ func TestTerraformPlanSensitivityListUnionPreservesPositions(t *testing.T) {
 	want := []any{map[string]any{"known": "one"}, map[string]any{"known": "two"}}
 	assert.Equal(t, want, response.GetResources()[0].GetResource().GetAttributes().AsMap()["settings"])
 	assert.Equal(t, want, parser.Before()["aws_instance.list"]["settings"])
+	resources := ingest.AdaptTerraformPlan(response, parser.Operations(), parser.Before(), parser.NestedUnknown())
+	assert.Equal(t, []any{"settings.pending"}, resources[0].Properties[ingest.PropertyTerraformUnknown])
 }
 
 func TestTerraformPlanSensitiveListUnknownDoesNotExposeNames(t *testing.T) {
@@ -391,4 +392,51 @@ func TestTerraformPlanSensitiveListUnknownDoesNotExposeNames(t *testing.T) {
 	assert.Empty(t, response.GetResources()[0].GetUnknownProperties())
 	assert.NotContains(t, fmt.Sprint(response.GetResources()[0].GetResource().GetAttributes().AsMap()), "token")
 	assert.NotContains(t, fmt.Sprint(parser.Before()), "token")
+	resources := ingest.AdaptTerraformPlan(response, parser.Operations(), parser.Before(), parser.NestedUnknown())
+	require.Len(t, resources, 1)
+	assert.NotContains(t, resources[0].Properties, ingest.PropertyTerraformUnknown)
+}
+
+func TestTerraformPlanRootBlockDevice(t *testing.T) {
+	t.Parallel()
+	raw := readPlanFixture(t, "root-block-device.json")
+	req := ingest.TerraformPlanRequest(raw)
+	parser := &ingest.TerraformPlanParser{}
+	response, err := parser.Parse(t.Context(), req)
+	require.NoError(t, err)
+	require.NoError(t, pluginsdk.ValidateParseResponse(req, response))
+	assert.Equal(t, []string{"id"}, response.GetResources()[0].GetUnknownProperties())
+	resources := ingest.AdaptTerraformPlan(response, parser.Operations(), parser.Before(), parser.NestedUnknown())
+	require.Len(t, resources, 1)
+	props := resources[0].Properties
+	assert.Equal(t, []any{map[string]any{"volumeSize": float64(500), "volumeType": "gp3"}}, props["rootBlockDevice"])
+	want := []any{"id", "rootBlockDevice.deviceName", "rootBlockDevice.iops", "rootBlockDevice.volumeId"}
+	assert.Equal(t, want, props[ingest.PropertyTerraformUnknown])
+}
+
+func TestTerraformPlanListFieldSensitiveInOneElement(t *testing.T) {
+	t.Parallel()
+	raw := []byte(
+		`{"format_version":"1.2","resource_changes":[{"address":"aws_instance.list","mode":"managed","type":"aws_instance","change":{"actions":["create"],"before":null,"after":{"settings":[{"token":"hidden"},{"known":"yes"}]},"after_sensitive":{"settings":[{"token":true},{}]},"after_unknown":{"settings":[{},{"token":true}]}}}]}`,
+	)
+	parser := &ingest.TerraformPlanParser{}
+	response, err := parser.Parse(t.Context(), ingest.TerraformPlanRequest(raw))
+	require.NoError(t, err)
+	resources := ingest.AdaptTerraformPlan(response, parser.Operations(), parser.Before(), parser.NestedUnknown())
+	require.Len(t, resources, 1)
+	props := resources[0].Properties
+	assert.Equal(t, []any{map[string]any{}, map[string]any{"known": "yes"}}, props["settings"])
+	assert.Equal(t, []any{"settings.token"}, props[ingest.PropertyTerraformUnknown])
+}
+
+func TestAdaptTerraformPlanSortsUnknownPaths(t *testing.T) {
+	t.Parallel()
+	response := &pbc.ParseResponse{Resources: []*pbc.ParsedResource{
+		{SourceId: "aws_instance.web", UnknownProperties: []string{"id"}},
+	}}
+	nested := map[string][]string{"aws_instance.web": {"disk.type", "disk.iops", "disk.type"}}
+	resources := ingest.AdaptTerraformPlan(response, nil, nil, nested)
+	require.Len(t, resources, 1)
+	want := []any{"disk.iops", "disk.type", "id"}
+	assert.Equal(t, want, resources[0].Properties[ingest.PropertyTerraformUnknown])
 }

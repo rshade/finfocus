@@ -73,7 +73,7 @@ func descriptorsFromPlan(
 		return nil, terraform.PlanFailure(planInputError(err))
 	}
 	printSkippedProviders(cmd, parser.SkippedProviders())
-	return ingest.AdaptTerraformPlan(response, parser.Operations(), parser.Before()), nil
+	return ingest.AdaptTerraformPlan(response, parser.Operations(), parser.Before(), parser.NestedUnknown()), nil
 }
 
 func planInputError(err error) error {

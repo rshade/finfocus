@@ -41,8 +41,10 @@ An unknown format is rejected with `UNSUPPORTED_FORMAT`.
 [research.md](../research.md). The cost diff uses that map. The map is not
 encoded into the proto.
 
-After validation, the host copies `unknown_properties` into engine
-properties as `terraform:unknownProperties` for `GetProjectedCost` only.
+The wrapper also returns unknown paths through retained lists by
+`source_id`, because the validator rejects them in `unknown_properties`.
+After validation, the host combines both sets into the engine property
+`terraform:unknownProperties` for `GetProjectedCost` only.
 That key is not part of the parse response. `ResolveResourceTypes` runs
 on the Terraform type after parsing, as it does for state. The proto
 comment that says a parser returns a Pulumi token, and that the host

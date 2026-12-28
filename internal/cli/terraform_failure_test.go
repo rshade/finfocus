@@ -56,3 +56,14 @@ func TestForecastTerraformNoOpSkipsPricing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, costs)
 }
+
+func TestTerraformPlanFilePartialBlock(t *testing.T) {
+	t.Parallel()
+	path := "../ingest/testdata/terraform/plan/root-block-device.json"
+	resources, _, err := loadTerraformPlanFile(t.Context(), &cobra.Command{}, path)
+	require.NoError(t, err)
+	require.Len(t, resources, 1)
+	props := resources[0].Properties
+	assert.Equal(t, []any{map[string]any{"volumeSize": float64(500), "volumeType": "gp3"}}, props["rootBlockDevice"])
+	assert.Contains(t, props[ingest.PropertyTerraformUnknown], "rootBlockDevice.volumeId")
+}

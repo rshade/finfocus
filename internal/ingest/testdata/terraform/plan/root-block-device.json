@@ -1,0 +1,35 @@
+{
+  "format_version": "1.2",
+  "resource_changes": [
+    {
+      "address": "aws_instance.web",
+      "mode": "managed",
+      "type": "aws_instance",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "instance_type": "m5.large",
+          "root_block_device": [
+            {
+              "volume_size": 500,
+              "volume_type": "gp3"
+            }
+          ]
+        },
+        "after_unknown": {
+          "id": true,
+          "root_block_device": [
+            {
+              "device_name": true,
+              "iops": true,
+              "volume_id": true
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

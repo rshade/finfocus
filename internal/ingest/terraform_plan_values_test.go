@@ -42,7 +42,7 @@ func TestUnknownValueTrees(t *testing.T) {
 		{"known list", `["known","tail"]`, `[false]`, `["known","tail"]`, false},
 		{"unknown list item", `["known",null]`, `[false,true]`, `null`, true},
 		{"nested list item", `[[null]]`, `[[true]]`, `null`, true},
-		{"nested object list", `[{"future":null}]`, `[{"future":true}]`, `null`, true},
+		{"nested object list", `[{"future":null}]`, `[{"future":true}]`, `[{}]`, false},
 		{"object marker on null", `null`, `{"future":true}`, `null`, false},
 		{"list marker on null", `null`, `[true]`, `null`, false},
 		{"missing marker", `{"name":"known"}`, `null`, `{"name":"known"}`, false},
@@ -69,8 +69,8 @@ func TestSensitiveUnknownPaths(t *testing.T) {
 	paths := map[string]struct{}{}
 	collectSensitivePaths(nil, marker, paths)
 	assert.Contains(t, paths, "privateKey")
-	assert.Contains(t, paths, "settings")
-	assert.Contains(t, paths, "settings.password")
+	assert.NotContains(t, paths, "settings")
+	assert.NotContains(t, paths, "settings.password")
 	assert.Equal(
 		t,
 		[]string{"known"},

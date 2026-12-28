@@ -65,10 +65,17 @@ Relationships:
 - Attributes and `unknown_properties` describe the same tree. A path is
   listed only when that attribute was removed. `ValidateParseResponse`
   rejects a path that is still present, duplicated, or indexed.
-- After validation, the host copies `unknown_properties` to
+- Keep known fields in list elements. If an entire element is unknown,
+  omit the list and report its name to preserve element positions.
+- The SDK cannot validate paths through lists. The parser stores those
+  paths by source ID without indexes. After validation, the host combines
+  them with `unknown_properties` and writes the unique names to
   `terraform:unknownProperties` on the engine descriptor so the projected
   request and its cache digest include the list. That key is not part of
   the parse response. String tag conversion skips it.
+- A path through a list has no index, so it means that at least one
+  element has that field unknown. Another element can still hold a value
+  for the same field.
 - Module addresses stay in `source_id`. No separate module entity.
 
 Skipped rows are not planned resources. Each one is a warning.

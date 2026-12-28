@@ -96,6 +96,8 @@ func stripSensitiveNode(value, marker any) (any, bool) {
 	}
 }
 
+// Only SDK paths need this check. Stop at lists because sensitive elements
+// were redacted by position and do not make the list itself sensitive.
 func collectSensitivePaths(prefix []string, marker any, out map[string]struct{}) {
 	switch typed := marker.(type) {
 	case bool:
@@ -106,54 +108,52 @@ func collectSensitivePaths(prefix []string, marker any, out map[string]struct{})
 		for key, child := range typed {
 			collectSensitivePaths(append(prefix, key), child, out)
 		}
-	case []any:
-		for _, child := range typed {
-			collectSensitivePaths(prefix, child, out)
-		}
 	}
 }
 
-func unknownPaths(prefix []string, node any) []string {
-	var paths []string
-	collectUnknown(prefix, node, &paths)
-	return uniquePaths(paths)
+// A wholly unknown element makes its list unknown. Nested lists without
+// an intervening field share the same index-free path.
+func unknownList(items []any) bool {
+	for _, item := range items {
+		if item == true {
+			return true
+		}
+		if nested, ok := item.([]any); ok && unknownList(nested) {
+			return true
+		}
+	}
+	return false
 }
 
-func collectUnknown(prefix []string, node any, paths *[]string) {
+// The SDK cannot traverse lists. Route paths below retained lists only
+// to the pricing adapter, leaving the parse response valid.
+type unknownPaths struct {
+	response []string
+	nested   []string
+}
+
+func (paths *unknownPaths) collect(prefix []string, node any, inList bool) {
 	switch typed := node.(type) {
 	case bool:
 		if typed && len(prefix) > 0 {
-			*paths = append(*paths, pathFrom(prefix))
+			if inList {
+				paths.nested = append(paths.nested, pathFrom(prefix))
+			} else {
+				paths.response = append(paths.response, pathFrom(prefix))
+			}
 		}
 	case map[string]any:
 		for key, child := range typed {
-			collectUnknown(append(prefix, key), child, paths)
+			paths.collect(append(prefix, key), child, inList)
 		}
 	case []any:
-		var children []string
+		if unknownList(typed) {
+			paths.collect(prefix, true, inList)
+			return
+		}
 		for _, child := range typed {
-			if child == true && len(prefix) > 0 {
-				children = append(children, pathFrom(prefix))
-				continue
-			}
-			walkUnknownElement(prefix, child, &children)
+			paths.collect(prefix, child, true)
 		}
-		// The SDK cannot traverse lists in an unknown property path. Mark
-		// the enclosing list unknown and omit its value conservatively.
-		if len(children) > 0 && len(prefix) > 0 {
-			*paths = append(*paths, pathFrom(prefix))
-		}
-	}
-}
-
-func walkUnknownElement(prefix []string, child any, paths *[]string) {
-	switch typed := child.(type) {
-	case map[string]any:
-		for key, value := range typed {
-			collectUnknown(append(prefix, key), value, paths)
-		}
-	case []any:
-		collectUnknown(prefix, typed, paths)
 	}
 }
 
@@ -184,7 +184,7 @@ func applyUnknown(value, unknown any) (any, bool) {
 		if !ok {
 			return value, false
 		}
-		if len(unknownPaths([]string{"list"}, typed)) > 0 {
+		if unknownList(typed) {
 			return nil, true
 		}
 		out := make([]any, len(list))
@@ -228,10 +228,6 @@ func sensitivePath(path string, sensitive map[string]struct{}) bool {
 		}
 	}
 	return false
-}
-
-func uniquePaths(paths []string) []string {
-	return withoutPaths(paths, nil)
 }
 
 // pathFrom names a property the way convertKeysRecursive does.

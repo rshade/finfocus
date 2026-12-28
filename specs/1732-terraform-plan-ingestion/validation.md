@@ -59,9 +59,10 @@ routing, and real cloud IDs in overview actual-cost requests.
 
 The parser passes the shipped SDK request and response validators. Regression
 tests cover sensitive values changing classification between snapshots and
-unknown values inside lists. A list containing a public unknown is omitted
-and advertised as unknown at the list path because the SDK validator cannot
-traverse list elements in unknown-property paths.
+unknown values inside lists. The original parser omitted the entire
+list for any public unknown. Since #2693, tests check that known sibling
+fields reach the engine descriptor and only a wholly unknown element drops the list.
+The adapter adds nested paths after SDK validation.
 
 ## Checks requiring another environment
 
