@@ -110,6 +110,13 @@ type Server struct {
 	listener   net.Listener
 	httpServer *http.Server
 
+	// unusedConns are accepted connections that have not read a request.
+	// net/http treats http.StateNew as busy for five seconds, so Shutdown
+	// closes them itself instead of waiting out that delay.
+	unusedMu       sync.Mutex
+	unusedConns    map[net.Conn]struct{}
+	unusedDraining bool
+
 	opsOnce sync.Once
 	ops     *pluginOps
 
@@ -172,6 +179,7 @@ func New(opts Options) (*Server, error) {
 	s.httpServer = &http.Server{
 		Handler:           s.handler(),
 		ReadHeaderTimeout: readHeaderTimeout,
+		ConnState:         s.trackConnState,
 	}
 	return s, nil
 }
@@ -224,9 +232,11 @@ func (s *Server) Serve() error {
 
 // Shutdown gracefully stops the server, waiting for in-flight requests until
 // ctx expires. Keep-alives are disabled first so idle browser connections do
-// not outlive the drain. If the graceful drain does not finish in time, the
-// remaining connections (including freshly accepted ones a client never used)
-// are force-closed: the server must always stop on interrupt (FR-015).
+// not outlive the drain. Connections that have not sent a request are closed
+// before that drain: net/http treats a new connection as busy for five
+// seconds, which would hold interrupt for the whole budget. If the graceful
+// drain does not finish in time, the remaining connections are force-closed:
+// the server must always stop on interrupt (FR-015).
 func (s *Server) Shutdown(ctx context.Context) error {
 	if s.httpServer == nil {
 		return nil
@@ -245,6 +255,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		child.session.Close()
 	}
 	s.httpServer.SetKeepAlivesEnabled(false)
+	s.closeUnusedConns()
 	err := s.httpServer.Shutdown(ctx)
 	// Shutdown first marks net/http closed, so racing Serve returns ErrServerClosed.
 	// Its listener registry does not include a listener bound before Serve.
@@ -265,6 +276,39 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		Err(err).
 		Msg("graceful shutdown timed out; remaining connections force-closed")
 	return listenerErr
+}
+
+// trackConnState records connections that have not read a request yet and
+// drops them once Shutdown has started. A later state means the connection
+// sent a byte or finished, so the drain owns it from then on.
+func (s *Server) trackConnState(conn net.Conn, state http.ConnState) {
+	s.unusedMu.Lock()
+	defer s.unusedMu.Unlock()
+	if state == http.StateNew {
+		if s.unusedDraining {
+			_ = conn.Close()
+			return
+		}
+		if s.unusedConns == nil {
+			s.unusedConns = make(map[net.Conn]struct{})
+		}
+		s.unusedConns[conn] = struct{}{}
+		return
+	}
+	delete(s.unusedConns, conn)
+}
+
+// closeUnusedConns marks shutdown and closes every connection still waiting
+// for its first request byte. One that arrives afterwards is closed from
+// trackConnState, which sees the same flag.
+func (s *Server) closeUnusedConns() {
+	s.unusedMu.Lock()
+	defer s.unusedMu.Unlock()
+	s.unusedDraining = true
+	for conn := range s.unusedConns {
+		_ = conn.Close()
+	}
+	s.unusedConns = nil
 }
 
 // Run listens, then serves until ctx is canceled or SIGINT/SIGTERM arrives.

@@ -952,6 +952,11 @@ Web session:
   cancels the root session and every stack session before joining any of
   them, and the multi-stack stop cancels every pipeline before waiting on
   one. The joins have no deadline (`TestReadOnlyQueriesJoinSessionShutdown`).
+  Connections still in `http.StateNew` are closed at the start of that drain.
+  net/http otherwise treats one as busy for five seconds, so an unused browser
+  connection holds Ctrl+C for the whole shutdown budget (#2680). Do not shorten
+  `shutdownTimeout` to hide that wait: it is the budget for a request already
+  in flight.
   Plugins are killed later: in `webStack.stop` → `pipe.Cleanup` for one stack,
   and in the pool's `Close` for a `--stack` list.
   `server_sigterm_test.go` is `//go:build unix`. Under WSL the browser open
