@@ -152,7 +152,8 @@ That would hide the finding and pull plugin calls into the parser.
 
 **Rationale**: `GetProjectedCost`'s `ResourceDescriptor` has `attributes`
 and no unknown list. After `ValidateParseResponse` succeeds, the host
-copies each `unknown_properties` list into the engine properties under
+combines each `unknown_properties` list with the parser's unknown paths
+through retained lists (#2693) and writes them to the engine property
 `terraform:unknownProperties` so `BuildAttributes` sends it and the
 attributes cache digest changes. `ConvertToProto` skips that key so it
 does not become a comma-joined tag. The parse response itself does not

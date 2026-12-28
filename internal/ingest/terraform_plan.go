@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,13 +36,20 @@ func (e *PlanFormatError) Error() string {
 }
 
 // TerraformPlanParser implements pluginsdk.CostParseProvider for format
-// terraform-plan. Parse stores the operation map and before-values beside
-// the response. Those are not fields of ParseResponse.
+// terraform-plan. Parse stores the operation map, before-values, unknown paths
+// through lists, and skipped-provider counts beside the response. Those are not
+// fields of ParseResponse.
 type TerraformPlanParser struct {
-	mu         sync.Mutex
-	operations map[string]string
-	before     map[string]map[string]any
-	skipped    map[string]int
+	planMetadata
+
+	mu sync.Mutex
+}
+
+type planMetadata struct {
+	nestedUnknown map[string][]string
+	operations    map[string]string
+	before        map[string]map[string]any
+	skipped       map[string]int
 }
 
 // TerraformPlanLimits advertises content input and a 32 MiB ceiling.
@@ -78,6 +86,17 @@ func (p *TerraformPlanParser) Before() map[string]map[string]any {
 	return cloneAnyMap(p.before)
 }
 
+// NestedUnknown returns unknown paths through retained lists by source ID.
+func (p *TerraformPlanParser) NestedUnknown() map[string][]string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := make(map[string][]string, len(p.nestedUnknown))
+	for id, paths := range p.nestedUnknown {
+		out[id] = slices.Clone(paths)
+	}
+	return out
+}
+
 // SkippedProviders returns how many managed resources each utility provider skipped.
 func (p *TerraformPlanParser) SkippedProviders() map[string]int {
 	p.mu.Lock()
@@ -100,7 +119,7 @@ func (p *TerraformPlanParser) Parse(ctx context.Context, req *pbc.ParseRequest) 
 	if err != nil {
 		return nil, err
 	}
-	response, ops, before, skipped, err := parsePlanDocument(content)
+	response, metadata, err := parsePlanDocument(content)
 	if err != nil {
 		return nil, err
 	}
@@ -108,9 +127,7 @@ func (p *TerraformPlanParser) Parse(ctx context.Context, req *pbc.ParseRequest) 
 		return nil, fmt.Errorf("terraform plan parse response: %w", validateErr)
 	}
 	p.mu.Lock()
-	p.operations = ops
-	p.before = before
-	p.skipped = skipped
+	p.planMetadata = metadata
 	p.mu.Unlock()
 	return response, nil
 }
@@ -146,43 +163,44 @@ type tfPlanChange struct {
 	AfterSensitive  json.RawMessage `json:"after_sensitive"`
 }
 
-func parsePlanDocument(content []byte) (
-	*pbc.ParseResponse,
-	map[string]string,
-	map[string]map[string]any,
-	map[string]int,
-	error,
-) {
+func parsePlanDocument(content []byte) (*pbc.ParseResponse, planMetadata, error) {
 	var doc tfPlanDocument
 	if err := json.Unmarshal(content, &doc); err != nil {
-		return nil, nil, nil, nil, fmt.Errorf("decoding terraform plan JSON: %w", err)
+		return nil, planMetadata{}, fmt.Errorf("decoding terraform plan JSON: %w", err)
 	}
 	if err := requirePlanMajor(doc.FormatVersion); err != nil {
-		return nil, nil, nil, nil, err
+		return nil, planMetadata{}, err
 	}
 	response := &pbc.ParseResponse{}
-	ops := make(map[string]string)
-	before := make(map[string]map[string]any)
-	skipped := make(map[string]int)
+	metadata := planMetadata{
+		operations:    make(map[string]string),
+		before:        make(map[string]map[string]any),
+		skipped:       make(map[string]int),
+		nestedUnknown: make(map[string][]string),
+	}
 	for _, resource := range doc.ResourceChanges {
 		warning, parsed, err := parsePlanResource(resource)
 		if err != nil {
-			return nil, nil, nil, nil, err
+			return nil, planMetadata{}, err
 		}
 		if warning != nil {
 			response.Warnings = append(response.Warnings, warning)
 			if provider, ok := skippedProviderName(resource); ok {
-				skipped[provider]++
+				metadata.skipped[provider]++
 			}
 			continue
 		}
 		response.Resources = append(response.Resources, parsed.resource)
-		ops[parsed.resource.GetSourceId()] = parsed.operation
+		id := parsed.resource.GetSourceId()
+		metadata.operations[id] = parsed.operation
+		if len(parsed.nestedUnknown) > 0 {
+			metadata.nestedUnknown[id] = parsed.nestedUnknown
+		}
 		if parsed.old != nil {
-			before[parsed.resource.GetSourceId()] = parsed.old
+			metadata.before[id] = parsed.old
 		}
 	}
-	return response, ops, before, skipped, nil
+	return response, metadata, nil
 }
 
 func requirePlanMajor(version string) error {
@@ -198,9 +216,10 @@ func requirePlanMajor(version string) error {
 }
 
 type parsedPlanResource struct {
-	resource  *pbc.ParsedResource
-	operation string
-	old       map[string]any
+	nestedUnknown []string
+	resource      *pbc.ParsedResource
+	operation     string
+	old           map[string]any
 }
 
 func parsePlanResource(resource tfPlanResource) (*pbc.ParseWarning, *parsedPlanResource, error) {
@@ -299,15 +318,16 @@ func plannedResource(resource tfPlanResource, provider, operation string) (*pars
 	unknown = stripSensitive(unknown, sensitive)
 	sensitivePaths := map[string]struct{}{}
 	collectSensitivePaths(nil, sensitive, sensitivePaths)
-	paths := withoutPaths(unknownPaths(nil, unknown), sensitivePaths)
-	// Resolve unknowns against the original list positions, before redaction can
-	// remove an element and shift the remaining sensitivity markers.
+	var paths unknownPaths
+	paths.collect(nil, unknown, false)
+	// Redact both trees before matching positions. A sensitive element
+	// removed from the markers must also be removed from the values.
+	after = stripSensitive(after, sensitive)
 	if stripped, drop := applyUnknown(after, unknown); drop {
 		after = nil
 	} else {
 		after = stripped
 	}
-	after = stripSensitive(after, sensitive)
 	attrs, err := planAttributes(resource, after)
 	if err != nil {
 		return nil, err
@@ -318,7 +338,10 @@ func plannedResource(resource tfPlanResource, provider, operation string) (*pars
 	}
 	return &parsedPlanResource{
 		operation: operation,
-		old:       old,
+		// Nested markers are already redacted by position. An index-free
+		// sensitive prefix could also match a public sibling element.
+		nestedUnknown: paths.nested,
+		old:           old,
 		resource: &pbc.ParsedResource{
 			SourceId: resource.Address,
 			Resource: &pbc.ResourceDescriptor{
@@ -326,7 +349,7 @@ func plannedResource(resource tfPlanResource, provider, operation string) (*pars
 				ResourceType: resource.Type,
 				Attributes:   attrs,
 			},
-			UnknownProperties: paths,
+			UnknownProperties: withoutPaths(paths.response, sensitivePaths),
 		},
 	}, nil
 }
@@ -400,11 +423,12 @@ func planProperties(resource tfPlanResource, value any) map[string]any {
 }
 
 // AdaptTerraformPlan copies a validated parse result onto engine descriptors.
-// unknown_properties is copied to terraform:unknownProperties only on that value.
+// Combine SDK paths and list paths only on the engine descriptor.
 func AdaptTerraformPlan(
 	response *pbc.ParseResponse,
 	operations map[string]string,
 	before map[string]map[string]any,
+	nestedUnknown map[string][]string,
 ) []engine.ResourceDescriptor {
 	if response == nil {
 		return nil
@@ -412,14 +436,17 @@ func AdaptTerraformPlan(
 	out := make([]engine.ResourceDescriptor, 0, len(response.GetResources()))
 	for _, resource := range response.GetResources() {
 		props := structToMap(resource.GetResource().GetAttributes())
-		if paths := resource.GetUnknownProperties(); len(paths) > 0 {
+		id := resource.GetSourceId()
+		if paths := slices.Concat(resource.GetUnknownProperties(), nestedUnknown[id]); len(paths) > 0 {
+			// Keep the projected cache key stable across marker map iteration orders.
+			slices.Sort(paths)
+			paths = slices.Compact(paths)
 			copied := make([]any, len(paths))
 			for i, path := range paths {
 				copied[i] = path
 			}
 			props[PropertyTerraformUnknown] = copied
 		}
-		id := resource.GetSourceId()
 		out = append(out, engine.ResourceDescriptor{
 			Type:          resource.GetResource().GetResourceType(),
 			ID:            id,
@@ -432,7 +459,7 @@ func AdaptTerraformPlan(
 	return out
 }
 
-// PropertyTerraformUnknown is the engine-only copy of unknown_properties.
+// PropertyTerraformUnknown is the engine property for unknown paths that are not sensitive.
 const PropertyTerraformUnknown = "terraform:unknownProperties"
 
 func structToMap(attrs *structpb.Struct) map[string]any {

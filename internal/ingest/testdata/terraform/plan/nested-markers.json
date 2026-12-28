@@ -1,0 +1,70 @@
+{
+  "format_version": "1.2",
+  "resource_changes": [
+    {
+      "address": "aws_instance.nested",
+      "mode": "managed",
+      "type": "aws_instance",
+      "module_address": "module.compute",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "id": "old",
+          "arn": "old-arn",
+          "secret": "before"
+        },
+        "before_sensitive": {
+          "secret": true
+        },
+        "after": {
+          "nullable": null,
+          "settings": [
+            {
+              "secret": "hidden",
+              "known": "yes",
+              "pending": null
+            },
+            {
+              "known": "also yes"
+            }
+          ],
+          "id": "new",
+          "arn": "new-arn",
+          "items": [
+            "hidden",
+            null
+          ]
+        },
+        "after_sensitive": {
+          "settings": [
+            {
+              "secret": true
+            },
+            false
+          ],
+          "items": [
+            true,
+            false
+          ]
+        },
+        "after_unknown": {
+          "settings": [
+            {
+              "secret": true,
+              "pending": true
+            },
+            {
+              "pending": true
+            }
+          ],
+          "items": [
+            false,
+            true
+          ]
+        }
+      }
+    }
+  ]
+}

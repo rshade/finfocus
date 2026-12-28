@@ -1,0 +1,75 @@
+{
+  "format_version": "1.2",
+  "resource_changes": [
+    {
+      "address": "aws_instance.list",
+      "mode": "managed",
+      "type": "aws_instance",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "settings": [
+            {
+              "token": "old-0",
+              "known": "zero"
+            },
+            {
+              "token": "old-1",
+              "known": "one"
+            },
+            {
+              "token": "old-2",
+              "known": "two"
+            }
+          ]
+        },
+        "after": {
+          "settings": [
+            {
+              "token": "new-0",
+              "known": "zero"
+            },
+            {
+              "token": "new-1",
+              "known": "one",
+              "pending": null
+            },
+            {
+              "token": "new-2",
+              "known": "two"
+            }
+          ]
+        },
+        "before_sensitive": {
+          "settings": [
+            true,
+            false,
+            {
+              "token": true
+            }
+          ]
+        },
+        "after_sensitive": {
+          "settings": [
+            false,
+            {
+              "token": true
+            },
+            false
+          ]
+        },
+        "after_unknown": {
+          "settings": [
+            false,
+            {
+              "pending": true
+            },
+            false
+          ]
+        }
+      }
+    }
+  ]
+}
