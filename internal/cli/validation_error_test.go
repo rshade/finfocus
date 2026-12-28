@@ -143,7 +143,7 @@ func TestInvalidCommandInputs(t *testing.T) {
 		{recs("dismis"), "Did you mean this?\n\tdismiss"},
 		{recs("--page", "9223372036854775807", "--page-size", "2"), "page is too large for the page-size"},
 		{[]string{"cost", "recommendations", "--pulumi-state", missing}, "loading Pulumi state"},
-		{[]string{"cost", "recommendations", "--terraform-state", missing}, "no such file"},
+		{[]string{"cost", "recommendations", "--terraform-state", missing}, "reading terraform state file"},
 		{[]string{"cost", "recommendations", "dismiss", "rec", "--reason", "other"}, "--note is required"},
 		{[]string{"cost", "recommendations", "snooze", "rec", "--until", "2999-01-01", "--reason", "bogus"},
 			"invalid dismissal reason"},
