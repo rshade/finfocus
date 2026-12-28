@@ -1321,6 +1321,15 @@ Diff, forecast, and history:
   projections use `resolveHistoryReadTarget` (`--input`, Terraform, `--stack`,
   then a detected parser project); `collect-daily` stays on
   `resolveHistoryCommandTarget`.
+  `parserHistoryTarget` makes the path absolute before `filepath.EvalSymlinks`.
+  EvalSymlinks of a relative directory stays relative, and `os.Getwd` keeps
+  `$PWD`, which a shell `cd` and `t.Chdir` set to the symlink spelling. A
+  directory path is resolved itself, because the link may be its last
+  component; a file keeps its own name and only its directory is resolved.
+  An absolute path was already resolved, so the two spellings were different
+  history keys (#2681). Do not move that resolution into `sourceid.Resolve`:
+  stored Terraform histories are found by the `tf-id` input. A history
+  v0.5.18 stored under the linked spelling is not moved.
 - Blast radius (`specs/1736-dependency-blast-radius/`): the graph lives on
   `stackload.Snapshot`; edges are Pulumi's dependency links without `parent`.
   `ComputeBlastRadius` fills all copy; the TUI and `overview.js` never format

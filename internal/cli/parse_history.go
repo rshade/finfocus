@@ -107,11 +107,25 @@ func parserHistoryTarget(ctx context.Context, dir string, params costProjectedPa
 	if err != nil {
 		return historyTarget{}, err
 	}
-	if resolved, linkErr := filepath.EvalSymlinks(filepath.Dir(path)); linkErr == nil {
+	// Absolute first. EvalSymlinks leaves a relative directory such as "."
+	// unchanged, and Getwd keeps the $PWD spelling of a symlinked working
+	// directory. A directory is resolved itself, because the link may be its
+	// last component. A file keeps its own name and only its directory is
+	// resolved, so a symlinked file is not followed.
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return historyTarget{}, err
+	}
+	info, statErr := os.Stat(path)
+	if statErr == nil && info.IsDir() {
+		if resolved, linkErr := filepath.EvalSymlinks(path); linkErr == nil {
+			path = resolved
+		}
+	} else if resolved, linkErr := filepath.EvalSymlinks(filepath.Dir(path)); linkErr == nil {
 		path = filepath.Join(resolved, filepath.Base(path))
 	}
 	gitDir := path
-	if info, statErr := os.Stat(path); statErr != nil || !info.IsDir() {
+	if statErr != nil || !info.IsDir() {
 		gitDir = filepath.Dir(path)
 	}
 	identity, err := sourceid.Resolve(ctx, parserIdentityPrefix+format, gitDir, path, "")
