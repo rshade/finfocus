@@ -3,6 +3,7 @@ package webui
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"sync"
@@ -208,6 +209,28 @@ func TestShutdownKeepsConnectionThatAlreadyReadRequestBytes(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		require.FailNow(t, "shutdown did not finish after the partial read was released")
 	}
+}
+
+func TestRequestByteConnHalfClosesTCP(t *testing.T) {
+	t.Parallel()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+
+	client, err := net.Dial("tcp", listener.Addr().String())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = client.Close() })
+	raw, err := listener.Accept()
+	require.NoError(t, err)
+	wrapped := &requestByteConn{Conn: raw}
+	t.Cleanup(func() { _ = wrapped.Close() })
+
+	require.NoError(t, wrapped.CloseWrite())
+	_ = client.SetReadDeadline(time.Now().Add(time.Second))
+	_, err = client.Read(make([]byte, 1))
+	require.ErrorIs(t, err, io.EOF)
+	_, err = client.Write([]byte("x"))
+	require.NoError(t, err)
 }
 
 func TestShutdownClosesUnusedConnectionWithTwoStacks(t *testing.T) {

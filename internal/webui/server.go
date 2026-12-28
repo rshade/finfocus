@@ -357,6 +357,17 @@ func (c *requestByteConn) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// CloseWrite half-closes the underlying TCP connection. net/http type-asserts
+// the accepted connection to send FIN before it closes a socket that still
+// has unread request bytes, so the client can read the response.
+func (c *requestByteConn) CloseWrite() error {
+	closer, ok := c.Conn.(interface{ CloseWrite() error })
+	if !ok {
+		return errors.ErrUnsupported
+	}
+	return closer.CloseWrite()
+}
+
 func requestBytesStarted(conn net.Conn) bool {
 	counted, ok := conn.(*requestByteConn)
 	return ok && counted.started.Load()
