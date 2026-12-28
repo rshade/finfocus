@@ -120,7 +120,7 @@ finfocus [flags]
 - [`finfocus cost`](./finfocus_cost.md) -
   Cost calculation commands
 - [`finfocus logs`](./finfocus_logs.md) -
-  Show the last entries of the finfocus log file
+  Show the last entries of the FinFocus log file
 - [`finfocus mcp-server`](./finfocus_mcp-server.md) -
   Run this CLI as a live MCP server
 - [`finfocus overview`](./finfocus_overview.md) -

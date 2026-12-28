@@ -193,9 +193,10 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   `docs/.vale/styles/config/vocabularies/FinFocus/accept.txt` lists exact
   product terms (`FinFocus`, `HuJSON`), and each entry also enforces that
   casing. A lowercase command, plugin id, or field name goes in backticks,
-  which Vale skips. Generated pages under `reference/cli/` keep
-  `Vale.Terms` off: Vale reads the command path in the front matter title
-  as prose (`finfocus __schema`).
+  which Vale skips. Every page's front matter title is skipped
+  (`IgnoredScopes`, a global-only key), because a generated page under
+  `reference/cli/` is titled with its command path (`finfocus __schema`).
+  The rest of those pages is checked: fix a hit in the command's help text.
   `docs/.vale/styles/` is git-ignored except the vocabulary.
 - After a rebase, run `go vet ./...` before trusting `make test`. A widened
   interface (for example `engine.ResourcePricer`) breaks test doubles that

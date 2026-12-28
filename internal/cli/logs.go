@@ -48,7 +48,7 @@ func newLogsCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   logsCommandName,
-		Short: "Show the last entries of the finfocus log file",
+		Short: "Show the last entries of the FinFocus log file",
 		Long: "Print a snapshot of the finfocus log file, oldest entry first, using the " +
 			"same parsing, redaction, filters, and display text as the dashboard Logs view. " +
 			"The file is only read, never modified, and no plugin is started. " +

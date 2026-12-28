@@ -47,6 +47,6 @@ See each sub-command's help for details on how to use the generated script.
 - [`finfocus completion fish`](./finfocus_completion_fish.md) -
   Generate the autocompletion script for fish
 - [`finfocus completion powershell`](./finfocus_completion_powershell.md) -
-  Generate the autocompletion script for powershell
+  Generate the autocompletion script for PowerShell
 - [`finfocus completion zsh`](./finfocus_completion_zsh.md) -
   Generate the autocompletion script for zsh
