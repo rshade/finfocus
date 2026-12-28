@@ -142,10 +142,23 @@ func TestRenderProgressBar(t *testing.T) {
 
 	status := &engine.BudgetStatus{
 		Percentage: 50.0,
+		Alerts: []engine.ThresholdStatus{
+			{Threshold: 80.0, Status: engine.ThresholdStatusOK},
+		},
 	}
 	// Use a small width to make it easy to verify
 	bar := renderProgressBar(status, 10, false)
 	assert.Contains(t, bar, "50%")
+}
+
+func TestRenderProgressBar_NoAlerts(t *testing.T) {
+	t.Parallel()
+
+	status := &engine.BudgetStatus{
+		Percentage: 6773.9,
+	}
+	bar := renderProgressBar(status, 10, false)
+	assert.NotContains(t, bar, "%")
 }
 
 // The over-budget label and the critical-scopes notice must use the same red as
@@ -159,7 +172,12 @@ func TestExceededTextMatchesBarColor(t *testing.T) {
 
 			barColor := progressColor(110.0, highContrast)
 			label := lipgloss.NewStyle().Foreground(barColor).Bold(true).Render(" 110%")
-			bar := renderProgressBar(&engine.BudgetStatus{Percentage: 110.0}, 10, highContrast)
+			bar := renderProgressBar(&engine.BudgetStatus{
+				Percentage: 110.0,
+				Alerts: []engine.ThresholdStatus{
+					{Threshold: 100.0, Status: engine.ThresholdStatusExceeded},
+				},
+			}, 10, highContrast)
 			assert.True(t, strings.HasSuffix(bar, label), "label color differs from the bar: %q", bar)
 
 			notice := lipgloss.NewStyle().Bold(true).Foreground(barColor).Render("⚠ CRITICAL SCOPES:")
@@ -241,4 +259,38 @@ func TestRenderStyledBudget(t *testing.T) {
 	assert.Contains(t, output, "1,000") // Budget amount (formatted)
 	assert.Contains(t, output, "$")     // Currency symbol (for USD)
 	assert.Contains(t, output, "50")    // Percentage
+}
+
+func TestRenderBudgets_NoAlertsOmitsPercentage(t *testing.T) {
+	t.Parallel()
+
+	status := &engine.BudgetStatus{
+		Budget: config.BudgetConfig{
+			Amount:   1.0,
+			Currency: "USD",
+			Period:   "monthly",
+		},
+		CurrentSpend:       67.74,
+		Percentage:         6773.9,
+		Currency:           "USD",
+		ForecastedSpend:    67.74,
+		ForecastPercentage: 6773.9,
+	}
+
+	var plainBuf bytes.Buffer
+	require.NoError(t, renderPlainBudget(&plainBuf, status))
+	plainOut := plainBuf.String()
+	assert.Contains(t, plainOut, "Budget: $1.00/monthly")
+	assert.Contains(t, plainOut, "Current Spend: $67.74\n")
+	assert.Contains(t, plainOut, "Forecasted: $67.74\n")
+	assert.Contains(t, plainOut, "Status: [OK] Within budget")
+	assert.NotContains(t, plainOut, "%")
+
+	var styledBuf bytes.Buffer
+	require.NoError(t, renderStyledBudget(&styledBuf, status, false))
+	styledOut := styledBuf.String()
+	assert.Contains(t, styledOut, "$1.00/monthly")
+	assert.Contains(t, styledOut, "$67.74")
+	assert.Contains(t, styledOut, "[OK] Within budget")
+	assert.NotContains(t, styledOut, "%")
 }
