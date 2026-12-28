@@ -117,7 +117,7 @@ explicit step.
   marked.
 - **Unknown freshness.** A resource with no recorded location, no valid
   `modifiedAt`, or a declaring file that cannot be read has no timestamp to
-  compare. It is shown as `freshness unknown`, never as fresh. Pulumi records no
+  compare. It's shown as `freshness unknown`, never as fresh. Pulumi doesn't record a
   location for YAML and .NET programs. For Node.js programs on Windows, it
   records one from version 3.279.0.
 - **Unsaved changes always count.** A document that was already modified when
