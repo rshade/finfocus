@@ -242,10 +242,9 @@ func (s *Server) Serve() error {
 // ctx expires. Keep-alives are disabled first so idle browser connections do
 // not outlive the drain. Connections that have not read a request byte are
 // closed before that drain: net/http treats a new connection as busy for five
-// seconds, which would hold interrupt for the whole budget. A connection that
-// has already read request bytes stays open. net/http still calls it StateNew
-// until that read finishes, and closing it would drop the request before the
-// handler runs. If the graceful drain does not finish in time, the remaining
+// seconds, which would hold interrupt for the whole budget. A partial request
+// head stays in StateNew until the head has been fully read, and shutdown may
+// still close it. If the graceful drain does not finish in time, the remaining
 // connections are force-closed: the server must always stop on interrupt (FR-015).
 func (s *Server) Shutdown(ctx context.Context) error {
 	if s.httpServer == nil {
@@ -289,9 +288,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 }
 
 // trackConnState records connections that have not left [http.StateNew] and
-// drops an unused one once Shutdown has started. StateNew lasts until the
-// request has been read, so a connection that already has request bytes is
-// left for the drain.
+// closes one that has not read a request byte once Shutdown has started.
+// [http.StateNew] lasts until the request head has been fully read. A partial
+// head stays in that state, and shutdown may still close it.
 func (s *Server) trackConnState(conn net.Conn, state http.ConnState) {
 	s.unusedMu.Lock()
 	defer s.unusedMu.Unlock()
@@ -309,10 +308,11 @@ func (s *Server) trackConnState(conn net.Conn, state http.ConnState) {
 	delete(s.unusedConns, conn)
 }
 
-// closeUnusedConns marks shutdown and closes every connection that has not
-// read a request byte. One that arrives afterwards is closed from
-// trackConnState, which sees the same flag. A connection that has already
-// read bytes is left alone so its handler can still start.
+// closeUnusedConns marks shutdown and closes every tracked connection that
+// has not read a request byte. One accepted afterwards is closed from
+// trackConnState. The first byte does not hand the connection to the drain:
+// a partial head remains [http.StateNew] until the head is fully read, and
+// shutdown may still close it.
 func (s *Server) closeUnusedConns() {
 	s.unusedMu.Lock()
 	defer s.unusedMu.Unlock()
@@ -327,7 +327,8 @@ func (s *Server) closeUnusedConns() {
 }
 
 // requestByteListener records whether an accepted connection has read any
-// request bytes. [http.Server] reports StateNew until that read finishes.
+// request bytes. [http.Server] keeps the connection in [http.StateNew] until
+// the request head has been fully read.
 type requestByteListener struct {
 	net.Listener
 

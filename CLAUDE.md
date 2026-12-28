@@ -954,9 +954,9 @@ Web session:
   one. The joins have no deadline (`TestReadOnlyQueriesJoinSessionShutdown`).
   Connections still in `http.StateNew` that have not read a request byte are
   closed at the start of that drain. net/http leaves a connection in StateNew
-  until the request has been read, so one that already has request bytes stays
-  open for the handler. An unused browser connection would otherwise hold
-  Ctrl+C for five seconds (#2680). Do not shorten `shutdownTimeout` to hide
+  until the request head has been fully read, so a partial head stays StateNew
+  and shutdown may still close it. An unused browser connection would otherwise
+  hold Ctrl+C for five seconds (#2680). Do not shorten `shutdownTimeout` to hide
   that wait: it is the budget for a request already in flight.
   Plugins are killed later: in `webStack.stop` → `pipe.Cleanup` for one stack,
   and in the pool's `Close` for a `--stack` list.

@@ -17,11 +17,13 @@ import (
 // holdListener stalls a successful Accept until release is closed. A nil
 // release returns the connection immediately. The stall sits after the TCP
 // handshake, so Dial has returned while [http.Server] has not recorded the
-// connection yet.
+// connection yet. held, when non-nil, is signaled once the connection is in
+// hand and before the stall.
 type holdListener struct {
 	net.Listener
 
 	release <-chan struct{}
+	held    chan<- struct{}
 }
 
 func (l holdListener) Accept() (net.Conn, error) {
@@ -29,13 +31,17 @@ func (l holdListener) Accept() (net.Conn, error) {
 	if err != nil || l.release == nil {
 		return conn, err
 	}
+	if l.held != nil {
+		l.held <- struct{}{}
+	}
 	<-l.release
 	return conn, nil
 }
 
 // serveUnused dials one connection that sends nothing. release, when non-nil,
-// holds that connection inside Accept until it is closed.
-func serveUnused(t *testing.T, s *Server, release <-chan struct{}) <-chan http.ConnState {
+// holds that connection inside Accept until it is closed. held is signaled
+// after the handshake and before that wait.
+func serveUnused(t *testing.T, s *Server, release <-chan struct{}, held chan<- struct{}) <-chan http.ConnState {
 	t.Helper()
 	require.NoError(t, s.Listen())
 	states := make(chan http.ConnState, 8)
@@ -46,7 +52,7 @@ func serveUnused(t *testing.T, s *Server, release <-chan struct{}) <-chan http.C
 		}
 		states <- state
 	}
-	s.listener = holdListener{Listener: s.listener, release: release}
+	s.listener = holdListener{Listener: s.listener, release: release, held: held}
 	served := make(chan error, 1)
 	go func() { served <- s.Serve() }()
 	t.Cleanup(func() {
@@ -116,7 +122,7 @@ func TestShutdownClosesUnusedConnection(t *testing.T) {
 	t.Parallel()
 	s, err := New(Options{})
 	require.NoError(t, err)
-	states := serveUnused(t, s, nil)
+	states := serveUnused(t, s, nil, nil)
 	waitForState(t, states, http.StateNew)
 
 	assertShutdownUnderOneSecond(t, s)
@@ -127,9 +133,15 @@ func TestShutdownClosesUnusedConnectionArrivingDuringDrain(t *testing.T) {
 	s, err := New(Options{})
 	require.NoError(t, err)
 	release := make(chan struct{})
+	held := make(chan struct{}, 1)
 	free := sync.OnceFunc(func() { close(release) })
-	serveUnused(t, s, release)
+	serveUnused(t, s, release, held)
 	t.Cleanup(free)
+	select {
+	case <-held:
+	case <-time.After(2 * time.Second):
+		require.FailNow(t, "server did not accept the connection before shutdown")
+	}
 
 	type result struct {
 		elapsed time.Duration
@@ -239,7 +251,7 @@ func TestShutdownClosesUnusedConnectionWithTwoStacks(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, s.AddStack("dev", StackOptions{}))
 	require.NoError(t, s.AddStack("prod", StackOptions{}))
-	states := serveUnused(t, s, nil)
+	states := serveUnused(t, s, nil, nil)
 	waitForState(t, states, http.StateNew)
 
 	assertShutdownUnderOneSecond(t, s)
