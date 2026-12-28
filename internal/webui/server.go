@@ -110,6 +110,18 @@ type Server struct {
 	listener   net.Listener
 	httpServer *http.Server
 
+	// afterRequestByte, when set, runs from the connection read that first
+	// receives request bytes, before that read returns to net/http. Tests hold
+	// a connection in StateNew after bytes have arrived.
+	afterRequestByte func()
+
+	// unusedConns are accepted connections still in StateNew.
+	// net/http treats one as busy for five seconds. Shutdown closes one
+	// that has not read a request byte instead of waiting out that delay.
+	unusedMu       sync.Mutex
+	unusedConns    map[net.Conn]struct{}
+	unusedDraining bool
+
 	opsOnce sync.Once
 	ops     *pluginOps
 
@@ -172,6 +184,7 @@ func New(opts Options) (*Server, error) {
 	s.httpServer = &http.Server{
 		Handler:           s.handler(),
 		ReadHeaderTimeout: readHeaderTimeout,
+		ConnState:         s.trackConnState,
 	}
 	return s, nil
 }
@@ -219,14 +232,20 @@ func (s *Server) Serve() error {
 	if listener == nil {
 		return errors.New("webui: Listen must be called before Serve")
 	}
-	return s.httpServer.Serve(listener)
+	return s.httpServer.Serve(&requestByteListener{
+		Listener:  listener,
+		afterByte: s.afterRequestByte,
+	})
 }
 
 // Shutdown gracefully stops the server, waiting for in-flight requests until
 // ctx expires. Keep-alives are disabled first so idle browser connections do
-// not outlive the drain. If the graceful drain does not finish in time, the
-// remaining connections (including freshly accepted ones a client never used)
-// are force-closed: the server must always stop on interrupt (FR-015).
+// not outlive the drain. Connections that have not read a request byte are
+// closed before that drain: net/http treats a new connection as busy for five
+// seconds, which would hold interrupt for the whole budget. A partial request
+// head stays in StateNew until the head has been fully read, and shutdown may
+// still close it. If the graceful drain does not finish in time, the remaining
+// connections are force-closed: the server must always stop on interrupt (FR-015).
 func (s *Server) Shutdown(ctx context.Context) error {
 	if s.httpServer == nil {
 		return nil
@@ -245,6 +264,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		child.session.Close()
 	}
 	s.httpServer.SetKeepAlivesEnabled(false)
+	s.closeUnusedConns()
 	err := s.httpServer.Shutdown(ctx)
 	// Shutdown first marks net/http closed, so racing Serve returns ErrServerClosed.
 	// Its listener registry does not include a listener bound before Serve.
@@ -265,6 +285,93 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		Err(err).
 		Msg("graceful shutdown timed out; remaining connections force-closed")
 	return listenerErr
+}
+
+// trackConnState records connections that have not left [http.StateNew] and
+// closes one that has not read a request byte once Shutdown has started.
+// [http.StateNew] lasts until the request head has been fully read. A partial
+// head stays in that state, and shutdown may still close it.
+func (s *Server) trackConnState(conn net.Conn, state http.ConnState) {
+	s.unusedMu.Lock()
+	defer s.unusedMu.Unlock()
+	if state == http.StateNew {
+		if s.unusedDraining && !requestBytesStarted(conn) {
+			_ = conn.Close()
+			return
+		}
+		if s.unusedConns == nil {
+			s.unusedConns = make(map[net.Conn]struct{})
+		}
+		s.unusedConns[conn] = struct{}{}
+		return
+	}
+	delete(s.unusedConns, conn)
+}
+
+// closeUnusedConns marks shutdown and closes every tracked connection that
+// has not read a request byte. One accepted afterwards is closed from
+// trackConnState. The first byte does not hand the connection to the drain:
+// a partial head remains [http.StateNew] until the head is fully read, and
+// shutdown may still close it.
+func (s *Server) closeUnusedConns() {
+	s.unusedMu.Lock()
+	defer s.unusedMu.Unlock()
+	s.unusedDraining = true
+	for conn := range s.unusedConns {
+		if requestBytesStarted(conn) {
+			continue
+		}
+		_ = conn.Close()
+	}
+	s.unusedConns = nil
+}
+
+// requestByteListener records whether an accepted connection has read any
+// request bytes. [http.Server] keeps the connection in [http.StateNew] until
+// the request head has been fully read.
+type requestByteListener struct {
+	net.Listener
+
+	afterByte func()
+}
+
+func (l *requestByteListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &requestByteConn{Conn: conn, afterByte: l.afterByte}, nil
+}
+
+type requestByteConn struct {
+	net.Conn
+
+	started   atomic.Bool
+	afterByte func()
+}
+
+func (c *requestByteConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 && c.started.CompareAndSwap(false, true) && c.afterByte != nil {
+		c.afterByte()
+	}
+	return n, err
+}
+
+// CloseWrite half-closes the underlying TCP connection. net/http type-asserts
+// the accepted connection to send FIN before it closes a socket that still
+// has unread request bytes, so the client can read the response.
+func (c *requestByteConn) CloseWrite() error {
+	closer, ok := c.Conn.(interface{ CloseWrite() error })
+	if !ok {
+		return errors.ErrUnsupported
+	}
+	return closer.CloseWrite()
+}
+
+func requestBytesStarted(conn net.Conn) bool {
+	counted, ok := conn.(*requestByteConn)
+	return ok && counted.started.Load()
 }
 
 // Run listens, then serves until ctx is canceled or SIGINT/SIGTERM arrives.
