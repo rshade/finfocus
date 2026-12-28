@@ -163,3 +163,4 @@ review.
 | [to-v0.8.6.md](references/to-v0.8.6.md) | Actual cost receives the descriptor during batch fallback |
 | [to-v0.8.7.md](references/to-v0.8.7.md) | Standalone Go conformance runners and TypeScript servePlugin |
 | [to-v0.8.8.md](references/to-v0.8.8.md) | Additive; ownership, scoped cost, unit metric, and SKU price sources |
+| [to-v0.8.9.md](references/to-v0.8.9.md) | Additive; actual costs can declare which billed days they cover |
