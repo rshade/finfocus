@@ -102,7 +102,7 @@ bash: ./finfocus: Permission denied
 
 1. **Allow via System Preferences**:
    - Go to System Preferences > Security & Privacy
-   - Click "Allow Anyway" for finfocus
+   - Click "Allow Anyway" for FinFocus
 
 2. **Command line bypass**:
 
@@ -421,7 +421,7 @@ Failed: plugin exited before binding to port (exit status 1): config: config: ba
    `--debug`.
 
 FinFocus doesn't retry a plugin that exits on its own, unless the plugin
-reports that its port was already in use. The `--port` and pluginsdk upgrade
+reports that its port was already in use. The `--port` and `pluginsdk` upgrade
 hint in the log appears only when a plugin keeps running for the whole bind
 wait without opening its port.
 
@@ -527,7 +527,7 @@ aws:ec2/instance:Instance    none    $0.00    USD    No pricing information avai
 
 ### Missing Cost Data (Empty Inputs)
 
-**Problem**: Logs show "resource descriptor missing required fields (sku, region)"
+**Problem**: Logs show "resource descriptor missing required fields (`sku`, region)"
 or plugins return "not supported" because properties are missing.
 
 **Diagnosis**: This often happens when `pulumi preview --json` structure changes
@@ -589,7 +589,7 @@ Notes on these sources:
 - Version 7 of the Pulumi AWS provider writes the region into each resource's
   inputs. Those stacks resolve at step 1.
 
-A regionless S3 bucket is expected to price at `$0.00` without an error: the
+An S3 bucket with no region is expected to price at `$0.00` without an error: the
 plugin accepts it, and bucket contents can't be measured from a plan.
 
 ### Inaccurate Cost Estimates

@@ -35,7 +35,7 @@ releasing your plugin.
 
 - [ ] Provider support declared
   - [ ] All supported cloud providers added via `AddProvider()`
-  - [ ] Provider names are standard (aws, azure, gcp, kubernetes)
+  - [ ] Provider names are standard (`aws`, `azure`, `gcp`, `kubernetes`)
 
 - [ ] Resource type support declared
   - [ ] All supported resource types added via `AddResourceType()`

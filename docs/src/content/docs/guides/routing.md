@@ -415,7 +415,7 @@ routing:
 
 > **Note: Routing doesn't apply in analyzer/policy-pack mode**
 >
-> When finfocus runs as a Pulumi policy pack (`pulumi preview --policy-pack`),
+> When FinFocus runs as a Pulumi policy pack (`pulumi preview --policy-pack`),
 > routing configuration **isn't consulted**. All plugins discovered in the plugin
 > directory are loaded and queried for every resource. Pulumi 3.270.0 and later
 > starts that pack through `pulumi-language-finfocus`. Earlier releases start
@@ -589,7 +589,7 @@ a pattern rule never selects its plugin.
    finfocus config validate
    ```
 
-2. For regex, ensure RE2 syntax (no backreferences):
+2. For regex, ensure RE2 syntax (no back references):
 
    ```yaml
    # CORRECT (RE2 syntax)

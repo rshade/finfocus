@@ -230,9 +230,9 @@ See [Plugin Protocol](plugin-protocol.md) for complete gRPC specification.
 
 **Implementation:**
 
-- `internal/proto/adapter.go` - Bridges engine types with proto types
-- Converts between internal ResourceDescriptor and proto ResourceDescriptor
-- Handles error translation from proto to Go errors
+- `internal/proto/adapter.go` - Bridges engine types with protocol buffer types
+- Converts between internal ResourceDescriptor and the protocol buffer ResourceDescriptor
+- Handles error translation from protocol buffers to Go errors
 
 ## Cost Calculation
 
@@ -379,7 +379,7 @@ repository.
 
 **Integration:**
 
-- `internal/proto/adapter.go` - Adapts between engine and proto types
+- `internal/proto/adapter.go` - Adapts between engine and protocol buffer types
 - Generated SDK: `github.com/rshade/finfocus-spec/sdk/go/proto`
 - gRPC v1.74.2, protobuf v1.36.7
 

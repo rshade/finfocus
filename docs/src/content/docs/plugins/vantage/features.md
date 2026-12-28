@@ -93,9 +93,9 @@ The plugin supports multiple cost metric types:
 | Metric                   | Description                            | Availability    |
 | ------------------------ | -------------------------------------- | --------------- |
 | **cost**                 | Net cost after discounts, before taxes | All providers   |
-| **amortized_cost**       | Amortized including RI/SP allocation   | AWS, GCP, Azure |
+| **`amortized_cost`**       | Amortized including RI/SP allocation   | AWS, GCP, Azure |
 | **usage**                | Usage quantity in native units         | All providers   |
-| **effective_unit_price** | Computed per-unit cost                 | All providers   |
+| **`effective_unit_price`** | Computed per-unit cost                 | All providers   |
 | **taxes**                | Tax amounts                            | AWS, Azure      |
 | **credits**              | Free tier, promotional credits         | AWS, GCP, Azure |
 | **refunds**              | Refund amounts                         | AWS, Azure      |
@@ -109,7 +109,7 @@ Group and filter costs by:
 - **account**: Billing account or AWS account ID
 - **project**: GCP project or organizational unit
 - **region**: Geographic region (us-east-1, europe-west1, etc.)
-- **resource_id**: Specific cloud resource identifier
+- **`resource_id`**: Specific cloud resource identifier
 - **tags**: Custom tags/labels applied to resources
 
 ### Granularity Options

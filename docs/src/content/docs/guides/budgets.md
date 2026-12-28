@@ -22,7 +22,7 @@ checks into your CI/CD pipelines.
 **Learning Objectives**:
 
 - Configure monthly budget amounts and currencies
-- Set up alerts for actual vs. forecasted costs
+- Set up alerts for actual vs. forecast costs
 - Integrate budget enforcement into CI/CD workflows
 - Troubleshoot common budget configuration issues
 
@@ -114,7 +114,7 @@ Projected: $335.18 (67.0%)
 Status: [OK] Within budget
 ```
 
-![Budget status box with a usage bar and forecasted threshold warnings](./screenshots/budget-tty-mode.png)
+![Budget status box with a usage bar and forecast threshold warnings](./screenshots/budget-tty-mode.png)
 
 **Figure 1**: Budget display showing usage against defined threshold.
 
@@ -170,7 +170,7 @@ Each budget scope (`cost.budgets.global`, `providers.<name>`, `tags[]`, and
 | Option          | Type   | Default    | Required | Description                                                  |
 | --------------- | ------ | ---------- | -------- | ------------------------------------------------------------ |
 | `threshold`     | number | -          | Yes      | Percentage of budget (1-100)                                 |
-| `type`          | string | `"actual"` | No       | Alert type (actual, forecasted)                              |
+| `type`          | string | `"actual"` | No       | Alert type (`actual`, `forecasted`)                              |
 | `notifications` | list   | `[]`       | No       | Destinations to notify (see [Notifications](#budget-notifications)) |
 
 ### Budget Amount by Command
@@ -792,7 +792,7 @@ Email lines also show To and Cc addresses with any SMTP credentials masked.
 
 ### What the Receivers Get
 
-Slack receives a message with the budget, current (or forecasted) spend and
+Slack receives a message with the budget, current (or forecast) spend and
 percentage, the threshold, and the status. For `cost projected` and `overview`,
 Slack and email label the amount `Projected monthly cost`, because it's an
 estimate rather than money spent. A `webhook` destination receives a
@@ -810,8 +810,8 @@ JSON event:
 }
 ```
 
-`budget.name` is `global` or `<scope>:<scope_key>`. For a forecasted alert,
-`current` holds the forecasted spend and percentage. `Content-Type` is
+`budget.name` is `global` or `<scope>:<scope_key>`. For a `forecasted` alert,
+`current` holds the forecast spend and percentage. `Content-Type` is
 `application/json` unless a configured header sets it.
 
 ### Delivery and Failures

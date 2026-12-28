@@ -1,9 +1,9 @@
 ---
 title: logs Command
-description: Print a snapshot of the finfocus log file with source, level, and text filters
+description: Print a snapshot of the FinFocus log file with source, level, and text filters
 ---
 
-Print the last entries of the finfocus log file, oldest first. The command
+Print the last entries of the FinFocus log file, oldest first. The command
 reads the file once and exits. It never modifies the file, never starts a
 plugin, and works whether or not the dashboard Logs view is enabled.
 
@@ -36,7 +36,7 @@ substring match, not a regular expression.
 
 A positive `--tail` reads from the end of the file and stops once it has
 enough matching entries, so a large log stays fast. `--tail 0` reads the
-whole file. In JSON and ndjson, `seq` on a tail is the position within the
+whole file. In JSON and NDJSON, `seq` on a tail is the position within the
 entries decoded for that tail. A line longer than 64 KiB inside that window
 is decoded from the start of the file, and `seq` then stays the index from
 the start of the file.

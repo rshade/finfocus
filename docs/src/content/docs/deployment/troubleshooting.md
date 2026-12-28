@@ -73,12 +73,12 @@ Debugging steps:
 2. Verify proxy configuration variables match your environment.
 3. Re-run with `FINFOCUS_LOG_LEVEL=debug` to capture failed endpoints.
 
-### GitHub Actions (finfocus-action)
+### GitHub Actions (`finfocus-action`)
 
 If your workflow uses `github.com/rshade/finfocus-action` and fails:
 
 1. Confirm the action version tag matches your workflow pin.
-2. Ensure the workflow sets required `FINFOCUS_*` env vars or config secrets.
+2. Ensure the workflow sets required `FINFOCUS_*` environment variables or config secrets.
 3. Enable debug logging with `FINFOCUS_LOG_LEVEL=debug` for richer logs.
 4. Check that the action inputs match the expected spec in the action README.
 

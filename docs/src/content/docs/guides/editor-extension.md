@@ -110,7 +110,7 @@ explicit step.
 ### What the extension compares
 
 - **Initial load.** The extension compares the declaring file's modification
-  time with the time finfocus reports as the resource's last change
+  time with the time FinFocus reports as the resource's last change
   (`modifiedAt`). A file that is not newer than that time is fresh. A newer file
   is `edited`.
 - **Equal times are fresh.** Only a file strictly newer than `modifiedAt` is
@@ -191,7 +191,7 @@ shown.
 If the stack's secrets need a passphrase, the extension asks for it in a masked
 box. An empty passphrase is a valid answer. The passphrase is kept in memory for
 that project and stack only, never written to disk or logs, and is forgotten
-when the project is removed or the window closes. If finfocus rejects it, the
+when the project is removed or the window closes. If FinFocus rejects it, the
 box opens again with a note; pressing Escape cancels the run and keeps your
 previous figures. There is no automatic retry.
 
@@ -201,12 +201,12 @@ Cancel a running preview from the progress notification or with **FinFocus:
 Cancel preview**. Cancelling, switching stack or project, removing the folder,
 and closing the window all stop the run the same way:
 
-1. finfocus gets SIGTERM and five seconds to close its plugins and Pulumi.
-2. Anything still running in finfocus's session is then killed, and the
+1. FinFocus gets SIGTERM and five seconds to close its plugins and Pulumi.
+2. Anything still running in FinFocus's session is then killed, and the
    extension waits up to two more seconds to confirm none is left. This also
    runs after a normal exit, so a process left behind is swept.
-3. On Windows the extension ends finfocus's whole process tree with `taskkill`
-   and finfocus holds a job object that ends its plugins.
+3. On Windows the extension ends FinFocus's whole process tree with `taskkill`
+   and FinFocus holds a job object that ends its plugins.
 
 Only processes the extension started are touched, never one chosen by name. If
 cleanup cannot be confirmed, the extension reports which process IDs are still
@@ -216,17 +216,17 @@ window.
 ## See the stack in the side bar
 
 The FinFocus icon in the activity bar opens two views and adds one status-bar
-item. All figures are the text finfocus printed for the same stack; the
+item. All figures are the text FinFocus printed for the same stack; the
 extension adds no money arithmetic.
 
 - **Summary card.** Stack name, projected monthly total, month-to-date actual,
   delta, budget, how many resources are stale or of unknown freshness, the five
   most expensive resources, and **Run preview**. The five are ordered by the
-  numeric cost finfocus reports, and unpriced resources are left out of them.
+  numeric cost FinFocus reports, and unpriced resources are left out of them.
   A result that may understate the total shows `Incomplete: N of M resources
   unpriced` beside the figures, with an explanation you can reach by keyboard.
 - **Resources tree.** Every resource, grouped by type, with an **Unpriced**
-  group last. A resource that finfocus could not price shows its error in its
+  group last. A resource that FinFocus could not price shows its error in its
   details.
 - **Status bar.** The monthly total and budget state, plus `incomplete` when
   the result is incomplete. Clicking it opens the card.
@@ -263,7 +263,7 @@ credentials and full command lines left out.
 | Message | Cause and fix |
 | --- | --- |
 | `finfocus was not found` | The executable is not on `PATH`. Install it and reload, or set `finfocus.path`. The extension does not retry until a setting changes. |
-| `FinFocus X or newer is required; found Y` | Upgrade finfocus, or point `finfocus.path` at a newer one. |
+| `FinFocus X or newer is required; found Y` | Upgrade `finfocus`, or point `finfocus.path` at a newer one. |
 | `Could not read the finfocus version ...; continuing` | A development or unrecognized build. It is allowed and only logged. |
 | `Could not run pulumi` | Install Pulumi or set `finfocus.pulumiPath`. It is used only to list stacks. |
 | `This Pulumi project has no stacks` | Run `pulumi stack init` in the project. |

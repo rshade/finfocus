@@ -23,7 +23,7 @@ cost cache.
 ## Setup
 
 Sign in to Pulumi Cloud with `pulumi login`, or set `PULUMI_ACCESS_TOKEN`.
-A login stored only in the system keychain has no token finfocus can read, so
+A login stored only in the system keychain has no token FinFocus can read, so
 set `PULUMI_ACCESS_TOKEN` in that case.
 
 Put the variables the plugin should see under `environmentVariables` in the
@@ -35,7 +35,7 @@ environment:
   - billing/aws-readonly
 ```
 
-or name it in finfocus configuration:
+or name it in FinFocus configuration:
 
 ```bash
 finfocus config set esc.environments 'billing/aws-readonly@stable,shared/tags'
@@ -122,7 +122,7 @@ backends (`file://`, `s3://`, `gs://`, `azblob://`) and non-loopback
 `http://` can't host ESC.
 
 References look like `[[org/]project/]name[@version]`. One segment is read as
-`default/<name>`. When the reference has no organization, finfocus uses the
+`default/<name>`. When the reference has no organization, FinFocus uses the
 organization in a qualified stack name, then `PULUMI_DEFAULT_ORGANIZATION`,
 then the organization saved for the backend.
 

@@ -189,6 +189,13 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   A Go selector in prose (`filepath.Match`, `config.Port`) needs backticks,
   or Spacing reads `x.Y` as a missing space. LyHyphens matches any `ly-`
   token, including `early-month`; rephrase that instead of lowering the rule.
+  `Vale.Spelling` and `Vale.Terms` stay at the Vale style default, error.
+  `docs/.vale/styles/config/vocabularies/FinFocus/accept.txt` lists exact
+  product terms (`FinFocus`, `HuJSON`), and each entry also enforces that
+  casing. A lowercase command, plugin id, or field name goes in backticks,
+  which Vale skips. Generated pages under `reference/cli/` keep
+  `Vale.Terms` off: Vale reads the command path in the front matter title
+  as prose (`finfocus __schema`).
   `docs/.vale/styles/` is git-ignored except the vocabulary.
 - After a rebase, run `go vet ./...` before trusting `make test`. A widened
   interface (for example `engine.ResourcePricer`) breaks test doubles that

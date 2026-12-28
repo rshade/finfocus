@@ -8,7 +8,7 @@ This guide explains how to develop plugins for FinFocus Core.
 ## Protocol Overview
 
 Plugins communicate with the Core engine via gRPC. The protocol is defined
-in the [finfocus-spec](https://github.com/rshade/finfocus-spec) repository.
+in the [`finfocus-spec`](https://github.com/rshade/finfocus-spec) repository.
 
 ## Conformance Testing
 

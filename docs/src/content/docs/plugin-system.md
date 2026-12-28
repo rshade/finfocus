@@ -32,7 +32,7 @@ management platforms.
 ### Communication Protocol
 
 Plugins communicate with FinFocus Core via gRPC using the
-[finfocus-spec](https://github.com/rshade/finfocus-spec) protocol
+[`finfocus-spec`](https://github.com/rshade/finfocus-spec) protocol
 definitions.
 
 ```mermaid
@@ -170,7 +170,7 @@ accepts catalog names only.
 #### Environment Variables
 
 Most plugins use environment variables for configuration. Plugin processes
-inherit the environment FinFocus runs in. For example, the opencost plugin
+inherit the environment FinFocus runs in. For example, the `opencost` plugin
 reads a Kubecost endpoint from:
 
 ```bash
@@ -219,7 +219,7 @@ for every key.
 
 ### OpenCost Plugin
 
-**Repository**: [finfocus-plugin-opencost](https://github.com/rshade/finfocus-plugin-opencost)
+**Repository**: [`finfocus-plugin-opencost`](https://github.com/rshade/finfocus-plugin-opencost)
 
 **Capabilities:**
 
@@ -270,7 +270,7 @@ See [OpenCost Plugin](plugins/opencost.md) for every setting.
 
 ### Google Cloud
 
-No plugin is dedicated to Google Cloud yet. The [flexera](plugins/flexera.md)
+No plugin is dedicated to Google Cloud yet. The [`flexera`](plugins/flexera.md)
 and [vantage](plugins/vantage.md) plugins report Google Cloud actual costs
 from those platforms.
 
@@ -285,7 +285,7 @@ registry and what each one covers.
 
 - **Go**: Version 1.27.1 or later
 - **Protocol Buffers**: For gRPC service definitions
-- **finfocus-spec**: Protocol definitions repository
+- **`finfocus-spec`**: Protocol definitions repository
 
 #### Project Setup
 

@@ -101,7 +101,7 @@ docker run --rm \
 The container respects the following environment variables:
 
 - `HOME`: Set to `/home/finfocus`
-- `PATH`: Includes `/usr/local/bin` for the finfocus binary
+- `PATH`: Includes `/usr/local/bin` for the `finfocus` binary
 
 ## Persistent Data
 

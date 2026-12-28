@@ -37,7 +37,7 @@ finfocus --version
 
 ## Step 2: Launch the Overview (1 minute)
 
-Navigate into any Pulumi project directory and run finfocus with no arguments:
+Navigate into any Pulumi project directory and run `finfocus` with no arguments:
 
 <!-- example: launch.sh -->
 ```bash

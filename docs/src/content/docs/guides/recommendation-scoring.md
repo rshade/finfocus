@@ -12,7 +12,7 @@ duplicate each other. Core then sorts, filters and flags the list with those rat
 
 Scoring is **off by default**. With it off, behavior and network activity are unchanged. Core never calls a model or
 external API itself: the scorer is a plugin that implements `RecommendationScorerService` from
-[finfocus-spec](https://github.com/rshade/finfocus-spec), and the plugin owns any model, key, or network access.
+[`finfocus-spec`](https://github.com/rshade/finfocus-spec), and the plugin owns any model, key, or network access.
 
 **Scores route work to review. They never approve, dismiss, or apply a recommendation.** Nothing in FinFocus dismisses,
 snoozes, hides, or applies a recommendation because of a score.
@@ -23,7 +23,8 @@ snoozes, hides, or applies a recommendation because of a score.
   `recommendation_scoring` capability. Install the backend-neutral `scorer` with
   `finfocus plugin install scorer`. It uses `SCORER_API_KEY` and supports Jev or Clef. Hosted Jev sends data
   to [TypeSafe AI](https://typesafe.ai/). Hosted Clef sends it to
-  [Cloudflare](https://blog.cloudflare.com/clef-decision-models/) (identifiers are pseudonymized by default). See the
+  [Cloudflare](https://blog.cloudflare.com/clef-decision-models/) (identifiers are
+  replaced with a pseudonym by default). See the
   [plugin README](https://github.com/rshade/finfocus/tree/main/plugins/scorer).
 - At least one cost-source plugin that returns recommendations
 
@@ -98,7 +99,7 @@ finfocus cost recommendations --pulumi-json plan.json --sort risk:asc
 ```
 
 Without `SCORER_API_KEY` the plugin starts but every scoring call returns `UNAUTHENTICATED`, which appears as a scoring
-warning while the recommendations are listed unscored.
+warning while the recommendations are listed without scores.
 
 For Clef set `SCORER_BACKEND=clef`, supply a Cloudflare token in `SCORER_API_KEY`, and set `SCORER_CLEF_ACCOUNT_ID`
 to a 32-character hexadecimal account id. The model defaults to `clef`, which is the only accepted Clef model id.
@@ -216,7 +217,7 @@ In `pseudonymized` and `omitted` modes core also:
   inside free text in `action_detail` (such as a termination reason or modify config values).
 - Leaves out the support data's product or version when it contains the raw resource id or name.
 - Applies the same mode to identifiers inside `action_detail`: a Kubernetes `cluster_id`, `namespace`,
-  `controller_name` and `container_name` are pseudonymized or removed exactly like `resource.id` and `resource.name`.
+  `controller_name` and `container_name` are replaced with a pseudonym or removed exactly like `resource.id` and `resource.name`.
 - Derives tokens with HMAC-SHA256 over the normalized (trimmed, lower-case) resource id, using a random key generated for
   each request and never stored. Tokens aren't comparable across requests.
 
@@ -245,7 +246,7 @@ follows the normal `cost.cache` settings, so with the cache disabled, nothing is
 
 Scoring never fails the command. If the scorer isn't installed, doesn't advertise the capability, times out, returns an
 error or returns an invalid response, FinFocus prints a warning to stderr, lists it under `scoring.warnings` in JSON
-output, and shows the recommendations unscored. Errors for individual recommendations leave only those unscored.
+output, and shows the recommendations without scores. Errors for individual recommendations leave only those without scores.
 
 ## How It Runs
 

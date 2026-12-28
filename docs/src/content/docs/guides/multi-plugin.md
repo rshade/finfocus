@@ -1,6 +1,6 @@
 ---
 title: Running aws-public, Kubernetes, and Scorer Together
-description: End-to-end walkthrough of the three FinFocus plugins working together, with aws-public pricing AWS resources, kubernetes splitting cluster costs, and scorer ranking the recommendations.
+description: End-to-end walkthrough of the three FinFocus plugins working together, with aws-public pricing AWS resources, the Kubernetes plugin splitting cluster costs, and scorer ranking the recommendations.
 ---
 
 ## What Each Plugin Does
@@ -10,14 +10,14 @@ walkthrough runs a realistic day with all three plugins installed:
 
 - **aws-public** prices AWS resources from public list pricing, both in a
   Pulumi plan and the live nodes of an EKS cluster. No AWS credentials needed.
-- **kubernetes** reports what's running in the cluster and splits each priced
+- **`kubernetes`** reports what's running in the cluster and splits each priced
   node's cost across namespaces and workloads. It also prices Kubernetes
   workloads declared in a Pulumi plan.
 - **scorer** scores the cost recommendations the other plugins produce, so the
   list can be ordered by risk and priority instead of raw savings.
 
 None of these plugins knows about the others. Core routes AWS resources to
-aws-public, cluster state and `kubernetes:*` plan resources to the kubernetes
+aws-public, cluster state and `kubernetes:*` plan resources to the `kubernetes`
 plugin, and the finished recommendations to scorer.
 
 ## Setup
@@ -40,7 +40,7 @@ finfocus config set scoring.plugin scorer
 finfocus config set scoring.enabled true
 ```
 
-The kubernetes plugin also needs a reachable cluster via kubeconfig
+The `kubernetes` plugin also needs a reachable cluster via kubeconfig
 (`KUBECONFIG` or `~/.kube/config`) for Step 2. Set `scoring.plugin` before
 `scoring.enabled`, because FinFocus validates each config change, and scoring
 can't be enabled without a plugin.
@@ -96,7 +96,7 @@ aws:s3/bucket:Bucket urn:pulumi:prod::shop::aws:s3/bucket:Bucket::assets finfocu
 `=` rows are unchanged resources and `+` rows are creates, so the change is
 the cost of this pull request: $109.61 a month. aws-public priced the EC2
 instance, EBS volume, and RDS instance from its embedded pricing data. The
-kubernetes plugin priced the Deployment from its declared requests, and its
+`kubernetes` plugin priced the Deployment from its declared requests, and its
 note shows the arithmetic. The S3 bucket has no price from any installed
 plugin. It's listed under `ERRORS` and counted as $0, which means "unknown,"
 not "free."
@@ -107,8 +107,8 @@ runs safely in CI.
 ## Step 2: Allocate the Running Cluster's Cost
 
 After the change ships, see what the cluster costs and who is spending it.
-The kubernetes plugin lists nodes and workloads, aws-public prices the nodes,
-and the kubernetes plugin's allocator splits each node's cost by workload
+The `kubernetes` plugin lists nodes and workloads, aws-public prices the nodes,
+and the `kubernetes` plugin's allocator splits each node's cost by workload
 resource requests:
 
 ```bash
@@ -131,7 +131,7 @@ Policy:  built-in defaults · 9ad579498af7
 ```
 
 Two plugins contributed to this table. aws-public priced the two `m5.large`
-nodes at $70.08 a month each, and the kubernetes plugin supplied the usage
+nodes at $70.08 a month each, and the `kubernetes` plugin supplied the usage
 data and did the allocation. The conservation invariant guarantees the rows
 sum to the priced total of $140.16. The idle row is node capacity that no
 workload requested, not a pricing gap. A namespace whose pods request nothing,
@@ -142,7 +142,7 @@ The `search` row is the same `search-indexer` Deployment from Step 1. In Step
 its share of real node prices. Plan-time rates are configuration, so set them
 close to your nodes' per-vCPU and per-GiB cost if you want the two to agree.
 
-On EKS, the plugin also reports the control plane as a priceable resource
+On EKS, the plugin also reports the control plane as a resource that can be priced
 when the configured API server host matches the EKS endpoint pattern
 (`<id>.<region>.eks.amazonaws.com`). A `__cluster__` row is added only when FinFocus
 returns a price for it. If no installed plugin prices the control plane, no

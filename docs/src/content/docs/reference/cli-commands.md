@@ -105,9 +105,9 @@ state that the preview omits, counting each resource once. Table output lists
 these in an `UNCHANGED RESOURCES (not in the plan total)` section and prints a
 separate `Stack total:` line.
 
-A default `pulumi preview --json` omits unchanged resources. When it contains
-no priceable resources, JSON sets `finfocus.emptyPlan` to `true`, even when
-readable state supplies a stack total. With complete state, table output prints
+A default `pulumi preview --json` omits unchanged resources. When that
+preview has nothing to price, JSON sets `finfocus.emptyPlan` to `true`,
+including when readable state supplies a stack total. With complete state, table output prints
 `No changes. Projected monthly cost is zero.` followed by the stack total.
 Without complete state, stderr warns that the plan's `$0` isn't an estimate.
 A result emptied by `--filter` isn't flagged.
@@ -121,7 +121,7 @@ breakdowns continue to describe the plan total.
 | JSON path | Meaning |
 | --- | --- |
 | `finfocus.summary.totalMonthly`, `finfocus.diff.totalAfter` | Plan total. Budget evaluation uses this value. |
-| `finfocus.emptyPlan` | True when the plan contains no priceable resources. |
+| `finfocus.emptyPlan` | True when the plan contains no resources that can be priced. |
 | `finfocus.stack.totalMonthly`, `finfocus.stack.currency` | Stack total and currency. |
 | `finfocus.stack.resources` | Number of resources covered by the stack total. |
 | `finfocus.stack.complete` | Whether stack state was read successfully. |
@@ -455,7 +455,7 @@ optional `--pulumi-json` flag connects the plugins and looks the recommendation
 up in that saved preview, so the dismissal keeps its last-known details:
 resource, action, description, savings, and the spot label.
 `--include-dismissed` lists a dismissed recommendation with those details after
-the plugin stops returning it, and the overview counts it in the Recs column
+the plugin stops returning it, and the overview counts it in the `Recs` column
 (`3(-1)`). The lookup is best effort. Without `--pulumi-json`, or when no plugin
 returns the id, the recommendation is still dismissed and records no new
 details. Details saved by an earlier dismissal of the same id are kept.
@@ -811,13 +811,13 @@ installed plugin at once.
 
 ## plugin upgrade
 
-Upgrade the source of a plugin project to a newer finfocus-spec version. To
+Upgrade the source of a plugin project to a newer `finfocus-spec` version. To
 update an installed plugin binary, use `plugin update`. Flags and examples:
 [`finfocus plugin upgrade`](./cli/finfocus_plugin_upgrade.md).
 
-The command reads the finfocus-spec requirement from `go.mod`. It then plans
+The command reads the `finfocus-spec` requirement from `go.mod`. It then plans
 a hop for each release that needs action from plugin authors, up to the
-version this finfocus build uses. Applying the plan rewrites the `go.mod`
+version this FinFocus build uses. Applying the plan rewrites the `go.mod`
 requirement and `go` directive, and any `SpecVersion` declaration.
 
 Every other change is listed as a manual step, with a link to that hop's
@@ -830,7 +830,7 @@ network, so run `go mod tidy` afterwards.
 
 After applying, and also when the plugin is already up to date, the command
 reinstalls the `finfocus-plugin-dev` and `finfocus-plugin-upgrade` agent
-skills at this finfocus release with `npx skills add`. The skill files are
+skills at this FinFocus release with `npx skills add`. The skill files are
 listed under changed files and in the JSON `skill` object. The step is
 best-effort. If it fails, the command prints a warning with the command to run
 later. `--dry-run` shows that command, and `--no-skill` skips the step.
@@ -945,7 +945,7 @@ passes are ignored.
 
 ## analyzer install
 
-Install the finfocus binary as a Pulumi Analyzer plugin. This replaces the
+Install the `finfocus` binary as a Pulumi Analyzer plugin. This replaces the
 manual process of creating the plugin directory, copying the binary, and
 setting permissions. Flags and examples:
 [`finfocus analyzer install`](./cli/finfocus_analyzer_install.md).
@@ -958,7 +958,7 @@ export PATH="${HOME}/.pulumi/plugins/analyzer-finfocus-v<version>:${PATH}"
 
 ## analyzer uninstall
 
-Remove all installed versions of the finfocus Pulumi Analyzer plugin.
+Remove all installed versions of the FinFocus Pulumi Analyzer plugin.
 All `analyzer-finfocus-v*` directories are deleted from the plugin directory.
 Flags and examples:
 [`finfocus analyzer uninstall`](./cli/finfocus_analyzer_uninstall.md).

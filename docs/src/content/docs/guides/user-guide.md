@@ -100,7 +100,7 @@ Total: $7.50 USD
 
 #### Spot pricing
 
-When a plugin prices a resource as spot (interruptible), `cost projected`,
+When a plugin prices a resource as spot (it can be interrupted), `cost projected`,
 `cost estimate`, and the overview mark it with a `SPOT` tag and the plugin's
 interruption risk, for example `SPOT · risk 0.12`. The Pulumi analyzer's
 per-resource cost diagnostic shows the same label after ` | `, following the
@@ -443,7 +443,7 @@ finfocus cost actual --stack staging
 
 If auto-detection fails, you'll see actionable error messages:
 
-- **"pulumi CLI not found"**: Install from <https://www.pulumi.com/docs/install/>
+- **"`pulumi` CLI not found"**: Install from <https://www.pulumi.com/docs/install/>
 - **"no Pulumi project found"**: Run from a directory containing `Pulumi.yaml`
 - **"no active Pulumi stack"**: Use `--stack` to specify one, or run `pulumi stack select`
 
@@ -692,7 +692,7 @@ alerts:
     type: actual # Alert when actual spend reaches 80% of budget
 ```
 
-**Forecasted Alerts** (`type: forecasted`)
+**Forecast alerts** (`type: forecasted`)
 
 Triggers when your projected end-of-period spend exceeds the threshold. Uses linear
 extrapolation based on your current daily spending rate.
@@ -758,7 +758,7 @@ The progress bar color indicates budget health:
 
 ### Forecasting Logic
 
-Forecasted spend uses linear extrapolation:
+Forecast spend uses linear extrapolation:
 
 ```text
 Forecasted Spend = (Current Spend / Current Day) × Total Days in Month
@@ -769,7 +769,7 @@ Forecasted Spend = (Current Spend / Current Day) × Total Days in Month
 - Current day: 15th of a 31-day month
 - Current spend: $600
 - Daily rate: $600 / 15 = $40/day
-- Forecasted spend: $40 × 31 = $1,240
+- Forecast spend: $40 × 31 = $1,240
 
 This applies to `cost actual`, whose budget amount is spend in the current
 calendar month to date, whatever `--from` and `--to` are. `cost projected` and

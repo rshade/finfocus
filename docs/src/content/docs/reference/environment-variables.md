@@ -28,12 +28,12 @@ its own variables, listed on its docs page. The public pricing plugins
 
 ## Pulumi
 
-Finfocus reads these when it opens Pulumi ESC for plugin credentials. It doesn't
+FinFocus reads these when it opens Pulumi ESC for plugin credentials. It doesn't
 write Pulumi's credential files.
 
-| Variable | Why finfocus reads it |
+| Variable | Why FinFocus reads it |
 | --- | --- |
-| `PULUMI_ACCESS_TOKEN` | Pulumi Cloud token. Wins over a token saved in `credentials.json`, except for a backend chosen by `backend.url` in `Pulumi.yaml`, which uses only its saved token. A keychain-encrypted login has nothing finfocus can read, so set this. |
+| `PULUMI_ACCESS_TOKEN` | Pulumi Cloud token. Wins over a token saved in `credentials.json`, except for a backend chosen by `backend.url` in `Pulumi.yaml`, which uses only its saved token. A keychain-encrypted login has nothing FinFocus can read, so set this. |
 | `PULUMI_BACKEND_URL` | Pulumi Cloud API to open. Wins over `backend.url` in `Pulumi.yaml` and over `credentials.json`. |
 | `PULUMI_HOME` | Directory of `credentials.json` and the workspace file that names the selected stack. |
 | `PULUMI_CREDENTIALS_PATH` | Alternate directory that holds `credentials.json`. Wins over `PULUMI_HOME`. |

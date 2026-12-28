@@ -86,7 +86,7 @@ finfocus cost forecast --pulumi-json plan.json --model arima \
   --spend-history spend.csv --months 12
 ```
 
-finfocus picks a model automatically, seasonal or not, and reports its order,
+FinFocus picks a model automatically, seasonal or not, and reports its order,
 for example `SARIMA(4,1,2)(0,1,1)[7]` for daily spend with a weekly pattern.
 Daily spend is forecast per day and summed into calendar months. Days the CSV
 already records count at their recorded value, so a partly recorded current
@@ -119,13 +119,13 @@ Drivers apply known changes on top of the forecast.
 
 | Flag | Effect | Models |
 | --- | --- | --- |
-| `--exclude FROM:TO` | Replace spend in the range with a straight line between its neighbors before fitting. Points at either end of the CSV are dropped instead. Recorded days still count at their real value in the month they fall in. Repeatable | arima |
-| `--step DATE=AMOUNT` | Add AMOUNT to every month from DATE's month on. AMOUNT may be negative. A step before the current month applies from the current month. Repeatable | both |
+| `--exclude FROM:TO` | Replace spend in the range with a straight line between its neighbors before fitting. Points at either end of the CSV are dropped instead. Recorded days still count at their real value in the month they fall in. Repeatable | `arima` |
+| `--step DATE=AMOUNT` | Add AMOUNT to every month from `DATE`'s month on. AMOUNT may be negative. A step before the current month applies from the current month. Repeatable | both |
 | `--growth-cap FACTOR` | Limit every month, and each bound, to FACTOR times the current month. `1.25` is +25%. Applied after steps. Ignored, with a warning, when the current month is zero | both |
 
 Values and bounds below zero are shown as zero. The output names the months a
 cap limited. With the growth model, drivers change the `forecast` total only.
-Provider lines stay the undriven projection.
+Provider lines stay the projection without those drivers.
 
 ## Output
 

@@ -15,7 +15,7 @@ Complete API reference for the FinFocus plugin protocol defined in
 **Go Package:**
 `github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1`
 
-**Proto Definition:**
+**Protocol buffer definition:**
 `github.com/rshade/finfocus-spec/proto/finfocus/v1/costsource.proto`
 
 ## Services
@@ -154,7 +154,7 @@ message SupportsResponse {
 
 **Fields:**
 
-- `supported` (bool) - True if resource type is supported
+- `supported` (`bool`) - True if resource type is supported
 - `reason` (string) - Optional explanation if not supported
 
 **Example:**
@@ -460,13 +460,13 @@ message PricingSpec {
 - `resource_type` (string) - Resource type
 - `sku` (string) - SKU or instance type
 - `region` (string) - Geographic region
-- `billing_mode` (string) - Billing mode (per_hour, per_gb_month, etc.)
+- `billing_mode` (string) - Billing mode (`per_hour`, `per_gb_month`, etc.)
 - `rate_per_unit` (double) - Price per billing unit
 - `currency` (string) - Currency code
 - `description` (string) - Human-readable description
 - `metric_hints` (repeated UsageMetricHint) - Usage metric guidance
 - `plugin_metadata` (map) - Plugin-specific metadata
-- `source` (string) - Where pricing originated (aws, kubecost, etc.)
+- `source` (string) - Where pricing originated (`aws`, `kubecost`, etc.)
 
 **Example:**
 
@@ -706,7 +706,7 @@ message ResourceDescriptor {
 
 **Fields:**
 
-- `provider` (string) - Cloud provider (aws, azure, gcp, kubernetes)
+- `provider` (string) - Cloud provider (`aws`, `azure`, `gcp`, `kubernetes`)
 - `resource_type` (string) - Resource type (`ec2`, `s3`, `vm`, `k8s-namespace`)
 - `sku` (string) - SKU or instance size (t3.micro, Standard_D2s_v3)
 - `region` (string) - Geographic region (us-east-1, westus2)
@@ -836,7 +836,7 @@ message ResourceError {
   `UNIMPLEMENTED` (12), `INTERNAL` (13). Must not be `OK` (0), because the presence
   of `ResourceError` implies a non-OK status
 - `message` (string) - Required. Human-readable error description
-- `resource_type_unsupported` (bool) - Optional. True when the error is
+- `resource_type_unsupported` (`bool`) - Optional. True when the error is
   specifically because the resource type is unsupported
 
 **Example:**

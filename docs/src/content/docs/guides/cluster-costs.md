@@ -23,14 +23,14 @@ must sum to the priced total.
   in-cluster config). Read access requires list on nodes, pods, ReplicaSets,
   and Jobs. See the minimal ClusterRole in
   `plugins/kubernetes/deploy/clusterrole.yaml`.
-- The kubernetes plugin (usage source and allocator):
+- The `kubernetes` plugin (usage source and allocator):
 
   ```bash
   finfocus plugin install kubernetes
   ```
 
 - For a historical window (`--from` and `--to`), the
-  [prometheus plugin](../plugins/prometheus.md) as the usage source:
+  [`prometheus` plugin](../plugins/prometheus.md) as the usage source:
 
   ```bash
   finfocus plugin install prometheus
@@ -68,13 +68,13 @@ resources that couldn't be priced.
 
 ## Several usage sources
 
-The kubernetes plugin serves only the run rate and the prometheus plugin only
+The `kubernetes` plugin serves only the run rate and the `prometheus` plugin only
 a historical window, so both can stay installed. When more than one usage
 source is installed and `--usage-source` isn't set, FinFocus asks each one,
 in name order, and uses the one that accepts the request. A source that
 rejects the request as invalid (`InvalidArgument`, which is how a source
 declines a mode it can't serve) is skipped. With both plugins installed, a
-run with no window uses the kubernetes plugin and a run with `--from` uses
+run with no window uses the `kubernetes` plugin and a run with `--from` uses
 Prometheus.
 
 When two sources accept the same request, FinFocus can't choose and exits 2
@@ -96,8 +96,8 @@ usage source kubernetes rejected the request: kubernetes usage source is run-rat
 
 ## Spend by capacity type
 
-When the usage source tags its nodes with `capacity_type` (the kubernetes and
-prometheus plugins do, including Karpenter's `karpenter.sh/capacity-type`), the
+When the usage source tags its nodes with `capacity_type` (the `kubernetes` and
+`prometheus` plugins do, including Karpenter's `karpenter.sh/capacity-type`), the
 table adds a section after the groups. This example is illustrative:
 
 ```text
@@ -115,7 +115,7 @@ the control plane, Fargate pods (which name a pod host that isn't a priced
 node), and orphan rows (which name a node that no longer exists), go under
 `unlabeled`, as does
 any node whose usage source sends no `capacity_type`. They aren't folded into
-on-demand. The kubernetes and prometheus plugins default a node with no spot
+on-demand. The `kubernetes` and `prometheus` plugins default a node with no spot
 label to `on-demand`, so with them `unlabeled` holds only rows that match no node. Tag
 values are shown as the plugin reports them. The section is omitted when no
 row is labeled.
@@ -167,7 +167,7 @@ flags that scoped the report: `Idle: omitted (--namespace scoped)`,
 
 ## Allocation policy
 
-The allocator's policy is resolved, first found wins (files never merge):
+The allocation policy is resolved, first found wins (files never merge):
 
 1. `--policy <file>`
 2. `$PROJECT/.finfocus/allocation.hujson` (project config dir)
@@ -200,7 +200,7 @@ and a digest that changes when they change.
 `charge` is always `max-request-usage`. A workload's share of a node's CPU
 cost is `max(cpu_request, cpu_usage)` over the node's allocatable CPU, and
 memory works the same way. Which of the two inputs exists depends on the
-usage source. The kubernetes source reports requests and no usage, so a
+usage source. The `kubernetes` source reports requests and no usage, so a
 run-rate report charges requests. A pod with zero effective CPU and memory
 requests (including pod overhead and any limit that Kubernetes copies into a missing
 request) claims no share of its
@@ -333,7 +333,7 @@ no installed plugin or is missing where several could serve, a request the usage
 `--context` it can't find, or a window it can't serve), and a policy file
 the allocator rejects. Other plugin, allocation, and conservation failures
 exit 1.
-With the kubernetes and prometheus plugins both installed, a window goes to
+With the `kubernetes` and `prometheus` plugins both installed, a window goes to
 Prometheus without `--usage-source` (see
 [Several usage sources](#several-usage-sources)):
 
@@ -414,7 +414,7 @@ no `pulumi_urns`. Adding the annotation to the kube-state-metrics
 `--metric-annotations-allowlist` doesn't change this, because the source
 doesn't query `kube_pod_annotations`. To group by Pulumi stack, run without
 `--from` and `--to` (with `--usage-source kubernetes` when several sources are
-installed), so the kubernetes source reads the annotation from the live pods.
+installed), so the `kubernetes` source reads the annotation from the live pods.
 
 ## Plugin call deadlines
 
@@ -431,7 +431,7 @@ stops answering can't hang `cost cluster` or overview cluster expansion:
 A 7-day window gets 5 minutes 30 seconds, a 41-day window 22 minutes 30
 seconds, and a window of 56 days or more 30 minutes. The window deadline
 grows because a metrics source evaluates each query over the whole window.
-The prometheus plugin sends 15 queries in sequence, and Prometheus stops
+The `prometheus` plugin sends 15 queries in sequence, and Prometheus stops
 each one at its default `--query.timeout` of 2 minutes. The policy check
 only reads the policy.
 
@@ -448,14 +448,14 @@ Pricing calls keep the engine's own per-resource limits.
 
 ## Limitations
 
-- The kubernetes usage source still rejects a window with its run-rate-only
+- The `kubernetes` usage source still rejects a window with its run-rate-only
   error. A window needs a source that reports historical mode.
 - On the no-window path, spot nodes are priced on-demand. Each EKS Fargate pod
   is priced on its own from its vCPU and memory request when the pricing
   plugin returns a positive monthly cost. Otherwise, the pod is a $0 row with
   a note. kind can't simulate Fargate, so `make test-e2e-kind` doesn't
   cover that path. The rates live in
-  [finfocus-plugin-aws-public#409](https://github.com/rshade/finfocus-plugin-aws-public/issues/409).
+  [`finfocus-plugin-aws-public#409`](https://github.com/rshade/finfocus-plugin-aws-public/issues/409).
 - A node whose price resolves to `$0` (for example an unknown instance type in
   aws-public) is treated as unpriced, never as free. If no node can be priced
   at all, the command fails.

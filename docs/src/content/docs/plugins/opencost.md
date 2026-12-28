@@ -13,11 +13,11 @@ reports what the cluster actually spent per namespace, controller, pod, or
 node, so it's the source for Kubernetes actual cost. For cluster-level allocation
 see the [Kubernetes cluster costs guide](../guides/cluster-costs.md).
 
-**About OpenCost:** [opencost.io](https://opencost.io/), the
+**About OpenCost:** [`opencost.io`](https://opencost.io/), the
 [OpenCost documentation](https://opencost.io/docs/), and the
-[opencost/opencost repository on GitHub](https://github.com/opencost/opencost).
+[OpenCost repository on GitHub](https://github.com/opencost/opencost).
 [Kubecost](https://www.apptio.com/products/kubecost/) is the commercial
-product built on OpenCost. Its kubecost.com address now redirects to Apptio's
+product built on OpenCost. Its `kubecost.com` address now redirects to Apptio's
 Kubecost page.
 
 It needs a reachable OpenCost allocation API. It doesn't read cloud provider
