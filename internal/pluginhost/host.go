@@ -55,7 +55,8 @@ type Client struct {
 	API   proto.CostSourceClient
 	Close func() error
 	// DeliveredDigest hashes the settings this plugin process received.
-	// Empty means nothing was delivered, and cache keys stay unchanged.
+	// Empty means nothing was delivered. The cost cache still records the
+	// client's name, so an empty digest does not share an entry with another plugin.
 	DeliveredDigest string
 }
 

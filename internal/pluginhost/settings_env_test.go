@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/rshade/finfocus/internal/esc"
+	"github.com/rshade/finfocus/internal/proto"
 )
 
 func TestResolveDeliveredEnv_Precedence(t *testing.T) {
@@ -197,7 +198,8 @@ func TestPluginEnvDigestRoundTrip(t *testing.T) {
 
 	assert.Empty(t, PluginEnvDigest())
 	ReplacePluginEnvDigests([]*Client{nil, {Name: ""}, {Name: "recorder", DeliveredDigest: ""}})
-	assert.Empty(t, PluginEnvDigest())
+	assert.Equal(t, CombinedDigest([]*Client{{Name: "recorder"}}), PluginEnvDigest())
+	assert.NotEmpty(t, PluginEnvDigest())
 
 	clients := []*Client{{Name: "recorder", DeliveredDigest: "aaa"}, {Name: "scorer", DeliveredDigest: "bbb"}}
 	ReplacePluginEnvDigests(clients)
@@ -208,6 +210,48 @@ func TestPluginEnvDigestRoundTrip(t *testing.T) {
 	ResetPluginEnvDigestsForTest()
 	assert.Empty(t, PluginEnvDigest())
 	assert.Empty(t, CombinedDigest(nil))
+}
+
+func TestCombinedDigestNamesClientsWithoutSettings(t *testing.T) {
+	t.Parallel()
+
+	alpha := []*Client{{Name: "alpha"}}
+	beta := []*Client{{Name: "beta"}}
+	assert.NotEmpty(t, CombinedDigest(alpha))
+	assert.NotEqual(t, CombinedDigest(alpha), CombinedDigest(beta))
+	assert.Equal(t,
+		CombinedDigest([]*Client{{Name: "alpha"}, {Name: "beta"}}),
+		CombinedDigest([]*Client{{Name: "beta"}, {Name: "alpha"}}))
+	assert.NotEqual(t,
+		CombinedDigest([]*Client{{Name: "twin", InstallName: "twin-a"}}),
+		CombinedDigest([]*Client{{Name: "twin", InstallName: "twin-b"}}))
+
+	scorer := &Client{
+		Name:            "scorer",
+		DeliveredDigest: "scorer-settings",
+		Metadata: &proto.PluginMetadata{
+			Capabilities:         []string{CapabilityRecommendationScoring},
+			CapabilitiesDeclared: true,
+		},
+	}
+	carbon := &Client{
+		Name:            "carbon",
+		DeliveredDigest: "carbon-settings",
+		Metadata: &proto.PluginMetadata{
+			Capabilities:         []string{"carbon"},
+			CapabilitiesDeclared: true,
+		},
+	}
+	usage := &Client{
+		Name:            "usage",
+		DeliveredDigest: "usage-settings",
+		Metadata: &proto.PluginMetadata{
+			Capabilities:         []string{CapabilityUsageStats, CapabilityAllocation},
+			CapabilitiesDeclared: true,
+		},
+	}
+	assert.Equal(t, CombinedDigest(alpha), CombinedDigest([]*Client{alpha[0], scorer, carbon, usage}))
+	assert.Empty(t, CombinedDigest([]*Client{nil, {Name: ""}, scorer}))
 }
 
 func TestCombinedDigestKeepsTwinInstallsApart(t *testing.T) {

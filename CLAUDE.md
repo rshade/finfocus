@@ -641,8 +641,16 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   (in key order `/growth-v1`, `/pricing-v3`, `/penv-`, `/pricing-spec`,
   `/profile-dev|prod|burst`). `/growth-v1` and `/pricing-v3` version the
   stored response format, not anything sent to a plugin. `/penv-` is the digest of the
-  clients that engine retained at construction. A settings or validate probe
-  must not update another engine's key. An empty digest omits the suffix.
+  cost clients the engine retained at construction: each client's reported name,
+  plus its install name when that differs, and the settings delivered to it. A
+  client that reports no settings still counts, so two pricing plugins cannot
+  share an entry (#2678). A plugin that cannot price, recommend, or return
+  actual cost (a scorer, carbon-only plugin, or usage source) does not.
+  Projected cost, actual cost, and recommendations all append it. A settings
+  or validate probe must not update another engine's key. An empty digest
+  omits the suffix, so a run that retains no cost client still reads a
+  pre-upgrade entry on that bare key until the entry expires. A pricing
+  plugin writes its own keyed entry and leaves the bare key unchanged.
   Tests of the process-wide helper must not run in parallel and must call
   `ResetPluginEnvDigestsForTest`.
 - `ingest.MergeProperties` (inputs over outputs) is the one merge rule for

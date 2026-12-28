@@ -483,18 +483,46 @@ func combineEnvDigests(digests map[string]string) string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
-// CombinedDigest hashes the settings delivered to clients. An empty result
-// means none of them reported settings. The value does not depend on other
-// engines in the process.
+// CombinedDigest hashes the cost clients the engine retained and the settings
+// delivered to them. A client that reports no settings still counts, so two
+// pricing plugins cannot share a cache entry. A plugin that cannot price,
+// recommend, or return actual cost does not. An empty result means no such
+// client was retained. The value does not depend on other engines in the process.
 func CombinedDigest(clients []*Client) string {
+	return combineEnvDigests(costCacheDigests(clients))
+}
+
+// costCacheDigests records every retained client that can change a cached
+// projected price, actual cost, or recommendation. The value is the delivered
+// settings digest, which is empty when the plugin reported no settings.
+func costCacheDigests(clients []*Client) map[string]string {
 	digests := make(map[string]string, len(clients))
 	for _, client := range clients {
-		if client == nil || client.Name == "" || client.DeliveredDigest == "" {
+		if !clientAffectsCostCache(client) {
 			continue
 		}
 		digests[envDigestName(client)] = client.DeliveredDigest
 	}
-	return combineEnvDigests(digests)
+	return digests
+}
+
+// clientAffectsCostCache reports whether client can answer a request whose
+// result is cached under the plugin-environment digest. A plugin that lists
+// no capabilities fails open and counts. A scorer, a carbon-only plugin, and
+// a usage source do not: installing one must not drop cached prices.
+func clientAffectsCostCache(client *Client) bool {
+	if client == nil || client.Name == "" {
+		return false
+	}
+	return slices.ContainsFunc([]pbc.PluginCapability{
+		pbc.PluginCapability_PLUGIN_CAPABILITY_PROJECTED_COSTS,
+		pbc.PluginCapability_PLUGIN_CAPABILITY_ACTUAL_COSTS,
+		pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATIONS,
+		pbc.PluginCapability_PLUGIN_CAPABILITY_PRICING_SPEC,
+		pbc.PluginCapability_PLUGIN_CAPABILITY_BATCH_COST,
+	}, func(capability pbc.PluginCapability) bool {
+		return client.AdvertisesCapability(capability)
+	})
 }
 
 // envDigestName is the name a client's digest is recorded under: its reported
@@ -515,18 +543,12 @@ func envDigestName(client *Client) string {
 func ReplacePluginEnvDigests(clients []*Client) {
 	envDigestMu.Lock()
 	defer envDigestMu.Unlock()
-	envDigests = map[string]string{}
-	for _, client := range clients {
-		if client == nil || client.Name == "" || client.DeliveredDigest == "" {
-			continue
-		}
-		envDigests[envDigestName(client)] = client.DeliveredDigest
-	}
+	envDigests = costCacheDigests(clients)
 	combinedEnvHash = combineEnvDigests(envDigests)
 }
 
-// PluginEnvDigest returns the combined digest of settings delivered to plugins
-// launched in this process. An empty string means no plugin reported settings.
+// PluginEnvDigest returns the digest last recorded by ReplacePluginEnvDigests.
+// An empty string means no cost client was retained.
 func PluginEnvDigest() string {
 	envDigestMu.Lock()
 	defer envDigestMu.Unlock()

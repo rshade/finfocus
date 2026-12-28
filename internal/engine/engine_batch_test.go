@@ -1002,9 +1002,16 @@ func TestBatchActualCostIntegration(t *testing.T) {
 }
 
 // seedProjectedCostCache pre-populates the cache with projected cost results for a resource.
-func seedProjectedCostCache(t *testing.T, mc *mockCache, resource ResourceDescriptor, results []CostResult) {
+// The key is the one eng reads, including the retained-client digest.
+func seedProjectedCostCache(
+	t *testing.T,
+	eng *Engine,
+	mc *mockCache,
+	resource ResourceDescriptor,
+	results []CostResult,
+) {
 	t.Helper()
-	key, err := generateProjectedCostResourceKey(resource)
+	key, err := eng.projectedCostCacheKey(resource)
 	require.NoError(t, err)
 	data, err := json.Marshal(results)
 	require.NoError(t, err)
@@ -1070,7 +1077,7 @@ func TestBatchCachePreCheck(t *testing.T) {
 		// Pre-cache 3 of them (indices 0, 3, 7)
 		cachedIndices := []int{0, 3, 7}
 		for _, idx := range cachedIndices {
-			seedProjectedCostCache(t, mc, resources[idx], []CostResult{
+			seedProjectedCostCache(t, eng, mc, resources[idx], []CostResult{
 				{
 					ResourceType: resources[idx].Type,
 					ResourceID:   resources[idx].ID,
