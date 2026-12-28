@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.14](https://github.com/rshade/finfocus/compare/prometheus-v0.1.13...prometheus-v0.1.14) (2026-12-28)
+
+
+### Dependencies
+
+* update go dependencies ([#2705](https://github.com/rshade/finfocus/issues/2705)) ([f95b359](https://github.com/rshade/finfocus/commit/f95b3596f82e2a824ec06ccc89abc06080d66530))
+* update go dependencies ([#2725](https://github.com/rshade/finfocus/issues/2725)) ([6199f15](https://github.com/rshade/finfocus/commit/6199f154dae579275f44e51c2b04143fbedcf271))
+
 ## [0.1.13](https://github.com/rshade/finfocus/compare/prometheus-v0.1.12...prometheus-v0.1.13) (2026-12-27)
 
 
