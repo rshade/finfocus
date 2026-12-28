@@ -82,8 +82,8 @@ github.com/prometheus/procfs v0.23.0 h1:ad+S6FTkzwaMgacKLM5h6bNKExS+DMH0YiUwXItH
 github.com/prometheus/procfs v0.23.0/go.mod h1:3AVXO0FqLafyYFU/V/IQRZlC8Rgqz8Dm/x6pKLK+RIk=
 github.com/rs/zerolog v1.35.1 h1:m7xQeoiLIiV0BCEY4Hs+j2NG4Gp2o2KPKmhnnLiazKI=
 github.com/rs/zerolog v1.35.1/go.mod h1:EjML9kdfa/RMA7h/6z6pYmq1ykOuA8/mjWaEvGI+jcw=
-github.com/rshade/ax-go v0.10.0 h1:LXyo2fyHJzNy7/LIcz3ver0Xx5ACCtLKar5bEeDeKFw=
-github.com/rshade/ax-go v0.10.0/go.mod h1:j6yyUFEWstnsuwQsGk6ORsquHEJFSIRvf3CcDuZAMv8=
+github.com/rshade/ax-go v0.11.0 h1:LPF25nKYY3MD+7NWjGwFjNy1UL1VkVpsZkCmwG+951Q=
+github.com/rshade/ax-go v0.11.0/go.mod h1:QZAWb9g/hWdadxJz8HWz4zL9Z+1ObvXSJDgG5su+XD4=
 github.com/rshade/finfocus-spec v0.8.9 h1:ZqC0Lm+cfcoOl7SUUSwpOWqr4GXvEQ3RBD1Ih+Nm8mk=
 github.com/rshade/finfocus-spec v0.8.9/go.mod h1:Y/rXZ2+/+XB4h5vD0v/g3s47PQoN7cO51WdEZFcjLKE=
 github.com/russross/blackfriday/v2 v2.1.0/go.mod h1:+Rmxgy9KzJVeS9/2gXHxylqXiyQDYRxCVz55jmeOWTM=

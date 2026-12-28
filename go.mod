@@ -1,6 +1,6 @@
 module github.com/rshade/finfocus
 
-go 1.27.4
+go 1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.2
@@ -19,7 +19,7 @@ require (
 	github.com/pulumi/pulumi/sdk/v3 v3.283.0
 	github.com/rogpeppe/go-internal v1.16.0
 	github.com/rs/zerolog v1.35.1
-	github.com/rshade/ax-go v0.10.0
+	github.com/rshade/ax-go v0.11.0
 	github.com/rshade/finfocus-spec v0.8.9
 	github.com/rshade/goarima v0.4.1-0.20261029015414-6420b7848c38
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3

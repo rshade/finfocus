@@ -1,6 +1,6 @@
 module github.com/rshade/finfocus/plugins/prometheus
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/prometheus/client_golang v1.25.0
@@ -45,7 +45,7 @@ require (
 	github.com/pandatix/go-abnf v0.6.0 // indirect
 	github.com/prometheus/client_model v0.6.3 // indirect
 	github.com/prometheus/procfs v0.23.0 // indirect
-	github.com/rshade/ax-go v0.10.0 // indirect
+	github.com/rshade/ax-go v0.11.0 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/spf13/cobra v1.10.2 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
