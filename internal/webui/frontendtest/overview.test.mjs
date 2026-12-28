@@ -1905,7 +1905,12 @@ test('asset export stays disabled with a reason until ready and keeps its empty 
   assert.equal(reason.hidden, false);
   assert.equal(reason.textContent, 'Available once loading finishes.');
   assert.equal(Boolean(controls[1].checked), false);
-  assert.deepEqual(controls[0].querySelectorAll('option').map((o) => o.attrs.value), ['csv', 'json', 'cyclonedx']);
+  assert.deepEqual(controls[0].querySelectorAll('option').map((o) => [o.attrs.value, o.textContent]),
+    [['csv', 'CSV'], ['json', 'JSON'], ['cyclonedx', 'CycloneDX']]);
+  const labels = t.container.querySelector('.asset-export').querySelectorAll('label').map((l) => l.textContent);
+  assert.match(labels[0], /^Asset register format/);
+  assert.equal(labels[1], 'Include destroyed resources');
+  assert.equal(controls[2].textContent, 'Export assets');
 
   t.stream.emit('ready', { totals: {} });
   assert.deepEqual(controls.map((c) => c.disabled), [false, false, false]);
@@ -1925,6 +1930,7 @@ for (const [format, filename] of [['csv', 'assets.csv'], ['json', 'assets.json']
     t.button.focus();
     t.button.dispatch('click');
     assert.equal(t.button.disabled, true);
+    assert.equal(t.button.textContent, 'Exporting…');
     assert.equal(t.message.textContent, 'Building the asset register…');
     assert.equal(t.fetches.at(-1).url, `/api/assets/export?format=${format}&includeRetired=false`);
     assert.equal(t.downloads.length, 0);
@@ -1933,6 +1939,7 @@ for (const [format, filename] of [['csv', 'assets.csv'], ['json', 'assets.json']
     await flush();
     assert.deepEqual(t.downloads.map((d) => d.download), [filename]);
     assert.equal(t.message.textContent, `Download started: ${filename}`);
+    assert.equal(t.button.textContent, 'Export assets');
     assert.equal(t.button.disabled, false);
     assert.ok(t.document.activeElement === t.button, 'focus returns to the export button');
     assert.equal(t.revokedUrls.length, 0);
