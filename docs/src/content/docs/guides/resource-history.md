@@ -151,9 +151,9 @@ cost:
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `cost.history.enabled` | bool | `true` | Enable resource history tracking |
+| `cost.history.enabled` | `bool` | `true` | Enable resource history tracking |
 | `cost.history.retention_days` | int | `90` | Days to keep history entries |
-| `cost.allocation.enabled` | bool | `false` | Enable tag-based billing queries |
+| `cost.allocation.enabled` | `bool` | `false` | Enable tag-based billing queries |
 | `cost.allocation.tags` | list | `[]` | Tag keys to query billing APIs by |
 
 ---
@@ -359,7 +359,7 @@ These tags are commonly used for cost attribution across cloud providers:
 | Property | History (`history.db`) | Cache (`cache.db`) |
 |----------|----------------------|-------------------|
 | **Purpose** | Resource identity timeline | Cost query results |
-| **Lifecycle** | Persistent, accumulates | Ephemeral, rebuildable |
+| **Lifecycle** | Persistent, accumulates | Ephemeral, can be rebuilt |
 | **Safe to delete?** | **No**, it loses identity data | Yes, it rebuilds on the next query |
 | **Retention** | Configurable (default: 90 days) | TTL-based (default: 1 hour) |
 | **Grows over time?** | Yes, bounded by retention | No, bounded by TTL + compaction |
@@ -387,7 +387,7 @@ cost:
 The history database contains the resource identity timeline that enables
 accurate month-long cost queries. If lost:
 
-- Cost queries for past periods may undercount (missing replaced/destroyed
+- Cost queries for past periods may be too low (missing replaced or destroyed
   resources)
 - The timeline rebuilds gradually as FinFocus runs, but past observations
   are lost

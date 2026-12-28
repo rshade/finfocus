@@ -48,7 +48,7 @@ make docs-serve
 
 ### Local Preview
 
-Serve documentation locally on http://localhost:4321/finfocus/:
+Serve documentation locally on `http://localhost:4321/finfocus/`:
 
 ```bash
 make docs-serve
@@ -310,7 +310,7 @@ npm run docs:format
 
 - Test all code examples
 - Verify all links work
-- Preview on http://localhost:4321/finfocus/
+- Preview on `http://localhost:4321/finfocus/`
 
 ### Frontmatter
 

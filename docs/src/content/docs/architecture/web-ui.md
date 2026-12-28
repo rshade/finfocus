@@ -1,6 +1,6 @@
 ---
 title: Web UI Design
-description: Why the finfocus --web dashboard shares the CLI engine, how a session works, and how its localhost security model protects cost data.
+description: Why the FinFocus web dashboard shares the CLI engine, how a session works, and how its localhost security model protects cost data.
 ---
 
 `finfocus --web` is a third presentation layer next to the CLI output and the
@@ -226,7 +226,7 @@ sends a snapshot first on every connection, so a stack you return to shows what
 it already loaded. Tab states refresh on the `error`, `passphrase_required`,
 `snapshot`, and `ready` events. The `error` event arrives before
 `passphrase_required`, so only the newest answer is applied. The tab bar follows
-the ARIA tablist pattern, with `Left`, `Right`, `Home`, and `End` moving focus
+the ARIA `tablist` pattern, with `Left`, `Right`, `Home`, and `End` moving focus
 and selection, and `#view` is the tab panel.
 
 ## Security model
@@ -338,7 +338,7 @@ own and keeps the dashboard's page free of log-parsing code.
 **The stream is dedicated.** Log entries use their own server-sent event
 stream, `/api/logs/stream`, not the overview event bus. That bus redacts
 payloads with the engine's data-keyed rules and drops slow subscribers, which
-suits neither raw log entries nor a replayable buffer. The log stream sends a snapshot of
+doesn't suit raw log entries or a buffer that can be replayed. The log stream sends a snapshot of
 the buffer first, then each new entry with its sequence number as the event id,
 so a reconnect resumes without duplicates. The hub keeps a bounded in-memory
 ring (5000 entries) and drops the oldest entry when it's full. A `gap` event

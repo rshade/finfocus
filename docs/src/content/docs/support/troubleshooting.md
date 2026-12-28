@@ -18,7 +18,7 @@ section covers a specific category of problems with step-by-step solutions.
 
 ## Installation Issues
 
-### "finfocus: command not found"
+### "`finfocus`: command not found"
 
 Solution:
 

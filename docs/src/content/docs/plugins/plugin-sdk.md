@@ -689,7 +689,7 @@ func (p *CustomPricingPlugin) GetProjectedCost(
 
 ## Resource descriptor on actual cost
 
-From finfocus-spec v0.7.4, core sets `GetActualCostRequest.resource` to the
+From `finfocus-spec` v0.7.4, core sets `GetActualCostRequest.resource` to the
 same descriptor it sends for projected cost: `provider`, `resource_type`,
 `sku`, `region`, flattened `tags`, and redacted `attributes`. Read pricing
 dimensions from it, and fall back to `tags`, `resource_id`, and `arn` when it's

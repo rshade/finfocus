@@ -3,7 +3,7 @@
 *Cloud cost analysis for Pulumi infrastructure*
 
 [![CI](https://github.com/rshade/finfocus/actions/workflows/ci.yml/badge.svg)](https://github.com/rshade/finfocus/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/rshade/finfocus/graph/badge.svg)](https://codecov.io/gh/rshade/finfocus)
+[![Codecov](https://codecov.io/gh/rshade/finfocus/graph/badge.svg)](https://codecov.io/gh/rshade/finfocus)
 [![Go Report Card](https://goreportcard.com/badge/github.com/rshade/finfocus)](https://goreportcard.com/report/github.com/rshade/finfocus)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/rshade/finfocus)](https://github.com/rshade/finfocus/blob/main/go.mod)
 [![Release](https://img.shields.io/github/v/release/rshade/finfocus)](https://github.com/rshade/finfocus/releases/latest)
@@ -23,7 +23,7 @@ Action comments the projected cost against a budget you set, or one your plugins
 
 *A real comment from the [live demo pull request](https://github.com/rshade/finfocus-demo/pull/1), updated on every push.*
 
-Add it to a workflow with [finfocus-action](https://github.com/rshade/finfocus-action):
+Add it to a workflow with [`finfocus-action`](https://github.com/rshade/finfocus-action):
 
 ```yaml
 - run: pulumi preview --json > plan.json
@@ -71,7 +71,7 @@ Cloud cost surprises are the norm. Teams deploy infrastructure with Pulumi but h
 curl -fsSL https://finfocus.dev/install.sh | sh
 ```
 
-`finfocus.dev/install.sh` serves this repository's `scripts/install.sh` unchanged. If finfocus.dev is unreachable,
+`finfocus.dev/install.sh` serves this repository's `scripts/install.sh` unchanged. If `finfocus.dev` is unreachable,
 use `https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh` instead.
 
 **Build from source:**
@@ -127,7 +127,7 @@ pulumi preview --json > plan.json
 ### 3. Unified Overview
 
 See all costs at a glance with the interactive dashboard. From inside any Pulumi
-project directory, just run finfocus with no arguments:
+project directory, just run `finfocus` with no arguments:
 
 ```bash
 finfocus
@@ -304,7 +304,7 @@ FinFocus uses plugins to fetch cost data from various sources:
 
 ## Configuration
 
-FinFocus is configured via `~/.finfocus/config.hujson`. Configuration files use Hujson format (JSON with `//` comments and trailing commas allowed). Legacy `config.yaml` files are automatically migrated to Hujson format on first read.
+FinFocus is configured via `~/.finfocus/config.hujson`. Configuration files use HuJSON format (JSON with `//` comments and trailing commas allowed). Legacy `config.yaml` files are automatically migrated to HuJSON format on first read.
 
 ### Budget Configuration
 
@@ -324,7 +324,7 @@ cost:
 
 For `cost projected` and `overview`, both alerts compare the plan's monthly
 estimate with the budget, on any day of the month. For `cost actual`, they
-compare spend in the current month to date, and the forecasted alert
+compare spend in the current month to date, and the `forecasted` alert
 extrapolates it to the end of the month, whatever `--from` and `--to` are.
 See [Budget Guide](docs/src/content/docs/guides/budgets.md) for full configuration details.
 
@@ -532,7 +532,7 @@ provider = gcp.Provider("tagged", default_labels={
 <summary><strong>Azure with Stack Transformations</strong></summary>
 
 Azure Native doesn't have a provider-level `defaultTags` option. Use a
-stack transformation to inject tags into all taggable resources:
+stack transformation to inject tags into all resources that can be tagged:
 
 TypeScript:
 
@@ -842,10 +842,10 @@ finfocus __schema
 finfocus __schema --as=mcp
 ```
 
-### Use finfocus from an AI assistant (MCP)
+### Use FinFocus from an AI assistant (MCP)
 
 FinFocus has a built-in Model Context Protocol (MCP) server. MCP clients such
-as Claude Code and Claude Desktop can call finfocus commands as tools, for
+as Claude Code and Claude Desktop can call FinFocus commands as tools, for
 example `finfocus-cost-projected` and `finfocus-plugin-list`. Tool calls
 return JSON.
 
@@ -910,7 +910,7 @@ Complete documentation is available in the [docs/](docs/) directory:
 Open bugs and feature requests for FinFocus in this repository's
 [issue tracker](https://github.com/rshade/finfocus/issues). That covers the
 CLI, the `--web` dashboard, the Pulumi Analyzer, and the plugins kept in
-[`plugins/`](plugins/): kubernetes, prometheus, scorer, and carbon.
+[`plugins/`](plugins/): `kubernetes`, `prometheus`, `scorer`, and `carbon`.
 
 A plugin with its own repository takes its bugs and feature requests there.
 Open the issue in the plugin's repository, then open one here that links to
@@ -918,13 +918,13 @@ it, so the FinFocus side of the change is tracked as well.
 
 | Plugin | Issues |
 |--------|--------|
-| `aws-public` | [rshade/finfocus-plugin-aws-public](https://github.com/rshade/finfocus-plugin-aws-public/issues) |
-| `aws-ce` | [rshade/finfocus-plugin-aws-ce](https://github.com/rshade/finfocus-plugin-aws-ce/issues) |
-| `azure-public` | [rshade/finfocus-plugin-azure-public](https://github.com/rshade/finfocus-plugin-azure-public/issues) |
-| `opencost` | [rshade/finfocus-plugin-opencost](https://github.com/rshade/finfocus-plugin-opencost/issues) |
-| `flexera` | [rshade/finfocus-plugin-flexera](https://github.com/rshade/finfocus-plugin-flexera/issues) |
-| `vantage` | [rshade/finfocus-plugin-vantage](https://github.com/rshade/finfocus-plugin-vantage/issues) |
-| `cloudzero` | [rshade/finfocus-plugin-cloudzero](https://github.com/rshade/finfocus-plugin-cloudzero/issues) |
+| `aws-public` | [`rshade/finfocus-plugin-aws-public`](https://github.com/rshade/finfocus-plugin-aws-public/issues) |
+| `aws-ce` | [`rshade/finfocus-plugin-aws-ce`](https://github.com/rshade/finfocus-plugin-aws-ce/issues) |
+| `azure-public` | [`rshade/finfocus-plugin-azure-public`](https://github.com/rshade/finfocus-plugin-azure-public/issues) |
+| `opencost` | [`rshade/finfocus-plugin-opencost`](https://github.com/rshade/finfocus-plugin-opencost/issues) |
+| `flexera` | [`rshade/finfocus-plugin-flexera`](https://github.com/rshade/finfocus-plugin-flexera/issues) |
+| `vantage` | [`rshade/finfocus-plugin-vantage`](https://github.com/rshade/finfocus-plugin-vantage/issues) |
+| `cloudzero` | [`rshade/finfocus-plugin-cloudzero`](https://github.com/rshade/finfocus-plugin-cloudzero/issues) |
 
 If you aren't sure which repository a problem belongs to, open it here.
 
@@ -947,11 +947,11 @@ FinFocus ships [agent skills](agent-skills/) for AI coding assistants
 
 | Skill | Description |
 |-------|-------------|
-| [finfocus-install](agent-skills/finfocus-install/) | Install the CLI, detect providers, and set up plugins and config |
-| [finfocus-analyzer-setup](agent-skills/finfocus-analyzer-setup/) | Configure Pulumi Analyzer for inline cost estimation |
-| [finfocus-routing](agent-skills/finfocus-routing/) | Configure plugin routing with priority and fallback |
-| [finfocus-budget](agent-skills/finfocus-budget/) | Configure budget thresholds, health, and CI exit codes |
-| [finfocus-diagnose](agent-skills/finfocus-diagnose/) | Debug connectivity, config resolution, cache, and zero cost |
+| [`finfocus-install`](agent-skills/finfocus-install/) | Install the CLI, detect providers, and set up plugins and config |
+| [`finfocus-analyzer-setup`](agent-skills/finfocus-analyzer-setup/) | Configure Pulumi Analyzer for inline cost estimation |
+| [`finfocus-routing`](agent-skills/finfocus-routing/) | Configure plugin routing with priority and fallback |
+| [`finfocus-budget`](agent-skills/finfocus-budget/) | Configure budget thresholds, health, and CI exit codes |
+| [`finfocus-diagnose`](agent-skills/finfocus-diagnose/) | Debug connectivity, config resolution, cache, and zero cost |
 | [cost-check](agent-skills/cost-check/) | Estimate monthly cost, flag thresholds, write COST_CHECK.md |
 | [cost-drift](agent-skills/cost-drift/) | Compare actual and projected spend, flag drift, write COST_DRIFT.md |
 | [plugin-manage](agent-skills/plugin-manage/) | Install, update, remove, validate, and troubleshoot plugins |
@@ -960,10 +960,10 @@ See [agent-skills/README.md](agent-skills/README.md) for the full list.
 
 ## Related Projects
 
-- [finfocus-spec](https://github.com/rshade/finfocus-spec) - Protocol definitions and schemas
-- [finfocus-plugin-aws-public](https://github.com/rshade/finfocus-plugin-aws-public) - AWS public pricing plugin
-- [finfocus-action](https://github.com/rshade/finfocus-action) - GitHub Action that posts cost estimates on pull requests
-- [finfocus-demo](https://github.com/rshade/finfocus-demo) - Live demo of finfocus-action. See [PR #1](https://github.com/rshade/finfocus-demo/pull/1) for the output
+- [`finfocus-spec`](https://github.com/rshade/finfocus-spec) - Protocol definitions and schemas
+- [`finfocus-plugin-aws-public`](https://github.com/rshade/finfocus-plugin-aws-public) - AWS public pricing plugin
+- [`finfocus-action`](https://github.com/rshade/finfocus-action) - GitHub Action that posts cost estimates on pull requests
+- [`finfocus-demo`](https://github.com/rshade/finfocus-demo) - Live demo of `finfocus-action`. See [PR #1](https://github.com/rshade/finfocus-demo/pull/1) for the output
 - [agent-skills](https://github.com/rshade/agent-skills) - Generic agent skills, with stubs that point to the cost skills here
 
 ---

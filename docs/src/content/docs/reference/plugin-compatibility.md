@@ -18,10 +18,10 @@ workflows.
 | aws-public           | AWS      | [X]             | [!] (Fallback\*) | [ ]           | [X]         | Uses embedded list prices. \*Actual costs are estimated by `runtime × list price`. |
 | aws-ce               | AWS      | [!] (Forecast)  | [X]              | [X]           | [ ]         | Queries billed cost from Cost Explorer. Projected cost is a forecast for `aws:account` and `aws:service` only. Data lags by 24 hours or more. |
 | azure-public         | Azure    | [X]             | [!] (Fallback\*) | [ ]           | [ ]         | Uses the Azure Retail Prices API. \*Actual costs are `hours × list price`.         |
-| opencost             | Kubernetes | [X]           | [X]              | [ ]           | [ ]         | Reads OpenCost allocation data. Projected cost is a 30-day trailing average.       |
+| `opencost`             | Kubernetes | [X]           | [X]              | [ ]           | [ ]         | Reads OpenCost allocation data. Projected cost is a 30-day trailing average.       |
 | vantage              | AWS, Azure, GCP, Kubernetes | [ ] | [X]          | [X]           | [ ]         | Reads imported cost from a Vantage Cost Report. Billing can lag usage by days.     |
-| flexera              | AWS, Azure, GCP | [X]      | [X]              | [X]           | [ ]         | Reads Flexera One Bill Analysis. Matches `aws-ec2`-style ids, not Pulumi type tokens. |
-| cloudzero            | AWS, Azure, GCP | [ ]      | [X]              | [X]           | [ ]         | Reads CloudZero billing costs per resource, budgets, and recommendations. Cost verified on AWS, but not on Azure or GCP. |
+| `flexera`              | AWS, Azure, GCP | [X]      | [X]              | [X]           | [ ]         | Reads Flexera One Bill Analysis. Matches `aws-ec2`-style ids, not Pulumi type tokens. |
+| `cloudzero`            | AWS, Azure, GCP | [ ]      | [X]              | [X]           | [ ]         | Reads CloudZero billing costs per resource, budgets, and recommendations. Cost verified on AWS, but not on Azure or GCP. |
 | google-cloud-billing | GCP      | [ ]             | [X]              | [X]           | [ ]         | Queries Google Cloud Billing API.                                                  |
 
 ## Feature Definitions

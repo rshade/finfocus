@@ -228,7 +228,7 @@ See the [Architecture Overview](../architecture/system-overview.md) for context.
 | Local CLI            | Interactive cost checks | `~/.finfocus/config.hujson` | [Installation](../getting-started/installation.md)     |
 | Analyzer policy pack | Pulumi previews         | `~/.finfocus/analyzer`     | [Analyzer Setup](../getting-started/analyzer-setup.md) |
 | Docker               | Consistent runtime      | `/home/finfocus/.finfocus` | [Docker](docker.md)                                    |
-| CI/CD                | Automated checks        | Env vars, secrets          | [CI/CD Integration](cicd-integration.md)               |
+| CI/CD                | Automated checks        | Environment variables, secrets          | [CI/CD Integration](cicd-integration.md)               |
 
 ### Common Scenarios
 

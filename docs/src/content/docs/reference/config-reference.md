@@ -122,7 +122,7 @@ guess which plugin you meant.
 ### Plugin Directory
 
 - `plugin_dir`: Top-level key that overrides the computed plugin installation directory.
-  Equivalent to setting the `FINFOCUS_PLUGIN_DIR` environment variable (env var takes precedence).
+  Equivalent to setting the `FINFOCUS_PLUGIN_DIR` environment variable (the environment variable takes precedence).
   Example: `plugin_dir: /opt/finfocus/plugins`
 - It's read from the global `config.hujson` only. A project `config.hujson`
   ignores it. `config set` and `config get` don't accept it, so edit the file.
@@ -158,7 +158,7 @@ injected into the plugin process.
 | `esc.plugins.<name>.variables` | String list | Extra variable names that plugin may receive from ESC. |
 | `esc.plugins.<name>.credentials` | Map | Credential names the plugin reads from a call, each with the ESC variable for it. Lets stacks with different credentials [share one process](../guides/esc-credentials.md#share-one-plugin-process-between-stacks). Edit it in the file: `config set` doesn't accept it. |
 
-A missing `environments` key means "no preference": finfocus uses the stack
+A missing `environments` key means "no preference": FinFocus uses the stack
 imports. An empty list (`[]`) turns ESC off for what that key covers. A
 per-plugin empty list disables ESC for that plugin only. An empty global list
 disables ESC for every plugin that doesn't set its own list.
@@ -242,12 +242,12 @@ full-month cost reporting by remembering all cloud IDs a resource has ever had.
 > that can't be regenerated. Deleting `history.db` causes accuracy degradation
 > for past billing periods.
 
-| Option | Type | Default | Env Var | Description |
+| Option | Type | Default | Variable | Description |
 | --- | --- | --- | --- | --- |
-| `cost.history.enabled` | bool | `true` | `FINFOCUS_HISTORY_ENABLED` | Master switch for resource history tracking. When disabled, all history operations are no-ops and commands fall back to current-state-only behavior. |
+| `cost.history.enabled` | `bool` | `true` | `FINFOCUS_HISTORY_ENABLED` | Master switch for resource history tracking. When off, all history operations are no-ops and commands fall back to current-state-only behavior. |
 | `cost.history.retention_days` | int | `90` | `FINFOCUS_HISTORY_RETENTION_DAYS` | Days before stale entries are removed. Entries with `LastSeen` older than this window are cleaned up on startup. |
 | `cost.history.directory` | string | `<FinFocus home>/history` | `FINFOCUS_HISTORY_DIR` | History database directory. |
-| `cost.history.pulumi_cloud.enabled` | bool or string enum | `false` | None | Import Pulumi Cloud resource identities: `false` disables requests, `auto` falls back to local history, `true` requires a complete import. Requires `cost.history.enabled`. |
+| `cost.history.pulumi_cloud.enabled` | `bool` or string enum | `false` | None | Import Pulumi Cloud resource identities: `false` disables requests, `auto` falls back to local history, `true` requires a complete import. Requires `cost.history.enabled`. |
 
 The history directory resolves in this order: `FINFOCUS_HISTORY_DIR`, then
 `cost.history.directory`, then `<FinFocus home>/history`. FinFocus home is
@@ -302,7 +302,7 @@ but the tag-based query logic is deferred to a future milestone.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `cost.allocation.enabled` | bool | `false` | Will enable tag-based cost attribution fallback. The configuration is validated and stored now. Tag-based query logic will be applied in a future milestone. |
+| `cost.allocation.enabled` | `bool` | `false` | Reserved for tag-based cost attribution. The configuration is validated and stored now. Tag-based queries aren't applied yet. |
 | `cost.allocation.tags` | string list | `[]` | Tag keys that will be used for billing API queries (e.g., `pulumi:project`, `aws:createdBy`). Each key must be non-empty and at most 128 characters. Validated on load but not yet applied for attribution. |
 
 #### Example: Allocation Configuration
@@ -380,7 +380,7 @@ Per-provider budgets for multi-cloud cost control.
 
 | Option                | Type   | Default         | Description                                           |
 | --------------------- | ------ | --------------- | ----------------------------------------------------- |
-| `<provider>`          | object | -               | Provider name (aws, gcp, azure) with budget settings. |
+| `<provider>`          | object | -               | Provider name (`aws`, `gcp`, azure) with budget settings. |
 | `<provider>.amount`   | number | -               | **Required**. Provider budget limit.                  |
 | `<provider>.currency` | string | Global currency | Must match global budget currency.                    |
 

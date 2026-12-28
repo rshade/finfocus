@@ -129,7 +129,7 @@ finfocus cost projected --cache-ttl 0 --pulumi-json plan.json
 | `FINFOCUS_CACHE_LRU_ENABLED` | Turn the in-memory LRU on or off            | `true`                |
 | `FINFOCUS_CACHE_LRU_MAX_ITEMS` | Memory-tier capacity. `0` uses 256        | `512`                 |
 
-**Precedence** (highest to lowest): `--cache-ttl` flag > `FINFOCUS_CACHE_TTL` env >
+**Precedence** (highest to lowest): `--cache-ttl` flag > `FINFOCUS_CACHE_TTL` environment variable >
 `cost.cache.ttl_seconds` config > built-in default (3600 when enabled).
 
 `FINFOCUS_CACHE_LRU_ENABLED` and `FINFOCUS_CACHE_LRU_MAX_ITEMS` override

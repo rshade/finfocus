@@ -223,7 +223,7 @@ pipx install git+https://github.com/github/spec-kit.git
    /speckit.specify [your feature description]
    ```
 
-2. **Clarify ambiguities** - Resolve underspecified areas (recommended):
+2. **Clarify ambiguities** - Resolve areas that aren't fully specified (recommended):
 
    ```text
    /speckit.clarify
@@ -500,7 +500,7 @@ All pull requests must pass:
 - Go Tests with race detection
 - Code Coverage (minimum threshold)
 - golangci-lint
-- Security scanning (govulncheck)
+- Security scanning (`govulncheck`)
 - Documentation validation
 - Cross-platform builds (Linux, macOS, Windows)
 
@@ -603,9 +603,9 @@ FinFocus spans these repositories:
 
 | Repository                  | Purpose                                     |
 | --------------------------- | ------------------------------------------- |
-| [finfocus][core]     | CLI tool, plugin host, orchestration engine |
-| [finfocus-spec][spec]     | Protocol buffer definitions, SDK generation |
-| Plugin implementations | Separate repositories such as [finfocus-plugin-aws-public][aws-public], and modules under `plugins/` in [finfocus][core]. See the [plugin registry][registry] for repository locations |
+| [FinFocus][core]     | CLI tool, plugin host, orchestration engine |
+| [`finfocus-spec`][spec]     | Protocol buffer definitions, SDK generation |
+| Plugin implementations | Separate repositories such as [`finfocus-plugin-aws-public`][aws-public], and modules under `plugins/` in [FinFocus][core]. See the [plugin registry][registry] for repository locations |
 
 [core]: https://github.com/rshade/finfocus
 [spec]: https://github.com/rshade/finfocus-spec

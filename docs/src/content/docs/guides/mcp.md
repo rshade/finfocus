@@ -1,13 +1,13 @@
 ---
-title: Use finfocus from an AI assistant (MCP)
-description: Run finfocus as a Model Context Protocol server so Claude Code, Claude Desktop, and other MCP clients can query projected and actual cloud costs.
+title: Use FinFocus from an AI assistant (MCP)
+description: Run FinFocus as a Model Context Protocol server so Claude Code, Claude Desktop, and other MCP clients can query projected and actual cloud costs.
 ---
 
 ## Overview
 
 FinFocus has a built-in [Model Context Protocol](https://modelcontextprotocol.io)
 (MCP) server. An MCP client, such as Claude Code or Claude Desktop, starts
-finfocus as a subprocess. It can then call the finfocus commands as tools.
+FinFocus as a subprocess. It can then call the FinFocus commands as tools.
 For example, it can calculate the projected cost of a Pulumi plan, fetch actual
 spend, or list installed plugins. You don't need to install a separate server.
 
@@ -46,7 +46,7 @@ finfocus mcp-server --transport=http --addr=0.0.0.0:8080 --allow-non-loopback
 ```
 
 The server writes only MCP protocol messages to stdout. Logs go to the
-finfocus log file (`~/.finfocus/logs/finfocus.log` by default). Other
+FinFocus log file (`~/.finfocus/logs/finfocus.log` by default). Other
 diagnostics go to stderr.
 
 > **Note**: `finfocus --web` is a separate root-local flag that serves the
@@ -57,7 +57,7 @@ diagnostics go to stderr.
 
 ## Claude Code
 
-Register finfocus as an MCP server:
+Register FinFocus as an MCP server:
 
 ```bash
 claude mcp add finfocus -- finfocus --mcp
@@ -74,10 +74,10 @@ like "What's the projected monthly cost of `plan.json`?"
 
 ## Claude Desktop
 
-Add finfocus to `claude_desktop_config.json`. On macOS the file is in
+Add FinFocus to `claude_desktop_config.json`. On macOS the file is in
 `~/Library/Application Support/Claude/`. On Windows it's in
 `%APPDATA%\Claude\`. Claude Desktop doesn't use your shell `PATH`, so set
-`command` to the absolute path of the finfocus binary (`which finfocus`).
+`command` to the absolute path of the `finfocus` binary (`which finfocus`).
 
 ```json
 {
@@ -103,8 +103,8 @@ With the subcommand entry point:
 }
 ```
 
-Add an `"env"` object to point the server at a different finfocus home, for
-example `"env": { "FINFOCUS_HOME": "/path/to/.finfocus" }`. Restart Claude
+Add an `"env"` object to point the server at a different FinFocus home.
+One value is `"env": { "FINFOCUS_HOME": "/path/to/.finfocus" }`. Restart Claude
 Desktop after you edit the file.
 
 ## Other MCP clients
@@ -311,7 +311,7 @@ The prompt and the resource don't add tools, and the tool list stays the same.
 
 ## How tools map to commands
 
-Each tool is a finfocus command. The tool name is the command path joined with
+Each tool is a FinFocus command. The tool name is the command path joined with
 `-`, and the tool arguments are the command flags.
 
 | Tool                            | CLI equivalent                  |
@@ -388,7 +388,7 @@ Every tool also accepts the agent-safety arguments:
 - `idempotency-key`: a retry-deduplication key. The server generates one when
   you omit it.
 
-A failed call returns the finfocus error envelope as JSON, with `isError`
+A failed call returns the FinFocus error envelope as JSON, with `isError`
 set. For example: `{"error_code": "validation_error", "message": "..."}`.
 
 <a id="commands-that-are-not-tools"></a>
@@ -413,16 +413,16 @@ These commands are never exposed as tools:
 Calling an excluded command's tool name fails the same way as any unknown
 tool. The excluded commands still appear in `finfocus --help`.
 
-## Migrating from finfocus-mcp
+## Migrating from `finfocus-mcp`
 
 The standalone `finfocus-mcp` server (formerly `pulumicost-mcp`) has been
 retired and is superseded by the built-in server. It had hand-written tools
 that called the CLI. The built-in server exposes the CLI
-directly, so it stays in step with each finfocus release. Replace the old
+directly, and its tools match each FinFocus release. Replace the old
 server entry in your MCP client configuration with `finfocus --mcp`. The old
 tools map to built-in tools as follows:
 
-| Old finfocus-mcp tool                | Built-in tool                                                                     |
+| Old `finfocus-mcp` tool                | Built-in tool                                                                     |
 | ------------------------------------ | --------------------------------------------------------------------------------- |
 | `analyze_projected_cost`             | `finfocus-cost-projected`                                                         |
 | `get_actual_cost`                    | `finfocus-cost-actual`                                                            |
@@ -464,8 +464,8 @@ returns FinFocus's own rows with `vendor.unavailable` set.
 
 ## Documentation from Context7
 
-The finfocus MCP server runs commands. It doesn't serve the FinFocus
-documentation. The finfocus repository has a `context7.json` file at its root
+The FinFocus MCP server runs commands. It doesn't serve the FinFocus
+documentation. The FinFocus repository has a `context7.json` file at its root
 that sets how [Context7](https://context7.com) indexes these docs.
 The Context7 library ID is `/rshade/finfocus`. An assistant that has the
 Context7 MCP server configured can fetch current FinFocus docs by that ID
@@ -490,5 +490,5 @@ requires a real build version. Use a released binary or `make build`. A plain
 project from the server's working directory. Pass an explicit input such as
 `pulumi-json` or `pulumi-state` with an absolute path.
 
-**To inspect the server interactively**, run `make inspect` from a finfocus
+**To inspect the server interactively**, run `make inspect` from a FinFocus
 checkout. It opens the MCP Inspector against `bin/finfocus --mcp`.

@@ -87,10 +87,10 @@ Pulumi internal resources (Stack, providers) are handled specially:
 
 ## Isolating Plugins in Analyzer Mode
 
-When finfocus runs as a Pulumi policy pack, routing configuration isn't applied.
+When FinFocus runs as a Pulumi policy pack, routing configuration isn't applied.
 The only supported mechanism for controlling which plugins are loaded is `FINFOCUS_HOME`.
 
-When `FINFOCUS_HOME` is set, finfocus uses `$FINFOCUS_HOME/plugins/` as its entire
+When `FINFOCUS_HOME` is set, FinFocus uses `$FINFOCUS_HOME/plugins/` as its entire
 plugin root. Any plugin absent from that directory is never loaded.
 
 > **Warning: Directory-level symlinks aren't supported**
@@ -125,7 +125,7 @@ FINFOCUS_HOME=~/.finfocus/demo \
 ```
 
 Only the plugins present in `~/.finfocus/demo/plugins/` will be loaded. If the
-directory contains no plugins, finfocus returns zero cost data (it **doesn't**
+directory contains no plugins, FinFocus returns zero cost data (it **doesn't**
 fall back to `~/.finfocus`).
 
 ### Environment variable precedence

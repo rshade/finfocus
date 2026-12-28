@@ -161,7 +161,7 @@ entries under those headings. Plugin budgets have no `scope` and no
 `groupDisplay`.
 
 In non-interactive runs (plain, JSON, NDJSON), SIGINT and SIGTERM cancel the
-load: the Pulumi child stops and every plugin closes before finfocus exits.
+load: the Pulumi child stops and every plugin closes before FinFocus exits.
 
 ### NDJSON streaming output
 
@@ -325,7 +325,7 @@ Overview asks for the run rate. When several usage-source plugins are
 installed, it uses the one that accepts a run-rate request, as
 `cost cluster` does (see
 [Several usage sources](../guides/cluster-costs.md#several-usage-sources)),
-so the kubernetes and prometheus plugins can both be installed. Overview has
+so the `kubernetes` and `prometheus` plugins can both be installed. Overview has
 no `--usage-source` flag: when two sources both serve the run rate, or two
 allocator plugins are installed, the cluster keeps its projected view and a
 `†` footnote names the plugins and how to resolve it.
@@ -372,7 +372,7 @@ the output mode.
 |------|-------------|---------|
 | Interactive TUI | Footer bar + detail view | Color-coded health badge, spend/limit, utilization %. Press Enter for per-budget breakdown with forecasts and triggered alerts |
 | Plain (`--plain`) | BUDGET STATUS block after the table | The block `cost projected` prints, filtered by `--budget-scope`. Scoped budgets show overall health and a section per scope kind. A global-only budget shows its budget box |
-| JSON (`--output json`) | `budgets` array in output | Full budget health objects with utilization, forecasted spend, triggered thresholds |
+| JSON (`--output json`) | `budgets` array in output | Full budget health objects with the percent used, forecast spend, and triggered thresholds |
 | NDJSON (`--output ndjson`) | Not included | NDJSON is resource-scoped, but budgets are stack-scoped |
 
 ### Budget Flags
@@ -610,7 +610,7 @@ Filters use `key=value` format and support:
 - `type=aws:ec2/instance:Instance` - Filter by resource type
 - `status=active` - Filter by resource status
 
-Multiple filters are ANDed together.
+A resource must match every filter.
 
 ## Troubleshooting
 

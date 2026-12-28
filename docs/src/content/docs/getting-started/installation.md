@@ -65,7 +65,7 @@ wget -qO- https://finfocus.dev/install.sh | sh
 ```
 
 `https://finfocus.dev/install.sh` serves this repository's `scripts/install.sh`
-unchanged. If finfocus.dev is unreachable, run the same script from GitHub:
+unchanged. If `finfocus.dev` is unreachable, run the same script from GitHub:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/rshade/finfocus/main/scripts/install.sh | sh

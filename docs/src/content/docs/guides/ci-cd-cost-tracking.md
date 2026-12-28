@@ -19,7 +19,7 @@ in the database.
 `--versions 1` keeps only the newest successful checkpoint, then skips it
 when that version is already stored. Use it after a deploy so the job
 records the update that just finished. A retry that finds the same version
-prints `No new versions to collect.` and doesn't call the pricer again.
+prints `No new versions to collect.` and doesn't call the pricing plugin again.
 
 ```bash
 TO=$(date -u +%F)

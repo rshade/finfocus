@@ -149,7 +149,7 @@ In this output:
 ## 3. Run Without an API Key
 
 If the plugin is enabled but `SCORER_API_KEY` isn't set, the plugin still starts, and every scoring call fails with
-`UNAUTHENTICATED`. Scoring never fails the command: the recommendations are listed unscored and the exit code is 0.
+`UNAUTHENTICATED`. Scoring never fails the command: the recommendations are listed without scores and the exit code is 0.
 
 ```bash
 finfocus cost recommendations --pulumi-json examples/plans/aws-legacy-plan.json --output table

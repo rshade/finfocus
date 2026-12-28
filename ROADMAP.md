@@ -144,7 +144,7 @@ or a decision.*
   - [x] Restore Google.Spacing and Google.LyHyphens to error
         ([#2230](https://github.com/rshade/finfocus/issues/2230)) [S]
         *v0.5.19 milestone*
-  - [ ] Restore Vale.Spelling and Vale.Terms to error
+  - [x] Restore Vale.Spelling and Vale.Terms to error
         ([#2231](https://github.com/rshade/finfocus/issues/2231)) [M]
         *v0.5.19 milestone*
   - [ ] Restore the Microsoft Vale style and per-directory sections

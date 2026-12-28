@@ -62,7 +62,7 @@ SPOT · risk 0.12 · -62% vs on-demand`.
 
 ## Troubleshooting
 
-### no language plugin 'pulumi-language-finfocus'
+### no language plugin '`pulumi-language-finfocus`'
 
 Pulumi 3.270.0 and later fails the preview when the language plugin entry is
 missing:

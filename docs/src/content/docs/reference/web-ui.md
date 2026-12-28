@@ -1,6 +1,6 @@
 ---
 title: Web UI Reference
-description: Launch rules, output, exit codes, views, controls, and HTTP behavior of the finfocus --web browser dashboard.
+description: Launch rules, output, exit codes, views, controls, and HTTP behavior of the FinFocus web dashboard.
 ---
 
 Reference for the browser dashboard that `finfocus --web` serves. For

@@ -1,6 +1,6 @@
 ---
 title: GreenOps Package Architecture
-description: Internal greenops package for carbon equivalency calculations
+description: Internal GreenOps package for carbon equivalency calculations
 parent: Architecture
 nav_order: 5
 ---
@@ -238,7 +238,7 @@ All integration points handle errors gracefully:
 
 ### Coverage Target
 
-- Minimum 80% for greenops package
+- Minimum 80% for `greenops` package
 - 95% for critical calculation paths
 
 ## Dependencies

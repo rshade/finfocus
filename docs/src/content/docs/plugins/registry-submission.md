@@ -9,7 +9,7 @@ This guide explains how to submit your plugin to the FinFocus plugin registry.
 
 Before submitting, ensure your plugin:
 
-1. **Implements the FinFocus plugin protocol** - Uses gRPC with the finfocus-spec protobuf definitions
+1. **Follows the FinFocus plugin protocol** - Uses gRPC with the `finfocus-spec` protobuf definitions
 2. **Has GitHub releases** - Uses GoReleaser or similar to create releases with platform-specific binaries
 3. **Follows naming conventions** - Binary naming must match GoReleaser v2 format
 
@@ -30,7 +30,7 @@ Examples:
 **Supported platforms:**
 
 - Linux: amd64, arm64
-- macOS (darwin): amd64, arm64
+- macOS (`darwin`): amd64, arm64
 - Windows: amd64 (zip format required)
 
 ## Registry Entry Format
@@ -72,10 +72,10 @@ Add your plugin to `internal/registry/registry.json`:
 | `author`              | Plugin author or organization                                       |
 | `license`             | SPDX license identifier, such as `Apache-2.0` or `MIT`              |
 | `homepage`            | URL to documentation or homepage                                    |
-| `supported_providers` | Cloud providers supported (aws, gcp, azure, kubernetes)             |
+| `supported_providers` | Cloud providers supported (`aws`, `gcp`, azure, `kubernetes`)             |
 | `capabilities`        | Features: `projected` (cost estimates), `actual` (historical costs) |
 | `security_level`      | Trust level (see below)                                             |
-| `min_spec_version`    | Minimum finfocus-spec version required                              |
+| `min_spec_version`    | Minimum `finfocus-spec` version required                              |
 
 ### Security Levels
 
@@ -171,10 +171,10 @@ release:
 
 Reference these existing plugins:
 
-- **opencost** - Kubernetes allocation cost from OpenCost or Kubecost
+- **`opencost`** - Kubernetes allocation cost from OpenCost or Kubecost
 - **aws-public** - AWS public pricing data
 
 ## Questions?
 
-- Open an issue on the [finfocus repository](https://github.com/rshade/finfocus/issues)
+- Open an issue on the [FinFocus repository](https://github.com/rshade/finfocus/issues)
 - Check existing plugins for implementation examples

@@ -96,7 +96,7 @@ Requires plugin credentials:
 
 ## Troubleshooting
 
-### "pulumi command not found"
+### "`pulumi` command not found"
 
 - Install Pulumi: [Pulumi install guide](https://www.pulumi.com/docs/install/)
 - Add to PATH

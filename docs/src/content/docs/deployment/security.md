@@ -38,7 +38,7 @@ Plugins are executable binaries that run as separate processes and communicate o
 - **gRPC transport**: Uses insecure credentials but is restricted to localhost.
 - **Plugin discovery**: Plugins are discovered under `~/.finfocus/plugins/`.
 - **Strict compatibility**: `plugin_host.strict_compatibility` blocks plugin initialization when
-  plugin spec versions don't match, preventing unvetted behavior changes.
+  plugin spec versions don't match, preventing behavior changes that haven't been reviewed.
 - **File permissions**: Use `0700` for `~/.finfocus` directories and `0600` for config files.
 - **Atomic config writes**: Write config updates to a temp file and rename to avoid partial writes.
 - **Source verification**: Only install plugins from trusted sources.

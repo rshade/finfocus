@@ -176,7 +176,7 @@ Welcome to FinFocus documentation. Use this page to navigate all available resou
 | [Configuration](reference/config-reference.md)              | Configuration file reference |
 | [API Reference](reference/api-reference.md)                 | gRPC API documentation       |
 | [Error Codes](reference/error-codes.md)                     | Error codes and solutions    |
-| [Environment Variables](reference/environment-variables.md) | Env var reference            |
+| [Environment Variables](reference/environment-variables.md) | Environment variable reference            |
 | [Web UI](reference/web-ui.md)                              | Browser dashboard reference  |
 
 ### 🚀 Deployment & Operations

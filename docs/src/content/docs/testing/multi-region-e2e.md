@@ -238,7 +238,7 @@ Multi-region tests use **tolerance-based validation** to handle pricing variabil
 
 1. **Expected Cost Range**: Each resource has `min_cost` and `max_cost` values
 2. **Default Tolerance**: ±5% to accommodate minor pricing fluctuations
-3. **Validation Logic**: Actual cost must fall within [min_cost, max_cost]
+3. **Validation Logic**: actual cost must fall within [`min_cost`, `max_cost`]
 4. **Variance Calculation**: Percentage difference from midpoint
 
 ```go

@@ -170,7 +170,7 @@ pulumi preview --policy-pack ~/.finfocus/analyzer
 See the [Analyzer Setup Guide](../getting-started/analyzer-setup.md) for the
 full walkthrough.
 
-### Q: Preview says no language plugin 'pulumi-language-finfocus'
+### Q: Preview says no language plugin '`pulumi-language-finfocus`'
 
 A: Pulumi 3.270.0 and later starts a policy pack through
 `pulumi-language-finfocus` and doesn't fall back to
