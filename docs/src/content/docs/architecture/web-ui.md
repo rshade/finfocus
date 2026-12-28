@@ -1,6 +1,6 @@
 ---
 title: Web UI Design
-description: Why the FinFocus --web dashboard shares the CLI engine, how a session works, and how its localhost security model protects cost data.
+description: Why the FinFocus web dashboard shares the CLI engine, how a session works, and how its localhost security model protects cost data.
 ---
 
 `finfocus --web` is a third presentation layer next to the CLI output and the

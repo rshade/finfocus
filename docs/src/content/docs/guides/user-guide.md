@@ -443,7 +443,7 @@ finfocus cost actual --stack staging
 
 If auto-detection fails, you'll see actionable error messages:
 
-- **"`pulumi` CLI not found"**: Install from <https://www.pulumi.com/docs/install/>
+- **"`pulumi` CLI not found"**: install from <https://www.pulumi.com/docs/install/>
 - **"no Pulumi project found"**: Run from a directory containing `Pulumi.yaml`
 - **"no active Pulumi stack"**: Use `--stack` to specify one, or run `pulumi stack select`
 

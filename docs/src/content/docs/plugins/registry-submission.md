@@ -9,7 +9,7 @@ This guide explains how to submit your plugin to the FinFocus plugin registry.
 
 Before submitting, ensure your plugin:
 
-1. **Implements the FinFocus plugin protocol** - Uses gRPC with the `finfocus-spec` protobuf definitions
+1. **Follows the FinFocus plugin protocol** - Uses gRPC with the `finfocus-spec` protobuf definitions
 2. **Has GitHub releases** - Uses GoReleaser or similar to create releases with platform-specific binaries
 3. **Follows naming conventions** - Binary naming must match GoReleaser v2 format
 

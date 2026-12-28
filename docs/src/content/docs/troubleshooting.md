@@ -527,7 +527,7 @@ aws:ec2/instance:Instance    none    $0.00    USD    No pricing information avai
 
 ### Missing Cost Data (Empty Inputs)
 
-**Problem**: Logs show "resource descriptor missing required fields (`sku`, region)"
+**Problem**: logs show "resource descriptor missing required fields (`sku`, region)"
 or plugins return "not supported" because properties are missing.
 
 **Diagnosis**: This often happens when `pulumi preview --json` structure changes

@@ -173,7 +173,7 @@ When grouping is requested, costs are aggregated:
 
 **By Type:** Sum costs per resource type (ec2, s3, etc.)
 
-**By Provider:** Sum costs per cloud provider (`aws`, `azure`, `gcp`)
+**By Provider:** sum costs per cloud provider (`aws`, `azure`, `gcp`)
 
 **By Time:** Aggregate costs by day or month
 
@@ -272,7 +272,7 @@ For each grouping dimension (provider, type, date):
 When plugins fail or don't support a resource type:
 
 1. **Try local YAML spec:** Load from `~/.finfocus/specs/`
-2. **Use spec pricing:** Calculate cost using spec `rate_per_unit`
+2. **Use spec pricing:** calculate cost using spec `rate_per_unit`
 3. **Placeholder:** If no spec, return $0.00 with "unknown" source
 
 This ensures the system always produces output, even with incomplete data.

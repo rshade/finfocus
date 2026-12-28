@@ -387,7 +387,7 @@ cost:
 The history database contains the resource identity timeline that enables
 accurate month-long cost queries. If lost:
 
-- Cost queries for past periods may be too low (missing replaced/destroyed
+- Cost queries for past periods may be too low (missing replaced or destroyed
   resources)
 - The timeline rebuilds gradually as FinFocus runs, but past observations
   are lost

@@ -109,7 +109,7 @@ Group and filter costs by:
 - **account**: Billing account or AWS account ID
 - **project**: GCP project or organizational unit
 - **region**: Geographic region (us-east-1, europe-west1, etc.)
-- **`resource_id`**: Specific cloud resource identifier
+- **`resource_id`**: specific cloud resource identifier
 - **tags**: Custom tags/labels applied to resources
 
 ### Granularity Options

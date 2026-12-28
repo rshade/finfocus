@@ -80,7 +80,7 @@ For AWS, FinFocus offers two distinct plugins that serve different stages of the
    - **Purpose**: Post-deployment tracking (Actual Costs).
    - **Data Source**: AWS Cost Explorer API.
    - **Auth**: AWS Credentials required.
-   - **Accuracy**: Real billing data, including Reserved Instances, Savings Plans, and Enterprise Discount Program
+   - **Accuracy.** Provider bills include Reserved Instances, Savings Plans, and the Enterprise Discount Program
      (EDP) rates.
 
 The Core engine automatically routes requests: it uses `aws-public` when no credentials are provided or for projected

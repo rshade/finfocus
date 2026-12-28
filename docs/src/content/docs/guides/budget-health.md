@@ -62,7 +62,7 @@ Thresholds allow you to define specific percentages that trigger alerts.
 ### Evaluation Types
 
 1. **ACTUAL**: Triggered when _current spend_ exceeds the percentage.
-2. **FORECASTED**: Triggered when _forecast spend_ exceeds the percentage.
+2. **FORECASTED**: triggered when _forecast spend_ exceeds the percentage.
 
 ### Default Thresholds
 

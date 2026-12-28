@@ -589,7 +589,7 @@ a pattern rule never selects its plugin.
    finfocus config validate
    ```
 
-2. For regex, ensure RE2 syntax (no back references):
+2. For a regular expression, ensure RE2 syntax (no back references):
 
    ```yaml
    # CORRECT (RE2 syntax)

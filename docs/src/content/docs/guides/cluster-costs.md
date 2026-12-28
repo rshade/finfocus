@@ -74,7 +74,7 @@ source is installed and `--usage-source` isn't set, FinFocus asks each one,
 in name order, and uses the one that accepts the request. A source that
 rejects the request as invalid (`InvalidArgument`, which is how a source
 declines a mode it can't serve) is skipped. With both plugins installed, a
-run with no window uses the `kubernetes` plugin and a run with `--from` uses
+run that doesn't set a window uses the `kubernetes` plugin and a run with `--from` uses
 Prometheus.
 
 When two sources accept the same request, FinFocus can't choose and exits 2
@@ -167,7 +167,7 @@ flags that scoped the report: `Idle: omitted (--namespace scoped)`,
 
 ## Allocation policy
 
-The allocation policy is resolved, first found wins (files never merge):
+The allocation policy is the first file found (files never merge):
 
 1. `--policy <file>`
 2. `$PROJECT/.finfocus/allocation.hujson` (project config dir)
@@ -200,7 +200,7 @@ and a digest that changes when they change.
 `charge` is always `max-request-usage`. A workload's share of a node's CPU
 cost is `max(cpu_request, cpu_usage)` over the node's allocatable CPU, and
 memory works the same way. Which of the two inputs exists depends on the
-usage source. The `kubernetes` source reports requests and no usage, so a
+usage source. The `kubernetes` source reports requests and no usage. A
 run-rate report charges requests. A pod with zero effective CPU and memory
 requests (including pod overhead and any limit that Kubernetes copies into a missing
 request) claims no share of its

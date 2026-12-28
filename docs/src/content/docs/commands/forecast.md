@@ -119,7 +119,7 @@ Drivers apply known changes on top of the forecast.
 
 | Flag | Effect | Models |
 | --- | --- | --- |
-| `--exclude FROM:TO` | Replace spend in the range with a straight line between its neighbors before fitting. Points at either end of the CSV are dropped instead. Recorded days still count at their real value in the month they fall in. Repeatable | `arima` |
+| `--exclude FROM:TO` | Replace spend in the range with a straight line between its neighbors before fitting. Points at either end of the CSV are dropped instead. Recorded days still count at the spend stored for that day in the month they fall in. Repeatable | `arima` |
 | `--step DATE=AMOUNT` | Add AMOUNT to every month from `DATE`'s month on. AMOUNT may be negative. A step before the current month applies from the current month. Repeatable | both |
 | `--growth-cap FACTOR` | Limit every month, and each bound, to FACTOR times the current month. `1.25` is +25%. Applied after steps. Ignored, with a warning, when the current month is zero | both |
 

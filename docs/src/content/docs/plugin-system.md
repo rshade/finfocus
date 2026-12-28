@@ -170,7 +170,7 @@ accepts catalog names only.
 #### Environment Variables
 
 Most plugins use environment variables for configuration. Plugin processes
-inherit the environment FinFocus runs in. For example, the `opencost` plugin
+inherit the environment FinFocus runs in. The `opencost` plugin
 reads a Kubecost endpoint from:
 
 ```bash
@@ -285,7 +285,7 @@ registry and what each one covers.
 
 - **Go**: Version 1.27.1 or later
 - **Protocol Buffers**: For gRPC service definitions
-- **`finfocus-spec`**: Protocol definitions repository
+- **`finfocus-spec`**: protocol definitions repository
 
 #### Project Setup
 

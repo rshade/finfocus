@@ -39,7 +39,7 @@ service CostSourceService {
 
 The `BatchCost` RPC is OPTIONAL. Plugins that support it report
 `PLUGIN_CAPABILITY_BATCH_COST` in their capabilities. When supported,
-FinFocus core sends multiple resource descriptors in a single RPC call
+FinFocus core sends multiple resource descriptors in one RPC call
 instead of N individual calls, reducing round-trips for large stacks.
 Plugins that don't implement `BatchCost` are queried per-resource as before.
 
@@ -481,7 +481,7 @@ Optional but RECOMMENDED: Create `plugin.manifest.json`:
 
 - Plugins MUST implement protocol version 1
 - Future protocol changes will increment version
-- Plugin Host will check `protocol_version` in manifest
+- The plugin host checks `protocol_version` in the manifest
 - Incompatible versions will be rejected
 
 ### Future Versions

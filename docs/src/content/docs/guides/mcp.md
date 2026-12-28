@@ -103,8 +103,8 @@ With the subcommand entry point:
 }
 ```
 
-Add an `"env"` object to point the server at a different FinFocus home, for
-example `"env": { "FINFOCUS_HOME": "/path/to/.finfocus" }`. Restart Claude
+Add an `"env"` object to point the server at a different FinFocus home.
+One value is `"env": { "FINFOCUS_HOME": "/path/to/.finfocus" }`. Restart Claude
 Desktop after you edit the file.
 
 ## Other MCP clients
@@ -418,7 +418,7 @@ tool. The excluded commands still appear in `finfocus --help`.
 The standalone `finfocus-mcp` server (formerly `pulumicost-mcp`) has been
 retired and is superseded by the built-in server. It had hand-written tools
 that called the CLI. The built-in server exposes the CLI
-directly, so it stays in step with each FinFocus release. Replace the old
+directly, and its tools match each FinFocus release. Replace the old
 server entry in your MCP client configuration with `finfocus --mcp`. The old
 tools map to built-in tools as follows:
 

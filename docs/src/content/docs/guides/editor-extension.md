@@ -216,7 +216,7 @@ window.
 ## See the stack in the side bar
 
 The FinFocus icon in the activity bar opens two views and adds one status-bar
-item. All figures are the text FinFocus printed for the same stack; the
+item. All figures are the text FinFocus printed for the same stack. The
 extension adds no money arithmetic.
 
 - **Summary card.** Stack name, projected monthly total, month-to-date actual,
@@ -226,7 +226,7 @@ extension adds no money arithmetic.
   A result that may understate the total shows `Incomplete: N of M resources
   unpriced` beside the figures, with an explanation you can reach by keyboard.
 - **Resources tree.** Every resource, grouped by type, with an **Unpriced**
-  group last. A resource that FinFocus could not price shows its error in its
+  group last. A resource that FinFocus couldn't price shows its error in its
   details.
 - **Status bar.** The monthly total and budget state, plus `incomplete` when
   the result is incomplete. Clicking it opens the card.

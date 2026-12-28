@@ -244,7 +244,7 @@ full-month cost reporting by remembering all cloud IDs a resource has ever had.
 
 | Option | Type | Default | Variable | Description |
 | --- | --- | --- | --- | --- |
-| `cost.history.enabled` | `bool` | `true` | `FINFOCUS_HISTORY_ENABLED` | Master switch for resource history tracking. When disabled, all history operations are no-ops and commands fall back to current-state-only behavior. |
+| `cost.history.enabled` | `bool` | `true` | `FINFOCUS_HISTORY_ENABLED` | Master switch for resource history tracking. When off, all history operations are no-ops and commands fall back to current-state-only behavior. |
 | `cost.history.retention_days` | int | `90` | `FINFOCUS_HISTORY_RETENTION_DAYS` | Days before stale entries are removed. Entries with `LastSeen` older than this window are cleaned up on startup. |
 | `cost.history.directory` | string | `<FinFocus home>/history` | `FINFOCUS_HISTORY_DIR` | History database directory. |
 | `cost.history.pulumi_cloud.enabled` | `bool` or string enum | `false` | None | Import Pulumi Cloud resource identities: `false` disables requests, `auto` falls back to local history, `true` requires a complete import. Requires `cost.history.enabled`. |
@@ -302,7 +302,7 @@ but the tag-based query logic is deferred to a future milestone.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `cost.allocation.enabled` | `bool` | `false` | Will enable tag-based cost attribution fallback. The configuration is validated and stored now. Tag-based query logic will be applied in a future milestone. |
+| `cost.allocation.enabled` | `bool` | `false` | Reserved for tag-based cost attribution. The configuration is validated and stored now. Tag-based queries aren't applied yet. |
 | `cost.allocation.tags` | string list | `[]` | Tag keys that will be used for billing API queries (e.g., `pulumi:project`, `aws:createdBy`). Each key must be non-empty and at most 128 characters. Validated on load but not yet applied for attribution. |
 
 #### Example: Allocation Configuration

@@ -372,7 +372,7 @@ the output mode.
 |------|-------------|---------|
 | Interactive TUI | Footer bar + detail view | Color-coded health badge, spend/limit, utilization %. Press Enter for per-budget breakdown with forecasts and triggered alerts |
 | Plain (`--plain`) | BUDGET STATUS block after the table | The block `cost projected` prints, filtered by `--budget-scope`. Scoped budgets show overall health and a section per scope kind. A global-only budget shows its budget box |
-| JSON (`--output json`) | `budgets` array in output | Full budget health objects with utilization, forecast spend, triggered thresholds |
+| JSON (`--output json`) | `budgets` array in output | Full budget health objects with the percent used, forecast spend, and triggered thresholds |
 | NDJSON (`--output ndjson`) | Not included | NDJSON is resource-scoped, but budgets are stack-scoped |
 
 ### Budget Flags

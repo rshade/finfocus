@@ -15,9 +15,9 @@ cost: the `kubernetes` plugin still allocates, and a pricing plugin such as
 [aws-public](aws-public.md) prices the nodes. The
 [cluster cost guide](../guides/cluster-costs.md) covers the whole setup.
 
-The plugin serves a historical window only (`--from` and `--to`). It declines
-a run with no window, which the `kubernetes` plugin serves, so both plugins can
-stay installed. See
+The plugin serves a historical window only (`--from` and `--to`) and declines
+a run that doesn't set a window. The `kubernetes` plugin serves that run, and
+both plugins can be installed together. See
 [Several usage sources](../guides/cluster-costs.md#several-usage-sources).
 
 ## Installation

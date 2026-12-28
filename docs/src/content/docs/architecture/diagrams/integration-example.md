@@ -157,7 +157,7 @@ sequenceDiagram
 4. **Vantage Plugin:** Queries Vantage API for historical costs
 5. **Vantage API:** Calls AWS Cost Explorer API to retrieve actual spend
 6. **AWS Response:** Returns daily cost breakdown for January 2024
-7. **Transformation:** Vantage formats data to FinFocus protocol buffer format
+7. **Transformation.** Vantage formats data to FinFocus protocol buffer format
 8. **Aggregation:** Engine sums 31 daily costs
 9. **Output:** Formatted JSON with total and daily breakdown
 
