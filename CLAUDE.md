@@ -146,7 +146,9 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   whose `display.projected` is the `-` pinned under `placeholders` in
   `contract/overview-fields.json` (an explained failure prints `ERR` and has an
   `errors[]` entry); the JSON cannot say why, so `src/completeness.js` decides by
-  stability across two runs. `test/editor/performance-real.test.js` (opt-in with `FINFOCUS_BINARY` and `FINFOCUS_FIXTURE_PROJECT`; it runs a real preview) hands `PULUMI_CONFIG_PASSPHRASE=''` to the `Runner` itself: the editor host drops the empty variable and the preview then exits 1. The extension never formats
+  stability across two runs. `test/editor/performance-real.test.js` (opt-in with `FINFOCUS_BINARY` and `FINFOCUS_FIXTURE_PROJECT`; it runs a real preview) hands `PULUMI_CONFIG_PASSPHRASE=''` to the `Runner` itself: the editor host drops the empty variable and the preview then exits 1. `performance.test.js` checks the typing pause only with `FINFOCUS_PERF_PAUSE=1`,
+  which only the nightly sets: the limit failed twice on macOS runners with no
+  extension change (#2267). The extension never formats
   money: it shows the `display` strings. Parser tests mutate every path in
   `contract/overview-fields.json`; adding a required JSON field means adding
   it there.
