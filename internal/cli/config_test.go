@@ -586,7 +586,7 @@ func TestConfigGetNamesShadowingProjectConfig(t *testing.T) {
 
 	result := axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
 		[]string{"config", "get", "cost.budgets.global.amount"})
-	assert.NotEqual(t, 0, result.ExitCode)
+	assert.Equal(t, ax.ExitValidation, result.ExitCode)
 	stderr := string(result.Stderr)
 	assert.Contains(t, stderr, "no budget configured")
 	assert.Contains(t, stderr, envelopeText(t, projectFile))

@@ -3,6 +3,7 @@ package pagination
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -106,6 +107,9 @@ func (p PaginationParams) Validate() error {
 	}
 	if p.PageSize == 0 && p.Page > 0 {
 		return errors.New("page-size must be specified when using page: page-size must be > 0")
+	}
+	if p.PageSize > 0 && p.Page-1 > math.MaxInt/p.PageSize {
+		return errors.New("page is too large for the page-size")
 	}
 
 	return nil
@@ -248,12 +252,9 @@ func (p PaginationParams) ApplyToSlice(items []int) []int {
 	}
 
 	start := offset
-	end := offset + limit
-	if limit == 0 {
-		end = len(items)
-	}
-	if end > len(items) {
-		end = len(items)
+	end := len(items)
+	if limit > 0 && limit < end-offset {
+		end = offset + limit
 	}
 
 	return items[start:end]

@@ -11,6 +11,10 @@ sidebar:
 
 Configuration management commands
 
+```text
+finfocus config [flags]
+```
+
 ## Options
 
 ```text

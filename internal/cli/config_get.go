@@ -58,13 +58,13 @@ A setting the plugin marks secret stays [REDACTED].`,
 					key,
 				); shadowed && globalErr == nil {
 					section := config.SectionOf(key)
-					return fmt.Errorf(
+					return toValidationError(cmd.Context(), fmt.Errorf(
 						"failed to get config value: %w (project config %s defines %s, "+
 							"which replaces the global %s section)",
 						err, path, section, section,
-					)
+					))
 				}
-				return fmt.Errorf("failed to get config value: %w", err)
+				return toValidationError(cmd.Context(), fmt.Errorf("failed to get config value: %w", err))
 			}
 
 			if machineOutputRequested(cmd) {

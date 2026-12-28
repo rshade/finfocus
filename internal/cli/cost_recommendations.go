@@ -207,16 +207,9 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 	ctx := cmd.Context()
 	log := logging.FromContext(ctx)
 	params.output = resolveOutputFormatWithConfig(cmd, params.output)
-	if !isValidOutputFormat(engine.OutputFormat(config.GetOutputFormat(params.output))) {
-		return unsupportedOutputError(ctx, params.output, "table, json, ndjson")
-	}
-	if err := validateRecommendationsInputs(cmd, params); err != nil {
-		return toValidationError(ctx, err)
-	}
-
 	scoringCfg := config.New().Scoring.Resolve()
-	if flagErr := validateScoringFlags(params, scoringCfg); flagErr != nil {
-		return flagErr
+	if flagErr := validateRecommendationOptions(cmd, params, scoringCfg); flagErr != nil {
+		return toValidationError(ctx, flagErr)
 	}
 
 	log.Debug().Ctx(ctx).Str("operation", "cost_recommendations").Str("plan_path", params.pulumiJSONPath).
@@ -227,6 +220,14 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 	resources, unchanged, snapshot, err := loadRecommendationsResources(ctx, cmd, params, audit)
 	if err != nil {
 		return err
+	}
+
+	// Neither path builds the normal view. Apply the same flag checks to
+	// an empty result before reporting success or previewing the scorer.
+	if unchanged || params.scoringDryRun {
+		if _, _, _, viewErr := buildRecommendationsView(ctx, &engine.RecommendationsResult{}, params); viewErr != nil {
+			return toValidationError(ctx, viewErr)
+		}
 	}
 
 	if unchanged {
@@ -282,7 +283,7 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 
 	filteredResult, filteredRecommendations, paginationMeta, err := buildRecommendationsView(ctx, result, params)
 	if err != nil {
-		return err
+		return toValidationError(ctx, err)
 	}
 
 	// Render output
@@ -301,6 +302,18 @@ func executeCostRecommendations(cmd *cobra.Command, params costRecommendationsPa
 	return nil
 }
 
+func validateRecommendationOptions(
+	cmd *cobra.Command, params costRecommendationsParams, scoring config.ResolvedScoring,
+) error {
+	if !isValidOutputFormat(engine.OutputFormat(config.GetOutputFormat(params.output))) {
+		return unsupportedOutputError(cmd.Context(), params.output, "table, json, ndjson")
+	}
+	if err := validateRecommendationsInputs(cmd, params); err != nil {
+		return err
+	}
+	return validateScoringFlags(params, scoring)
+}
+
 // prepareRecommendationResources resolves Terraform types using the same plugin and cache path as projected cost.
 func prepareRecommendationResources(
 	ctx context.Context,
@@ -317,7 +330,7 @@ func prepareRecommendationResources(
 //nolint:gochecknoglobals // Test seam for the plugin connections, like openDismissPlugins.
 var openRecommendationPlugins = openPlugins
 
-// loadRecommendationsResources classifies saved Terraform plan errors as invalid
+// loadRecommendationsResources classifies saved plan and state errors as invalid
 // input. The snapshot is the Pulumi stack load the resources came from, used to
 // locate each recommendation; it is nil for Terraform input.
 func loadRecommendationsResources(
@@ -332,12 +345,15 @@ func loadRecommendationsResources(
 		pulumiState:    params.pulumiState,
 		terraformState: params.terraformState,
 	}, audit)
-	if err != nil && params.terraformPlan != "" {
+	if err != nil && (params.terraformPlan != "" || params.terraformState != "") {
 		return nil, false, nil, toValidationError(ctx, err)
+	}
+	if err != nil {
+		return nil, false, nil, pulumiInputError(ctx, err, params.pulumiState, params.pulumiJSONPath)
 	}
 	// Recommend for each URN once, from the replacement's new state, never for
 	// the resource a replacement removes.
-	return collapseLiveReplacements(resources), unchanged, snapshot, err
+	return collapseLiveReplacements(resources), unchanged, snapshot, nil
 }
 
 // completeRecommendations finishes a fetched result the same way for the CLI
@@ -637,9 +653,9 @@ func applyPaginationWindow(
 		return []engine.Recommendation{}
 	}
 
-	end := offset + limit
-	if limit == 0 || end > len(recommendations) {
-		end = len(recommendations)
+	end := len(recommendations)
+	if limit > 0 && limit < end-offset {
+		end = offset + limit
 	}
 
 	return recommendations[offset:end]

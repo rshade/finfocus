@@ -125,7 +125,17 @@ func validateScoringFlags(params costRecommendationsParams, cfg config.ResolvedS
 		if err != nil {
 			return err
 		}
-		needsScores = needsScores || isScore
+		if isScore || expr == "" {
+			needsScores = needsScores || isScore
+			continue
+		}
+		// Preserve key/value filters such as category=rightsize. Leave
+		// action values to applyActionTypeFilter for its precise errors.
+		key, value, ok := strings.Cut(expr, "=")
+		key = strings.TrimSpace(key)
+		if !ok || key == "" || (strings.TrimSpace(value) == "" && !strings.EqualFold(key, "action")) {
+			return fmt.Errorf("invalid recommendation filter %q: expected key=value or a score filter", expr)
+		}
 	}
 
 	if params.scoringDryRun && params.noScoring {

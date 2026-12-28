@@ -21,6 +21,14 @@ type BudgetFlagOverrides struct {
 	ExitCode        *int
 }
 
+func validateExitCode(code int) error {
+	if code < config.MinExitCode || code > config.MaxExitCode {
+		return fmt.Errorf("--exit-code must be between %d and %d, got %d",
+			config.MinExitCode, config.MaxExitCode, code)
+	}
+	return nil
+}
+
 func budgetFlagOverridesFromCmd(cmd *cobra.Command) BudgetFlagOverrides {
 	if cmd == nil {
 		return BudgetFlagOverrides{}

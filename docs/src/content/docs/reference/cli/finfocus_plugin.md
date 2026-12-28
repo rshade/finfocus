@@ -11,6 +11,10 @@ sidebar:
 
 Plugin management commands
 
+```text
+finfocus plugin [flags]
+```
+
 ## Options
 
 ```text

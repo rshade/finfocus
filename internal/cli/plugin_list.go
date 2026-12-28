@@ -38,6 +38,7 @@ func NewPluginListCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   cmdNameList,
+		Args:  cobra.NoArgs,
 		Short: "List installed plugins",
 		Long: "List installed plugins. By default each plugin appears once, at its " +
 			"highest semver. Use --all to show every installed version.",

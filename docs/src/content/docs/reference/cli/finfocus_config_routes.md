@@ -17,6 +17,10 @@ Plugin routing commands
 View and test the plugin routing configuration.
 ```
 
+```text
+finfocus config routes [flags]
+```
+
 ## Options
 
 ```text

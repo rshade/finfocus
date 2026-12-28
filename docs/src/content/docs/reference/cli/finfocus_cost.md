@@ -11,6 +11,10 @@ sidebar:
 
 Cost calculation commands
 
+```text
+finfocus cost [flags]
+```
+
 ## Options
 
 ```text

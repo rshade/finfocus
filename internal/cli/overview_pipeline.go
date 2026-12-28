@@ -989,7 +989,8 @@ func pulumiTUIOverviewLoader(ctx context.Context, p *OverviewPipeline) (*Overvie
 	if stateErr != nil {
 		return nil, &PhaseError{
 			Phase: OverviewPhaseLoadStackState,
-			Err:   fmt.Errorf("resolve overview data: %w", stateErr),
+			Err: pulumiInputError(ctx, fmt.Errorf("resolve overview data: %w", stateErr),
+				params.pulumiState, params.pulumiJSON),
 		}
 	}
 
@@ -1095,7 +1096,7 @@ func loadTUIOverviewPreview(
 		return base.WithPlan(preview.Plan), nil
 	}
 	if p.cfg.params.pulumiJSON != "" || ctx.Err() != nil {
-		return nil, err
+		return nil, pulumiInputError(ctx, err, "", p.cfg.params.pulumiJSON)
 	}
 	if pw != nil && p.cfg.retryPassphrase && p.cfg.passphrases != nil && rejectedPassphrase(err) {
 		return nil, err
@@ -1121,7 +1122,8 @@ func plainOverviewLoader(ctx context.Context, p *OverviewPipeline) (*OverviewPip
 	p.emitPhase(OverviewPhaseLoadStackState, overviewPhaseLoadStackStateName)
 	snapshot, terraformResources, isStateOnly, err := loadPlainOverviewSnapshot(ctx, p.cfg.cmd, params, p.Passphrase())
 	if err != nil {
-		wrappedErr := fmt.Errorf("resolve overview data: %w", err)
+		wrappedErr := pulumiInputError(ctx, fmt.Errorf("resolve overview data: %w", err),
+			params.pulumiState, params.pulumiJSON)
 		if p.cfg.audit != nil {
 			p.cfg.audit.logFailure(ctx, wrappedErr)
 		}
