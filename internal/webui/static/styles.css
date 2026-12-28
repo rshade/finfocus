@@ -437,10 +437,32 @@ button:disabled {
 }
 
 .preview-reason,
-.push-reason {
+.push-reason,
+.asset-export-reason {
   align-self: center;
   color: var(--fg-muted);
   font-size: 0.9rem;
+}
+
+/* --- Asset register export -------------------------------------------------- */
+
+.asset-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 0.75rem;
+}
+
+.asset-export-format {
+  min-width: 0;
+}
+
+.asset-export-retired-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.5rem;
+  font-size: 0.875rem;
 }
 
 .price-unavailable {
@@ -1214,9 +1236,14 @@ dd.declared-at-note {
 }
 
 @media (max-width: 40rem) {
-  .toolbar {
+  .toolbar,
+  .asset-export {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .asset-export-reason {
+    align-self: flex-start;
   }
 
   .filter-input {
@@ -2057,13 +2084,15 @@ circle.history-plot {
   width: auto;
 }
 
-.push-status-message {
+.push-status-message,
+.asset-export-message {
   margin: 0.25rem 0 0.5rem;
   color: var(--ok);
   overflow-wrap: anywhere;
 }
 
-.push-status-error .push-status-message {
+.push-status-error .push-status-message,
+.asset-export-status-error .asset-export-message {
   color: var(--error);
   font-weight: 600;
 }

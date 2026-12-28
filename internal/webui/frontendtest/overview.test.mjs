@@ -56,18 +56,40 @@ class Node {
 }
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 const flush = () => new Promise((resolve) => setImmediate(resolve));
-async function setup({ routeModules = {}, ctxExtra = {} } = {}) {
+async function setup({ routeModules = {}, ctxExtra = {}, fetchImpl, basePrefix } = {}) {
   const document = new Node('document'); document.document = document;
-  document.createElement = (tag) => new Node(tag, document);
+  document.createElement = (tag) => {
+    const node = new Node(tag, document);
+    if (tag === 'a') {
+      node.click = () => { downloads.push({ href: node.attrs.href, download: node.attrs.download }); };
+      node.remove = () => { if (node.parent) node.parent.children = node.parent.children.filter((c) => c !== node); node.parent = null; };
+    }
+    return node;
+  };
+  const body = document.createElement('body');
   const view = document.createElement('div'); view.id = 'view';
   const status = document.createElement('span'); status.id = 'connection-status';
   const main = document.createElement('main'); main.id = 'main'; main.append(view);
   const announcer = document.createElement('div'); announcer.id = 'view-announcer';
-  document.append(main, status, announcer);
+  body.append(main, status, announcer);
+  document.body = body;
+  document.append(body);
   document.getElementById = (id) => document.querySelector(`#${id}`);
+  if (basePrefix !== undefined) {
+    const origQuerySelector = document.querySelector.bind(document);
+    document.querySelector = (selector) => (selector === 'meta[name="finfocus-base"]' ? { content: basePrefix } : origQuerySelector(selector));
+  }
   const window = new Node('window', document);
   const location = { hash: '#/overview' };
   const history = { replaceState(_state, _title, hash) { location.hash = hash; } };
+  const downloads = [];
+  const fetches = [];
+  let blobSeq = 0;
+  const revokedUrls = [];
+  const fakeURL = {
+    createObjectURL: () => `blob:test/${++blobSeq}`,
+    revokeObjectURL: (url) => revokedUrls.push(url),
+  };
   class EventSource {
     static CONNECTING = 0;
     static all = [];
@@ -76,11 +98,16 @@ async function setup({ routeModules = {}, ctxExtra = {} } = {}) {
     close() { this.closed = true; }
   }
   let timerId = 0; const timers = new Map();
+  const defaultFetch = async (url, init) => {
+    fetches.push({ url, init });
+    return { ok: true, text: async () => '{"rows":[],"page":1,"totalPages":1}' };
+  };
   const context = vm.createContext({ document, window, location, history, console, EventSource,
     MessageEvent: class {}, AbortController, Date, CSS: { escape: (value) => value },
+    URL: fakeURL, URLSearchParams,
     setTimeout: (fn) => { const id = ++timerId; timers.set(id, fn); return id; }, clearTimeout: (id) => timers.delete(id),
     setInterval: (fn) => { const id = ++timerId; timers.set(id, fn); return id; }, clearInterval: (id) => timers.delete(id),
-    fetch: async () => ({ ok: true, text: async () => '{"rows":[],"page":1,"totalPages":1}' }),
+    fetch: fetchImpl ? (url, init) => { fetches.push({ url, init }); return fetchImpl(url, init); } : defaultFetch,
   });
   const app = new vm.SourceTextModule(await readFile(new URL('../static/app.js', import.meta.url), 'utf8'), {
     context,
@@ -99,10 +126,11 @@ async function setup({ routeModules = {}, ctxExtra = {} } = {}) {
   const api = {
     post(path, body, options) { const pending = deferred(); calls.push({ path, body, options, ...pending }); return pending.promise; },
     get(path, options) { const pending = deferred(); calls.push({ path, options, ...pending }); return pending.promise; },
+    download: app.namespace.api.download,
   };
-  const container = document.createElement('div'); document.append(container);
+  const container = document.createElement('div'); body.append(container);
   const mounted = overview.namespace.mount(container, { stream, api, ...ctxExtra });
-  return { document, container, stream, calls, mounted, timers, app, context, location, window, view };
+  return { document, container, stream, calls, mounted, timers, app, context, location, window, view, downloads, fetches, revokedUrls };
 }
 const row = (urn, extra = {}) => ({ urn, type: 'aws:ec2:Instance', resourceDisplay: urn,
   statusDisplay: 'active', actualDisplay: '$12.34', projectedDisplay: '$25.00',
@@ -148,7 +176,7 @@ test('late detail replies keep the most recently selected resource focused', asy
   alpha.resolve(row('alpha', { displayName: 'Alpha' })); await flush();
   assert.equal(t.container.querySelector('.detail-panel').querySelector('h3').textContent, 'Beta');
   t.container.querySelector('.detail-close').dispatch('click');
-  assert.equal(t.document.activeElement, buttons[1]);
+  assert.ok(t.document.activeElement === buttons[1], 'focus is on the second button');
   t.mounted.unmount();
 });
 
@@ -783,7 +811,7 @@ test('the budget scope disclosure keeps keyboard focus and its live open state a
   const next = t.container.querySelector('.budget-footer').querySelector('details');
   assert.notEqual(next, first);
   assert.equal(next.open, true, 'an open state whose toggle event has not fired yet survives');
-  assert.equal(t.document.activeElement, next.querySelector('summary'), 'focus moves to the rebuilt summary');
+  assert.ok(t.document.activeElement === next.querySelector('summary'), 'focus moves to the rebuilt summary');
   t.mounted.unmount();
 });
 
@@ -1291,7 +1319,7 @@ test('push control stays hidden when pushEnabled is false', async () => {
 test('push control sits beside Run preview, disables when unavailable, and confirms before writing', async () => {
   const t = await setup();
   const toolbarButtons = t.container.querySelector('.toolbar').querySelectorAll('button').map((b) => b.className);
-  assert.deepEqual(toolbarButtons, ['sort-button', 'preview-button', 'push-button']);
+  assert.deepEqual(toolbarButtons, ['sort-button', 'preview-button', 'push-button', 'asset-export-button']);
 
   t.stream.emit('snapshot', {
     phases: [],
@@ -1700,14 +1728,14 @@ test('updating totals preserves the unpriced link element and keyboard focus on 
   view.calls[0].resolve(page([row('alpha')], { totals: { unpricedLink: '40 of 52 resources priced, see unpriced' } })); await flush();
   const anchor = view.container.querySelector('.totals-bar').querySelector('.unpriced-link').querySelector('a');
   anchor.focus();
-  assert.equal(view.document.activeElement, anchor);
+  assert.ok(view.document.activeElement === anchor, 'focus is on the unpriced link');
 
   view.stream.emit('ready', { totals: { unpricedLink: '41 of 52 resources priced, see unpriced' } });
   await flush();
   const after = view.container.querySelector('.totals-bar').querySelector('.unpriced-link').querySelector('a');
   assert.equal(after, anchor, 'updating totals keeps the same anchor node');
   assert.equal(anchor.textContent, '41 of 52 resources priced, see unpriced');
-  assert.equal(view.document.activeElement, anchor, 'focus stays on the unpriced link across re-renders');
+  assert.ok(view.document.activeElement === anchor, 'focus stays on the unpriced link across re-renders');
   view.mounted.unmount();
 });
 
@@ -1727,7 +1755,8 @@ test('returning from unpriced focuses the unpriced link when ready or once total
   assert.equal(deferredView.mounted.focusTarget(), null);
   deferredView.container.querySelector('h2').focus();
   deferredView.calls[0].resolve(page([row('alpha')], { totals: { unpricedLink: '40 of 52 resources priced, see unpriced' } })); await flush();
-  assert.equal(deferredView.document.activeElement, deferredView.container.querySelector('.unpriced-link').querySelector('a'));
+  assert.ok(deferredView.document.activeElement === deferredView.container.querySelector('.unpriced-link').querySelector('a'),
+    'focus reaches the unpriced link once it renders');
   deferredView.mounted.unmount();
 
   const movedFocus = await setup({ ctxExtra: { returnTo: 'unpriced' } });
@@ -1736,7 +1765,7 @@ test('returning from unpriced focuses the unpriced link when ready or once total
   const filter = movedFocus.container.querySelector('.filter-input');
   filter.focus();
   movedFocus.calls[0].resolve(page([row('alpha')], { totals: { unpricedLink: '40 of 52 resources priced, see unpriced' } })); await flush();
-  assert.equal(movedFocus.document.activeElement, filter);
+  assert.ok(movedFocus.document.activeElement === filter, 'focus stays where the user moved it');
   movedFocus.mounted.unmount();
 
   const noneUnpriced = await setup({ ctxExtra: { returnTo: 'unpriced' } });
@@ -1746,7 +1775,7 @@ test('returning from unpriced focuses the unpriced link when ready or once total
   noneUnpriced.stream.emit('ready', { totals: {} });
   await flush();
   noneUnpriced.calls.at(-1).resolve(page([row('alpha')], { totals: { unpricedLink: '1 of 2 resources priced, see unpriced' } })); await flush();
-  assert.equal(noneUnpriced.document.activeElement, heading, 'a ready view with no unpriced link clears deferred focus');
+  assert.ok(noneUnpriced.document.activeElement === heading, 'a ready view with no unpriced link clears deferred focus');
   noneUnpriced.mounted.unmount();
 });
 
@@ -1846,4 +1875,142 @@ test('parser overview keeps the source, action and estimate visible with an unkn
   t.stream.emit('snapshot', { phases: [], rows: [] });
   assert.equal(banner.hidden, true);
   t.mounted.unmount();
+});
+
+const fileResponse = (name, blob = { size: 10 }) => ({
+  ok: true,
+  headers: { get: (header) => (header === 'Content-Disposition' ? `attachment; filename="${name}"` : null) },
+  blob: async () => blob,
+});
+const errorResponse = (status, body) => ({ ok: false, status, text: async () => body });
+
+async function readyExport(options) {
+  const t = await setup(options);
+  t.stream.emit('ready', { totals: {} });
+  await flush();
+  const find = (selector) => t.container.querySelector(selector);
+  return { ...t, format: find('.asset-export-format'), retired: find('.asset-export-retired'),
+    button: find('.asset-export-button'), status: find('.asset-export-status'), message: find('.asset-export-message') };
+}
+
+test('asset export stays disabled with a reason until ready and keeps its empty live region mounted', async () => {
+  const t = await setup();
+  const controls = ['.asset-export-format', '.asset-export-retired', '.asset-export-button'].map((c) => t.container.querySelector(c));
+  const reason = t.container.querySelector('.asset-export-reason');
+  const status = t.container.querySelector('.asset-export-status');
+  assert.equal(status.attrs.role, 'status');
+  assert.equal(Boolean(status.hidden), false);
+  assert.deepEqual(controls.map((c) => c.disabled), [true, true, true]);
+  assert.equal(controls[2].attrs['aria-describedby'], reason.attrs.id ?? reason.id);
+  assert.equal(reason.hidden, false);
+  assert.equal(reason.textContent, 'Available once loading finishes.');
+  assert.equal(Boolean(controls[1].checked), false);
+  assert.deepEqual(controls[0].querySelectorAll('option').map((o) => o.attrs.value), ['csv', 'json', 'cyclonedx']);
+
+  t.stream.emit('ready', { totals: {} });
+  assert.deepEqual(controls.map((c) => c.disabled), [false, false, false]);
+  assert.equal(reason.hidden, true);
+  assert.equal(reason.textContent, '', 'an enabled button keeps no loading description');
+
+  t.stream.emit('snapshot', { phases: [], rows: [], ready: false });
+  assert.deepEqual(controls.map((c) => c.disabled), [true, true, true]);
+  t.mounted.unmount();
+});
+
+for (const [format, filename] of [['csv', 'assets.csv'], ['json', 'assets.json'], ['cyclonedx', 'bom.json']]) {
+  test(`asset export saves ${format} under the server's file name and keeps focus`, async () => {
+    const pending = deferred();
+    const t = await readyExport({ fetchImpl: () => pending.promise });
+    t.format.value = format;
+    t.button.focus();
+    t.button.dispatch('click');
+    assert.equal(t.button.disabled, true);
+    assert.equal(t.message.textContent, 'Building the asset register…');
+    assert.equal(t.fetches.at(-1).url, `/api/assets/export?format=${format}&includeRetired=false`);
+    assert.equal(t.downloads.length, 0);
+
+    pending.resolve(fileResponse(filename));
+    await flush();
+    assert.deepEqual(t.downloads.map((d) => d.download), [filename]);
+    assert.equal(t.message.textContent, `Download started: ${filename}`);
+    assert.equal(t.button.disabled, false);
+    assert.ok(t.document.activeElement === t.button, 'focus returns to the export button');
+    assert.equal(t.revokedUrls.length, 0);
+    t.mounted.unmount();
+    for (const run of t.timers.values()) run();
+    assert.deepEqual(t.revokedUrls, [t.downloads[0].href]);
+  });
+}
+
+test('asset export asks the selected stack for destroyed resources', async () => {
+  const t = await readyExport({ basePrefix: '/s/staging', fetchImpl: async () => fileResponse('assets.csv') });
+  t.retired.checked = true;
+  t.button.dispatch('click');
+  await flush();
+  assert.equal(t.fetches.at(-1).url, '/s/staging/api/assets/export?format=csv&includeRetired=true');
+  assert.equal(t.downloads.length, 1);
+  t.mounted.unmount();
+});
+
+const unreachable = 'Network error: the finfocus server is unreachable.';
+for (const [name, fetchImpl, want] of [
+  ['400', async () => errorResponse(400, '{"code":"invalid_asset_query","error":"needs stack state"}'), 'needs stack state'],
+  ['502', async () => errorResponse(502, '{"code":"assets_unavailable","error":"asset register unavailable"}'), 'asset register unavailable'],
+  ['503', async () => errorResponse(503, '{"code":"not_ready","error":"stack resources are loading"}'), 'stack resources are loading'],
+  ['non-JSON error', async () => errorResponse(500, '<html>'), 'Request failed with status 500.'],
+  ['unreachable server', async () => { throw new TypeError('Failed to fetch'); }, unreachable],
+  ['interrupted transfer', async () => ({ ...fileResponse('assets.csv'), blob: async () => { throw new TypeError('network error'); } }), unreachable],
+]) {
+  test(`asset export reports a ${name} failure, saves nothing, and keeps focus`, async () => {
+    const t = await readyExport({ fetchImpl });
+    t.button.focus();
+    t.button.dispatch('click');
+    await flush();
+    assert.equal(t.downloads.length, 0);
+    assert.match(t.status.className, /asset-export-status-error/);
+    assert.equal(t.message.textContent, want);
+    assert.equal(t.button.disabled, false);
+    assert.ok(t.document.activeElement === t.button, 'focus returns to the export button');
+    t.mounted.unmount();
+  });
+}
+
+test('asset export leaves focus where the user moved it', async () => {
+  const pending = deferred();
+  const t = await readyExport({ fetchImpl: () => pending.promise });
+  const filter = t.container.querySelector('.filter-input');
+  t.button.focus();
+  t.button.dispatch('click');
+  filter.focus();
+  pending.resolve(fileResponse('assets.csv'));
+  await flush();
+  assert.equal(t.downloads.length, 1);
+  assert.ok(t.document.activeElement === filter, 'focus stays in the filter box');
+  t.mounted.unmount();
+});
+
+test('asset export moves focus to the heading when the stack is loading again', async () => {
+  const pending = deferred();
+  const t = await readyExport({ fetchImpl: () => pending.promise });
+  t.button.focus();
+  t.button.dispatch('click');
+  t.stream.emit('snapshot', { phases: [], rows: [], ready: false });
+  pending.resolve(fileResponse('assets.csv'));
+  await flush();
+  assert.equal(t.button.disabled, true);
+  assert.ok(t.document.activeElement === t.container.querySelector('h2'), 'focus moves to the heading');
+  t.mounted.unmount();
+});
+
+test('asset export stops with the view and saves nothing afterwards', async () => {
+  const pending = deferred();
+  const t = await readyExport({ fetchImpl: () => pending.promise });
+  t.button.dispatch('click');
+  const { signal } = t.fetches.at(-1).init;
+  assert.equal(signal.aborted, false);
+  t.mounted.unmount();
+  assert.equal(signal.aborted, true);
+  pending.resolve(fileResponse('assets.csv'));
+  await flush();
+  assert.equal(t.downloads.length, 0);
 });

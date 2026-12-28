@@ -116,9 +116,24 @@ export function withBase(path) {
   return base() + path;
 }
 
+function networkError(err) {
+  if (err.name === 'AbortError') return err;
+  return new ApiError('Network error: the finfocus server is unreachable.', { status: 0, code: 'network' });
+}
+
+function parseJSON(text) {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 // root: true sends the request to the root server, outside any stack prefix.
-// Only the stack list, comparison, and activation routes live there.
-async function request(path, { method = 'GET', body, signal, root = false } = {}) {
+// Only the stack list, comparison, and activation routes live there. send
+// resolves with a successful response and throws an ApiError for any other.
+async function send(path, { method = 'GET', body, signal, root = false } = {}) {
   const init = { method, credentials: 'same-origin', signal };
   if (body !== undefined) {
     init.headers = { 'Content-Type': 'application/json' };
@@ -128,37 +143,42 @@ async function request(path, { method = 'GET', body, signal, root = false } = {}
   try {
     resp = await fetch(root ? path : withBase(path), init);
   } catch (err) {
-    if (err.name === 'AbortError') throw err;
-    throw new ApiError('Network error: the finfocus server is unreachable.', {
-      status: 0,
-      code: 'network',
-    });
+    throw networkError(err);
   }
-  const text = await resp.text();
-  let data = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = null;
-    }
+  if (resp.ok) return resp;
+  const data = parseJSON(await resp.text());
+  const message =
+    data && typeof data.error === 'string'
+      ? data.error
+      : `Request failed with status ${resp.status}.`;
+  const code = data && typeof data.code === 'string' ? data.code : 'http_error';
+  const fields = data && Array.isArray(data.fields) ? data.fields : [];
+  throw new ApiError(message, { status: resp.status, code, fields, data });
+}
+
+async function request(path, opts) {
+  const resp = await send(path, opts);
+  return parseJSON(await resp.text());
+}
+
+// download returns a file response's bytes and the server's name for it. The
+// body is read in full first, so an interrupted transfer is an error and never
+// a partial file.
+async function download(path, opts) {
+  const resp = await send(path, opts);
+  const [, filename = 'download'] = /filename="([^"]+)"/.exec(resp.headers.get('Content-Disposition') ?? '') ?? [];
+  try {
+    return { blob: await resp.blob(), filename };
+  } catch (err) {
+    throw networkError(err);
   }
-  if (!resp.ok) {
-    const message =
-      data && typeof data.error === 'string'
-        ? data.error
-        : `Request failed with status ${resp.status}.`;
-    const code = data && typeof data.code === 'string' ? data.code : 'http_error';
-    const fields = data && Array.isArray(data.fields) ? data.fields : [];
-    throw new ApiError(message, { status: resp.status, code, fields, data });
-  }
-  return data;
 }
 
 export const api = {
   get: (path, opts) => request(path, { ...opts, method: 'GET' }),
   post: (path, body, opts) => request(path, { ...opts, method: 'POST', body: body ?? {} }),
   del: (path, body, opts) => request(path, { ...opts, method: 'DELETE', body: body ?? {} }),
+  download: (path, opts) => download(path, { ...opts, method: 'GET' }),
 };
 
 // mergeRunStatus applies a snapshot or run_status payload to the three

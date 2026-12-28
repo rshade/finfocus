@@ -350,6 +350,12 @@ malformed input files, bad dates) exit 2 through `toValidationError`
   when the required error is absent. `connection refused`, `context deadline
   exceeded`, or `EOF` in logs of a passing test are normal.
 - Coverage targets (80%, 95% on critical paths) are in the constitution.
+- **Frontend tests** (`internal/webui/frontendtest`): never pass a DOM double
+  to `assert.equal` or `deepEqual`. Write `assert.ok(a === b, 'why')`. On a
+  failure Node prints both nodes, and each links to the whole document: one
+  failed focus check used 12.5 GB and took down WSL (#2646). Agents cap every
+  run, above all a mutation check:
+  `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 node --max-old-space-size=400 --experimental-vm-modules --test <file>`.
 
 ### Parallel Tests
 
