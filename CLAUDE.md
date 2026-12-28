@@ -1512,6 +1512,9 @@ Specs 613-623 hold the details. Invariants:
   `UnitMetricSourceService` and the `UnitCost` and `SciMetric` fields on scoped
   rows (#2576), and `SupplementalDatasetService.GetSkuPrices` (#2577). Their
   four capabilities are skipped in `capabilityUses`.
+- finfocus-spec v0.8.9 is additive: `BilledCoverage` on `GetActualCostResponse`
+  and `ActualCostData` says which UTC days a bill covers and which have finished
+  posting (#2688, core does not read it yet).
 - `SpecVersion` must be `v`-prefixed, or `GetPluginInfo` returns `Internal`.
 - `plugin.manifest.json` is the flat `registry.Manifest`; `plugin validate`
   needs name and version to match the install dir.

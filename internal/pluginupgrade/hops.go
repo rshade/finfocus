@@ -297,6 +297,11 @@ var hops = []Hop{
 		Summary: "Additive release; ownership, scoped cost, unit metric, and SKU price sources",
 		Guide:   "to-v0.8.8.md",
 	},
+	{
+		To:      "v0.8.9",
+		Summary: "Additive release; actual costs can declare which billed days they cover",
+		Guide:   "to-v0.8.9.md",
+	},
 }
 
 // Hops returns a copy of the hop table, oldest first, with guide URLs set.
