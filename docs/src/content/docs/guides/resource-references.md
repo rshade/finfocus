@@ -1,6 +1,6 @@
 ---
 title: Resource References
-description: How FinFocus resolves Pulumi `propertyDependencies` and sends them to cost plugins.
+description: How FinFocus resolves Pulumi property dependencies and sends them to cost plugins.
 ---
 
 ## Overview

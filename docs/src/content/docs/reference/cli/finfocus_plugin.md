@@ -58,6 +58,6 @@ finfocus plugin [flags]
 - [`finfocus plugin update`](./finfocus_plugin_update.md) -
   Update an installed plugin to the newest stable release
 - [`finfocus plugin upgrade`](./finfocus_plugin_upgrade.md) -
-  Upgrade a plugin project to a newer finfocus-spec version
+  Upgrade a plugin project to a newer FinFocus spec version
 - [`finfocus plugin validate`](./finfocus_plugin_validate.md) -
   Validate installed plugins

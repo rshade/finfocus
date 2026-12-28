@@ -44,7 +44,7 @@ func NewPluginUpgradeCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "upgrade",
-		Short: "Upgrade a plugin project to a newer finfocus-spec version",
+		Short: "Upgrade a plugin project to a newer FinFocus spec version",
 		Long: `Upgrade the source of a plugin project to a newer finfocus-spec version.
 
 This edits a plugin's Go module. To update an installed plugin binary, use

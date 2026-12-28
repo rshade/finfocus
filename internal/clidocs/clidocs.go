@@ -56,7 +56,21 @@ func NewRoot() (*cobra.Command, error) {
 		return nil, fmt.Errorf("building the command tree: --help exited %d", code)
 	}
 	root.SetArgs(nil)
+	if err := correctCompletionHelp(root); err != nil {
+		return nil, err
+	}
 	return root, nil
+}
+
+// correctCompletionHelp spells PowerShell correctly in the summary that Cobra
+// writes for its own completion command, which finfocus cannot set.
+func correctCompletionHelp(root *cobra.Command) error {
+	cmd, _, err := root.Find([]string{"completion", "powershell"})
+	if err != nil {
+		return fmt.Errorf("finding the PowerShell completion command: %w", err)
+	}
+	cmd.Short = strings.ReplaceAll(cmd.Short, "powershell", "PowerShell")
+	return nil
 }
 
 // Documented reports whether cmd gets a page. It is the filter
