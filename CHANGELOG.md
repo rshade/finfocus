@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.19](https://github.com/rshade/finfocus/compare/v0.5.18...v0.5.19) (2026-12-28)
+
+
+### Fixed
+
+* **budget:** exit 1 by default and match short resource types ([004b772](https://github.com/rshade/finfocus/commit/004b772ad5bb34e31b1b9a88d04486fc190d5205))
+* **cli:** report invalid command inputs as validation errors ([#2684](https://github.com/rshade/finfocus/issues/2684)) ([6cd8df7](https://github.com/rshade/finfocus/commit/6cd8df79d296a4c0eb9176e2ccf0e70d7f0afe47))
+* **docs:** patch domutils and css-what advisories in the site build ([#2726](https://github.com/rshade/finfocus/issues/2726)) ([9a29642](https://github.com/rshade/finfocus/commit/9a296427f52b7c46430fd57374b34bb23ee2484f))
+* **e2e:** run end-to-end tests on the pinned plugin ([#2702](https://github.com/rshade/finfocus/issues/2702)) ([a6c0c64](https://github.com/rshade/finfocus/commit/a6c0c64f454672c9955518df96347d4be974bd3a))
+* **engine:** separate cached prices when the plugin set changes ([#2713](https://github.com/rshade/finfocus/issues/2713)) ([3ac4baa](https://github.com/rshade/finfocus/commit/3ac4baa42dfe50532757747a526f4d4349044c58)), refs [#2678](https://github.com/rshade/finfocus/issues/2678)
+* **history:** keep one cost history for a symlinked parser project ([#2704](https://github.com/rshade/finfocus/issues/2704)) ([e5c0337](https://github.com/rshade/finfocus/commit/e5c0337b90bb070839358a4dedff997ae887d7f6)), refs [#2681](https://github.com/rshade/finfocus/issues/2681)
+* **history:** keep stored bills when collect-daily estimates them ([#2701](https://github.com/rshade/finfocus/issues/2701)) ([385890f](https://github.com/rshade/finfocus/commit/385890f2770437cf30e6c8ec057f4456fe57ced5))
+* **ingest:** preserve known fields in Terraform plan blocks ([#2714](https://github.com/rshade/finfocus/issues/2714)) ([914bbe4](https://github.com/rshade/finfocus/commit/914bbe4cbc9546fa935eee0cb5fed7aa750ebc98)), refs [#2693](https://github.com/rshade/finfocus/issues/2693)
+* **web-ui:** download the asset register from the Overview ([#2707](https://github.com/rshade/finfocus/issues/2707)) ([d8a2893](https://github.com/rshade/finfocus/commit/d8a2893358642d1a3a869ff89fc8b5eefab7de5e)), refs [#2646](https://github.com/rshade/finfocus/issues/2646)
+* **web-ui:** log view errors without a dynamic format string ([#2727](https://github.com/rshade/finfocus/issues/2727)) ([9c60ec6](https://github.com/rshade/finfocus/commit/9c60ec687dff9a554fc378cdd96205cafec9d84b))
+* **web-ui:** show the cost breakdown on the What-If page ([#2719](https://github.com/rshade/finfocus/issues/2719)) ([0981a50](https://github.com/rshade/finfocus/commit/0981a50a35ddf0525f0ac29873075375249d90cf)), refs [#2648](https://github.com/rshade/finfocus/issues/2648)
+* **web:** add a page to compare two stacks ([#2703](https://github.com/rshade/finfocus/issues/2703)) ([55db786](https://github.com/rshade/finfocus/commit/55db786e0df3ce755a3cf90fe6e81df490315b04)), refs [#2647](https://github.com/rshade/finfocus/issues/2647)
+* **web:** keep long names readable and Cost columns in view ([#2695](https://github.com/rshade/finfocus/issues/2695)) ([9fd7c27](https://github.com/rshade/finfocus/commit/9fd7c27ff3a6c7f532c222bbba6f3d2cab5af432))
+* **web:** stop the dashboard without waiting on an unused connection ([#2709](https://github.com/rshade/finfocus/issues/2709)) ([25714fe](https://github.com/rshade/finfocus/commit/25714fe599f417884e55c0068210949c21adf339))
+
+
+### Dependencies
+
+* adopt finfocus-spec v0.8.9 ([#2708](https://github.com/rshade/finfocus/issues/2708)) ([293eab1](https://github.com/rshade/finfocus/commit/293eab18b99cac7660deb7cad502e4a37c37dac3))
+* update go dependencies ([#2705](https://github.com/rshade/finfocus/issues/2705)) ([f95b359](https://github.com/rshade/finfocus/commit/f95b3596f82e2a824ec06ccc89abc06080d66530))
+* update go dependencies ([#2725](https://github.com/rshade/finfocus/issues/2725)) ([6199f15](https://github.com/rshade/finfocus/commit/6199f154dae579275f44e51c2b04143fbedcf271))
+
+
+### Documentation
+
+* **aws-ce:** describe S3 bucket cost and the v0.1.7 limits ([#2685](https://github.com/rshade/finfocus/issues/2685)) ([ec36770](https://github.com/rshade/finfocus/commit/ec36770d227155b6f467ffdde3cb5c4bb49a9a5c))
+* check generated CLI pages with Vale.Terms ([#2721](https://github.com/rshade/finfocus/issues/2721)) ([626b5ba](https://github.com/rshade/finfocus/commit/626b5ba140981bdb01500fabf61220ba17e2db20))
+* **ci:** keep queued deploys when daily collection starts ([#2698](https://github.com/rshade/finfocus/issues/2698)) ([53a46d1](https://github.com/rshade/finfocus/commit/53a46d1b740c036017d820eed923a4c1225ee1e0))
+* **ci:** schedule daily cost collection and warn on public caches ([#2697](https://github.com/rshade/finfocus/issues/2697)) ([0ff069f](https://github.com/rshade/finfocus/commit/0ff069f79f68bdb4f6e26ed29b92b2378e15a592)), refs [#2690](https://github.com/rshade/finfocus/issues/2690)
+* raise diagram node text contrast ([#2694](https://github.com/rshade/finfocus/issues/2694)) ([0be058c](https://github.com/rshade/finfocus/commit/0be058cb5fc44ccf14357ae34946978253b9e4f9)), refs [#2213](https://github.com/rshade/finfocus/issues/2213)
+* restore Google.Spacing and Google.LyHyphens to error ([#2712](https://github.com/rshade/finfocus/issues/2712)) ([a8c79a9](https://github.com/rshade/finfocus/commit/a8c79a9e09c32a72a0a82114c74fd95ce0801970)), refs [#2230](https://github.com/rshade/finfocus/issues/2230)
+* restore Vale.Spelling and Vale.Terms to error ([#2718](https://github.com/rshade/finfocus/issues/2718)) ([0728820](https://github.com/rshade/finfocus/commit/07288201d27a61a1a02da52f0e803d0cf628ad17))
+* **roadmap:** sync for the v0.5.19 bug-fix release ([#2682](https://github.com/rshade/finfocus/issues/2682)) ([e823940](https://github.com/rshade/finfocus/commit/e823940497bd062e6dc7490306630b797a19179e))
+
 ## [0.5.18](https://github.com/rshade/finfocus/compare/v0.5.17...v0.5.18) (2026-12-27)
 
 
