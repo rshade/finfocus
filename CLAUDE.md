@@ -185,6 +185,10 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   bumping the ai-tells URL, list every new rule and remove every dropped one,
   or `scripts/check-vale-ai-tells.sh` fails. Each rule turned off or lowered
   there carries its reason inline; keep that when changing one.
+  `Google.Spacing` and `Google.LyHyphens` stay at the style default, error.
+  A Go selector in prose (`filepath.Match`, `config.Port`) needs backticks,
+  or Spacing reads `x.Y` as a missing space. LyHyphens matches any `ly-`
+  token, including `early-month`; rephrase that instead of lowering the rule.
   `docs/.vale/styles/` is git-ignored except the vocabulary.
 - After a rebase, run `go vet ./...` before trusting `make test`. A widened
   interface (for example `engine.ResourcePricer`) breaks test doubles that

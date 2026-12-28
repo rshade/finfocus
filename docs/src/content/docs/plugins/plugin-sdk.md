@@ -112,7 +112,7 @@ type ServeConfig struct {
 **Fields:**
 
 - **`Plugin`** - The plugin implementation to serve
-- **`Port`** - TCP port (0 uses PORT env var or ephemeral port)
+- **`Port`** - TCP port (0 reads `FINFOCUS_PLUGIN_PORT`, or uses an ephemeral port)
 
 ### Serve Function
 
@@ -129,7 +129,7 @@ func Serve(ctx context.Context, config ServeConfig) error
 
 **Behavior:**
 
-1. Resolves port (config.Port → PORT env → ephemeral)
+1. Resolves the port from `config.Port`, then `FINFOCUS_PLUGIN_PORT`, then an ephemeral port
 2. Creates TCP listener on 127.0.0.1
 3. Prints `PORT=<number>` to stdout
 4. Registers plugin as gRPC service

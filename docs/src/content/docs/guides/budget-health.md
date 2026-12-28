@@ -144,7 +144,7 @@ The budget engine is designed for high performance:
 
 - **Cause**: Linear extrapolation assumes constant spending.
 - **Note**: Spiky workloads (e.g., batch jobs) may cause inaccurate
-  early-month forecasts. Accuracy improves as the period progresses.
+  forecasts early in the month. Accuracy improves as the period progresses.
 
 ### Currency Mismatches
 
