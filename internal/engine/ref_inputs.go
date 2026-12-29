@@ -22,20 +22,26 @@ import (
 // the inputs too, but it is never a tag itself and never appears in JSON.
 const refInputsPrefix = "__ref."
 
+// refInputs holds a referenced resource's properties. Only setRefInputs makes
+// one, so a plan that declares a property under refInputsPrefix, which decodes
+// to an ordinary map, is never taken for a resolved reference.
+type refInputs map[string]any
+
 // entryValueKey is the property that holds the value of a name/value entry.
 const entryValueKey = "value"
 
 // setRefInputs records the properties of target on resource under prop. It does
 // nothing when the two have different providers, so one cloud's properties
-// never reach another cloud's plugin.
+// never reach another cloud's plugin, or when prop itself is never sent: what a
+// password points at is as private as the password.
 func setRefInputs(resource *ResourceDescriptor, prop string, target *ResourceDescriptor) {
-	if resource.Provider == "" || resource.Provider != target.Provider {
+	if resource.Provider == "" || resource.Provider != target.Provider || skipDottedSegment(prop) {
 		return
 	}
-	inputs := make(map[string]any, len(target.Properties))
+	inputs := make(refInputs, len(target.Properties))
 	credential := isCredentialEntry(target.Properties)
 	for key, value := range target.Properties {
-		if credential && key == entryValueKey {
+		if credential && strings.EqualFold(key, entryValueKey) {
 			continue
 		}
 		if strings.HasPrefix(key, "__") || strings.HasPrefix(key, "pulumi:") ||
@@ -72,7 +78,7 @@ func refInputValue(value any) (any, bool) {
 		out := make(map[string]any, len(typed))
 		credential := isCredentialEntry(typed)
 		for key, item := range typed {
-			if credential && key == entryValueKey {
+			if credential && strings.EqualFold(key, entryValueKey) {
 				continue
 			}
 			if copied, ok := refInputValue(item); ok {
@@ -96,8 +102,9 @@ func refInputValue(value any) (any, bool) {
 // isCredentialEntry reports whether entry is a name/value pair such as
 // {name: DB_PASSWORD, value: ...}, whose credential name is itself a value.
 func isCredentialEntry(entry map[string]any) bool {
-	for _, field := range []string{"name", "key"} {
-		if name, ok := entry[field].(string); ok && isCredentialKey(name) {
+	for field, value := range entry {
+		name, ok := value.(string)
+		if ok && (strings.EqualFold(field, "name") || strings.EqualFold(field, "key")) && isCredentialKey(name) {
 			return true
 		}
 	}
@@ -158,11 +165,12 @@ func withReferencedInputs(ctx context.Context, resources []ResourceDescriptor) [
 
 // baselineTargets returns the resources in a canonical inventory that existed
 // before the change, by ID, holding the properties they had then. A resource
-// that is created, or whose old properties are unknown, is left out.
+// that is created, or whose old properties are unknown, is left out. So is
+// deployed state appended to a preview, which plan prices never use.
 func baselineTargets(resources []ResourceDescriptor) map[string]*ResourceDescriptor {
 	targets := make(map[string]*ResourceDescriptor, len(resources))
 	for _, resource := range resources {
-		if _, exists := targets[resource.ID]; resource.ID == "" || exists {
+		if _, exists := targets[resource.ID]; resource.ID == "" || resource.Origin == OriginState || exists {
 			continue
 		}
 		switch normalizeDiffOperation(resource.Operation) {
@@ -182,16 +190,19 @@ func baselineTargets(resources []ResourceDescriptor) map[string]*ResourceDescrip
 }
 
 // baselineRefTags returns tags for pricing resource as it was before the
-// change: the referenced properties in them become the ones each target had
-// then. The ref.* tags stay, and so do the planned properties of a target with
-// no known baseline, which keeps both prices on the same basis.
+// change: the referenced properties in them come from the target it referenced
+// then, as that target was then. The ref.* tags stay, and so do the planned
+// properties when that target has no known baseline. A reference only one side
+// has does not count either. Both keep the two prices on the same basis.
 func baselineRefTags(
 	resource ResourceDescriptor, tags map[string]any, targets map[string]*ResourceDescriptor,
 ) map[string]any {
 	var out map[string]any
 	for prop, urns := range resource.Refs {
-		key := refInputsPrefix + prop
-		if _, carried := tags[key]; !carried || len(urns) != 1 {
+		if resource.OldRefs != nil {
+			urns = resource.OldRefs[prop]
+		}
+		if len(urns) != 1 || urns[0] == resource.ID {
 			continue
 		}
 		target, ok := targets[urns[0]]
@@ -199,9 +210,10 @@ func baselineRefTags(
 			continue
 		}
 		if out == nil {
-			out = maps.Clone(tags)
+			out = make(map[string]any, len(tags)+1)
+			maps.Copy(out, tags)
 		}
-		delete(out, key)
+		delete(out, refInputsPrefix+prop)
 		before := ResourceDescriptor{Provider: resource.Provider}
 		setRefInputs(&before, prop, target)
 		maps.Copy(out, before.Properties)
@@ -219,9 +231,8 @@ func refInputAttributes(ctx context.Context, props map[string]any) *structpb.Val
 	fields := make(map[string]*structpb.Value)
 	for key, value := range props {
 		prop, isRef := strings.CutPrefix(key, refInputsPrefix)
-		inputs, isMap := value.(map[string]any)
-		// A plan can declare a property under the reserved prefix itself.
-		if !isRef || !isMap || history.IsPulumiSecret(value) {
+		inputs, resolved := value.(refInputs)
+		if !isRef || !resolved {
 			continue
 		}
 		if attrs := attributeStruct(ctx, inputs, false); len(attrs.GetFields()) > 0 {

@@ -18,8 +18,10 @@ import (
 // GetProjectedCostDiff prices each resource twice when the plan changed it:
 // old properties are the baseline and current properties are the result.
 // create and an empty operation have a $0 baseline. delete has a $0 result.
-// same is priced once and reused. summary totalAfter is the projected bill
-// after the plan, which is what cost projected reported before this diff.
+// same is priced once and reused, unless the properties of a resource it
+// references change: then it has its own before price. summary totalAfter is
+// the projected bill after the plan, which is what cost projected reported
+// before this diff.
 func (e *Engine) GetProjectedCostDiff(
 	ctx context.Context, resources []ResourceDescriptor,
 ) (*DiffResult, error) {
@@ -206,6 +208,12 @@ func planDiffPricing(ctx context.Context, resources []ResourceDescriptor) diffPr
 		case DiffOperationUpdate:
 			if !resource.BaselineUnavailable {
 				plan.before = append(plan.before, descriptorForDiff(resource, resource.OldProperties, beforeTags(i)))
+				plan.beforeAt = append(plan.beforeAt, i)
+			}
+		case DiffOperationSame:
+			// The resource did not change, but one it references did.
+			if tags := beforeTags(i); resource.Origin != OriginState && !reflect.DeepEqual(tags, refTags[i]) {
+				plan.before = append(plan.before, descriptorForDiff(resource, resource.Properties, tags))
 				plan.beforeAt = append(plan.beforeAt, i)
 			}
 		}
@@ -398,7 +406,8 @@ func buildDiffEntry(resource ResourceDescriptor, op string, before, after *CostR
 		entry.BaselineUnavailable = true
 		return entry
 	}
-	if op == DiffOperationSame && after != nil {
+	if op == DiffOperationSame && after != nil &&
+		(before == nil || costResultHasError(*before) || costResultHasError(*after)) {
 		copied := *after
 		before = &copied
 	}

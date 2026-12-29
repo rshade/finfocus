@@ -76,10 +76,19 @@ func ResolveInventoryRefs(ctx context.Context, resources []ResourceDescriptor) {
 		return
 	}
 	plan, stack := resolveCanonicalRefTags(ctx, resources)
-	targets := baselineTargets(uniqueStateInventory(CollapseReplacements(resources)))
+	canonical := uniqueStateInventory(CollapseReplacements(resources))
+	targets := baselineTargets(canonical)
+	merged := make(map[string]ResourceDescriptor, len(canonical))
+	for _, resource := range canonical {
+		merged[resource.ID] = resource
+	}
 	for i := range resources {
+		source := resources[i]
+		if source.ID != "" {
+			source = merged[source.ID]
+		}
 		resolved := &ResolvedRefs{
-			Plan: plan[i], Stack: plan[i], Before: baselineRefTags(resources[i], plan[i], targets),
+			Plan: plan[i], Stack: plan[i], Before: baselineRefTags(source, plan[i], targets),
 		}
 		if stack != nil {
 			resolved.Stack = stack[i]

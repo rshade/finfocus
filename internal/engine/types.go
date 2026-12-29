@@ -52,6 +52,9 @@ type ResourceDescriptor struct {
 	// property. Empty lists are omitted. Nil when the resource has no
 	// cross-resource references. ID remains the resource's own URN.
 	Refs map[string][]string `json:"refs,omitempty"`
+	// OldRefs is Refs as it was before the change, for pricing that side. Nil
+	// when the plan step does not say, and empty when there were none.
+	OldRefs map[string][]string `json:"-"`
 	// Operation is the Pulumi plan op. Empty means the caller has no plan
 	// operation (older tools) and cost diff treats it as create. Terraform state
 	// sets "same", because it describes existing infrastructure.
