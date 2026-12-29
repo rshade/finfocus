@@ -154,6 +154,7 @@ func TestEstimate_Priced(t *testing.T) {
 			got := Estimate(tt.desc(t), tt.cfg)
 			require.True(t, got.Priced(), got.Reason)
 			assert.InDelta(t, tt.monthly, got.Monthly, 1e-9)
+			assert.InDelta(t, tt.monthly, got.Hourly*got.Hours, 1e-9)
 			assert.InDelta(t, tt.podHourly, got.PodHourly, 1e-12)
 			assert.InDelta(t, HoursPerMonth, got.Hours, 1e-12)
 			for _, want := range tt.notes {
@@ -384,6 +385,7 @@ func TestEstimate_Hinted(t *testing.T) {
 			got := Estimate(tt.desc(t), tt.cfg)
 			require.True(t, got.Priced(), got.Reason)
 			assert.InDelta(t, tt.monthly, got.Monthly, 1e-9)
+			assert.InDelta(t, tt.monthly, got.Hourly*got.Hours, 1e-9)
 			assert.InDelta(t, tt.hours, got.Hours, 1e-12)
 			for _, want := range tt.notes {
 				assert.Contains(t, got.Note, want)

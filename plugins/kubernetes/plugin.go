@@ -223,7 +223,7 @@ func (p *Plugin) GetProjectedCost(
 	}
 	return &pbc.GetProjectedCostResponse{
 		CostPerMonth:  estimate.Monthly,
-		UnitPrice:     estimate.PodHourly,
+		UnitPrice:     estimate.Hourly,
 		Currency:      "USD",
 		BillingDetail: estimate.Note,
 		ExpiresAt:     timestamppb.Now(),
