@@ -482,6 +482,7 @@ func (d *webData) actualCosts(
 	if err != nil {
 		return nil, err
 	}
+	engine.ResolveInventoryRefs(ctx, resources)
 	recordDescriptorHistory(ctx, d.history, resources)
 	resources = enrichWithHistoricalResources(ctx, d.history, resources, d.dates.Start, d.dates.End)
 	resources, err = d.filterResources(resources)

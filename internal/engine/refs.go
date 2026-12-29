@@ -22,10 +22,12 @@ type refTarget struct {
 
 // ApplyCrossResourceRefs writes ref.<property>.{urn,type,region,sku} properties
 // for each Refs entry that points at exactly one resource in resources.
-// A reference outside the slice, with several URNs, or whose target has neither
-// a region nor a SKU is left unresolved and logged at debug. An empty URN list
-// is not a reference and is not logged. Parent is not consulted. The target's
-// SKU is not copied onto the child's own SKU properties.
+// It also records the target's properties, which BuildAttributes sends as
+// attributes.ref.<property>, when both resources have the same provider.
+// A reference outside the slice or with several URNs is left unresolved and
+// logged at debug. A target with neither a region nor a SKU gets no ref.* keys.
+// An empty URN list is not a reference and is not logged. Parent is not
+// consulted. The target's SKU is not copied onto the child's own SKU properties.
 // A resource that already carries Resolved tags takes those instead and is not
 // resolved against the slice again.
 func ApplyCrossResourceRefs(ctx context.Context, resources []ResourceDescriptor) {
@@ -81,12 +83,18 @@ func ResolveInventoryRefs(ctx context.Context, resources []ResourceDescriptor) {
 	}
 }
 
-// RefTagsByID resolves the inventory and returns the plan-scope tags of every
-// resource that earned any, keyed by descriptor ID.
+// RefTagsByID resolves the inventory and returns the tags of every resource that
+// earned any, keyed by descriptor ID. References resolve against the full
+// inventory, deployed targets included, because an overview row compares its
+// projection with a baseline resolved over deployed state: a target the preview
+// omits as unchanged must count on both sides.
 func RefTagsByID(ctx context.Context, resources []ResourceDescriptor) map[string]map[string]any {
-	plan, _ := resolveCanonicalRefTags(ctx, resources)
+	tagsByIndex, stack := resolveCanonicalRefTags(ctx, resources)
+	if stack != nil {
+		tagsByIndex = stack
+	}
 	out := make(map[string]map[string]any)
-	for i, tags := range plan {
+	for i, tags := range tagsByIndex {
 		if len(tags) > 0 && resources[i].ID != "" {
 			out[resources[i].ID] = tags
 		}
@@ -152,6 +160,7 @@ func writeCrossResourceRefs(
 	targets map[string]refTarget,
 ) {
 	for prop, urns := range resource.Refs {
+		delete(resource.Properties, refInputsPrefix+prop)
 		if len(urns) == 0 {
 			continue
 		}
@@ -160,8 +169,9 @@ func writeCrossResourceRefs(
 			logUnresolvedRef(ctx, resource.ID, prop, urns, "cross-resource reference unresolved")
 			continue
 		}
+		setRefInputs(resource, prop, target.desc)
 		if target.identity.sku == "" && target.identity.region == "" {
-			logUnresolvedRef(ctx, resource.ID, prop, urns, "referenced resource has no region or SKU")
+			logUnresolvedRef(ctx, resource.ID, prop, urns, "referenced resource has no region or SKU, no ref tags sent")
 			continue
 		}
 		setRefProperties(resource, prop, urns[0], target.identity)

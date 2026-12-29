@@ -696,6 +696,9 @@ type actualWindow struct {
 // match the raw token.
 func (w actualWindow) request(ctx context.Context, from, to time.Time) (engine.ActualCostRequest, error) {
 	resources := w.base
+	// Before history adds copies of a URN and the filter drops the resources
+	// that references point at.
+	engine.ResolveInventoryRefs(ctx, resources)
 	if !w.skipHistory {
 		// Enrich before filtering so merged entries are also subject to filter criteria.
 		resources = enrichWithHistoricalResources(ctx, w.historyStore, resources, from, to)

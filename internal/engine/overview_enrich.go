@@ -203,6 +203,13 @@ func actualResourceForRow(row OverviewRow) ResourceDescriptor {
 	if row.CreatedAt != nil {
 		setPropertyIfEmpty(props, PropertyPulumiCreated, row.CreatedAt.UTC().Format(time.RFC3339))
 	}
+	// The deployed references' properties, so an estimated actual prices the
+	// same resource the projection does.
+	for key, value := range row.BaselineRefTags {
+		if isRefInputsKey(key) {
+			props[key] = value
+		}
+	}
 	return ResourceDescriptor{
 		Type:       row.Type,
 		ID:         row.URN,

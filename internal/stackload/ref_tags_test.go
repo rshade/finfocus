@@ -97,3 +97,33 @@ func TestApplyRefTagsBaselineKeepsDeployedReference(t *testing.T) {
 	assert.Equal(t, "p5.48xlarge", group.BaselineRefTags["ref.launchTemplate.sku"],
 		"the baseline keeps the deployed one")
 }
+
+func TestApplyRefTagsResolvesTargetsThePreviewOmits(t *testing.T) {
+	t.Parallel()
+	state := refState()
+	plan := &ingest.PulumiPlan{Steps: []ingest.PulumiStep{{
+		URN: refGroupURN, Type: "aws:autoscaling/group:Group", Op: "update",
+		OldState: &ingest.PulumiState{Inputs: map[string]any{"desiredCapacity": float64(2)}},
+		NewState: &ingest.PulumiState{
+			Inputs:               map[string]any{"desiredCapacity": float64(3), "region": "us-east-1"},
+			PropertyDependencies: map[string][]string{"launchTemplate": {refTemplateURN}},
+		},
+	}}}
+	base := &Snapshot{RawState: state, State: convertStateResources(state, nil), StateStatus: Status{Loaded: true}}
+	rows, err := base.WithPlan(plan).Rows(context.Background())
+	require.NoError(t, err)
+	found := false
+	for _, row := range rows {
+		if row.URN != refGroupURN {
+			continue
+		}
+		found = true
+		assert.Equal(t, "p5.48xlarge", row.BaselineRefTags["ref.launchTemplate.sku"])
+		assert.Equal(t, "p5.48xlarge", row.RefTags["ref.launchTemplate.sku"],
+			"an unchanged target missing from the preview counts on both sides")
+		inputs, ok := row.RefTags["__ref.launchTemplate"].(map[string]any)
+		require.True(t, ok)
+		assert.Equal(t, "p5.48xlarge", inputs["instanceType"])
+	}
+	assert.True(t, found)
+}

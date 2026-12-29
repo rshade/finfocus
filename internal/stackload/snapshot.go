@@ -95,8 +95,9 @@ func (s *Snapshot) Rows(ctx context.Context) ([]engine.OverviewRow, error) {
 }
 
 // ApplyRefTags sets each row's RefTags from references resolved over the whole
-// inventory, the tags an unfiltered cost projected run sends. A row prices
-// alone, so without them its references to other resources would vanish.
+// inventory. A row prices alone, so without them its references to other
+// resources would vanish. A target the preview omits as unchanged resolves from
+// deployed state, so the projection and the baseline stay comparable.
 func (s *Snapshot) ApplyRefTags(ctx context.Context, rows []engine.OverviewRow) {
 	deployed := engine.RefTagsByID(ctx, s.DeployedDescriptors())
 	if !s.PlanStatus.Loaded {

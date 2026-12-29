@@ -26,10 +26,21 @@ import (
 // credentials or start with "__" (the dotted-tag rule, skipDottedSegment),
 // Pulumi secret values, and values structpb cannot represent. At the top level
 // it drops "ref" and "ref.*", which core writes for cross-resource references.
-// Pulumi unknown values and tag or label maps are kept. It returns nil when
-// nothing survives or when the encoding exceeds pluginsdk.MaxAttributesBytes.
+// Pulumi unknown values and tag or label maps are kept. The properties of
+// referenced resources are added under "ref", keyed by the referencing
+// property. It returns nil when nothing survives or when the resource's own
+// encoding exceeds pluginsdk.MaxAttributesBytes. When only the referenced
+// properties take it over that limit, they alone are left out.
 func BuildAttributes(ctx context.Context, props map[string]any) *structpb.Struct {
-	attrs, oversize := sendableAttributes(ctx, props)
+	attrs, oversize, refOversize := sendableAttributes(ctx, props)
+	if refOversize > 0 {
+		logging.FromContext(ctx).Warn().
+			Ctx(ctx).
+			Str("component", "engine").
+			Int("attributes_bytes", refOversize).
+			Int("limit_bytes", pluginsdk.MaxAttributesBytes).
+			Msg("referenced resource properties exceed the attributes size limit and are not sent")
+	}
 	if oversize > 0 {
 		logging.FromContext(ctx).Warn().
 			Ctx(ctx).
@@ -43,21 +54,30 @@ func BuildAttributes(ctx context.Context, props map[string]any) *structpb.Struct
 
 // sendableAttributes is BuildAttributes without the warning, for cache keys,
 // which are computed more often than requests are sent. When the attributes
-// are over the limit it returns nil and their encoded size.
-func sendableAttributes(ctx context.Context, props map[string]any) (*structpb.Struct, int) {
+// are over the limit it returns nil and their encoded size. The last result is
+// the encoded size with referenced properties when those were left out.
+func sendableAttributes(ctx context.Context, props map[string]any) (*structpb.Struct, int, int) {
 	attrs := attributeStruct(ctx, props, true)
-	if len(attrs.GetFields()) == 0 {
-		return nil, 0
-	}
 	if size := protobuf.Size(attrs); size > pluginsdk.MaxAttributesBytes {
-		return nil, size
+		return nil, size, 0
 	}
-	return attrs, 0
+	refOversize := 0
+	if refs := refInputAttributes(ctx, props); refs != nil {
+		attrs.Fields[refTagNamespace] = refs
+		if size := protobuf.Size(attrs); size > pluginsdk.MaxAttributesBytes {
+			delete(attrs.GetFields(), refTagNamespace)
+			refOversize = size
+		}
+	}
+	if len(attrs.GetFields()) == 0 {
+		return nil, 0, refOversize
+	}
+	return attrs, 0, refOversize
 }
 
 // attributesCacheSuffix digests the attributes a request for props would send.
 func attributesCacheSuffix(props map[string]any) string {
-	attrs, _ := sendableAttributes(context.Background(), props)
+	attrs, _, _ := sendableAttributes(context.Background(), props)
 	return attrsCacheSuffix(attrs)
 }
 

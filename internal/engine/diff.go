@@ -280,7 +280,8 @@ func resolveOriginDiffRefTags(
 }
 
 // resolveDiffRefTags resolves cross-resource references once over the whole
-// plan and returns the ref.<property>.* tags each resource earns, by index. The
+// plan and returns the ref.<property>.* tags, and the referenced properties
+// carried beside them, that each resource earns, by index. The
 // diff prices before and after from separate slices, so both sides take these
 // tags to stay on the same basis.
 func resolveDiffRefTags(ctx context.Context, resources []ResourceDescriptor) []map[string]any {
@@ -300,7 +301,7 @@ func resolveDiffRefTags(ctx context.Context, resources []ResourceDescriptor) []m
 		for prop := range work[i].Refs {
 			prefix := "ref." + prop + "."
 			for key, value := range work[i].Properties {
-				if !strings.HasPrefix(key, prefix) {
+				if !strings.HasPrefix(key, prefix) && key != refInputsPrefix+prop {
 					continue
 				}
 				if tags[i] == nil {

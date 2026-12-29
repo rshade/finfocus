@@ -36,6 +36,54 @@ URN, to a URN that isn't in the plan, or to a resource that has neither a
 region nor a SKU. Nothing is guessed. The sentinel is never sent as a tag,
 region, or SKU.
 
+## Referenced inputs
+
+Some price inputs have no region or SKU form. An Amazon ECS service on Fargate
+is billed by CPU and memory, and both are set on its task definition. For each
+property that maps to exactly one resource in the plan, core also sends that
+resource's properties in the request `attributes`, under `ref.<property>`:
+
+```json
+{
+  "desiredCount": 2,
+  "ref": {
+    "taskDefinition": {
+      "cpu": "512",
+      "memory": "1024",
+      "runtimePlatform": { "cpuArchitecture": "ARM64" }
+    }
+  }
+}
+```
+
+A plugin reads the path it knows, such as `ref.taskDefinition.cpu`. The inputs
+are sent even when the referenced resource has neither a region nor a SKU.
+
+Core leaves out:
+
+- All inputs of a resource from another provider
+- Credential-like names, `__` names, and Pulumi secrets, as in every request
+- Values that aren't known yet
+- Text that holds a JSON document, such as `containerDefinitions` or a policy,
+  because it can hold a secret under a name core can't see
+- The value of a name and value pair whose name looks like a credential
+
+If the referenced inputs take the attributes over the 64 KiB limit, core drops
+all of them, logs a warning, and still sends the resource's own attributes.
+
+`cost actual` and the overview's actual cost send the referenced inputs too, but
+not the `ref.*` tags. `cost recommendations` and `cost estimate` don't send
+either.
+
+A preview made without `--show-sames` omits unchanged resources. The overview
+and the stack total then read a missing target from deployed state. The
+per-resource plan prices in `cost projected` don't, so a service whose task
+definition is omitted keeps the plugin's default size there.
+
+When a preview updates a resource, `cost projected` prices it before and after
+the change with the referenced resource's planned inputs. If only the task size
+changes, the service shows its new price in both columns and a change of zero.
+
 ## Where references resolve
 
 References resolve against the whole plan, plus the deployed stack when one is

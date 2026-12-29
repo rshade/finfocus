@@ -441,7 +441,7 @@ func TestGetRecommendationsForResources_CachedEntryWithErrorsIsBypassed(t *testi
 
 	excluded := loadExcludedRecommendationIDs(ctx, eng.dismissalStore)
 	key := eng.recommendationsCacheKey(resources, excluded, false)
-	require.Contains(t, key, "/recs-v7")
+	require.Contains(t, key, "/recs-v8")
 	stale, err := json.Marshal(RecommendationsResult{
 		Currency:        "USD",
 		Recommendations: []Recommendation{{ID: "stale"}},
@@ -473,8 +473,8 @@ func TestGetRecommendationsForResources_IgnoresLegacyRecsV4CacheEntry(t *testing
 
 	excluded := loadExcludedRecommendationIDs(ctx, eng.dismissalStore)
 	key := eng.recommendationsCacheKey(resources, excluded, false)
-	require.Contains(t, key, "/recs-v7")
-	legacyKey := strings.Replace(key, "/recs-v7", "/recs-v6", 1)
+	require.Contains(t, key, "/recs-v8")
+	legacyKey := strings.Replace(key, "/recs-v8", "/recs-v7", 1)
 	legacy, err := json.Marshal(RecommendationsResult{
 		Currency:        "USD",
 		Recommendations: []Recommendation{{ID: "rec-1"}},
@@ -490,5 +490,5 @@ func TestGetRecommendationsForResources_IgnoresLegacyRecsV4CacheEntry(t *testing
 
 	cached, err := store.Get(key)
 	require.NoError(t, err)
-	require.NotNil(t, cached, "the fresh result is stored under the /recs-v7 key")
+	require.NotNil(t, cached, "the fresh result is stored under the /recs-v8 key")
 }

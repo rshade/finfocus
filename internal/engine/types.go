@@ -101,14 +101,18 @@ func (r ResourceDescriptor) Validate() error {
 			ErrResourceValidation, len(r.ID), maxResourceIDLen)
 	}
 
+	// Referenced properties are core's own addition, bounded by the attributes
+	// size limit, so they never make the resource itself invalid.
+	properties := withoutRefInputs(r.Properties)
+
 	// Validate Properties count
-	if len(r.Properties) > maxProperties {
+	if len(properties) > maxProperties {
 		return fmt.Errorf("%w: too many properties: %d (max %d)",
-			ErrResourceValidation, len(r.Properties), maxProperties)
+			ErrResourceValidation, len(properties), maxProperties)
 	}
 
 	// Validate each property
-	for key, val := range r.Properties {
+	for key, val := range properties {
 		if err := validatePropertyKey(key); err != nil {
 			return fmt.Errorf("%w: %w", ErrResourceValidation, err)
 		}
