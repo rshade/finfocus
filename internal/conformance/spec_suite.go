@@ -170,20 +170,29 @@ func runSpecSuite(
 	results = append(results, runOptionalServiceSuites(ctx, conn, capabilities, filter, logger)...)
 
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		results = append(results, TestResult{
-			TestName: specSuiteTestName,
-			Category: CategorySpec,
-			Status:   StatusError,
-			Error: fmt.Sprintf(
-				"the run was stopped before the spec suite finished, so other failures may only reflect that: %v",
-				ctxErr,
-			),
-			Timestamp: time.Now(),
-		})
-		return results, "", nil
+		return append(results, specSuiteStopped(ctxErr)), "", nil
 	}
 
 	return results, achieved, nil
+}
+
+// specSuiteError reports that name's checks could not run. Callers must not
+// apply the name filter to it: the checks a filter selects are then missing.
+func specSuiteError(name, message string) TestResult {
+	return TestResult{
+		TestName:  name,
+		Category:  CategorySpec,
+		Status:    StatusError,
+		Error:     message,
+		Timestamp: time.Now(),
+	}
+}
+
+func specSuiteStopped(cause error) TestResult {
+	return specSuiteError(specSuiteTestName, fmt.Sprintf(
+		"the run was stopped before the spec suite finished, so other failures may only reflect that: %v",
+		cause,
+	))
 }
 
 // runCostSourceSpecChecks runs the level's checks with the probe resource, or
@@ -219,13 +228,9 @@ func runCostSourceSpecChecks(
 		conn, level, plugintesting.WithSampleResource(probe.resource.Descriptor()),
 	)
 	if err != nil {
-		return []TestResult{{
-			TestName:  specSuiteTestName,
-			Category:  CategorySpec,
-			Status:    StatusError,
-			Error:     fmt.Sprintf("spec conformance suite failed: %v", err),
-			Timestamp: time.Now(),
-		}}, ""
+		return []TestResult{
+			specSuiteError(specSuiteTestName, fmt.Sprintf("spec conformance suite failed: %v", err)),
+		}, ""
 	}
 	return mapSpecResults(specReport, "", filter), achievedSpecLevel(specReport)
 }
@@ -275,17 +280,7 @@ func runOptionalServiceSuites(
 
 		optReport, err := svc.run(ctx, conn)
 		if err != nil {
-			errName := "spec/" + svc.name
-			if filter != nil && !filter.MatchString(errName) {
-				continue
-			}
-			results = append(results, TestResult{
-				TestName:  errName,
-				Category:  CategorySpec,
-				Status:    StatusError,
-				Error:     err.Error(),
-				Timestamp: time.Now(),
-			})
+			results = append(results, specSuiteError("spec/"+svc.name, err.Error()))
 			continue
 		}
 

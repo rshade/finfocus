@@ -55,6 +55,29 @@ func TestPluginConformance_SpecResultsReachExitCode(t *testing.T) {
 	assert.Contains(t, passing, `"passed": 1`)
 }
 
+//nolint:paralleltest // CLIHelper builds a root command, which sets process-wide state
+func TestPluginConformance_HangingDiscoveryStillReports(t *testing.T) {
+	binary := buildConformancePlugin(t, "hang.exe")
+
+	cli := helpers.NewCLIHelper(t)
+	cli.ExecuteExpectError("plugin", "conformance", binary, "--level", "basic", "--timeout", "5s")
+	assert.Contains(t, cli.Stdout(), "CONFORMANCE TEST RESULTS")
+	assert.Contains(t, cli.Stdout(), "the run was stopped before the spec suite finished")
+}
+
+//nolint:paralleltest // CLIHelper builds a root command, which sets process-wide state
+func TestPluginConformance_RefusedDiscoveryKeepsCoreChecks(t *testing.T) {
+	binary := buildConformancePlugin(t, "refuse.exe")
+
+	cli := helpers.NewCLIHelper(t)
+	cli.ExecuteExpectError(
+		"plugin", "conformance", binary, "--level", "basic", "--filter", "^Name_ReturnsPluginIdentifier$",
+	)
+	assert.Contains(t, cli.Stdout(), "✓ Name_ReturnsPluginIdentifier")
+	assert.Contains(t, cli.Stdout(), "! spec/Suite")
+	assert.Contains(t, cli.Stdout(), "discovery refused")
+}
+
 func TestSpecConformanceTransports(t *testing.T) {
 	t.Parallel()
 	binary := buildConformancePlugin(t, "conformanceplugin.exe")

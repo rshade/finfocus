@@ -291,11 +291,8 @@ func (s *Suite) Run(ctx context.Context) (*SuiteReport, error) {
 	if err == nil {
 		pluginName = nameResp.GetName()
 	}
-	info, err := discoverPluginInfo(suiteCtx, client, s.config)
+	info, discoveryErr := discoverPluginInfo(suiteCtx, client, s.config)
 	_ = closeFn() // Close initial connection
-	if err != nil {
-		return nil, err
-	}
 
 	// Create runner
 	runner := NewRunner(s.logger, s.config.Verbosity)
@@ -308,7 +305,9 @@ func (s *Suite) Run(ctx context.Context) (*SuiteReport, error) {
 
 	// Run finfocus-spec conformance suite when enabled, reusing core's launcher
 	// so both tcp and stdio modes and process-group cleanup apply.
-	specResults, specLevelAchieved := s.runSpecSuiteIfEnabled(suiteCtx, launcher, runner.probe, info.GetCapabilities())
+	specResults, specLevelAchieved := s.runSpecSuiteIfEnabled(
+		suiteCtx, launcher, runner.probe, info.GetCapabilities(), discoveryErr,
+	)
 	results = append(results, specResults...)
 
 	endTime := time.Now()
@@ -345,39 +344,37 @@ func (s *Suite) Run(ctx context.Context) (*SuiteReport, error) {
 }
 
 // runSpecSuiteIfEnabled runs the finfocus-spec conformance suite using core's
-// process launcher when enabled by config and category filters.
+// process launcher when enabled by config and category filters. A discoveryErr
+// fails only the spec suite, since which optional suites apply is then unknown.
 func (s *Suite) runSpecSuiteIfEnabled(
 	ctx context.Context,
 	launcher pluginhost.Launcher,
 	probe probePlan,
 	capabilities []pbc.PluginCapability,
+	discoveryErr error,
 ) ([]TestResult, string) {
 	specLevel, enabled := shouldRunSpecSuite(s.config)
 	if !enabled {
 		return nil, ""
 	}
+	if err := ctx.Err(); err != nil {
+		return []TestResult{specSuiteStopped(err)}, ""
+	}
+	if discoveryErr != nil {
+		return []TestResult{specSuiteError(specSuiteTestName, discoveryErr.Error())}, ""
+	}
 	specConn, specCloseFn, startErr := launcher.Start(ctx, s.config.PluginPath)
 	if startErr != nil {
-		return []TestResult{{
-			TestName:  specSuiteTestName,
-			Category:  CategorySpec,
-			Status:    StatusError,
-			Error:     fmt.Sprintf("failed to connect to plugin for spec suite: %v", startErr),
-			Timestamp: time.Now(),
-		}}, ""
+		return []TestResult{specSuiteError(
+			specSuiteTestName, fmt.Sprintf("failed to connect to plugin for spec suite: %v", startErr),
+		)}, ""
 	}
 	specResults, achieved, specErr := runSpecSuite(
 		ctx, specConn, specLevel, probe, capabilities, s.filter, s.logger,
 	)
 	_ = specCloseFn()
 	if specErr != nil {
-		return []TestResult{{
-			TestName:  specSuiteTestName,
-			Category:  CategorySpec,
-			Status:    StatusError,
-			Error:     specErr.Error(),
-			Timestamp: time.Now(),
-		}}, ""
+		return []TestResult{specSuiteStopped(specErr)}, ""
 	}
 	return specResults, achieved
 }

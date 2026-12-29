@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -403,8 +405,38 @@ func TestRunSpecSuite_StoppedRunIsReported(t *testing.T) {
 			assert.Equal(t, specSuiteTestName, results[0].TestName)
 			assert.Equal(t, StatusError, results[0].Status)
 			assert.Contains(t, results[0].Error, "stopped before the spec suite finished")
+
+			report := &SuiteReport{Results: results, Summary: calculateSummary(results)}
+			for format, write := range map[string]func(io.Writer) error{
+				"table": report.WriteTable, "json": report.WriteJSON, "junit": report.WriteJUnit,
+			} {
+				var out bytes.Buffer
+				require.NoError(t, write(&out), format)
+				assert.Contains(t, out.String(), specSuiteTestName, format)
+				assert.Contains(t, out.String(), "the run was stopped before the spec suite finished", format)
+			}
 		})
 	}
+}
+
+// Not parallel: it breaks the process-wide temporary directory, which the
+// cost-parse suite needs for its checks.
+func TestRunSpecSuite_FilterKeepsOptionalSuiteError(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	t.Setenv("TMPDIR", missing)
+	t.Setenv("TMP", missing)
+	t.Setenv("TEMP", missing)
+
+	results, _, err := runSpecSuite(
+		t.Context(), dialSpecPlugin(t, plugintesting.NewMockPlugin()),
+		plugintesting.ConformanceLevelBasic, mockProbePlan(),
+		[]pbc.PluginCapability{pbc.PluginCapability_PLUGIN_CAPABILITY_COST_PARSE},
+		regexp.MustCompile("^spec/cost_parse/"), zerolog.Nop(),
+	)
+	require.NoError(t, err)
+	require.Len(t, results, 1, "a filter must not hide that the selected suite could not run")
+	assert.Equal(t, "spec/cost_parse", results[0].TestName)
+	assert.Equal(t, StatusError, results[0].Status)
 }
 
 func TestRunSpecSuite_OptionalSuitesRunWithoutCostSourceChecks(t *testing.T) {
@@ -506,5 +538,34 @@ func TestOptionalServiceSuites_ClassifyEveryCapability(t *testing.T) {
 		})
 		assert.NotEqual(t, slices.Contains(costSource, capability), hasSuite,
 			"%s must have exactly one of an optional suite and a CostSource classification", name)
+	}
+}
+
+func TestRunSpecSuiteIfEnabled_ReportsDiscoveryFailure(t *testing.T) {
+	t.Parallel()
+
+	stopped, cancel := context.WithCancel(t.Context())
+	cancel()
+	for name, tc := range map[string]struct {
+		ctx  context.Context
+		want string
+	}{
+		"plugin error": {t.Context(), "discovery refused"},
+		"stopped run":  {stopped, "the run was stopped before the spec suite finished"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			suite := &Suite{
+				config: SuiteConfig{SpecLevel: SpecLevelBasic},
+				filter: regexp.MustCompile("matches nothing"),
+			}
+			results, achieved := suite.runSpecSuiteIfEnabled(
+				tc.ctx, nil, defaultProbePlan(), nil, errors.New("discovery refused"),
+			)
+			assert.Empty(t, achieved)
+			require.Len(t, results, 1)
+			assert.Equal(t, StatusError, results[0].Status)
+			assert.Contains(t, results[0].Error, tc.want)
+		})
 	}
 }
