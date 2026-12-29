@@ -168,6 +168,10 @@ The table gains `RISK`, `FALSE POS`, `WORTH`, `PRIORITY`, `REVIEW`, and `GROUP` 
 NDJSON gain a `scores` object per recommendation and a `scoring` summary. The interactive view shows the risk score, a
 `REVIEW` marker, and the duplicate group.
 
+The JSON scoring summary includes `models` and `provider_request_ids` when the scorer reports them. The web
+Recommendations query includes the same data as `models` and `providerRequestIds`. Request ids describe only scorer
+calls made in the current run. Cache hits omit earlier request IDs.
+
 ### The needs-review marker
 
 `REVIEW` (JSON `needs_review`) marks a recommendation whose risk, false-positive or thin-evidence score reaches its
@@ -183,8 +187,9 @@ model version changes. The reference probe was 80 synthetic recommendations, so 
 ### Duplicate groups
 
 Recommendations that describe the same change to the same resource share a `duplicate_group_id` (`dup-1`, `dup-2`, and so
-on). The list isn't merged or reduced: every recommendation stays visible, and the group id is only a label. Groups are
-found within one scorer response, so recommendations split across batches aren't compared. With `identifier_mode:
+on). The group ID labels related recommendations. You still see each recommendation.
+Scorers that echo the session can
+group across batches. Other scorers group within each response. With `identifier_mode:
 omitted`, scorers usually can't group.
 
 ## Data Handling
@@ -205,7 +210,7 @@ to do it:
 
 | Mode                      | What the scorer receives                                                                                                                                 |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pseudonymized` (default) | `resource.id` and `resource.name` replaced by opaque tokens. The same resource gets the same token within a request, so duplicate detection still works. |
+| `pseudonymized` (default) | `resource.id` and `resource.name` replaced by opaque tokens. The same resource gets the same token across batches in a run, so duplicate detection still works. |
 | `omitted`                 | `resource.id` and `resource.name` removed. Duplicate grouping becomes unreliable.                                                                        |
 | `raw`                     | Cloud identifiers exactly as plugins returned them. Use only as an explicit opt-in.                                                                      |
 
@@ -219,12 +224,14 @@ In `pseudonymized` and `omitted` modes core also:
 - Applies the same mode to identifiers inside `action_detail`: a Kubernetes `cluster_id`, `namespace`,
   `controller_name` and `container_name` are replaced with a pseudonym or removed exactly like `resource.id` and `resource.name`.
 - Derives tokens with HMAC-SHA256 over the normalized (trimmed, lower-case) resource id, using a random key generated for
-  each request and never stored. Tokens aren't comparable across requests.
+  each run and never stored. Tokens change between runs.
 
 **What isn't protected.** Tags, metadata, and free text can still contain sensitive values that aren't the resource id
 or name, such as team names, account names, or hostnames. Identifier handling alone doesn't make a request safe to send.
 Use `field_allowlist` to drop fields you don't want a scorer to see, and read the scorer plugin's own data-handling
 documentation, which must say what leaves the host.
+
+When an allowlist removes fields, `omitted_fields` lists those paths.
 
 **Dry run:** `--scoring-dry-run` sends the scorer nothing, and prints exactly the requests that would be sent after
 identifier handling and the allowlist. FinFocus still asks your installed pricing, support, vulnerability, and carbon
@@ -237,10 +244,11 @@ finfocus cost recommendations --pulumi-json plan.json --scoring-dry-run
 Recommendations already in the score cache aren't part of the output, because they would not be sent.
 
 **Score cache.** Scores are cached in the `scores` bucket of the existing BoltDB cache (`~/.finfocus/cache/cache.db`),
-keyed on a hash of the recommendation content plus the scorer name, plugin version, and model. Only the extracted score
-values are stored. Raw scorer requests, responses, and provider request ids are never persisted, and the resource id and
-name aren't part of the hashed content in `pseudonymized` and `omitted` modes. Deleting the cache is always safe. The cache
-follows the normal `cost.cache` settings, so with the cache disabled, nothing is stored.
+keyed on a hash of the original recommendation content and effective scoring input, plus the scorer name, plugin version,
+all reported models, and calibration. Only the extracted numeric scores and a validity deadline are stored. Raw scorer
+requests, responses, provider request ids, and duplicate groups are never persisted. Deleting the cache is always safe.
+The cache follows the normal `cost.cache` settings, so turning off the cache prevents storage. A scorer's `valid_for`
+hint can shorten reuse. A zero value prevents reuse.
 
 ## When Scoring Is Unavailable
 
@@ -253,9 +261,10 @@ output, and shows the recommendations without scores. Errors for individual reco
 1. Plugins return recommendations, and dismissed recommendations are excluded as usual.
 2. The scorer plugin is looked up by `scoring.plugin` and must advertise `recommendation_scoring`. Scorer-only plugins aren't
    queried for recommendations.
-3. Scores found in the cache are applied. The rest are sent in batches. The first call is made alone with up to 20
-   recommendations to learn the scorer's `max_batch_size`. The remaining batches then run up to 8 at a time, each with the
-   configured timeout.
+3. Scores found in the cache are applied. The rest are sent in batches. An advertised scorer limit bounds the first call.
+   Without one, it contains up to 20 recommendations to learn the scorer's `max_batch_size`. The remaining batches run up
+   to 8 at a time, each with the configured timeout. One session spans the batches so an echoing scorer can group
+   duplicates across them.
 4. Every response is validated against the scorer contract before any score is used.
 
 Dismissed and snoozed recommendations shown with `--include-dismissed` aren't scored.

@@ -459,6 +459,18 @@ func TestNewCostRecommendationsCmd_ScoringFlags(t *testing.T) {
 
 type failingScorer struct{}
 
+func TestScoringJSONIncludesModelsAndCurrentRequestIDs(t *testing.T) {
+	t.Parallel()
+	summary := &engine.ScoringSummary{
+		Model: "primary", Models: []string{"primary", "secondary"},
+		ProviderRequestIDs: []string{"request-1", "request-2"},
+	}
+	data, err := json.Marshal(newScoringJSON(summary))
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"models":["primary","secondary"]`)
+	assert.Contains(t, string(data), `"provider_request_ids":["request-1","request-2"]`)
+}
+
 func (failingScorer) ScoreRecommendations(
 	context.Context,
 	*pbc.ScoreRecommendationsRequest,
