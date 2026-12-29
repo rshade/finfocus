@@ -245,6 +245,18 @@ requires a new interface or broader behavior, reassess its scope and whether
 an existing specification covers it. FinFocus does not inherit ax-go's rule
 that every runtime change requires a new spec.
 
+### Keep a decision list
+
+From here until the pull request is ready, keep a running list of the taste
+and design decisions you run into that the user's prompt and the issue did not
+settle, such as naming, wording, layout, defaults, structure, and scope. Add
+each one when you make it, with the choice, the reason, and the other options
+you considered. Keep the list in a file outside the worktree so it survives a
+long session, and include decisions made by subagents and in the spec.
+
+The list does not replace asking. A decision that Verify the report sends to
+the user still goes to the user first.
+
 ### Web parity (Constitution Principle VII)
 
 A user-facing CLI feature is not complete until it is reachable from
@@ -324,6 +336,12 @@ acceptance criteria. Use the available `code-review` skill (or the local
 [code-review command](code-review.md)); fix substantiated findings. If `scout`
 is available, report its improvement opportunities without expanding this
 issue's scope. Spec analysis does not replace review of the implemented diff.
+
+As part of that review, look for decisions missing from the Phase 2 list. Have
+the reviewer name the taste and design choices it sees in the diff before it
+reads the list, then compare the two. Add each missing one, marked "found in
+review". For those, say that no alternatives were considered at the time and
+give the ones the reviewer suggests.
 
 Then review the same change with the `local-cli-review` skill, which runs the
 codex and grok CLI tools read-only and swaps to the other tool when one is out
@@ -478,4 +496,20 @@ validation and review results (including which local CLI reviewers ran),
 branch and worktree, PR URL or prepared handoff,
 and the web parity result (follow-up issue number, or `Not applicable` and why),
 and whether the claim is released or retained. Mention selection outside
-`roadmap/current` explicitly. Do not pick another issue.
+`roadmap/current` explicitly.
+
+End the report with the decision list from Phase 2, written out in the reply.
+For each decision, give what you chose and why, then the other options you
+considered. Put the ones the user is most likely to want changed first. Show at
+most seven; if there are more, say how many and give the list file's full path.
+If there were none, say so.
+
+When the user overrules a decision, make the change, then propose a one-line
+rule that would have settled it, and name where it belongs: `CLAUDE.md`, or the
+relevant spec when it concerns one feature. Add it only when the user agrees.
+If a rule already covers it, propose a clearer wording instead of a second
+rule. If you know the user has overruled the same choice before, say so and
+recommend the rule. A correction that applies only to this change needs no
+rule; say that instead.
+
+Do not pick another issue.
