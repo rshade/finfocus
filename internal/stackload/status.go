@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/rshade/finfocus/internal/ingest"
 	"github.com/rshade/finfocus/internal/pulumi"
 )
 
@@ -118,5 +119,8 @@ func invalidInputError(operation, path string, err error) *Error {
 	result.Reason = ReasonReadFailed
 	result.inputPath = path
 	result.detail = "invalid JSON"
+	if errors.Is(err, ingest.ErrPulumiPreviewFailed) {
+		result.detail = ingest.ErrPulumiPreviewFailed.Error()
+	}
 	return result
 }
