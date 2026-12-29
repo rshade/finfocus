@@ -123,6 +123,11 @@ names, exit codes, and the optional `cost forecast` call are in
    a lower bound, even when `finfocus.stack.complete` is true. An entry whose
    row has no `error` kept its price, for example when only the carbon lookup
    failed. Neither changes the plan total or the plan flags.
+
+   Also read `finfocus.pluginStartupErrors[]`, the installed plugins that
+   failed to start. A nonempty list makes the result `partial`: name each
+   plugin and say the estimate may be incomplete, even when no row has an
+   `error`.
 4. Every resource unpriced: stop. This is the zero-cost case. Point to the
    `finfocus-diagnose` skill ("Zero cost").
 5. A resource with no `error` and `monthly` of `0` is a real result. Report it.
