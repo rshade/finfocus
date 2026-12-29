@@ -166,3 +166,36 @@ func TestCollectDailyPoints_ARowWithNoCloudID(t *testing.T) {
 		})
 	}
 }
+
+func TestCollectDaily_ReportsABillWithNoCloudID(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	day := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	deps := dailyCollectDeps{
+		now: func() time.Time { return day.AddDate(0, 0, 3) },
+		load: func(context.Context, *cobra.Command) ([]engine.ResourceDescriptor, error) {
+			return []engine.ResourceDescriptor{{ID: "urn:web"}, {ID: "urn:web"}}, nil
+		},
+		price: func(
+			context.Context, *cobra.Command, []engine.ResourceDescriptor, time.Time, time.Time,
+		) (*engine.CostResultWithErrors, error) {
+			return &engine.CostResultWithErrors{Results: []engine.CostResult{
+				identifiedDay("", day, 9, true), identifiedDay("i-web", day, 5, true),
+			}}, nil
+		},
+		cfg: config.New(), dir: dir, project: "demo", stack: "dev",
+	}
+	const message = "urn:web has no cloud id or ARN, so its billed days were not stored"
+
+	cmd, stdout, stderr := dailyCmd(t, "--output", "json")
+	require.ErrorContains(t, runDailyCollect(cmd, deps), "1 resources failed")
+	assert.Contains(t, stdout.String(), `"storedPoints":1`)
+	assert.Contains(t, stdout.String(), `"errors":[{"resource":"urn:web","message":"`+message+`"}]`)
+	assert.Contains(t, stderr.String(), message)
+
+	cmd, stdout, stderr = dailyCmd(t)
+	require.ErrorContains(t, runDailyCollect(cmd, deps), "1 resources failed")
+	assert.Contains(t, stdout.String(), "Stored 1 resources (1 points).")
+	assert.Contains(t, stderr.String(), message)
+}

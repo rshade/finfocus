@@ -508,7 +508,7 @@ func collectDailyPoints(
 		if result.CloudIdentity == "" && hasBilledDay(result.DailyObservations) {
 			ownerless = append(ownerless, dailyResourceError{
 				Resource: result.ResourceID,
-				Message:  "the resource has no cloud id or ARN, so its billed days were not stored",
+				Message:  result.ResourceID + " has no cloud id or ARN, so its billed days were not stored",
 			})
 			continue
 		}
