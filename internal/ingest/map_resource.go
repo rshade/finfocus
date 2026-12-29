@@ -40,12 +40,18 @@ func MapResource(pulumiResource PulumiResource) (engine.ResourceDescriptor, erro
 		properties = stampARN(properties, ownARN(pulumiResource.OldOutputs, pulumiResource.OldInputs))
 	}
 
+	oldRefs := refsFromPropertyDependencies(pulumiResource.OldPropertyDependencies)
+	if oldRefs == nil && pulumiResource.OldPropertyDependencies != nil {
+		oldRefs = map[string][]string{}
+	}
+
 	return engine.ResourceDescriptor{
 		Type:          pulumiResource.Type,
 		ID:            pulumiResource.URN,
 		Provider:      provider,
 		Properties:    properties,
 		Refs:          refsFromPropertyDependencies(pulumiResource.PropertyDependencies),
+		OldRefs:       oldRefs,
 		Operation:     pulumiResource.Operation,
 		OldProperties: oldProperties,
 	}, nil

@@ -83,5 +83,8 @@ func mergeReplacement(resources []ResourceDescriptor, indexes []int) ResourceDes
 	if out.OldProperties == nil && deleted >= 0 {
 		out.OldProperties = deleteBaseline(resources[deleted])
 	}
+	if out.OldRefs == nil && deleted >= 0 {
+		out.OldRefs = resources[deleted].Refs
+	}
 	return out
 }

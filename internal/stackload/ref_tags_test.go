@@ -1,14 +1,23 @@
 package stackload
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+
+	"github.com/rshade/finfocus-spec/sdk/go/pluginsdk"
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/ingest"
+	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/proto"
 )
 
 const (
@@ -96,4 +105,113 @@ func TestApplyRefTagsBaselineKeepsDeployedReference(t *testing.T) {
 	assert.Equal(t, "m5.large", group.RefTags["ref.launchTemplate.sku"], "the preview points at the new template")
 	assert.Equal(t, "p5.48xlarge", group.BaselineRefTags["ref.launchTemplate.sku"],
 		"the baseline keeps the deployed one")
+}
+
+func TestApplyRefTagsResolvesTargetsThePreviewOmits(t *testing.T) {
+	t.Parallel()
+	state := refState()
+	plan := &ingest.PulumiPlan{Steps: []ingest.PulumiStep{{
+		URN: refGroupURN, Type: "aws:autoscaling/group:Group", Op: "update",
+		OldState: &ingest.PulumiState{Inputs: map[string]any{"desiredCapacity": float64(2)}},
+		NewState: &ingest.PulumiState{
+			Inputs:               map[string]any{"desiredCapacity": float64(3), "region": "us-east-1"},
+			PropertyDependencies: map[string][]string{"launchTemplate": {refTemplateURN}},
+		},
+	}}}
+	base := &Snapshot{RawState: state, State: convertStateResources(state, nil), StateStatus: Status{Loaded: true}}
+	rows, err := base.WithPlan(plan).Rows(context.Background())
+	require.NoError(t, err)
+	found := false
+	for _, row := range rows {
+		if row.URN != refGroupURN {
+			continue
+		}
+		found = true
+		assert.Equal(t, "p5.48xlarge", row.BaselineRefTags["ref.launchTemplate.sku"])
+		assert.Equal(t, "p5.48xlarge", row.RefTags["ref.launchTemplate.sku"],
+			"an unchanged target missing from the preview counts on both sides")
+		attrs := engine.BuildAttributes(context.Background(), row.RefTags)
+		instanceType, ok := pluginsdk.AttributeValue(attrs, "ref.launchTemplate.instanceType")
+		require.True(t, ok)
+		assert.Equal(t, "p5.48xlarge", instanceType.GetStringValue())
+	}
+	assert.True(t, found)
+}
+
+// refSKUClient prices a group at 100 per instance once it sees the launch
+// template's instance type, and at 1 per instance without it.
+type refSKUClient struct{ proto.CostSourceClient }
+
+func (refSKUClient) GetProjectedCost(
+	_ context.Context, in *proto.GetProjectedCostRequest, _ ...grpc.CallOption,
+) (*proto.GetProjectedCostResponse, error) {
+	results := make([]*proto.CostResult, 0, len(in.Resources))
+	for _, resource := range in.Resources {
+		rate := 1.0
+		if resource.Properties["ref.launchTemplate.sku"] == "p5.48xlarge" {
+			rate = 100
+		}
+		capacity := resource.Attributes.GetFields()["desiredCapacity"].GetNumberValue()
+		results = append(results, &proto.CostResult{Currency: "USD", MonthlyCost: rate * capacity})
+	}
+	return &proto.GetProjectedCostResponse{Results: results}, nil
+}
+
+func (refSKUClient) Supports(
+	context.Context, *pbc.SupportsRequest, ...grpc.CallOption,
+) (*pbc.SupportsResponse, error) {
+	return &pbc.SupportsResponse{Supported: true}, nil
+}
+
+func (refSKUClient) GetActualCost(
+	context.Context, *proto.GetActualCostRequest, ...grpc.CallOption,
+) (*proto.GetActualCostResponse, error) {
+	return &proto.GetActualCostResponse{}, nil
+}
+
+func (refSKUClient) GetRecommendations(
+	context.Context, *proto.GetRecommendationsRequest, ...grpc.CallOption,
+) (*proto.GetRecommendationsResponse, error) {
+	return &proto.GetRecommendationsResponse{}, nil
+}
+
+func TestOverviewOutputPricesTargetsThePreviewOmits(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	state := refState()
+	base := &Snapshot{RawState: state, State: convertStateResources(state, nil), StateStatus: Status{Loaded: true}}
+	rows, err := base.WithPlan(&ingest.PulumiPlan{Steps: []ingest.PulumiStep{{
+		URN: refGroupURN, Type: "aws:autoscaling/group:Group", Op: "update",
+		OldState: &ingest.PulumiState{
+			Inputs:               map[string]any{"desiredCapacity": float64(2), "region": "us-east-1"},
+			PropertyDependencies: map[string][]string{"launchTemplate": {refTemplateURN}},
+		},
+		NewState: &ingest.PulumiState{
+			Inputs:               map[string]any{"desiredCapacity": float64(3), "region": "us-east-1"},
+			PropertyDependencies: map[string][]string{"launchTemplate": {refTemplateURN}},
+		},
+	}}}).Rows(ctx)
+	require.NoError(t, err)
+	eng := engine.New([]*pluginhost.Client{{Name: "aws", API: refSKUClient{}}}, nil)
+	now := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
+	window := engine.DateRange{Start: now.AddDate(0, 0, -14), End: now}
+	for i := range rows {
+		engine.EnrichOverviewRow(ctx, &rows[i], eng, window)
+	}
+	result := engine.ComputeOverviewResult(rows, now.Day())
+	stack := engine.StackContext{StackName: "dev", TimeWindow: window, HasChanges: true, TotalResources: len(rows)}
+
+	var table, document bytes.Buffer
+	require.NoError(t, engine.RenderOverviewAsTable(&table, result, stack))
+	assert.Contains(t, table.String(), "$300.00")
+	assert.Contains(t, table.String(), "+$100.00", "a scale-up is a cost increase")
+
+	require.NoError(t, engine.RenderOverviewAsJSON(ctx, &document, result, stack, nil))
+	var output struct {
+		Summary struct {
+			ProjectedDelta float64 `json:"projectedDelta"`
+		} `json:"summary"`
+	}
+	require.NoError(t, json.Unmarshal(document.Bytes(), &output))
+	assert.InDelta(t, 100, output.Summary.ProjectedDelta, 1e-9)
 }

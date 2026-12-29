@@ -17,7 +17,8 @@ const (
 	DiffOperationUpdate = "update"
 	// DiffOperationDelete is a resource leaving the stack.
 	DiffOperationDelete = "delete"
-	// DiffOperationSame is a resource whose price is unchanged.
+	// DiffOperationSame is a resource the plan leaves unchanged. Its price still
+	// changes when a resource it references does.
 	DiffOperationSame = "same"
 )
 

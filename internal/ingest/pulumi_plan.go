@@ -112,6 +112,9 @@ type PulumiResource struct {
 	// OldInputs it describes the resource before the step; Outputs may come
 	// from the new state and must not leak into that side.
 	OldOutputs map[string]any
+	// OldPropertyDependencies is OldState.PropertyDependencies when the step has
+	// an old state.
+	OldPropertyDependencies map[string][]string
 }
 
 // ParsePulumiPlan parses a Pulumi plan from JSON bytes.
@@ -235,6 +238,7 @@ func (p *PulumiPlan) GetResourcesWithContext(ctx context.Context) []PulumiResour
 		if step.OldState != nil {
 			res.OldInputs = step.OldState.Inputs
 			res.OldOutputs = step.OldState.Outputs
+			res.OldPropertyDependencies = clonePropertyDependencies(step.OldState.PropertyDependencies)
 		}
 		resources = append(resources, res)
 
