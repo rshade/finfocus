@@ -4,6 +4,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"slices"
@@ -518,5 +519,61 @@ func TestResolvedBeforeUsesTheMergedReplacement(t *testing.T) {
 			after := ResourceDescriptor{Properties: inventory[i].Resolved.Plan}
 			assert.Equal(t, "512", refAttributes(t, after, "taskDefinition")["cpu"], "%s, step %d", name, i)
 		}
+	}
+}
+
+// The rendered cost projected output shows the change on the unchanged row and
+// in the totals.
+func TestRenderedDiffShowsUnchangedDependentChange(t *testing.T) {
+	t.Parallel()
+	resources := ecsPair()
+	resources[0].Operation, resources[1].Operation = DiffOperationSame, DiffOperationUpdate
+	resources[1].OldProperties = map[string]any{"cpu": "512", "region": "us-east-1"}
+	resources[1].Properties = map[string]any{"cpu": "1024", "region": "us-east-1"}
+	diff, err := New([]*pluginhost.Client{{Name: "aws", API: &taskSizeClient{}}}, nil).
+		GetProjectedCostDiff(context.Background(), resources)
+	require.NoError(t, err)
+
+	var table, document, lines bytes.Buffer
+	require.NoError(t, RenderProjectedDiff(&table, OutputTable, diff, false))
+	assert.Regexp(t, `(?m)^Before +512\.00 USD$`, table.String())
+	assert.Regexp(t, `(?m)^After +1024\.00 USD$`, table.String())
+	assert.Regexp(t, `(?m)^Change +\+512\.00 USD$`, table.String())
+	assert.Regexp(t, `(?m)^= +aws:ecs/service:Service\S* +512\.00 +1024\.00 +\+512\.00 +USD`, table.String())
+
+	type entry struct {
+		ResourceID   string   `json:"resourceId"`
+		DeltaMonthly *float64 `json:"deltaMonthly"`
+	}
+	var output struct {
+		Finfocus struct {
+			Summary struct {
+				TotalMonthly float64 `json:"totalMonthly"`
+			} `json:"summary"`
+			Diff struct {
+				TotalBefore float64 `json:"totalBefore"`
+				TotalDelta  float64 `json:"totalDelta"`
+			} `json:"diff"`
+			Resources []entry `json:"resources"`
+		} `json:"finfocus"`
+	}
+	require.NoError(t, RenderProjectedDiff(&document, OutputJSON, diff, false))
+	require.NoError(t, json.Unmarshal(document.Bytes(), &output), document.String())
+	assert.InDelta(t, 1024, output.Finfocus.Summary.TotalMonthly, 1e-9)
+	assert.InDelta(t, 512, output.Finfocus.Diff.TotalBefore, 1e-9)
+	assert.InDelta(t, 512, output.Finfocus.Diff.TotalDelta, 1e-9)
+
+	require.NoError(t, RenderProjectedDiff(&lines, OutputNDJSON, diff, false))
+	var streamed []entry
+	for decoder := json.NewDecoder(&lines); decoder.More(); {
+		var line entry
+		require.NoError(t, decoder.Decode(&line))
+		streamed = append(streamed, line)
+	}
+	for name, entries := range map[string][]entry{"json": output.Finfocus.Resources, "ndjson": streamed} {
+		at := slices.IndexFunc(entries, func(e entry) bool { return e.ResourceID == serviceURN })
+		require.GreaterOrEqual(t, at, 0, name)
+		require.NotNil(t, entries[at].DeltaMonthly, name)
+		assert.InDelta(t, 512, *entries[at].DeltaMonthly, 1e-9, name)
 	}
 }
