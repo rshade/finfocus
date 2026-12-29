@@ -21,19 +21,16 @@ const (
 	tokenHexLen    = 16
 	minScrubLength = 3
 	redacted       = "[redacted]"
-	hashIDToken    = "[id]"
-	hashNameToken  = "[name]"
 	keyBytes       = 32
 )
 
 // identifiers applies the identifier mode to resource ids, names and recommendation ids.
 type identifiers struct {
-	mode    string
-	key     []byte
-	hashing bool
+	mode string
+	key  []byte
 }
 
-// newIdentifiers returns a transformer with a fresh random per-request key.
+// newIdentifiers returns a transformer with a fresh random per-run key.
 func newIdentifiers(mode string) (*identifiers, error) {
 	key := make([]byte, keyBytes)
 	if _, err := rand.Read(key); err != nil {
@@ -42,10 +39,37 @@ func newIdentifiers(mode string) (*identifiers, error) {
 	return &identifiers{mode: mode, key: key}, nil
 }
 
-// forHashing returns a transformer that replaces identifiers with fixed placeholders, so
-// content hashes do not depend on the per-request key.
-func forHashing(mode string) *identifiers {
-	return &identifiers{mode: mode, hashing: true}
+func newSessionID() (string, error) {
+	value := make([]byte, keyBytes)
+	if _, err := rand.Read(value); err != nil {
+		return "", fmt.Errorf("generating scorer session id: %w", err)
+	}
+	return hex.EncodeToString(value), nil
+}
+
+// omittedFields names the paths cleared by the configured allowlist. Resource
+// support fields are nested, while every other optional field is top level.
+func omittedFields(allowlist []string) []string {
+	if len(allowlist) == 0 {
+		return nil
+	}
+	var paths []string
+	for _, name := range config.ScoringFieldNames {
+		if name == "support_lifecycle" || name == "vulnerabilities" {
+			continue
+		}
+		if !slices.Contains(allowlist, name) {
+			paths = append(paths, name)
+		}
+	}
+	if slices.Contains(allowlist, "resource") {
+		for _, name := range []string{"support_lifecycle", "vulnerabilities"} {
+			if !slices.Contains(allowlist, name) {
+				paths = append(paths, "resource."+name)
+			}
+		}
+	}
+	return paths
 }
 
 // normalizeID makes ids that differ only in case or padding pseudonymize identically.
@@ -67,8 +91,6 @@ func (i *identifiers) resourceID(raw string) string {
 		return raw
 	case i.mode == config.ScoringIdentifierOmitted:
 		return ""
-	case i.hashing:
-		return hashIDToken
 	default:
 		return i.token("res", raw)
 	}
@@ -80,8 +102,6 @@ func (i *identifiers) resourceName(raw string) string {
 		return raw
 	case i.mode == config.ScoringIdentifierOmitted:
 		return ""
-	case i.hashing:
-		return hashNameToken
 	default:
 		return i.token("name", raw)
 	}

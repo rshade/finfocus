@@ -494,8 +494,10 @@ type RecommendationScores struct {
 // ScoringSummary reports what the scoring step did for one recommendations result.
 type ScoringSummary struct {
 	// Scorer is the scorer plugin's implementation name; Model is the model behind it.
-	Scorer string `json:"scorer,omitempty"`
-	Model  string `json:"model,omitempty"`
+	Scorer             string   `json:"scorer,omitempty"`
+	Model              string   `json:"model,omitempty"`
+	Models             []string `json:"models,omitempty"`
+	ProviderRequestIDs []string `json:"providerRequestIds,omitempty"`
 
 	// Calibration is "ranking_only", "probability" or "unspecified".
 	Calibration string `json:"calibration,omitempty"`

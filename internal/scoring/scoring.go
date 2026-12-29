@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -34,7 +35,6 @@ const (
 	DefaultProbeBatchSize = 20
 
 	maxWarningDetail = 160
-	probeShrinkLimit = 6
 	calibrationRank  = "ranking_only"
 	calibrationProb  = "probability"
 	calibrationNone  = "unspecified"
@@ -59,6 +59,9 @@ type Options struct {
 	Timeout time.Duration
 	// ProbeBatchSize overrides DefaultProbeBatchSize.
 	ProbeBatchSize int
+	// AdvertisedMaxBatchSize comes from GetPluginInfo metadata, when valid.
+	AdvertisedMaxBatchSize int32
+	AdvertisedSignals      []pbc.ScoreSignal
 	// Cache stores extracted scores. Nil or disabled turns caching off.
 	Cache cache.Cache
 	// ScorerName and PluginVersion key the score cache.
@@ -120,17 +123,29 @@ type item struct {
 }
 
 type modelInfo struct {
-	Model        string `json:"model,omitempty"`
-	Calibration  string `json:"calibration,omitempty"`
-	MaxBatchSize int32  `json:"max_batch_size,omitempty"`
+	Name             string            `json:"name,omitempty"`
+	Model            string            `json:"model,omitempty"`
+	Models           []string          `json:"models,omitempty"`
+	Calibration      string            `json:"calibration,omitempty"`
+	MaxBatchSize     int32             `json:"max_batch_size,omitempty"`
+	SupportedSignals []pbc.ScoreSignal `json:"supported_signals,omitempty"`
+}
+
+type cacheIdentity struct {
+	Name             string            `json:"name"`
+	Model            string            `json:"model"`
+	Models           []string          `json:"models"`
+	Calibration      string            `json:"calibration"`
+	SupportedSignals []pbc.ScoreSignal `json:"supported_signals"`
 }
 
 type cachedScores struct {
-	Risk                 *float64 `json:"risk,omitempty"`
-	FalsePositive        *float64 `json:"false_positive,omitempty"`
-	WorthActing          *float64 `json:"worth_acting,omitempty"`
-	Priority             *float64 `json:"priority,omitempty"`
-	InsufficientEvidence *float64 `json:"insufficient_evidence,omitempty"`
+	ValidUntil           *time.Time `json:"valid_until,omitempty"`
+	Risk                 *float64   `json:"risk,omitempty"`
+	FalsePositive        *float64   `json:"false_positive,omitempty"`
+	WorthActing          *float64   `json:"worth_acting,omitempty"`
+	Priority             *float64   `json:"priority,omitempty"`
+	InsufficientEvidence *float64   `json:"insufficient_evidence,omitempty"`
 }
 
 type run struct {
@@ -143,6 +158,9 @@ type run struct {
 	groups     map[string]string
 	batchCount int
 	model      modelInfo
+	sessionID  string
+	ids        *identifiers
+	omitted    []string
 }
 
 // Score rates the active recommendations in recs and stores the scores on them in place.
@@ -151,12 +169,23 @@ type run struct {
 // affected recommendations stay unscored. With dryRun set it sends nothing and returns
 // the exact requests instead, after serving what it can from the cache.
 func (s *Service) Score(ctx context.Context, recs []engine.Recommendation, dryRun bool) (*Outcome, error) {
+	ids, err := newIdentifiers(s.opts.IdentifierMode)
+	if err != nil {
+		return nil, err
+	}
+	sessionID, err := newSessionID()
+	if err != nil {
+		return nil, err
+	}
 	r := &run{
-		svc:      s,
-		recs:     recs,
-		summary:  &engine.ScoringSummary{Scorer: s.opts.ScorerName},
-		warnings: map[string]int{},
-		groups:   map[string]string{},
+		svc:       s,
+		recs:      recs,
+		summary:   &engine.ScoringSummary{Scorer: s.opts.ScorerName},
+		warnings:  map[string]int{},
+		groups:    map[string]string{},
+		ids:       ids,
+		sessionID: sessionID,
+		omitted:   omittedFields(s.opts.FieldAllowlist),
 	}
 	outcome := &Outcome{Summary: r.summary}
 
@@ -170,9 +199,9 @@ func (s *Service) Score(ctx context.Context, recs []engine.Recommendation, dryRu
 	pending := r.serveFromCache(items)
 	if len(pending) > 0 {
 		if dryRun {
-			reqs, err := r.buildAll(pending)
-			if err != nil {
-				return nil, err
+			reqs, buildErr := r.buildAll(pending)
+			if buildErr != nil {
+				return nil, buildErr
 			}
 			outcome.Requests = reqs
 		} else {
@@ -190,7 +219,7 @@ func (r *run) warn(msg string) {
 }
 
 func (r *run) eligible() []item {
-	hashIDs := forHashing(r.svc.opts.IdentifierMode)
+	hashIDs := &identifiers{mode: config.ScoringIdentifierRaw}
 	seen := map[string]bool{}
 	var items []item
 	var noID, dupID, unconvertible int
@@ -215,8 +244,7 @@ func (r *run) eligible() []item {
 			unconvertible++
 			continue
 		}
-		msg.Id = ""
-		applyAllowlist(msg, r.svc.opts.FieldAllowlist)
+		prepareHashMessage(msg)
 		items = append(items, item{index: i, hash: r.contentHash(msg), rec: rec})
 	}
 
@@ -232,12 +260,25 @@ func (r *run) eligible() []item {
 	return items
 }
 
+func prepareHashMessage(msg *pbc.Recommendation) {
+	msg.Id = ""
+
+	if resource := msg.GetResource(); resource != nil {
+		if support := resource.GetSupportLifecycle(); support != nil {
+			support.AsOf = nil
+		}
+		if vulnerabilities := resource.GetVulnerabilities(); vulnerabilities != nil {
+			vulnerabilities.AsOf = nil
+		}
+	}
+}
+
 func (r *run) contentHash(msg *pbc.Recommendation) string {
 	data, err := gproto.MarshalOptions{Deterministic: true}.Marshal(msg)
 	if err != nil {
 		return ""
 	}
-	data = append(data, []byte("\x00"+r.svc.opts.IdentifierMode)...)
+	data = append(data, []byte("\x00"+r.svc.opts.IdentifierMode+"\x00"+strings.Join(r.omitted, ","))...)
 	sum := sha256Sum(data)
 	return hex.EncodeToString(sum[:16])
 }
@@ -245,6 +286,13 @@ func (r *run) contentHash(msg *pbc.Recommendation) string {
 func (r *run) cacheEnabled() bool {
 	c := r.svc.opts.Cache
 	return c != nil && c.IsEnabled() && r.svc.opts.ScorerName != ""
+}
+
+// Signal order carries no meaning. Sort a copy to leave plugin data untouched.
+func sortedSignals(signals []pbc.ScoreSignal) []pbc.ScoreSignal {
+	ordered := slices.Clone(signals)
+	slices.Sort(ordered)
+	return ordered
 }
 
 func (r *run) loadModel() {
@@ -257,6 +305,10 @@ func (r *run) loadModel() {
 	}
 	var info modelInfo
 	if json.Unmarshal(entry.Data, &info) == nil {
+		advertised := r.svc.opts.AdvertisedSignals
+		if len(advertised) > 0 && !slices.Equal(sortedSignals(info.SupportedSignals), sortedSignals(advertised)) {
+			return
+		}
 		r.model = info
 	}
 }
@@ -278,7 +330,10 @@ func (r *run) modelKey() string {
 }
 
 func (r *run) scoreKey(hash string) string {
-	key := cache.BuildScoreKey(r.svc.opts.ScorerName, r.svc.opts.PluginVersion, r.model.Model, hash)
+	identity, _ := json.Marshal(cacheIdentity{r.model.Name, r.model.Model, r.model.Models,
+		r.model.Calibration, r.model.SupportedSignals})
+	digest := sha256Sum(identity)
+	key := cache.BuildScoreKey(r.svc.opts.ScorerName, r.svc.opts.PluginVersion, hex.EncodeToString(digest[:16]), hash)
 	return key + scoreDigestSuffix(r.svc.opts.SettingsDigest)
 }
 
@@ -290,7 +345,7 @@ func scoreDigestSuffix(digest string) string {
 }
 
 func (r *run) serveFromCache(items []item) []item {
-	if !r.cacheEnabled() || r.model.Model == "" {
+	if !r.cacheEnabled() || r.model.Name == "" {
 		return items
 	}
 	var pending []item
@@ -302,6 +357,10 @@ func (r *run) serveFromCache(items []item) []item {
 		}
 		var cached cachedScores
 		if json.Unmarshal(entry.Data, &cached) != nil {
+			pending = append(pending, it)
+			continue
+		}
+		if cached.ValidUntil != nil && !time.Now().Before(*cached.ValidUntil) {
 			pending = append(pending, it)
 			continue
 		}
@@ -317,12 +376,17 @@ func (r *run) serveFromCache(items []item) []item {
 	}
 	if r.summary.FromCache > 0 {
 		r.summary.Model = r.model.Model
+		r.summary.Models = slices.Clone(r.model.Models)
 		r.summary.Calibration = r.model.Calibration
 	}
 	return pending
 }
 
 func (r *run) batchSize() int {
+	if r.svc.opts.AdvertisedMaxBatchSize > 0 && (r.model.MaxBatchSize <= 0 ||
+		r.svc.opts.AdvertisedMaxBatchSize < r.model.MaxBatchSize) {
+		return int(r.svc.opts.AdvertisedMaxBatchSize)
+	}
 	if r.model.MaxBatchSize > 0 {
 		return int(r.model.MaxBatchSize)
 	}
@@ -343,15 +407,13 @@ func chunk(items []item, size int) [][]item {
 }
 
 func (r *run) buildRequest(items []item) (*pbc.ScoreRecommendationsRequest, error) {
-	ids, err := newIdentifiers(r.svc.opts.IdentifierMode)
-	if err != nil {
-		return nil, err
-	}
 	req := &pbc.ScoreRecommendationsRequest{
 		IdentifierMode: identifierModeProto(r.svc.opts.IdentifierMode),
+		SessionId:      r.sessionID,
+		OmittedFields:  slices.Clone(r.omitted),
 	}
 	for i, it := range items {
-		msg, ok := toProto(it.rec, ids)
+		msg, ok := toProto(it.rec, r.ids)
 		if !ok {
 			return nil, errors.New("recommendation without id reached request building")
 		}
@@ -408,33 +470,65 @@ func (r *run) execute(ctx context.Context, pending []item) {
 		go func(group []item) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			req, err := r.buildRequest(group)
-			if err != nil {
-				r.warn(err.Error())
-				return
-			}
-			resp, callErr := r.call(ctx, req)
-			if callErr != nil {
-				r.failBatch(ctx, len(group), callErr)
-				return
-			}
-			r.apply(group, resp)
+			r.callBatch(ctx, group)
 		}(group)
 	}
 	wg.Wait()
+	r.storeModel()
 
 	log.Debug().Ctx(ctx).Str("component", "scoring").
 		Int("scored", r.summary.Scored).Int("requested", r.summary.Requested).
 		Msg("scoring complete")
 }
 
+func (r *run) callBatch(ctx context.Context, group []item) {
+	req, err := r.buildRequest(group)
+	if err != nil {
+		r.warn(err.Error())
+		return
+	}
+	resp, callErr := r.call(ctx, req)
+	if pluginsdk.IsBatchTooLarge(callErr) && len(group) > 1 {
+		r.retryBatch(ctx, group)
+		return
+	}
+	if callErr != nil {
+		r.failBatch(ctx, len(group), callErr)
+		return
+	}
+	r.apply(group, resp)
+}
+
+func (r *run) retryBatch(ctx context.Context, group []item) {
+	mid := len(group) / 2 //nolint:mnd // the contract asks for one half-size retry
+	for _, half := range [][]item{group[:mid], group[mid:]} {
+		req, err := r.buildRequest(half)
+		if err != nil {
+			r.warn(err.Error())
+			continue
+		}
+		resp, callErr := r.call(ctx, req)
+		if callErr != nil {
+			r.failBatch(ctx, len(half), callErr)
+			continue
+		}
+		r.apply(half, resp)
+	}
+}
+
 // probe makes the first call. Before the scorer has reported max_batch_size, the batch
-// may be too large; an INVALID_ARGUMENT halves it and retries. It returns the response
+// may be too large; only BATCH_TOO_LARGE permits a smaller probe. It returns the response
 // and the items not yet sent, or nil when the scorer could not be used.
 func (r *run) probe(ctx context.Context, pending []item) (*pbc.ScoreRecommendationsResponse, []item) {
 	size := min(r.batchSize(), len(pending))
 	var lastErr error
-	for range probeShrinkLimit {
+	const legacyProbeAttempts = 6
+	attempts := 2
+	// Without metadata, retain bounded discovery for small legacy limits.
+	if r.svc.opts.AdvertisedMaxBatchSize == 0 {
+		attempts = legacyProbeAttempts
+	}
+	for range attempts {
 		req, err := r.buildRequest(pending[:size])
 		if err != nil {
 			r.warn(err.Error())
@@ -446,14 +540,13 @@ func (r *run) probe(ctx context.Context, pending []item) (*pbc.ScoreRecommendati
 			r.mu.Lock()
 			r.model.MaxBatchSize = resp.GetMaxBatchSize()
 			r.mu.Unlock()
-			r.storeModel()
 			return resp, pending[size:]
 		}
 		lastErr = callErr
-		if status.Code(callErr).String() != "InvalidArgument" || size == 1 {
+		if !pluginsdk.IsBatchTooLarge(callErr) || size == 1 {
 			break
 		}
-		size = max(1, size/2) //nolint:mnd // halve until the scorer accepts the batch
+		size = max(1, size/2) //nolint:mnd // halve the rejected probe
 	}
 	r.failBatch(ctx, len(pending), lastErr)
 	return nil, nil
@@ -495,13 +588,7 @@ func (r *run) apply(group []item, resp *pbc.ScoreRecommendationsResponse) {
 
 	r.batchCount++
 	batch := r.batchCount
-	r.summary.Model = resp.GetScorer().GetModel()
-	r.summary.Calibration = calibrationName(resp.GetScorer().GetCalibration())
-	r.model.Model = resp.GetScorer().GetModel()
-	r.model.Calibration = r.summary.Calibration
-	if r.summary.Scorer == "" {
-		r.summary.Scorer = resp.GetScorer().GetName()
-	}
+	r.recordScorerInfo(resp)
 
 	itemErrors := map[string]int{}
 	for i, it := range group {
@@ -519,26 +606,69 @@ func (r *run) apply(group []item, resp *pbc.ScoreRecommendationsResponse) {
 			InsufficientEvidence: scores.InsufficientEvidence,
 		}
 		if gid := scores.GetDuplicateGroupId(); gid != "" {
-			key := fmt.Sprintf("%d/%s", batch, gid)
-			if _, ok := r.groups[key]; !ok {
-				r.groups[key] = fmt.Sprintf("dup-%d", len(r.groups)+1)
-			}
-			out.DuplicateGroupID = r.groups[key]
+			out.DuplicateGroupID = r.groupID(batch, gid, resp.GetSessionId() == r.sessionID)
 		}
 		r.recs[it.index].Scores = out
 		r.summary.Scored++
-		r.storeScores(it, out)
+		r.storeScores(it, out, resp.GetScorer())
 	}
 	for code, n := range itemErrors {
 		r.warnings[fmt.Sprintf("scorer could not score %d recommendation(s) (%s)", n, code)]++
 	}
 }
 
-func (r *run) storeScores(it item, scores *engine.RecommendationScores) {
+func (r *run) recordScorerInfo(resp *pbc.ScoreRecommendationsResponse) {
+	r.summary.Model = resp.GetScorer().GetModel()
+	r.summary.Calibration = calibrationName(resp.GetScorer().GetCalibration())
+	r.model.Model = resp.GetScorer().GetModel()
+	r.model.Name = resp.GetScorer().GetName()
+	r.model.Models = slices.Clone(resp.GetScorer().GetModels())
+	if len(r.model.Models) == 0 && r.model.Model != "" {
+		r.model.Models = []string{r.model.Model}
+	}
+	r.model.Calibration = r.summary.Calibration
+	r.model.SupportedSignals = sortedSignals(resp.GetSupportedSignals())
+	if r.summary.Scorer == "" {
+		r.summary.Scorer = resp.GetScorer().GetName()
+	}
+	for _, model := range r.model.Models {
+		if !slices.Contains(r.summary.Models, model) {
+			r.summary.Models = append(r.summary.Models, model)
+		}
+	}
+	requestIDs := resp.GetScorer().GetProviderRequestIds()
+	legacyID := resp.GetScorer().GetProviderRequestId() //nolint:staticcheck // read older scorers' single request id
+	if len(requestIDs) == 0 && legacyID != "" {
+		requestIDs = []string{legacyID}
+	}
+	r.summary.ProviderRequestIDs = append(r.summary.ProviderRequestIDs, requestIDs...)
+}
+
+func (r *run) groupID(batch int, id string, sessionEchoed bool) string {
+	key := fmt.Sprintf("%d/%s", batch, id)
+	if sessionEchoed {
+		key = "session/" + id
+	}
+	if _, ok := r.groups[key]; !ok {
+		r.groups[key] = fmt.Sprintf("dup-%d", len(r.groups)+1)
+	}
+	return r.groups[key]
+}
+
+func (r *run) storeScores(it item, scores *engine.RecommendationScores, scorer *pbc.ScorerInfo) {
 	if !r.cacheEnabled() {
 		return
 	}
+	if validity := scorer.GetValidFor(); validity != nil && validity.AsDuration() == 0 {
+		return
+	}
+	var validUntil *time.Time
+	if validity := scorer.GetValidFor(); validity != nil {
+		until := time.Now().Add(validity.AsDuration())
+		validUntil = &until
+	}
 	data, err := json.Marshal(cachedScores{
+		ValidUntil:           validUntil,
 		Risk:                 scores.Risk,
 		FalsePositive:        scores.FalsePositive,
 		WorthActing:          scores.WorthActing,

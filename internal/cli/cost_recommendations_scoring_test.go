@@ -240,7 +240,7 @@ func TestScoreRecommendations_DryRunPrintsExactRequestsWithoutIdentifiers(t *tes
 			ResourceInfo: &engine.RecommendationResourceInfo{Name: "prod-db-primary", Provider: "aws"}},
 	}}
 	cfg := config.ResolvedScoring{Enabled: true, Plugin: "mock", IdentifierMode: config.ScoringIdentifierPseudonymized,
-		TimeoutSeconds: 5}
+		TimeoutSeconds: 5, FieldAllowlist: []string{"resource", "description", "action_type"}}
 	var out bytes.Buffer
 
 	done, err := scoreRecommendations(
@@ -264,10 +264,15 @@ func TestScoreRecommendations_DryRunPrintsExactRequestsWithoutIdentifiers(t *tes
 	assert.NotContains(t, text, "plugin-secret-id")
 
 	var decoded struct {
-		Requests []map[string]any `json:"requests"`
+		Requests []struct {
+			Session string   `json:"session_id"`
+			Omitted []string `json:"omitted_fields"`
+		} `json:"requests"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(text), &decoded))
 	require.Len(t, decoded.Requests, 1)
+	assert.NotEmpty(t, decoded.Requests[0].Session)
+	assert.Contains(t, decoded.Requests[0].Omitted, "metadata")
 	assert.Nil(t, result.Recommendations[0].Scores, "dry run scores nothing")
 }
 
@@ -385,6 +390,7 @@ func TestRenderJSON_ScoresAndSummary(t *testing.T) {
 		Recommendations: []engine.Recommendation{rec},
 		Scoring: &engine.ScoringSummary{
 			Scorer: "mock", Model: "m1", Calibration: "ranking_only", Requested: 1, Scored: 1,
+			Models: []string{"m1", "m2"}, ProviderRequestIDs: []string{"req1", "req2"},
 			Warnings: []string{"careful"},
 		},
 	}
@@ -409,6 +415,8 @@ func TestRenderJSON_ScoresAndSummary(t *testing.T) {
 
 	assert.Equal(t, "mock", out.Scoring["scorer"])
 	assert.Equal(t, "m1", out.Scoring["model"])
+	assert.Equal(t, []any{"m1", "m2"}, out.Scoring["models"])
+	assert.Equal(t, []any{"req1", "req2"}, out.Scoring["provider_request_ids"])
 	assert.Equal(t, "ranking_only", out.Scoring["calibration"])
 	assert.InDelta(t, 1.0, out.Scoring["scored"], 1e-9)
 	assert.Equal(t, []any{"careful"}, out.Scoring["warnings"])
@@ -433,7 +441,8 @@ func TestRenderNDJSON_ScoresAndSummary(t *testing.T) {
 
 	result := &engine.RecommendationsResult{
 		Recommendations: []engine.Recommendation{scoredRec("a", 0.42, 5)},
-		Scoring:         &engine.ScoringSummary{Scorer: "mock", Requested: 1, Scored: 1},
+		Scoring: &engine.ScoringSummary{Scorer: "mock", Requested: 1, Scored: 1,
+			Models: []string{"m1", "m2"}, ProviderRequestIDs: []string{"req1", "req2"}},
 	}
 
 	var buf bytes.Buffer
@@ -441,7 +450,12 @@ func TestRenderNDJSON_ScoresAndSummary(t *testing.T) {
 
 	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
 	require.Len(t, lines, 2)
-	assert.Contains(t, lines[0], `"scoring"`)
+	var summary struct {
+		Scoring map[string]any `json:"scoring"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(lines[0]), &summary))
+	assert.Equal(t, []any{"m1", "m2"}, summary.Scoring["models"])
+	assert.Equal(t, []any{"req1", "req2"}, summary.Scoring["provider_request_ids"])
 	assert.Contains(t, lines[1], `"scores"`)
 	assert.Contains(t, lines[1], `"needs_review":true`)
 }
