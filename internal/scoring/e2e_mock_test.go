@@ -86,7 +86,8 @@ func TestE2E_MockScorerContract(t *testing.T) {
 		mock, harness := startMock(t, plugintesting.WithScorerMaxBatchSize(3))
 		recs := build(11)
 
-		outcome, err := newService(t, harness.Client(), Options{}).Score(context.Background(), recs, false)
+		svc := newService(t, harness.Client(), Options{})
+		outcome, err := svc.Score(context.Background(), recs, false)
 
 		require.NoError(t, err)
 		assert.Equal(t, 11, outcome.Summary.Scored)

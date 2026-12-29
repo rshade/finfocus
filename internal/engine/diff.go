@@ -18,8 +18,10 @@ import (
 // GetProjectedCostDiff prices each resource twice when the plan changed it:
 // old properties are the baseline and current properties are the result.
 // create and an empty operation have a $0 baseline. delete has a $0 result.
-// same is priced once and reused. summary totalAfter is the projected bill
-// after the plan, which is what cost projected reported before this diff.
+// same is priced once and reused, unless the properties of a resource it
+// references change: then it has its own before price. summary totalAfter is
+// the projected bill after the plan, which is what cost projected reported
+// before this diff.
 func (e *Engine) GetProjectedCostDiff(
 	ctx context.Context, resources []ResourceDescriptor,
 ) (*DiffResult, error) {
@@ -188,17 +190,30 @@ func planDiffPricing(ctx context.Context, resources []ResourceDescriptor) diffPr
 	plan := diffPricingPlan{ops: make([]string, len(resources))}
 	refTags, stackTags := resolveOriginDiffRefTags(ctx, resources)
 	refTags, stackTags = withResolvedRefs(resources, refTags, stackTags)
+	targets := baselineTargets(resources)
+	beforeTags := func(i int) map[string]any {
+		if resolved := resources[i].Resolved; resolved != nil {
+			return resolved.Before
+		}
+		return baselineRefTags(resources[i], refTags[i], targets)
+	}
 	for i, resource := range resources {
 		op := normalizeDiffOperation(resource.Operation)
 		plan.ops[i] = op
 		switch op {
 		case DiffOperationDelete:
-			plan.before = append(plan.before, descriptorForDiff(resource, deleteBaseline(resource), refTags[i]))
+			plan.before = append(plan.before, descriptorForDiff(resource, deleteBaseline(resource), beforeTags(i)))
 			plan.beforeAt = append(plan.beforeAt, i)
 			continue
 		case DiffOperationUpdate:
 			if !resource.BaselineUnavailable {
-				plan.before = append(plan.before, descriptorForDiff(resource, resource.OldProperties, refTags[i]))
+				plan.before = append(plan.before, descriptorForDiff(resource, resource.OldProperties, beforeTags(i)))
+				plan.beforeAt = append(plan.beforeAt, i)
+			}
+		case DiffOperationSame:
+			// The resource did not change, but one it references did.
+			if tags := beforeTags(i); resource.Origin != OriginState && !reflect.DeepEqual(tags, refTags[i]) {
+				plan.before = append(plan.before, descriptorForDiff(resource, resource.Properties, tags))
 				plan.beforeAt = append(plan.beforeAt, i)
 			}
 		}
@@ -237,7 +252,8 @@ func withResolvedRefs(
 // descriptorForDiff copies resource and swaps in props plus the origin-scoped ref
 // tags. Refs is cleared because the tags are already resolved: the before and
 // after slices hold different resource sets, so resolving inside either one
-// would miss targets that are only present in the other.
+// would miss targets that are only present in the other. Resolved is cleared so
+// that pricing does not write the planned tags over them.
 func descriptorForDiff(resource ResourceDescriptor, props, refTags map[string]any) ResourceDescriptor {
 	out := resource
 	out.Properties = cloneProperties(props)
@@ -248,6 +264,7 @@ func descriptorForDiff(resource ResourceDescriptor, props, refTags map[string]an
 		maps.Copy(out.Properties, refTags)
 	}
 	out.Refs = nil
+	out.Resolved = nil
 	return out
 }
 
@@ -280,9 +297,11 @@ func resolveOriginDiffRefTags(
 }
 
 // resolveDiffRefTags resolves cross-resource references once over the whole
-// plan and returns the ref.<property>.* tags each resource earns, by index. The
+// plan and returns the ref.<property>.* tags, and the referenced properties
+// carried beside them, that each resource earns, by index. The
 // diff prices before and after from separate slices, so both sides take these
-// tags to stay on the same basis.
+// tags to stay on the same basis. Only the referenced properties differ before
+// the change (baselineRefTags).
 func resolveDiffRefTags(ctx context.Context, resources []ResourceDescriptor) []map[string]any {
 	tags := make([]map[string]any, len(resources))
 	hasRefs := false
@@ -300,7 +319,7 @@ func resolveDiffRefTags(ctx context.Context, resources []ResourceDescriptor) []m
 		for prop := range work[i].Refs {
 			prefix := "ref." + prop + "."
 			for key, value := range work[i].Properties {
-				if !strings.HasPrefix(key, prefix) {
+				if !strings.HasPrefix(key, prefix) && key != refInputsPrefix+prop {
 					continue
 				}
 				if tags[i] == nil {
@@ -387,7 +406,8 @@ func buildDiffEntry(resource ResourceDescriptor, op string, before, after *CostR
 		entry.BaselineUnavailable = true
 		return entry
 	}
-	if op == DiffOperationSame && after != nil {
+	if op == DiffOperationSame && after != nil &&
+		(before == nil || costResultHasError(*before) || costResultHasError(*after)) {
 		copied := *after
 		before = &copied
 	}

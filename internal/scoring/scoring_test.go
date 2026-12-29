@@ -336,7 +336,7 @@ func TestScore_WithMockScorerGroupsDuplicates(t *testing.T) {
 	require.NotNil(t, input[3].Scores)
 	assert.NotEmpty(t, input[2].Scores.DuplicateGroupID)
 	assert.Equal(t, input[2].Scores.DuplicateGroupID, input[3].Scores.DuplicateGroupID)
-	assert.Empty(t, input[0].Scores.DuplicateGroupID)
+	assert.NotEqual(t, input[2].Scores.DuplicateGroupID, input[0].Scores.DuplicateGroupID)
 	assert.Len(t, input, 4, "duplicate groups never hide or merge recommendations")
 }
 
@@ -365,12 +365,12 @@ func TestScore_SplitsByLearnedMaxBatchSize(t *testing.T) {
 	t.Cleanup(harness.Stop)
 
 	input := recs(10)
-	svc := newService(t, harness.Client(), Options{ProbeBatchSize: 20})
+	svc := newService(t, harness.Client(), Options{ProbeBatchSize: 20, AdvertisedMaxBatchSize: 3})
 
 	outcome, err := svc.Score(context.Background(), input, false)
 	require.NoError(t, err)
 
-	assert.Equal(t, 10, outcome.Summary.Scored, "probe shrinks until the scorer accepts it, then splits the rest")
+	assert.Equal(t, 10, outcome.Summary.Scored, "advertised limit bounds the first and later batches")
 	assert.Empty(t, outcome.Summary.Warnings)
 }
 

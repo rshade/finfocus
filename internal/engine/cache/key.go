@@ -128,6 +128,8 @@ type RecommendationInput struct {
 	Provider   string
 	Type       string
 	Properties map[string]string
+	// Attributes is a digest of the structured attributes the request sends.
+	Attributes string
 }
 
 // BuildRecommendationsKey constructs a cache key for recommendation results.
@@ -171,6 +173,7 @@ func HashRecommendationInputs(resources []RecommendationInput, excludedIDs []str
 			writeField(&sb, k)
 			writeField(&sb, r.Properties[k])
 		}
+		writeField(&sb, r.Attributes)
 		records = append(records, sb.String())
 	}
 	sort.Strings(records)

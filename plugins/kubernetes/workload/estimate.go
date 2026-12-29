@@ -141,6 +141,7 @@ func joinAnd(names []string) string {
 // Reason. Supports and GetProjectedCost share it so their answers agree.
 type Result struct {
 	PodHourly float64
+	Hourly    float64 // Aggregate rate for all pods while the workload runs.
 	Monthly   float64
 	Hours     float64
 	Note      string
@@ -197,9 +198,11 @@ func Estimate(desc *pbc.ResourceDescriptor, cfg Config) Result {
 		hours = cfg.JobHoursPerMonth.Value
 	}
 	podHourly := requests.CPUCores*cfg.CPUHourlyRate.Value + requests.MemoryGiB*cfg.MemoryGiBHourlyRate.Value
+	hourly := float64(count.pods) * podHourly
 	return Result{
 		PodHourly: podHourly,
-		Monthly:   float64(count.pods) * podHourly * hours,
+		Hourly:    hourly,
+		Monthly:   hourly * hours,
 		Hours:     hours,
 		Note:      pricedNote(k, count, requests, cfg, podHourly, hours),
 	}

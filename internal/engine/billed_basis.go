@@ -220,11 +220,13 @@ const (
 // resource is a new shape that the old bill does not describe. An update takes the bill only when both list
 // prices exist, have no error, and are equal, because the discount may not
 // apply to a new shape. An unchanged row can take the bill without a list
-// price.
+// price, but not when a resource it references changes that price.
 func diffBilledSide(op string, resource ResourceDescriptor, before, after *CostResult) billedSide {
 	switch op {
 	case DiffOperationSame:
-		if cloudIdentity(resource.Properties) != "" {
+		// It has a before price only when a resource it references changes.
+		repriced := before != nil && !costResultHasError(*before)
+		if cloudIdentity(resource.Properties) != "" && (!repriced || listPriceHolds(before, after)) {
 			return billedBoth
 		}
 	case DiffOperationUpdate:

@@ -39,6 +39,28 @@ func TestRecommendationQueryItemNames(t *testing.T) {
 	assert.Equal(t, []string{"appConnector", "i-0abc"}, page.ItemNames)
 }
 
+func TestRecommendationQueryScoringIdentity(t *testing.T) {
+	t.Parallel()
+	s := newRecommendationServer(t, func(context.Context, bool) (*engine.RecommendationsResult, error) {
+		return &engine.RecommendationsResult{
+			Recommendations: []engine.Recommendation{{
+				ID: "sustainable", Category: "RECOMMENDATION_CATEGORY_SUSTAINABILITY",
+			}},
+			Scoring: &engine.ScoringSummary{Model: "primary", Models: []string{"primary", "secondary"},
+				ProviderRequestIDs: []string{"request-1"}},
+		}, nil
+	})
+	resp := overviewRequest(t, s, "POST", "/api/recommendations/query", `{}`)
+	require.Equal(t, 200, resp.StatusCode)
+	var page viewmodel.RecommendationPage
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&page))
+	require.NotNil(t, page.Scoring)
+	assert.Equal(t, []string{"primary", "secondary"}, page.Scoring.Models)
+	assert.Equal(t, []string{"request-1"}, page.Scoring.ProviderRequestIDs)
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "RECOMMENDATION_CATEGORY_SUSTAINABILITY", page.Items[0].Category)
+}
+
 func TestDetailRecommendationActionDisplay(t *testing.T) {
 	t.Parallel()
 

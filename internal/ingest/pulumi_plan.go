@@ -3,6 +3,7 @@ package ingest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -14,6 +15,9 @@ import (
 const (
 	minURNParts = 3
 )
+
+// ErrPulumiPreviewFailed indicates that Pulumi emitted a preview with error diagnostics.
+var ErrPulumiPreviewFailed = errors.New("preview failed: Pulumi reported errors and the plan may be incomplete")
 
 // PulumiPlan represents the top-level structure of a Pulumi preview JSON output.
 type PulumiPlan struct {
@@ -108,6 +112,9 @@ type PulumiResource struct {
 	// OldInputs it describes the resource before the step; Outputs may come
 	// from the new state and must not leak into that side.
 	OldOutputs map[string]any
+	// OldPropertyDependencies is OldState.PropertyDependencies when the step has
+	// an old state.
+	OldPropertyDependencies map[string][]string
 }
 
 // ParsePulumiPlan parses a Pulumi plan from JSON bytes.
@@ -117,12 +124,8 @@ func ParsePulumiPlan(data []byte) (*PulumiPlan, error) {
 	return ParsePulumiPlanWithContext(context.Background(), data)
 }
 
-// ParsePulumiPlanWithContext parses Pulumi plan JSON from the provided byte slice using the given context to obtain a logger.
-// The ctx is used only for logging; data should contain the raw Pulumi plan JSON.
-// ParsePulumiPlanWithContext parses a Pulumi preview JSON document from the provided byte slice and returns the resulting PulumiPlan.
-// ctx provides cancellation and carries logging context used during parsing.
-// data is the raw JSON bytes of a Pulumi preview plan.
-// On success, the parsed *PulumiPlan is returned; if the JSON cannot be unmarshaled, an error wrapping the unmarshal failure is returned.
+// ParsePulumiPlanWithContext rejects failed previews even when Pulumi
+// emitted valid JSON containing some completed steps.
 func ParsePulumiPlanWithContext(ctx context.Context, data []byte) (*PulumiPlan, error) {
 	log := logging.FromContext(ctx)
 	log.Debug().
@@ -132,7 +135,14 @@ func ParsePulumiPlanWithContext(ctx context.Context, data []byte) (*PulumiPlan, 
 		Int("data_size_bytes", len(data)).
 		Msg("parsing Pulumi plan from bytes")
 
-	var plan PulumiPlan
+	var plan struct {
+		PulumiPlan
+
+		// Diagnostic messages can contain sensitive provider output.
+		Diagnostics []struct {
+			Severity string `json:"severity"`
+		} `json:"diagnostics"`
+	}
 	if err := json.Unmarshal(data, &plan); err != nil {
 		log.Error().
 			Ctx(ctx).
@@ -143,13 +153,19 @@ func ParsePulumiPlanWithContext(ctx context.Context, data []byte) (*PulumiPlan, 
 		return nil, fmt.Errorf("parsing plan JSON: %w", err)
 	}
 
+	for _, diagnostic := range plan.Diagnostics {
+		if diagnostic.Severity == "error" {
+			return nil, ErrPulumiPreviewFailed
+		}
+	}
+
 	log.Debug().
 		Ctx(ctx).
 		Str("component", "ingest").
 		Int("step_count", len(plan.Steps)).
 		Msg("plan parsed successfully")
 
-	return &plan, nil
+	return &plan.PulumiPlan, nil
 }
 
 // LoadPulumiPlan loads and parses a Pulumi plan JSON file from the specified path.
@@ -222,6 +238,7 @@ func (p *PulumiPlan) GetResourcesWithContext(ctx context.Context) []PulumiResour
 		if step.OldState != nil {
 			res.OldInputs = step.OldState.Inputs
 			res.OldOutputs = step.OldState.Outputs
+			res.OldPropertyDependencies = clonePropertyDependencies(step.OldState.PropertyDependencies)
 		}
 		resources = append(resources, res)
 

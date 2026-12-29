@@ -1375,6 +1375,7 @@ func (e *Engine) GetActualCostWithOptions(
 		return nil, err
 	}
 	request = e.prepareActualRequest(request)
+	request.Resources = withReferencedInputs(ctx, request.Resources)
 
 	// Check actual cost cache after validation
 	if cached := e.tryActualCostCache(ctx, request); cached != nil {
@@ -1731,6 +1732,7 @@ func (e *Engine) GetActualCostWithOptionsAndErrors(
 		return nil, err
 	}
 	request = e.prepareActualRequest(request)
+	request.Resources = withReferencedInputs(ctx, request.Resources)
 
 	// Check actual cost cache after validation
 	if cached := e.tryActualCostCache(ctx, request); cached != nil {
@@ -2316,7 +2318,7 @@ func (e *Engine) getActualCostFromPlugin(
 		ResourceIDs:  []string{resource.ID},
 		StartTime:    from.Unix(),
 		EndTime:      to.Unix(),
-		Properties:   resource.Properties,
+		Properties:   withoutRefInputs(resource.Properties),
 		Provider:     resource.Provider,
 		ResourceType: resource.Type,
 		Resource: &proto.ResourceDescriptor{
@@ -2416,7 +2418,7 @@ func ConvertToProto(properties map[string]any) map[string]string {
 		}
 	}
 	for k, v := range tagProps {
-		if isCredentialKey(k) || history.IsPulumiSecret(v) {
+		if isRefInputsKey(k) || isCredentialKey(k) || history.IsPulumiSecret(v) {
 			continue
 		}
 		result[k] = ConvertValueToString(v)
@@ -4107,6 +4109,7 @@ func (e *Engine) generateRecommendationsCacheKey(resources []ResourceDescriptor,
 			Provider:   r.Provider,
 			Type:       r.Type,
 			Properties: ConvertToProto(r.Properties),
+			Attributes: attributesCacheSuffix(r.Properties),
 		})
 	}
 	return cache.BuildRecommendationsKey(resourceTypes, cache.HashRecommendationInputs(inputs, excludedIDs))
@@ -4140,8 +4143,9 @@ func (e *Engine) recommendationsCacheKey(
 // without their anomaly detail, which cost anomalies would count as skipped.
 // /recs-v6 retires entries stored without their sustainability impact metrics.
 // /recs-v7 retires entries that dropped the resource's support lifecycle and
-// vulnerability counts, which a scorer would read as unknown.
-const recommendationsCacheFormat = "/recs-v7"
+// vulnerability counts, which a scorer would read as unknown. /recs-v8 retires
+// answers given before targets carried the properties of referenced resources.
+const recommendationsCacheFormat = "/recs-v8"
 
 // recommendationTarget is a plugin together with the resources routed to it.
 type recommendationTarget struct {

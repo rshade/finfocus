@@ -7,14 +7,15 @@ import (
 	"github.com/rshade/finfocus/internal/proto"
 )
 
-// MarshalJSON omits the provider region core adds to Properties and
-// OldProperties. It is a pricing input, not a property the resource declares,
-// so user-facing JSON does not show it.
+// MarshalJSON omits the provider region and the referenced resources'
+// properties core adds to Properties and OldProperties. They are pricing
+// inputs, not properties the resource declares, so user-facing JSON does not
+// show them.
 func (r ResourceDescriptor) MarshalJSON() ([]byte, error) {
 	type plain ResourceDescriptor
 	out := plain(r)
-	out.Properties = withoutProviderRegion(r.Properties)
-	out.OldProperties = withoutProviderRegion(r.OldProperties)
+	out.Properties = withoutRefInputs(withoutProviderRegion(r.Properties))
+	out.OldProperties = withoutRefInputs(withoutProviderRegion(r.OldProperties))
 	return json.Marshal(out)
 }
 

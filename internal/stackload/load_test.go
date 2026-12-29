@@ -378,3 +378,12 @@ func TestLoadStateFromDataMatchesStateFile(t *testing.T) {
 	assert.NotContains(t, err.Error(), "unused.json", "an error never names a file that was not read")
 	assert.NotContains(t, err.Error(), "token=abc")
 }
+
+func TestLoadFailedPreview(t *testing.T) {
+	t.Parallel()
+	path := inputFile(t, "preview.json", `{"diagnostics":[{"severity":"error","message":"token=abc"}]}`)
+	_, err := Load(t.Context(), Source{PlanPath: path})
+	require.ErrorContains(t, err, "preview failed")
+	assert.NotContains(t, err.Error(), "token=abc")
+	assert.NotContains(t, err.Error(), "invalid JSON")
+}

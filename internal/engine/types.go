@@ -52,6 +52,9 @@ type ResourceDescriptor struct {
 	// property. Empty lists are omitted. Nil when the resource has no
 	// cross-resource references. ID remains the resource's own URN.
 	Refs map[string][]string `json:"refs,omitempty"`
+	// OldRefs is Refs as it was before the change, for pricing that side. Nil
+	// when the plan step does not say, and empty when there were none.
+	OldRefs map[string][]string `json:"-"`
 	// Operation is the Pulumi plan op. Empty means the caller has no plan
 	// operation (older tools) and cost diff treats it as create. Terraform state
 	// sets "same", because it describes existing infrastructure.
@@ -101,14 +104,18 @@ func (r ResourceDescriptor) Validate() error {
 			ErrResourceValidation, len(r.ID), maxResourceIDLen)
 	}
 
+	// Referenced properties are core's own addition, bounded by the attributes
+	// size limit, so they never make the resource itself invalid.
+	properties := withoutRefInputs(r.Properties)
+
 	// Validate Properties count
-	if len(r.Properties) > maxProperties {
+	if len(properties) > maxProperties {
 		return fmt.Errorf("%w: too many properties: %d (max %d)",
-			ErrResourceValidation, len(r.Properties), maxProperties)
+			ErrResourceValidation, len(properties), maxProperties)
 	}
 
 	// Validate each property
-	for key, val := range r.Properties {
+	for key, val := range properties {
 		if err := validatePropertyKey(key); err != nil {
 			return fmt.Errorf("%w: %w", ErrResourceValidation, err)
 		}
@@ -494,8 +501,10 @@ type RecommendationScores struct {
 // ScoringSummary reports what the scoring step did for one recommendations result.
 type ScoringSummary struct {
 	// Scorer is the scorer plugin's implementation name; Model is the model behind it.
-	Scorer string `json:"scorer,omitempty"`
-	Model  string `json:"model,omitempty"`
+	Scorer             string   `json:"scorer,omitempty"`
+	Model              string   `json:"model,omitempty"`
+	Models             []string `json:"models,omitempty"`
+	ProviderRequestIDs []string `json:"providerRequestIds,omitempty"`
 
 	// Calibration is "ranking_only", "probability" or "unspecified".
 	Calibration string `json:"calibration,omitempty"`

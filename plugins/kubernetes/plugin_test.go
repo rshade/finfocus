@@ -422,7 +422,7 @@ func TestProjectedCost_PricesDeclaredDeployment(t *testing.T) {
 	resp, err := p.GetProjectedCost(context.Background(), &pbc.GetProjectedCostRequest{Resource: desc})
 	require.NoError(t, err)
 	assert.InDelta(t, 54.75, resp.GetCostPerMonth(), 1e-9)
-	assert.InDelta(t, want.PodHourly, resp.GetUnitPrice(), 1e-12)
+	assert.InDelta(t, 0.075, resp.GetUnitPrice(), 1e-12)
 	assert.Equal(t, "USD", resp.GetCurrency())
 	assert.Equal(t, want.Note, resp.GetBillingDetail())
 	require.NotNil(t, resp.GetExpiresAt(), "a config-derived price must not be cached by the host")

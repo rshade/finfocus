@@ -172,6 +172,12 @@ func TestDiffBilledSide(t *testing.T) {
 	}{
 		{"unchanged with a cloud id", DiffOperationSame, withIDs("same", "i-1", ""), nil, priced(10), billedBoth},
 		{"unchanged without list price", DiffOperationSame, withIDs("same", "i-1", ""), nil, nil, billedBoth},
+		{"unchanged whose reference moves its price", DiffOperationSame,
+			withIDs("same", "i-1", ""), priced(10), priced(40), billedNone},
+		{"unchanged whose reference keeps its price", DiffOperationSame,
+			withIDs("same", "i-1", ""), priced(10), priced(10), billedBoth},
+		{"unchanged whose before price failed", DiffOperationSame,
+			withIDs("same", "i-1", ""), &CostResult{Notes: "ERROR: down"}, priced(10), billedBoth},
 		{"unchanged without a cloud id", DiffOperationSame, withIDs("same", "", ""), nil, priced(10), billedNone},
 		{"unknown id is no id", DiffOperationSame,
 			withIDs("same", proto.UnknownPulumiValue, ""), nil, priced(10), billedNone},

@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/rshade/finfocus-spec/sdk/go/pluginsdk"
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 
 	"github.com/rshade/finfocus/internal/config"
@@ -264,6 +265,7 @@ func runScoringStep(
 	done, err := scoreRecommendations(
 		ctx, cmd.OutOrStdout(), pbc.NewRecommendationScorerServiceClient(scorer.Conn),
 		cfg, store, scorerVersion(scorer), scorer.DeliveredDigest, stack, result, params.scoringDryRun,
+		scorerMetadata(scorer),
 	)
 	if err != nil || done {
 		return done, cleanup, err
@@ -277,6 +279,13 @@ func scorerVersion(c *pluginhost.Client) string {
 		return ""
 	}
 	return c.Metadata.Version
+}
+
+func scorerMetadata(c *pluginhost.Client) map[string]string {
+	if c == nil || c.Metadata == nil {
+		return nil
+	}
+	return c.Metadata.Metadata
 }
 
 // scoreRecommendations runs the scoring step and records its summary on result. Scorer
@@ -293,9 +302,20 @@ func scoreRecommendations(
 	stack scoringStack,
 	result *engine.RecommendationsResult,
 	dryRun bool,
+	metadata ...map[string]string,
 ) (bool, error) {
 	opts := scoring.OptionsFromConfig(cfg, store, version)
 	opts.SettingsDigest = settingsDigest
+	if len(metadata) > 0 {
+		limits, err := pluginsdk.ParseScorerLimits(metadata[0])
+		if err != nil {
+			logging.FromContext(ctx).Warn().Ctx(ctx).Err(err).Str("component", "scoring").
+				Str("operation", "parse_scorer_limits").Msg("invalid scorer limits metadata; using response limits")
+		} else if limits != nil {
+			opts.AdvertisedMaxBatchSize = limits.MaxBatchSize
+			opts.AdvertisedSignals = limits.SupportedSignals
+		}
+	}
 	svc := scoring.New(scorer, opts)
 	scored := withScoringSupport(ctx, stack, cfg, result.Recommendations)
 	outcome, err := svc.Score(ctx, scored, dryRun)
@@ -423,15 +443,17 @@ type recommendationScoresJSON struct {
 }
 
 type scoringJSON struct {
-	Scorer      string   `json:"scorer,omitempty"`
-	Model       string   `json:"model,omitempty"`
-	Calibration string   `json:"calibration,omitempty"`
-	Requested   int      `json:"requested"`
-	Scored      int      `json:"scored"`
-	FromCache   int      `json:"from_cache,omitempty"`
-	Unscored    int      `json:"unscored,omitempty"`
-	OrderedBy   string   `json:"ordered_by,omitempty"`
-	Warnings    []string `json:"warnings,omitempty"`
+	Scorer             string   `json:"scorer,omitempty"`
+	Model              string   `json:"model,omitempty"`
+	Models             []string `json:"models,omitempty"`
+	ProviderRequestIDs []string `json:"provider_request_ids,omitempty"`
+	Calibration        string   `json:"calibration,omitempty"`
+	Requested          int      `json:"requested"`
+	Scored             int      `json:"scored"`
+	FromCache          int      `json:"from_cache,omitempty"`
+	Unscored           int      `json:"unscored,omitempty"`
+	OrderedBy          string   `json:"ordered_by,omitempty"`
+	Warnings           []string `json:"warnings,omitempty"`
 }
 
 func newScoresJSON(s *engine.RecommendationScores) *recommendationScoresJSON {
@@ -454,14 +476,16 @@ func newScoringJSON(s *engine.ScoringSummary) *scoringJSON {
 		return nil
 	}
 	return &scoringJSON{
-		Scorer:      s.Scorer,
-		Model:       s.Model,
-		Calibration: s.Calibration,
-		Requested:   s.Requested,
-		Scored:      s.Scored,
-		FromCache:   s.FromCache,
-		Unscored:    s.Unscored,
-		OrderedBy:   s.OrderedBy,
-		Warnings:    s.Warnings,
+		Scorer:             s.Scorer,
+		Model:              s.Model,
+		Models:             s.Models,
+		ProviderRequestIDs: s.ProviderRequestIDs,
+		Calibration:        s.Calibration,
+		Requested:          s.Requested,
+		Scored:             s.Scored,
+		FromCache:          s.FromCache,
+		Unscored:           s.Unscored,
+		OrderedBy:          s.OrderedBy,
+		Warnings:           s.Warnings,
 	}
 }

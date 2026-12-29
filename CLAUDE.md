@@ -586,6 +586,13 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   tags (`specs/618-cross-resource-refs/`). The unknown sentinel
   `04da6b54-80e4-46f7-96ec-b56ff0331ba9` is never sent as a tag, SKU, or
   region. A referenced SKU is never copied into the child's `Sku`.
+  The target's properties go with them as `attributes.ref.<property>`
+  (`internal/engine/ref_inputs.go`, #2738), same provider only. They travel in
+  `Properties` under the internal key `__ref.<property>`, which
+  `ConvertToProto`, `Validate`, and descriptor JSON skip. JSON-document strings
+  are left out, because key redaction cannot see inside them. A diff prices
+  "before" with the target's old properties (`baselineRefTags`); `ref.*` tags
+  stay planned on both sides.
 - **AWS region from the provider resource** (`internal/stackload/provider_region.go`):
   an AWS resource gets the `region` input of the `pulumi:providers:aws`
   resource its provider reference (`<urn>::<id>`) names, or its output only when
@@ -1141,7 +1148,7 @@ Pricing and plugin calls:
 Cache:
 
 - Anything stored in cached `[]CostResult` JSON or that changes what a key
-  holds needs a key suffix bump (`/pricing-v3`, `/recs-v7`, `/actual-v8`).
+  holds needs a key suffix bump (`/pricing-v3`, `/recs-v8`, `/actual-v8`).
 - Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
   price depends on its own environment must send `expires_at` = now.
 - Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and
