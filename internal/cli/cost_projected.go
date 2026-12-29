@@ -92,10 +92,19 @@ type costProjectedParams struct {
 //
 // The returned command is ready to be added to the application's command tree.
 func NewCostProjectedCmd() *cobra.Command {
-	return newCostProjectedCmd(openPlugins)
+	return newCostProjectedCmd(nil)
 }
 
 type projectedPluginOpener func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error)
+
+// projectedOpener collects failures for both parser and pricing plugin opens.
+func projectedOpener(failures *[]engine.PluginStartupError) projectedPluginOpener {
+	return func(ctx context.Context, adapter string, audit *auditContext) ([]*pluginhost.Client, func(), error) {
+		return openPluginsReporting(ctx, adapter, audit, true, func(name string, err error) {
+			*failures = append(*failures, engine.PluginStartupError{Name: name, Message: err.Error()})
+		})
+	}
+}
 
 func newCostProjectedCmd(open projectedPluginOpener) *cobra.Command {
 	params := costProjectedParams{openPlugins: open}
@@ -451,6 +460,10 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 		Msg("starting projected cost calculation")
 
 	audit := newCostProjectedAudit(ctx, params)
+	var failures []engine.PluginStartupError
+	if params.openPlugins == nil {
+		params.openPlugins = projectedOpener(&failures)
+	}
 
 	resources, unchanged, snapshot, clients, cleanup, err := loadProjectedWithPlugins(ctx, cmd, params, audit)
 	if err != nil {
@@ -502,6 +515,7 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 	}
 
 	mergeProjectedDiffRecommendations(ctx, eng, resources, diff)
+	diff.PluginStartupErrors = failures
 	diff.EmptyPlan = emptyPlan
 	setProjectedStackSummary(diff, snapshot)
 
@@ -514,6 +528,14 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 	log.Info().Ctx(ctx).Str("operation", "cost_projected").Int("result_count", len(diff.Entries)).
 		Dur("duration_ms", time.Since(audit.start)).Msg("projected cost calculation complete")
 
+	return finishProjectedCost(ctx, cmd, params, audit, diff, resources)
+}
+
+// finishProjectedCost records a projection only after its budget check passes.
+func finishProjectedCost(
+	ctx context.Context, cmd *cobra.Command, params costProjectedParams,
+	audit *auditContext, diff *engine.DiffResult, resources []engine.ResourceDescriptor,
+) error {
 	if budgetErr := evaluateProjectedBudget(cmd, params.output, diff, resources); budgetErr != nil {
 		audit.logFailure(ctx, budgetErr)
 		return toAxExitError(ctx, budgetErr)

@@ -48,6 +48,7 @@ func TestCostProjected_NoPluginsJSONOutputHasNoHint(t *testing.T) {
 	var doc map[string]any
 	require.NoError(t, json.Unmarshal(result.Stdout, &doc), "stdout must stay valid JSON")
 	assert.NotContains(t, string(result.Stderr), noPluginsHintFragment)
+	assert.NotContains(t, string(result.Stdout), "pluginStartupErrors")
 }
 
 //nolint:paralleltest // sets environment variables and changes the working directory
@@ -69,16 +70,43 @@ func TestCostProjected_InstalledButFailingPluginSkipsHint(t *testing.T) {
 	isolateConfig(t)
 	isolateFromPulumiProject(t)
 
-	pluginDir := filepath.Join(os.Getenv("FINFOCUS_HOME"), "plugins", "broken", "0.1.0")
-	require.NoError(t, os.MkdirAll(pluginDir, 0o755))
-	stub := filepath.Join(pluginDir, "finfocus-plugin-broken")
-	require.NoError(t, os.WriteFile(stub, []byte("#!/bin/sh\nexit 1\n"), 0o755))
+	names := []string{"broken", "missing"}
+	for _, name := range names {
+		stub := installMockPlugin(t, os.Getenv("FINFOCUS_HOME"), name, "0.1.0")
+		script := "#!/bin/sh\necho '{\"message\":\"no price list for " + name + "\"}' >&2\nexit 1\n"
+		require.NoError(t, os.WriteFile(stub, []byte(script), 0o755))
+	}
 
-	result := axtest.Run(context.Background(), t, cli.NewRootCmd("test"),
-		[]string{"cost", "projected", "--pulumi-json", planPath})
-
-	require.Equal(t, 0, result.ExitCode, "stderr: %s", result.Stderr)
-	assert.NotContains(t, string(result.Stderr), noPluginsHintFragment)
+	for _, format := range []string{"table", "json"} {
+		result := axtest.Run(t.Context(), t, cli.NewRootCmd("test"),
+			[]string{"cost", "projected", "--pulumi-json", planPath, "--output", format})
+		require.Equal(t, 0, result.ExitCode, "stderr: %s", result.Stderr)
+		assert.NotContains(t, string(result.Stderr), noPluginsHintFragment)
+		if format == "table" {
+			assert.Contains(t, string(result.Stdout), "PLUGIN STARTUP ERRORS")
+			for _, name := range names {
+				assert.Contains(t, string(result.Stdout), name+": plugin exited before binding to port")
+				assert.Contains(t, string(result.Stdout), "no price list for "+name)
+			}
+			continue
+		}
+		var doc struct {
+			Finfocus struct {
+				PluginStartupErrors []struct {
+					Name    string `json:"name"`
+					Message string `json:"message"`
+				} `json:"pluginStartupErrors"`
+			} `json:"finfocus"`
+		}
+		require.NoError(t, json.Unmarshal(result.Stdout, &doc))
+		require.Len(t, doc.Finfocus.PluginStartupErrors, 2)
+		for i, name := range names {
+			failure := doc.Finfocus.PluginStartupErrors[i]
+			assert.Equal(t, name, failure.Name)
+			assert.Contains(t, failure.Message, "exit status 1")
+			assert.Contains(t, failure.Message, "no price list for "+name)
+		}
+	}
 }
 
 func TestRecommendationsHistory_NoPluginsHasNoHint(t *testing.T) {

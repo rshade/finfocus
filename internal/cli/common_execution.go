@@ -200,10 +200,16 @@ func openPluginsHinting(
 	audit *auditContext,
 	hintWhenEmpty bool,
 ) ([]*pluginhost.Client, func(), error) {
+	return openPluginsReporting(ctx, adapter, audit, hintWhenEmpty, nil)
+}
+
+func openPluginsReporting(
+	ctx context.Context, adapter string, audit *auditContext, hintWhenEmpty bool, report func(string, error),
+) ([]*pluginhost.Client, func(), error) {
 	log := logging.FromContext(ctx)
 
 	reg := registry.NewDefault()
-	clients, cleanup, err := reg.Open(ctx, adapter)
+	clients, cleanup, err := reg.OpenWithReporter(ctx, adapter, report)
 	if err != nil {
 		log.Error().Ctx(ctx).Err(err).Str("adapter", adapter).Msg("failed to open plugins")
 		if audit != nil {
