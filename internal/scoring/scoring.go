@@ -288,6 +288,13 @@ func (r *run) cacheEnabled() bool {
 	return c != nil && c.IsEnabled() && r.svc.opts.ScorerName != ""
 }
 
+// Signal order carries no meaning. Sort a copy to leave plugin data untouched.
+func sortedSignals(signals []pbc.ScoreSignal) []pbc.ScoreSignal {
+	ordered := slices.Clone(signals)
+	slices.Sort(ordered)
+	return ordered
+}
+
 func (r *run) loadModel() {
 	if !r.cacheEnabled() {
 		return
@@ -298,7 +305,8 @@ func (r *run) loadModel() {
 	}
 	var info modelInfo
 	if json.Unmarshal(entry.Data, &info) == nil {
-		if len(r.svc.opts.AdvertisedSignals) > 0 && !slices.Equal(info.SupportedSignals, r.svc.opts.AdvertisedSignals) {
+		advertised := r.svc.opts.AdvertisedSignals
+		if len(advertised) > 0 && !slices.Equal(sortedSignals(info.SupportedSignals), sortedSignals(advertised)) {
 			return
 		}
 		r.model = info
@@ -619,7 +627,7 @@ func (r *run) recordScorerInfo(resp *pbc.ScoreRecommendationsResponse) {
 		r.model.Models = []string{r.model.Model}
 	}
 	r.model.Calibration = r.summary.Calibration
-	r.model.SupportedSignals = slices.Clone(resp.GetSupportedSignals())
+	r.model.SupportedSignals = sortedSignals(resp.GetSupportedSignals())
 	if r.summary.Scorer == "" {
 		r.summary.Scorer = resp.GetScorer().GetName()
 	}

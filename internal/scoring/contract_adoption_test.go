@@ -129,3 +129,20 @@ func TestContractCacheInputs(t *testing.T) {
 		assert.Zero(t, result.Summary.FromCache)
 	}
 }
+
+func TestContractSignalCache(t *testing.T) {
+	t.Parallel()
+	opts := Options{Cache: newMemCache(), AdvertisedSignals: []pbc.ScoreSignal{
+		pbc.ScoreSignal_SCORE_SIGNAL_PRIORITY, pbc.ScoreSignal_SCORE_SIGNAL_RISK,
+		pbc.ScoreSignal_SCORE_SIGNAL_DUPLICATE_GROUP,
+	}}
+	scorer := &fakeScorer{}
+	svc := newService(t, scorer, opts)
+	first, err := svc.Score(t.Context(), recs(1), false)
+	require.NoError(t, err)
+	require.Equal(t, 1, first.Summary.Scored)
+	second, err := svc.Score(t.Context(), recs(1), false)
+	require.NoError(t, err)
+	assert.Equal(t, 1, second.Summary.FromCache)
+	assert.Equal(t, 1, scorer.calls())
+}
