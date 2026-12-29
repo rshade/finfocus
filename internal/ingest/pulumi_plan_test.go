@@ -29,6 +29,19 @@ func getLoadPulumiPlanTestData() []struct {
 		validate func(*testing.T, *ingest.PulumiPlan)
 	}{
 		{
+			name:    "partial_preview_with_error",
+			content: `{"steps":[{"op":"create"}],"diagnostics":[{"severity":"warning"},{"severity":"error"}]}`,
+			wantErr: true,
+			errMsg:  "preview failed",
+		},
+		{
+			name:    "preview_with_warning",
+			content: `{"steps":[{"op":"create"}],"diagnostics":[{"severity":"warning"}]}`,
+			validate: func(t *testing.T, plan *ingest.PulumiPlan) {
+				assert.Len(t, plan.Steps, 1)
+			},
+		},
+		{
 			name: "valid_simple_plan",
 			content: `{
 				"steps": [
