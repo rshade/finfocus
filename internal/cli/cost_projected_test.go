@@ -726,3 +726,29 @@ func TestCostProjectedTerraformStateEndToEnd(t *testing.T) {
 	assert.Contains(t, buf.String(), "aws_s3_bucket.assets")
 	assert.Equal(t, 1, strings.Count(buf.String(), "resolve_resource_types capability"))
 }
+
+//nolint:paralleltest // isolates process-wide configuration and the working directory
+func TestCostProjected_FailedPulumiPreview(t *testing.T) {
+	isolateConfig(t)
+	isolateFromPulumiProject(t)
+	planPath := filepath.Join(t.TempDir(), "preview.json")
+	const preview = `{
+		"steps":[{"op":"create","type":"aws:s3/bucket:Bucket","urn":"urn:pulumi:dev::demo::aws:s3/bucket:Bucket::data"}],
+		"diagnostics":[{"severity":"error","message":"token=secret"}]
+	}`
+	require.NoError(t, os.WriteFile(planPath, []byte(preview), 0600))
+
+	result := axtest.Run(t.Context(), t, cli.NewRootCmd("test"),
+		[]string{"cost", "projected", "--pulumi-json", planPath, "--output", "json"})
+	assert.Equal(t, ax.ExitValidation, result.ExitCode)
+	assert.Empty(t, result.Stdout)
+	// A logging notice may precede the JSON error on stderr.
+	stderr := bytes.TrimSpace(result.Stderr)
+	lastLine := stderr[bytes.LastIndexByte(stderr, '\n')+1:]
+	var envelope ax.Error
+	require.NoError(t, json.Unmarshal(lastLine, &envelope), "%s", result.Stderr)
+	assert.Equal(t, "validation_error", envelope.ErrorCode)
+	assert.Contains(t, envelope.Message, "preview failed")
+	assert.Contains(t, envelope.Message, "plan may be incomplete")
+	assert.NotContains(t, string(result.Stderr), "token=secret")
+}
