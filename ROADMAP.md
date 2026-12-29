@@ -6,71 +6,61 @@ guardrails in `CONTEXT.md`.
 
 ## Table of Contents
 
-- [Immediate Focus (v0.5.19 Bug-Fix Release)](#immediate-focus-v0519-bug-fix-release)
+- [Immediate Focus (v0.5.20 Feature Release)](#immediate-focus-v0520-feature-release)
 - [Near-Term Vision (Forecasting & Profiles)](#near-term-vision-forecasting--profiles)
 - [Future Vision (Later)](#future-vision-later---notifications-integrations--backlog)
 - [Completed Milestones](#completed-milestones)
 - [Cross-Repository Feature Matrix](#cross-repository-feature-matrix)
 - [Boundary Safeguards](#boundary-safeguards)
 
-## Immediate Focus (v0.5.19 Bug-Fix Release)
+## Immediate Focus (v0.5.20 Feature Release)
 
-*v0.5.18 is the latest release (2026-12-27). Two of its features shipped with
-work left over, #2174 and #2608, and moved to v0.5.20. v0.5.19 (bug fixes) is
-next and is listed first under Near-Term Vision, then v0.5.20, v0.5.22, and
-v0.5.24 (features). Every open issue below names its milestone. The Future
-Enhancements milestone holds nice-to-have work and items that wait on demand
-or a decision.*
+*v0.5.19 is the latest release (2026-12-28, bug fixes). v0.5.20 (features) is
+next, then v0.5.21 (bug fixes), v0.5.22, and v0.5.24 (features). Every open
+issue below names its milestone. The Future Enhancements
+milestone holds nice-to-have work and items that wait on demand or a
+decision.*
 
 ## Near-Term Vision (Forecasting & Profiles)
 
-- [ ] **v0.5.19 Bug-Fix Run** *(the docs and tooling items in this milestone
-      are listed by theme below)*
-  - [ ] Keep one cost history for a template in a symlinked directory
-        ([#2681](https://github.com/rshade/finfocus/issues/2681)) [S]
-        *v0.5.19 milestone. Fails the nightly unit tests on macOS and
-        Windows*
-  - [ ] Stop reusing a cached projected price after `--adapter` or the
-        installed plugins change
-        ([#2678](https://github.com/rshade/finfocus/issues/2678)) [S]
-        *v0.5.19 milestone. Among published plugins, azure-public and Flexera
-        can hit it on Azure virtual machines*
-  - [ ] Exit 2 instead of 1 on bad arguments in overview, cost
-        recommendations, and other commands
-        ([#2679](https://github.com/rshade/finfocus/issues/2679)) [M]
-        *v0.5.19 milestone*
-  - [ ] Stop the dashboard at once when a browser holds an unused connection
-        ([#2680](https://github.com/rshade/finfocus/issues/2680)) [S]
-        *v0.5.19 milestone. Likely cause of a flaky shutdown test*
-  - [ ] Download the asset register from the dashboard
-        ([#2646](https://github.com/rshade/finfocus/issues/2646)) [S]
-        *v0.5.19 milestone. Its endpoint shipped in v0.5.18*
-  - [ ] Compare two stacks on a dashboard page
-        ([#2647](https://github.com/rshade/finfocus/issues/2647)) [M]
-        *v0.5.19 milestone. Its endpoint shipped in v0.5.18; follows #2174*
-  - [ ] Show the cost breakdown on the What-If page
-        ([#2648](https://github.com/rshade/finfocus/issues/2648)) [S]
-        *v0.5.19 milestone. Its fields shipped in v0.5.18*
+- [ ] **v0.5.21 Bug-Fix Run** *(#2267 and #2732, also in this milestone, are
+      listed by theme below)*
+  - [ ] Print no percentage for a budget that has no alerts
+        ([#2730](https://github.com/rshade/finfocus/issues/2730)) [S]
+        *v0.5.21 milestone*
+- [ ] **Cost Time Machine: Keep the Bills** *(Cost Explorer drops per-resource
+      daily data after 14 days. Collected bills are no longer replaced by estimates since
+      #2686 in v0.5.19. Moving them between machines, #2691 and #2692, is
+      under Future Vision)*
+  - [ ] Key daily actuals by cloud resource, not only by URN
+        ([#2687](https://github.com/rshade/finfocus/issues/2687)) [M]
+        *v0.5.20 milestone. Do this first: #2688, #2689, #2691, and #2692
+        need it*
+  - [ ] Save billed days whenever actual costs are fetched
+        ([#2688](https://github.com/rshade/finfocus/issues/2688)) [M]
+        *v0.5.20 milestone. Waits on #2687*
+  - [ ] Use stored bills for days a plugin can only estimate
+        ([#2689](https://github.com/rshade/finfocus/issues/2689)) [L]
+        *v0.5.20 milestone. Waits on #2687 and #2688. Works best with
+        [aws-ce issue 155](https://github.com/rshade/finfocus-plugin-aws-ce/issues/155)*
 - [ ] **Overview Accuracy**
   - [ ] Mark actual cost that a plugin estimated
         ([#2608](https://github.com/rshade/finfocus/issues/2608)) [M]
         *v0.5.20 milestone. The mark shipped in v0.5.18; the check on the
         deployed demo stack while the billing plugin refuses is left*
-- [ ] **Plugin Freshness**
-  - [ ] Run the end-to-end tests against a pinned plugin version
-        ([#2620](https://github.com/rshade/finfocus/issues/2620)) [M]
-        *v0.5.19 milestone*
 - [ ] **Shift-Left Quick Wins** *(filed from the 2026-11-16 brainstorm, ideas
       3 and 7 in Future Vision; #2175 shipped 2026-11-16)*
   - [ ] Compare the cost of two stacks of one project
         ([#2174](https://github.com/rshade/finfocus/issues/2174)) [L]
         *v0.5.20 milestone. `cost compare` and its web endpoint shipped in
-        v0.5.18; the Spec Kit folder is left, and the dashboard page is #2647*
+        v0.5.18 and the dashboard page (#2647) in v0.5.19; the Spec Kit folder
+        is left*
 - [ ] **Editor & Web Follow-ups**
   - [ ] VS Code extension: owner checks, release confirmation, and
         Windows/.NET locations
         ([#2267](https://github.com/rshade/finfocus/issues/2267)) [L]
-        *v0.5.19 milestone. Needs people and other editors, not CI*
+        *v0.5.21 milestone. Only owner checks are left: assistive technology,
+        other editors, and remote setups*
 - [ ] **ITAM & Lifecycle Cost** *(from the 2026-12-03 ITAM and lifecycle
       brainstorm. Support-lifecycle price jumps (#2387) shipped in v0.5.16 and
       the asset register (#2385) in v0.5.18; license headroom (#2393) is under
@@ -113,9 +103,6 @@ or a decision.*
 
 ## Future Vision (Later - Notifications, Integrations & Backlog)
 
-- [ ] Refine web resource labels and table layout for shared stack inventory
-      ([#1905](https://github.com/rshade/finfocus/issues/1905)) [M]
-      *v0.5.19 milestone*
 - [ ] Per-policy enforcement config, so `cost-threshold` can block a deploy
       ([#2191](https://github.com/rshade/finfocus/issues/2191)) [M]
       *v0.5.20 milestone*
@@ -127,8 +114,8 @@ or a decision.*
       ([#2448](https://github.com/rshade/finfocus/issues/2448)) [L]
       *Future Enhancements milestone. Gated on whether the constitution allows
       opt-in telemetry. The docs and verification step can go first*
-- [ ] **Docs Prose Lint — Remaining Vale Rules** *(nine Google rules were
-      re-enabled 2026-11-19; these are the large ones left)*
+- [ ] **Docs Prose Lint — Remaining Vale Rules** *(the smaller rules are
+      back on; these are the large ones left)*
   - [ ] Satisfy Google.Acronyms and re-enable it
         ([#2226](https://github.com/rshade/finfocus/issues/2226)) [L]
         *Future Enhancements milestone*
@@ -141,31 +128,16 @@ or a decision.*
   - [ ] Satisfy Google.Headings and re-enable it
         ([#2229](https://github.com/rshade/finfocus/issues/2229)) [L]
         *Future Enhancements milestone*
-  - [x] Restore Google.Spacing and Google.LyHyphens to error
-        ([#2230](https://github.com/rshade/finfocus/issues/2230)) [S]
-        *v0.5.19 milestone*
-  - [x] Restore Vale.Spelling and Vale.Terms to error
-        ([#2231](https://github.com/rshade/finfocus/issues/2231)) [M]
-        *v0.5.19 milestone*
   - [ ] Restore the Microsoft Vale style and per-directory sections
         ([#2232](https://github.com/rshade/finfocus/issues/2232)) [L]
         *Future Enhancements milestone*
-  - [ ] Diagram node text fails contrast
-        ([#2213](https://github.com/rshade/finfocus/issues/2213)) [S]
-        *v0.5.19 milestone*
 - [ ] **Docs & CI Tooling**
-  - [ ] Update the actual-cost known limits for aws-ce v0.1.7
-        ([#2617](https://github.com/rshade/finfocus/issues/2617)) [S]
-        *v0.5.19 milestone*
-  - [ ] Say in the aws-ce docs that S3 bucket cost matches AWS on a live
-        account ([#2624](https://github.com/rshade/finfocus/issues/2624)) [S]
-        *v0.5.19 milestone. Edits the same Limits list as #2617*
+  - [ ] Bring the azure-public plugin page up to v0.3.1
+        ([#2732](https://github.com/rshade/finfocus/issues/2732)) [S]
+        *v0.5.21 milestone. In progress*
   - [ ] `finfocus docs search` and `get`, exposed through `finfocus mcp`
         ([#2184](https://github.com/rshade/finfocus/issues/2184)) [M]
         *v0.5.22 milestone*
-  - [ ] Run documented CLI examples with testscript
-        ([#2198](https://github.com/rshade/finfocus/issues/2198)) [L]
-        *v0.5.19 milestone*
 - [ ] **External Notifications** *(Slack and webhook shipped in #220; email
       #1702 and PagerDuty #1703 shipped 2026-11-19 and 2026-11-20)*
   - [ ] Attach cost estimates to ServiceNow change requests
@@ -273,6 +245,13 @@ or a decision.*
   - [ ] Opt-in upload of encrypted support bundles
         ([#1984](https://github.com/rshade/finfocus/issues/1984)) [L]
         *Future Enhancements milestone*
+- [ ] **Cost Time Machine: Share the Bills**
+  - [ ] Export daily actuals with `cost history export-daily`
+        ([#2691](https://github.com/rshade/finfocus/issues/2691)) [M]
+        *v0.5.22 milestone. Waits on #2687*
+  - [ ] Merge an export into the local store with `cost history import-daily`
+        ([#2692](https://github.com/rshade/finfocus/issues/2692)) [M]
+        *v0.5.22 milestone. Waits on #2687 and #2691*
 - [ ] **Cost Anomaly Detection**
   - [ ] Robust-median method on `cost anomalies`
         ([#1863](https://github.com/rshade/finfocus/issues/1863)) [M]
@@ -525,6 +504,44 @@ or a decision.*
 
 ### 2026-Q4
 
+- [x] #2722 `vscode`: cover Windows locations and move the typing-pause limit to nightly.
+      Closed 2026-12-28.
+- [x] #2648 `webui`: show the cost breakdown on the What-If page.
+      Closed 2026-12-28. [S]
+- [x] #2231 `docs`: restore Vale.Spelling and Vale.Terms to error.
+      Closed 2026-12-28. [M]
+- [x] #2693 `ingest`: keep a Terraform nested block when one value is unknown.
+      Closed 2026-12-28. [M]
+- [x] #2679 `cli`: exit 2 instead of 1 on bad arguments in more commands.
+      Closed 2026-12-28. [M]
+- [x] #2678 `engine`: stop reusing a cached price after the plugins change.
+      Closed 2026-12-28. [S]
+- [x] #2680 `webui`: stop the dashboard at once when a connection is unused.
+      Closed 2026-12-28. [S]
+- [x] #2230 `docs`: restore Google.Spacing and Google.LyHyphens to error.
+      Closed 2026-12-28. [S]
+- [x] #2646 `webui`: download the asset register from the dashboard.
+      Closed 2026-12-28. [S]
+- [x] #2681 `history`: keep one history for a template in a symlinked directory.
+      Closed 2026-12-28. [S]
+- [x] #2620 `e2e`: run the end-to-end tests against a pinned plugin version.
+      Closed 2026-12-27. [M]
+- [x] #2647 `webui`: compare two stacks on a dashboard page.
+      Closed 2026-12-27. [M]
+- [x] #2686 `history`: stop `collect-daily` replacing billed days with estimates.
+      Closed 2026-12-27. [M]
+- [x] #2198 `docs`: run documented CLI examples with testscript.
+      Closed 2026-12-27. [L]
+- [x] #2690 `docs`: keep daily bills across CI runs; warn about public repositories.
+      Closed 2026-12-27. [S]
+- [x] #1905 `webui`: refine resource labels and table layout for shared inventory.
+      Closed 2026-12-27. [M]
+- [x] #2213 `docs`: fix diagram node text contrast.
+      Closed 2026-12-27. [S]
+- [x] #2624 `docs`: say that aws-ce S3 bucket cost matches AWS.
+      Closed 2026-12-27. [S]
+- [x] #2617 `docs`: update the actual-cost known limits for aws-ce v0.1.7.
+      Closed 2026-12-27. [S]
 - [x] #2385 `cli`: export a stack's resources as an asset register with costs.
       Closed 2026-12-25. [L]
 - [x] #2659 `plugins`: resolve Pulumi HCL types in the kubernetes and carbon plugins.
