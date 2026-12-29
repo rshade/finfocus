@@ -1324,7 +1324,7 @@ Diff, forecast, and history:
   `OverviewRow.BasisError`, never `Errors`, so it marks nothing failed and
   keeps the exit code. Labels come only from `internal/engine/basis_display.go`.
   Bucket provenance and commitment ids ride on `DailyObservation`; the
-  `daily_observations` cache filter is v2 for that.
+  `daily_observations` cache filter is v2 for that, and v3 for `CloudIdentity` and `CloudARN`.
 - `cost forecast` does not change `cost projected` totals. A blank currency is
   USD.
 - Support wording lives only in `internal/support` (`Lifecycle.Display`,
@@ -1351,11 +1351,29 @@ Diff, forecast, and history:
   `DailyDB.Replace` keeps a stored billed day, and a day with no provenance,
   when the new rows for that resource and UTC day are estimated, including an
   estimate in another currency. A later bill still replaces a stored bill.
-  The rule is one count per resource-day (`keptDays`). A blank or whitespace
-  currency is stored as USD on the daily key. Schema version stays 1.
+  `keptDays` counts resource-days (a URN and a UTC day), not cloud resources. A blank or whitespace
+  currency is stored as USD on the daily key.
   `FINFOCUS_HISTORY_ENABLED=false` disables only the resource-observation
   store. `pulumi stack history` is read in pages of 100 until a page adds
   nothing new.
+- Daily store identity (#2687, `specs/1924-daily-actuals/contracts/store.md`):
+  schema version 2 keys a point by URN, `CloudIdentity` (cloud id, else ARN,
+  `engine.cloudIdentity`, the one rule billed basis uses too), day, and
+  currency. The ARN is also stored beside the amount. It is optional, empty
+  outside AWS, and opaque text to `internal/history`: `SeriesByResource` counts
+  records of one day with the same non-empty ARN once, because a database
+  replaced under its name has a new id and shares the ARN's bill. Nothing else
+  may depend on it. An empty identity means only "migrated from version 1":
+  never show it as a resource's bill, and never add it to an identified record,
+  which can be the same bill collected again. `Replace` refuses such a point, and
+  collect reports an error for a billed row with no id. The series also drops an
+  estimate older than the day's latest write. A reader that wants one series per URN goes through
+  `history.SeriesByResource`; one that wants a resource's bill matches
+  `CloudIdentity` and skips empty ones. The keep rule compares an unowned
+  record with all of its URN's incoming rows for the day together, and writes
+  or keeps that day as a whole. `CostResult.CloudIdentity` and `CloudARN` live
+  and are dropped with `DailyObservations`. A writing open migrates in the
+  same Bolt transaction that sets the version; a read-only open reads both.
 - A projection timeline is keyed by its source. `internal/sourceid` hashes a
   namespace (`tf-id`, `parse-id-cfn`, ...), the git origin, and the path, so a
   template and a Terraform root in one directory never share a history. The

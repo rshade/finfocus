@@ -27,17 +27,17 @@ func dailySpikeAmounts() []history.DailyPoint {
 	first := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	for offset := 0; offset < 14; offset++ {
 		points = append(points, history.DailyPoint{
-			ResourceID: dailySeriesURN(),
-			Day:        first.AddDate(0, 0, offset),
-			Currency:   "USD",
-			Amount:     80 + 5*float64(offset),
+			CloudIdentity: "i-1", ResourceID: dailySeriesURN(),
+			Day:      first.AddDate(0, 0, offset),
+			Currency: "USD",
+			Amount:   80 + 5*float64(offset),
 		})
 	}
 	points = append(points, history.DailyPoint{
-		ResourceID: dailySeriesURN(),
-		Day:        first.AddDate(0, 0, 14),
-		Currency:   "USD",
-		Amount:     250,
+		CloudIdentity: "i-1", ResourceID: dailySeriesURN(),
+		Day:      first.AddDate(0, 0, 14),
+		Currency: "USD",
+		Amount:   250,
 	})
 	return points
 }

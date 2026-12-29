@@ -32,7 +32,7 @@ func TestPointsFromObservations_GroupsDaysAndCurrencies(t *testing.T) {
 
 	written := time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
 	day := time.Date(2026, 10, 1, 15, 0, 0, 0, time.UTC)
-	points, err := PointsFromObservations("urn:a", []ObservedCost{
+	points, err := PointsFromObservations(DailyOwner{ResourceID: "urn:a"}, []ObservedCost{
 		{At: day, Amount: 1, Currency: "USD"},
 		{At: day.Add(time.Hour), Amount: 2, Currency: "USD"},
 		{At: day, Amount: 0, Currency: "EUR"},
@@ -46,11 +46,11 @@ func TestPointsFromObservations_GroupsDaysAndCurrencies(t *testing.T) {
 	assert.InDelta(t, 0, points[1].Amount, 0)
 	assert.Equal(t, "EUR", points[1].Currency)
 
-	absent, err := PointsFromObservations("urn:a", nil, written)
+	absent, err := PointsFromObservations(DailyOwner{ResourceID: "urn:a"}, nil, written)
 	require.NoError(t, err)
 	assert.Empty(t, absent)
 
-	_, err = PointsFromObservations("urn:a", []ObservedCost{{
+	_, err = PointsFromObservations(DailyOwner{ResourceID: "urn:a"}, []ObservedCost{{
 		At: day, Amount: math.NaN(), Currency: "USD",
 	}}, written)
 	require.ErrorContains(t, err, "not a finite amount")
@@ -60,7 +60,7 @@ func TestPointsFromObservations_BlankCurrencyIsUSD(t *testing.T) {
 	t.Parallel()
 
 	day := time.Date(2026, 10, 1, 15, 0, 0, 0, time.UTC)
-	points, err := PointsFromObservations("urn:a", []ObservedCost{
+	points, err := PointsFromObservations(DailyOwner{ResourceID: "urn:a"}, []ObservedCost{
 		{At: day, Amount: 1, Currency: ""},
 		{At: day.Add(time.Hour), Amount: 2, Currency: "  "},
 	}, day)
@@ -74,7 +74,7 @@ func TestPointsFromObservations_RejectsASumThatOverflows(t *testing.T) {
 	t.Parallel()
 
 	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
-	_, err := PointsFromObservations("urn:big", []ObservedCost{
+	_, err := PointsFromObservations(DailyOwner{ResourceID: "urn:big"}, []ObservedCost{
 		{At: day, Amount: math.MaxFloat64, Currency: "USD"},
 		{At: day.Add(time.Hour), Amount: math.MaxFloat64, Currency: "USD"},
 	}, day)

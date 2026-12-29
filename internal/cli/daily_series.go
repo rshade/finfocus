@@ -89,8 +89,9 @@ func explicitDailyTarget(dir, stack, loadedProject string) (historyTarget, bool,
 	}, true, nil
 }
 
-// readDailySeries returns every stored point. A missing file is no series,
-// not an error: the stack has never been collected.
+// readDailySeries returns the stored series, one point per URN, UTC day, and
+// currency, whichever cloud resources were billed under the URN. A missing file
+// is no series, not an error: the stack has never been collected.
 func readDailySeries(target historyTarget) ([]history.DailyPoint, error) {
 	if _, err := os.Stat(target.Path); err != nil {
 		if os.IsNotExist(err) {
@@ -107,7 +108,7 @@ func readDailySeries(target historyTarget) ([]history.DailyPoint, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading daily actuals: %w", err)
 	}
-	return points, nil
+	return history.SeriesByResource(points), nil
 }
 
 // trimDailySeries keeps the points inside the requested window and drops the

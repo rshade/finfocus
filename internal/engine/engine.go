@@ -1678,6 +1678,7 @@ func (e *Engine) GetActualCostWithOptions(
 	var results []CostResult
 	for _, cr := range collectedResults {
 		if cr.result != nil {
+			stampCloudResource(cr.result, request.Resources[cr.index].Properties)
 			results = append(results, *cr.result)
 		}
 	}
@@ -1800,6 +1801,7 @@ func (e *Engine) GetActualCostWithOptionsAndErrors(
 
 	for _, cr := range collectedResults {
 		if cr.result != nil {
+			stampCloudResource(cr.result, request.Resources[cr.index].Properties)
 			result.Results = append(result.Results, *cr.result)
 		}
 		result.Errors = append(result.Errors, cr.errors...)
@@ -1815,14 +1817,22 @@ func (e *Engine) GetActualCostWithOptionsAndErrors(
 	return result, nil
 }
 
-// dropDailyObservations clears the plugin day buckets unless the caller, a daily
-// collection, asked to retain them.
+// stampCloudResource records which cloud resource an actual cost was asked for.
+func stampCloudResource(result *CostResult, properties map[string]any) {
+	result.CloudIdentity = cloudIdentity(properties)
+	result.CloudARN = cloudARN(properties)
+}
+
+// dropDailyObservations clears the plugin day buckets, and the cloud identity
+// that names their owner, unless the caller, a daily collection, asked to
+// retain them.
 func dropDailyObservations(results []CostResult, retain bool) {
 	if retain {
 		return
 	}
 	for i := range results {
 		results[i].DailyObservations = nil
+		results[i].CloudIdentity, results[i].CloudARN = "", ""
 	}
 }
 
@@ -4801,9 +4811,10 @@ func actualCostCacheFilters(request ActualCostRequest) map[string]string {
 	// Collecting plugin day buckets must not reuse a total-only cache entry,
 	// which has no observations. Cost actual leaves this unset, so its key
 	// stays the same. v2 buckets carry Estimated and CommitmentIDs; a v1 entry
-	// would read every bucket as billed.
+	// would read every bucket as billed. v3 entries carry CloudIdentity; a v2
+	// entry would store its days with no owner.
 	if request.RetainDailyObservations {
-		filters["daily_observations"] = "v2"
+		filters["daily_observations"] = "v3"
 	}
 	// A calculated tail and a billed-only row hold different totals, and
 	// yesterday's cutoff is not today's. A window that does not cross the

@@ -1,14 +1,12 @@
 package history
 
 import (
-	"errors"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	bolt "go.etcd.io/bbolt"
 )
 
 func TestFoldDailyProvenance(t *testing.T) {
@@ -30,7 +28,7 @@ func TestPointsFromObservations_FoldsProvenanceAcrossCurrencies(t *testing.T) {
 	written := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
 	day := time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC)
 	next := day.AddDate(0, 0, 1)
-	points, err := PointsFromObservations("urn:web", []ObservedCost{
+	points, err := PointsFromObservations(DailyOwner{ResourceID: "urn:web"}, []ObservedCost{
 		{At: day, Amount: 1, Currency: "USD", Provenance: DailyProvenanceBilled},
 		{At: day.Add(time.Hour), Amount: 2, Currency: "USD", Provenance: DailyProvenanceBilled},
 		{At: day, Amount: 4, Currency: "EUR", Provenance: DailyProvenanceEstimated},
@@ -59,7 +57,7 @@ func TestDailyDB_ReplaceAppliesTheKeepRule(t *testing.T) {
 	unknown := DailyProvenanceUnknown
 	point := func(currency string, amount float64, provenance DailyProvenance, at time.Time) DailyPoint {
 		return DailyPoint{
-			ResourceID: "urn:web", Day: day, Currency: currency,
+			ResourceID: "urn:web", CloudIdentity: "i-1", Day: day, Currency: currency,
 			Amount: amount, WrittenAt: at, Provenance: provenance,
 		}
 	}
@@ -203,17 +201,17 @@ func TestDailyDB_ReplaceKeepsOneDayWhenAnotherResourceWrites(t *testing.T) {
 	at := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
 	db := openDaily(t, filepath.Join(t.TempDir(), "demo@dev.daily.db"))
 	_, err := db.Replace([]DailyPoint{{
-		ResourceID: "urn:bill", Day: day, Currency: "USD", Amount: 10,
+		ResourceID: "urn:bill", CloudIdentity: "i-1", Day: day, Currency: "USD", Amount: 10,
 		WrittenAt: at, Provenance: DailyProvenanceBilled,
 	}})
 	require.NoError(t, err)
 	kept, err := db.Replace([]DailyPoint{
 		{
-			ResourceID: "urn:bill", Day: day, Currency: "USD", Amount: 2.5,
+			ResourceID: "urn:bill", CloudIdentity: "i-1", Day: day, Currency: "USD", Amount: 2.5,
 			WrittenAt: at.Add(time.Hour), Provenance: DailyProvenanceEstimated,
 		},
 		{
-			ResourceID: "urn:new", Day: day, Currency: "USD", Amount: 1,
+			ResourceID: "urn:new", CloudIdentity: "i-1", Day: day, Currency: "USD", Amount: 1,
 			WrittenAt: at.Add(time.Hour), Provenance: DailyProvenanceEstimated,
 		},
 	})
@@ -233,28 +231,13 @@ func TestDailyDB_ReplaceKeepsOneDayWhenAnotherResourceWrites(t *testing.T) {
 func TestDailyDB_LegacyRecordReadsAsUnknownAndIsKept(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join(t.TempDir(), "demo@dev.daily.db")
-	db := openDaily(t, path)
-	require.NoError(t, db.Close())
-
 	day := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
-	raw, err := bolt.Open(path, dbFilePermissions, &bolt.Options{Timeout: time.Second})
-	require.NoError(t, err)
-	require.NoError(t, raw.Update(func(tx *bolt.Tx) error {
-		bucket := tx.Bucket([]byte(dailyBucketPoints))
-		if bucket == nil {
-			return errors.New("daily points bucket is missing")
-		}
-		legacy := []byte("urn:old\x00" + day.Format(time.DateOnly) + "\x00USD")
-		odd := []byte("urn:odd\x00" + day.Format(time.DateOnly) + "\x00USD")
-		if putErr := bucket.Put(legacy, []byte(`{"amount":10,"written_at":"2026-12-03T00:00:00Z"}`)); putErr != nil {
-			return putErr
-		}
-		return bucket.Put(odd, []byte(`{"amount":4,"written_at":"2026-12-03T00:00:00Z","provenance":"nope"}`))
-	}))
-	require.NoError(t, raw.Close())
+	path := writeDailyV1(t, map[string]string{
+		"urn:old\x00" + day.Format(time.DateOnly) + "\x00USD": `{"amount":10,"written_at":"2026-12-03T00:00:00Z"}`,
+		"urn:odd\x00" + day.Format(time.DateOnly) + "\x00USD": `{"amount":4,"written_at":"2026-12-03T00:00:00Z","provenance":"nope"}`,
+	})
 
-	db = openDaily(t, path)
+	db := openDaily(t, path)
 	points, err := db.Points()
 	require.NoError(t, err)
 	require.Len(t, points, 2)
@@ -262,7 +245,7 @@ func TestDailyDB_LegacyRecordReadsAsUnknownAndIsKept(t *testing.T) {
 	assert.Equal(t, DailyProvenanceUnknown, points[1].Provenance)
 
 	kept, err := db.Replace([]DailyPoint{{
-		ResourceID: "urn:old", Day: day, Currency: "EUR", Amount: 2.5,
+		ResourceID: "urn:old", CloudIdentity: "i-1", Day: day, Currency: "EUR", Amount: 2.5,
 		WrittenAt: day.Add(24 * time.Hour), Provenance: DailyProvenanceEstimated,
 	}})
 	require.NoError(t, err)

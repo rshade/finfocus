@@ -22,6 +22,12 @@ A later run does not replace a stored billed day with an estimate, including
 an estimate in another currency. A day stored with no provenance is kept the
 same way. A later bill still replaces a stored bill.
 
+Each point also records the resource's cloud ID, or its ARN when it has no
+cloud ID, so a replaced resource and its replacement keep separate days. The
+first run of FinFocus v0.5.20 or later, other than a dry run, upgrades an
+existing file and keeps every stored day. Earlier versions can't open an
+upgraded file.
+
 The default window is the last 30 complete UTC days. --from and --to accept
 YYYY-MM-DD or RFC3339, the same formats as cost actual.
 ```

@@ -21,16 +21,23 @@ func TestDailyDB_ReplaceLeavesDaysOutsideTheWrite(t *testing.T) {
 	day1 := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	day2 := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
 	_, err := db.Replace([]DailyPoint{
-		{ResourceID: "urn:a", Day: day1, Currency: "USD", Amount: 1, WrittenAt: written},
-		{ResourceID: "urn:a", Day: day2, Currency: "USD", Amount: 2, WrittenAt: written},
-		{ResourceID: "urn:a", Day: day1, Currency: "EUR", Amount: 9, WrittenAt: written},
+		{ResourceID: "urn:a", CloudIdentity: "i-1", Day: day1, Currency: "USD", Amount: 1, WrittenAt: written},
+		{ResourceID: "urn:a", CloudIdentity: "i-1", Day: day2, Currency: "USD", Amount: 2, WrittenAt: written},
+		{ResourceID: "urn:a", CloudIdentity: "i-1", Day: day1, Currency: "EUR", Amount: 9, WrittenAt: written},
 	})
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
 	db = openDaily(t, path)
 	_, err = db.Replace([]DailyPoint{
-		{ResourceID: "urn:a", Day: day2, Currency: "USD", Amount: 5, WrittenAt: written.Add(time.Hour)},
+		{
+			ResourceID:    "urn:a",
+			CloudIdentity: "i-1",
+			Day:           day2,
+			Currency:      "USD",
+			Amount:        5,
+			WrittenAt:     written.Add(time.Hour),
+		},
 	})
 	require.NoError(t, err)
 	points, err := db.Points()
@@ -77,11 +84,11 @@ func TestDailyDB_RefusesTheOtherStore(t *testing.T) {
 	dailyPath := filepath.Join(dir, "demo@dev.daily.db")
 	daily := openDaily(t, dailyPath)
 	_, err = daily.Replace([]DailyPoint{{
-		ResourceID: "urn:a",
-		Day:        time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
-		Currency:   "USD",
-		Amount:     4,
-		WrittenAt:  time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC),
+		ResourceID: "urn:a", CloudIdentity: "i-1",
+		Day:       time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
+		Currency:  "USD",
+		Amount:    4,
+		WrittenAt: time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC),
 	}})
 	require.NoError(t, err)
 	require.NoError(t, daily.Close())
@@ -141,7 +148,7 @@ func TestOpenDailyDBRead_ReturnsStoredPoints(t *testing.T) {
 	written := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
 	day1 := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	_, err := db.Replace([]DailyPoint{
-		{ResourceID: "urn:a", Day: day1, Currency: "USD", Amount: 3, WrittenAt: written},
+		{ResourceID: "urn:a", CloudIdentity: "i-1", Day: day1, Currency: "USD", Amount: 3, WrittenAt: written},
 	})
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
@@ -210,7 +217,7 @@ func TestOpenDailyDBRead_RejectsAnUnsupportedSchema(t *testing.T) {
 	require.NoError(t, db.Close())
 
 	_, err = OpenDailyDBRead(path, "demo", "dev")
-	require.ErrorContains(t, err, "unsupported daily actuals schema version 2")
+	require.ErrorContains(t, err, "unsupported daily actuals schema version 3")
 }
 
 func TestOpenDailyDBRead_RejectsAStoreWithoutBuckets(t *testing.T) {
@@ -257,11 +264,11 @@ func TestOpenDailyDBRead_NeverWrites(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "demo@dev.daily.db")
 		db := openDaily(t, path)
 		_, err := db.Replace([]DailyPoint{{
-			ResourceID: "urn:a",
-			Day:        time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
-			Currency:   "USD",
-			Amount:     4,
-			WrittenAt:  time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC),
+			ResourceID: "urn:a", CloudIdentity: "i-1",
+			Day:       time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
+			Currency:  "USD",
+			Amount:    4,
+			WrittenAt: time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC),
 		}})
 		require.NoError(t, err)
 		require.NoError(t, db.Close())
@@ -287,7 +294,7 @@ func TestDailyDB_BlankCurrencyStoresAsUSD(t *testing.T) {
 	db := openDaily(t, path)
 	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	_, err := db.Replace([]DailyPoint{{
-		ResourceID: "urn:a", Day: day, Currency: "  ", Amount: 4, WrittenAt: day,
+		ResourceID: "urn:a", CloudIdentity: "i-1", Day: day, Currency: "  ", Amount: 4, WrittenAt: day,
 	}})
 	require.NoError(t, err)
 
@@ -298,7 +305,7 @@ func TestDailyDB_BlankCurrencyStoresAsUSD(t *testing.T) {
 	assert.InDelta(t, 4, points[0].Amount, 0)
 
 	_, err = db.Replace([]DailyPoint{{
-		ResourceID: "urn:a", Day: day, Currency: "USD", Amount: 7, WrittenAt: day,
+		ResourceID: "urn:a", CloudIdentity: "i-1", Day: day, Currency: "USD", Amount: 7, WrittenAt: day,
 	}})
 	require.NoError(t, err)
 	points, err = db.Points()

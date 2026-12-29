@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/rshade/finfocus/internal/config"
-	"github.com/rshade/finfocus/internal/proto"
 )
 
 const (
@@ -205,19 +204,6 @@ func billedLookupError(resource ResourceDescriptor, err error, now time.Time) *E
 	}
 }
 
-// billedIdentity is the cloud id or ARN a bill lookup finds a resource by. It
-// is empty for a resource that does not exist yet.
-func billedIdentity(props map[string]any) string {
-	for _, key := range []string{PropertyPulumiCloudID, propertyTerraformCloudID, PropertyPulumiARN, propertyTerraformARN} {
-		value, ok := props[key].(string)
-		value = strings.TrimSpace(value)
-		if ok && value != "" && value != proto.UnknownPulumiValue {
-			return value
-		}
-	}
-	return ""
-}
-
 // billedSide is which projected side of a row may take a billed rate.
 type billedSide int
 
@@ -238,19 +224,19 @@ const (
 func diffBilledSide(op string, resource ResourceDescriptor, before, after *CostResult) billedSide {
 	switch op {
 	case DiffOperationSame:
-		if billedIdentity(resource.Properties) != "" {
+		if cloudIdentity(resource.Properties) != "" {
 			return billedBoth
 		}
 	case DiffOperationUpdate:
 		if resource.isReplacement() {
 			return billedNone
 		}
-		forward := billedIdentity(resource.Properties)
-		if forward != "" && forward == billedIdentity(resource.OldProperties) && listPriceHolds(before, after) {
+		forward := cloudIdentity(resource.Properties)
+		if forward != "" && forward == cloudIdentity(resource.OldProperties) && listPriceHolds(before, after) {
 			return billedBoth
 		}
 	case DiffOperationDelete:
-		if billedIdentity(deleteBaseline(resource)) != "" {
+		if cloudIdentity(deleteBaseline(resource)) != "" {
 			return billedBefore
 		}
 	}

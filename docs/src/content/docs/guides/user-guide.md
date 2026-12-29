@@ -363,6 +363,26 @@ billed only when every row for that day is billed. The table and
 `--output json` report how many days were kept (`keptDays`), along with the
 stored, skipped, and failed counts. A dry run doesn't read the store, and it
 doesn't report kept days.
+
+Each stored day also records the resource's cloud ID, or its ARN when it has no
+cloud ID. When Pulumi replaces a resource, the replacement keeps the URN, but
+the two have separate days in the store. `cost anomalies` still reads one series
+per URN and adds the two on a day both have a cost. A cost never counts twice:
+
+- An AWS replacement can keep the old ARN, as a database recreated under the
+  same name does. Both then have the same bill, so it counts once.
+- An estimate from an earlier run is left out when a later run stored that day
+  for the replacement. The day then has only the later run's cost, plus any
+  bills stored for the old resource.
+
+FinFocus v0.5.20 changed the file format to hold that ID. The first
+`collect-daily` run that isn't a dry run upgrades the file in one step and keeps
+every stored day. Days stored before the upgrade have no cloud ID. FinFocus
+v0.5.19 and earlier refuse an upgraded file with `unsupported daily actuals schema version 2` and
+don't change it, so upgrade every machine and CI job that shares the file. To
+go back to an earlier version, restore a copy of the file from before the
+upgrade.
+
 Run it beside `collect` after a deploy when you want a baseline that isn't
 tied to checkpoints.
 

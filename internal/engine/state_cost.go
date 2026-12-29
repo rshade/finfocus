@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"time"
@@ -30,6 +31,23 @@ const (
 	// been billed after it. It stops the calculated part of an actual cost.
 	PropertyPulumiLastSeen = "pulumi:lastSeen"
 )
+
+// cloudIdentity is the resource's cloud id, or its ARN when it has no cloud id.
+// It is empty when neither is a usable value, as for a resource that does not
+// exist yet. A plain "arn" input is not read, because it can name another
+// resource.
+func cloudIdentity(props map[string]any) string {
+	return cmp.Or(
+		usablePropertyText(props[PropertyPulumiCloudID]),
+		usablePropertyText(props[propertyTerraformCloudID]),
+		cloudARN(props),
+	)
+}
+
+// cloudARN is the resource's own ARN, and empty for a resource that has none.
+func cloudARN(props map[string]any) string {
+	return cmp.Or(usablePropertyText(props[PropertyPulumiARN]), usablePropertyText(props[propertyTerraformARN]))
+}
 
 // Errors for state cost calculation.
 var (

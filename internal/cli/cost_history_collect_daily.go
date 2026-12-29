@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -72,6 +71,12 @@ timeline is not modified.
 A later run does not replace a stored billed day with an estimate, including
 an estimate in another currency. A day stored with no provenance is kept the
 same way. A later bill still replaces a stored bill.
+
+Each point also records the resource's cloud ID, or its ARN when it has no
+cloud ID, so a replaced resource and its replacement keep separate days. The
+first run of FinFocus v0.5.20 or later, other than a dry run, upgrades an
+existing file and keeps every stored day. Earlier versions can't open an
+upgraded file.
 
 The default window is the last 30 complete UTC days. --from and --to accept
 YYYY-MM-DD or RFC3339, the same formats as cost actual.`,
@@ -481,13 +486,17 @@ func collectDailyPoints(
 	invalid := map[string]struct{}{}
 	skipped := map[string]struct{}{}
 	var points []history.DailyPoint
+	var ownerless []dailyResourceError
 	for i := range priced.Results {
 		result := priced.Results[i]
 		if _, bad := invalid[result.ResourceID]; bad {
 			continue
 		}
 		built, err := history.PointsFromObservations(
-			result.ResourceID, observedCosts(result.DailyObservations), written,
+			history.DailyOwner{
+				ResourceID: result.ResourceID, CloudIdentity: result.CloudIdentity, ARN: result.CloudARN,
+			},
+			observedCosts(result.DailyObservations), written,
 		)
 		if err != nil {
 			failed[result.ResourceID] = struct{}{}
@@ -496,7 +505,14 @@ func collectDailyPoints(
 			delete(skipped, result.ResourceID)
 			continue
 		}
-		if len(built) == 0 {
+		if result.CloudIdentity == "" && hasBilledDay(result.DailyObservations) {
+			ownerless = append(ownerless, dailyResourceError{
+				Resource: result.ResourceID,
+				Message:  "the resource has no cloud id or ARN, so its billed days were not stored",
+			})
+			continue
+		}
+		if len(built) == 0 || result.CloudIdentity == "" {
 			if result.Error != nil {
 				failed[result.ResourceID] = struct{}{}
 				report.Errors = append(report.Errors, dailyResourceError{
@@ -507,15 +523,15 @@ func collectDailyPoints(
 			skipped[result.ResourceID] = struct{}{}
 			continue
 		}
-		delete(skipped, result.ResourceID)
 		delete(failed, result.ResourceID)
 		points = append(points, built...)
 	}
 	report.Errors = append(report.Errors, failUnansweredResources(priced, resources, points, failed, skipped)...)
-	points, overflowed := mergeDailyPoints(points)
-	report.Errors = append(report.Errors, failOverflowed(overflowed, invalid, failed, skipped)...)
-	points = dropFailedPoints(points, failed)
-	report.Errors = keepUnresolvedErrors(report.Errors, points)
+	points = dropFailedPoints(history.UniqueDailyPoints(points), failed)
+	report.Errors = append(keepUnresolvedErrors(report.Errors, points), ownerless...)
+	for _, point := range points {
+		delete(skipped, point.ResourceID)
+	}
 	markOmittedAsSkipped(resources, priced, points, failed, skipped)
 	report.skippedIDs = mapKeys(skipped)
 	report.SkippedResources = len(report.skippedIDs)
@@ -523,6 +539,12 @@ func collectDailyPoints(
 	report.StoredResources = countResources(points)
 	sortDailyErrors(report.Errors)
 	return points, report
+}
+
+func hasBilledDay(observations []engine.DailyObservation) bool {
+	return slices.ContainsFunc(observations, func(observation engine.DailyObservation) bool {
+		return observationProvenance(observation) == history.DailyProvenanceBilled
+	})
 }
 
 // markOmittedAsSkipped counts a billable resource the engine returned neither
@@ -557,58 +579,6 @@ func markOmittedAsSkipped(
 		}
 		skipped[resource.ID] = struct{}{}
 	}
-}
-
-// failOverflowed marks resources whose merged daily sum overflowed as failed
-// and returns their errors. A resource already rejected keeps its first error.
-func failOverflowed(ids []string, invalid, failed, skipped map[string]struct{}) []dailyResourceError {
-	var errs []dailyResourceError
-	for _, id := range ids {
-		if _, bad := invalid[id]; bad {
-			continue
-		}
-		invalid[id] = struct{}{}
-		failed[id] = struct{}{}
-		delete(skipped, id)
-		errs = append(errs, dailyResourceError{
-			Resource: id, Message: fmt.Sprintf("resource %s: the daily cost is not a finite amount", id),
-		})
-	}
-	return errs
-}
-
-// mergeDailyPoints sums points that share a resource, UTC day, and currency.
-// A state export can hold an old resource and its replacement under one URN;
-// both are priced, and writing the same key twice would keep only the last.
-// Two finite amounts can still sum to infinity, which the store cannot encode
-// and which would roll back every other resource's write; those resources are
-// returned so the caller can fail them alone.
-func mergeDailyPoints(points []history.DailyPoint) ([]history.DailyPoint, []string) {
-	type key struct {
-		resource string
-		day      int64
-		currency string
-	}
-	index := make(map[key]int, len(points))
-	merged := make([]history.DailyPoint, 0, len(points))
-	overflow := map[string]struct{}{}
-	for _, point := range points {
-		k := key{point.ResourceID, point.Day.Unix(), point.Currency}
-		if at, seen := index[k]; seen {
-			merged[at].Amount += point.Amount
-			merged[at].Provenance = history.FoldDailyProvenance([]history.DailyProvenance{
-				merged[at].Provenance, point.Provenance,
-			})
-			if math.IsInf(merged[at].Amount, 0) {
-				overflow[point.ResourceID] = struct{}{}
-			}
-			continue
-		}
-		index[k] = len(merged)
-		merged = append(merged, point)
-	}
-	history.StampDailyProvenance(merged)
-	return merged, mapKeys(overflow)
 }
 
 func observedCosts(points []engine.DailyObservation) []history.ObservedCost {
@@ -779,7 +749,7 @@ func writeDailyPoints(
 
 func warnDailySkips(cmd *cobra.Command, skipped []string, errs []dailyResourceError) {
 	for _, id := range skipped {
-		cmd.PrintErrf("Warning: %s has no daily costs; stored nothing\n", id)
+		cmd.PrintErrf("Warning: %s has no daily costs to store\n", id)
 	}
 	for _, item := range errs {
 		cmd.PrintErrf("Warning: %s\n", item.Message)

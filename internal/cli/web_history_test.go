@@ -344,10 +344,10 @@ func TestWebSessionOptions_WiresDailyPoints(t *testing.T) {
 	name, err := history.DailyFileNameFor("myproj", "dev")
 	require.NoError(t, err)
 	seedDailyStore(t, dir, name, []history.DailyPoint{{
-		ResourceID: "urn:pulumi:dev::myproj::aws:ec2/instance:Instance::spiky",
-		Day:        time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
-		Currency:   "USD",
-		Amount:     9,
+		CloudIdentity: "i-1", ResourceID: "urn:pulumi:dev::myproj::aws:ec2/instance:Instance::spiky",
+		Day:      time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
+		Currency: "USD",
+		Amount:   9,
 	}})
 
 	data := historyWebData(dir, "myorg/myproj/dev", nil)
@@ -372,10 +372,10 @@ func TestWebDailyPoints_BareStackLearnsTheProjectFromTheSnapshot(t *testing.T) {
 	name, err := history.DailyFileNameFor("myproj", "dev")
 	require.NoError(t, err)
 	seedDailyStore(t, dir, name, []history.DailyPoint{{
-		ResourceID: "urn:pulumi:dev::myproj::aws:ec2/instance:Instance::spiky",
-		Day:        time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
-		Currency:   "USD",
-		Amount:     9,
+		CloudIdentity: "i-1", ResourceID: "urn:pulumi:dev::myproj::aws:ec2/instance:Instance::spiky",
+		Day:      time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
+		Currency: "USD",
+		Amount:   9,
 	}})
 
 	data := historyWebData(dir, "dev", nil)

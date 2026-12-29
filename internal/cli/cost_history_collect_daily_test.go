@@ -34,7 +34,7 @@ func TestCollectDailyPoints_IgnoresEvenSplit(t *testing.T) {
 	end := start.Add(72 * time.Hour)
 	points, report := collectDailyPoints(&engine.CostResultWithErrors{
 		Results: []engine.CostResult{{
-			ResourceID: "urn:odd",
+			CloudIdentity: "i-1", ResourceID: "urn:odd",
 			Currency:   "USD",
 			StartDate:  start,
 			EndDate:    end,
@@ -87,11 +87,11 @@ func TestCollectDaily_StoresReplacesAndKeepsTimeline(t *testing.T) {
 	dir := t.TempDir()
 	seedTimeline(t, dir)
 	seedDaily(t, dir, history.DailyPoint{
-		ResourceID: "urn:bad",
-		Day:        time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC),
-		Currency:   "USD",
-		Amount:     7,
-		WrittenAt:  time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC),
+		CloudIdentity: "i-1", ResourceID: "urn:bad",
+		Day:       time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC),
+		Currency:  "USD",
+		Amount:    7,
+		WrittenAt: time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC),
 	})
 
 	start := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
@@ -150,11 +150,11 @@ func TestCollectDaily_PrunesByAgeOnly(t *testing.T) {
 	dir := t.TempDir()
 	oldDay := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	seedDaily(t, dir, history.DailyPoint{
-		ResourceID: "urn:old", Day: oldDay, Currency: "USD", Amount: 3,
+		CloudIdentity: "i-1", ResourceID: "urn:old", Day: oldDay, Currency: "USD", Amount: 3,
 		WrittenAt: oldDay,
 	})
 	seedDaily(t, dir, history.DailyPoint{
-		ResourceID: "urn:fail", Day: oldDay, Currency: "USD", Amount: 8,
+		CloudIdentity: "i-1", ResourceID: "urn:fail", Day: oldDay, Currency: "USD", Amount: 8,
 		WrittenAt: oldDay,
 	})
 	cfg := config.New()
@@ -174,7 +174,7 @@ func TestCollectDaily_PrunesByAgeOnly(t *testing.T) {
 		) (*engine.CostResultWithErrors, error) {
 			return &engine.CostResultWithErrors{
 				Results: []engine.CostResult{{
-					ResourceID: "urn:new", Currency: "USD",
+					CloudIdentity: "i-1", ResourceID: "urn:new", Currency: "USD",
 					StartDate: kept, EndDate: kept.AddDate(0, 0, 1),
 					DailyObservations: []engine.DailyObservation{{
 						Timestamp: kept, Cost: 4, Currency: "USD",
@@ -218,7 +218,7 @@ func scriptedDailyPrice(calls *int, start, end time.Time) dailyPricer {
 		if *calls > 1 {
 			day := start.AddDate(0, 0, 1)
 			return &engine.CostResultWithErrors{Results: []engine.CostResult{{
-				ResourceID: "urn:ok", Currency: "USD",
+				CloudIdentity: "i-1", ResourceID: "urn:ok", Currency: "USD",
 				StartDate: day, EndDate: end,
 				DailyObservations: []engine.DailyObservation{{
 					Timestamp: day, Cost: 5, Currency: "USD",
@@ -228,7 +228,7 @@ func scriptedDailyPrice(calls *int, start, end time.Time) dailyPricer {
 		return &engine.CostResultWithErrors{
 			Results: []engine.CostResult{
 				{
-					ResourceID: "urn:ok", Currency: "USD", StartDate: start, EndDate: end,
+					CloudIdentity: "i-1", ResourceID: "urn:ok", Currency: "USD", StartDate: start, EndDate: end,
 					TotalCost: 99,
 					DailyObservations: []engine.DailyObservation{
 						{Timestamp: start, Cost: 1, Currency: "USD"},
@@ -236,18 +236,18 @@ func scriptedDailyPrice(calls *int, start, end time.Time) dailyPricer {
 					},
 				},
 				{
-					ResourceID: "urn:skip", Currency: "USD", StartDate: start, EndDate: end,
+					CloudIdentity: "i-1", ResourceID: "urn:skip", Currency: "USD", StartDate: start, EndDate: end,
 					TotalCost: 50, DailyCosts: []float64{25, 25},
 				},
 				{
-					ResourceID: "urn:zero", Currency: "USD", StartDate: start, EndDate: end,
+					CloudIdentity: "i-1", ResourceID: "urn:zero", Currency: "USD", StartDate: start, EndDate: end,
 					DailyObservations: []engine.DailyObservation{
 						{Timestamp: start, Cost: 0, Currency: "USD"},
 						{Timestamp: start.AddDate(0, 0, 1), Cost: 4, Currency: "USD"},
 					},
 				},
 				{
-					ResourceID: "urn:ok", Currency: "EUR", StartDate: start, EndDate: end,
+					CloudIdentity: "i-1", ResourceID: "urn:ok", Currency: "EUR", StartDate: start, EndDate: end,
 					DailyObservations: []engine.DailyObservation{
 						{Timestamp: start, Cost: 8, Currency: "EUR"},
 						{Timestamp: start.AddDate(0, 0, 1), Cost: 9, Currency: "EUR"},
@@ -363,7 +363,7 @@ func TestCollectDailyPoints_CountsResourcesTheEngineOmitted(t *testing.T) {
 	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	points, report := collectDailyPoints(&engine.CostResultWithErrors{
 		Results: []engine.CostResult{{
-			ResourceID:        "urn:priced",
+			CloudIdentity: "i-1", ResourceID: "urn:priced",
 			DailyObservations: []engine.DailyObservation{{Timestamp: day, Cost: 3, Currency: "USD"}},
 		}},
 	}, resources, day.Add(48*time.Hour))
@@ -450,11 +450,11 @@ func TestCollectDailyPoints_AValidationFailureRejectsTheWholeResource(t *testing
 
 	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	nan := engine.CostResult{
-		ResourceID:        "urn:mixed",
+		CloudIdentity: "i-1", ResourceID: "urn:mixed",
 		DailyObservations: []engine.DailyObservation{{Timestamp: day, Cost: math.NaN(), Currency: "EUR"}},
 	}
 	valid := engine.CostResult{
-		ResourceID:        "urn:mixed",
+		CloudIdentity: "i-1", ResourceID: "urn:mixed",
 		DailyObservations: []engine.DailyObservation{{Timestamp: day, Cost: 2, Currency: "USD"}},
 	}
 	for name, results := range map[string][]engine.CostResult{
@@ -479,7 +479,7 @@ func TestCollectDaily_DryRunWritesAndPrunesNothing(t *testing.T) {
 	dir := t.TempDir()
 	oldDay := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	seedDaily(t, dir, history.DailyPoint{
-		ResourceID: "urn:old", Day: oldDay, Currency: "USD", Amount: 3, WrittenAt: oldDay,
+		CloudIdentity: "i-1", ResourceID: "urn:old", Day: oldDay, Currency: "USD", Amount: 3, WrittenAt: oldDay,
 	})
 	cfg := config.New()
 	cfg.Cost.History.Retention.AutoPrune = true
@@ -495,7 +495,7 @@ func TestCollectDaily_DryRunWritesAndPrunesNothing(t *testing.T) {
 			context.Context, *cobra.Command, []engine.ResourceDescriptor, time.Time, time.Time,
 		) (*engine.CostResultWithErrors, error) {
 			return &engine.CostResultWithErrors{Results: []engine.CostResult{{
-				ResourceID:        "urn:new",
+				CloudIdentity: "i-1", ResourceID: "urn:new",
 				DailyObservations: []engine.DailyObservation{{Timestamp: day, Cost: 4, Currency: "USD"}},
 			}}}, nil
 		},
@@ -633,14 +633,14 @@ func TestCollectDailyPoints_MixedDayIsNotBilled(t *testing.T) {
 	points, report := collectDailyPoints(&engine.CostResultWithErrors{
 		Results: []engine.CostResult{
 			{
-				ResourceID: "urn:web",
+				CloudIdentity: "i-1", ResourceID: "urn:web",
 				DailyObservations: []engine.DailyObservation{
 					{Timestamp: day, Cost: 10, Currency: "USD", Billed: true},
 					{Timestamp: day.Add(time.Hour), Cost: 2, Currency: "USD", Estimated: true},
 				},
 			},
 			{
-				ResourceID: "urn:web",
+				CloudIdentity: "i-1", ResourceID: "urn:web",
 				DailyObservations: []engine.DailyObservation{
 					{Timestamp: day, Cost: 1, Currency: "EUR", Estimated: true},
 				},
@@ -665,7 +665,7 @@ func dailyObservationPrice(day time.Time, cost float64, currency string, billed,
 		context.Context, *cobra.Command, []engine.ResourceDescriptor, time.Time, time.Time,
 	) (*engine.CostResultWithErrors, error) {
 		return &engine.CostResultWithErrors{Results: []engine.CostResult{{
-			ResourceID: "urn:web",
+			CloudIdentity: "i-1", ResourceID: "urn:web",
 			DailyObservations: []engine.DailyObservation{{
 				Timestamp: day, Cost: cost, Currency: currency, Billed: billed, Estimated: estimated,
 			}},
@@ -704,23 +704,22 @@ func TestDailyTarget_ExplicitPulumiInputIgnoresTerraformDirectory(t *testing.T) 
 	assert.Equal(t, "dev", target.Stack, "explicit Pulumi input is a Pulumi stack, not the Terraform directory")
 }
 
-func TestCollectDailyPoints_SumsResultsThatShareAURN(t *testing.T) {
+func TestCollectDailyPoints_OneResourceListedTwiceHasOneBill(t *testing.T) {
 	t.Parallel()
 
 	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
-	result := func(cost float64) engine.CostResult {
-		return engine.CostResult{
-			ResourceID:        "urn:replaced",
-			DailyObservations: []engine.DailyObservation{{Timestamp: day, Cost: cost, Currency: "USD"}},
-		}
+	result := engine.CostResult{
+		CloudIdentity: "i-1", ResourceID: "urn:twice",
+		DailyObservations: []engine.DailyObservation{{Timestamp: day, Cost: 2, Currency: "USD"}},
 	}
 	points, report := collectDailyPoints(
-		&engine.CostResultWithErrors{Results: []engine.CostResult{result(2), result(3)}}, nil, day.Add(48*time.Hour),
+		&engine.CostResultWithErrors{Results: []engine.CostResult{result, result}}, nil, day.Add(48*time.Hour),
 	)
 
-	require.Len(t, points, 1, "one key is one point, or the second write silently replaces the first")
-	assert.InDelta(t, 5, points[0].Amount, 0)
+	require.Len(t, points, 1)
+	assert.InDelta(t, 2, points[0].Amount, 0)
 	assert.Equal(t, 1, report.StoredPoints)
+	assert.Empty(t, report.Errors)
 }
 
 func TestCollectDaily_RejectsAnInputFromAnotherStack(t *testing.T) {
@@ -814,28 +813,6 @@ func readDailyIfPresent(t *testing.T, dir string) []history.DailyPoint {
 	return readDaily(t, dir)
 }
 
-func TestCollectDailyPoints_AnOverflowingSumFailsOnlyItsResource(t *testing.T) {
-	t.Parallel()
-
-	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
-	result := func(id string, cost float64) engine.CostResult {
-		return engine.CostResult{
-			ResourceID:        id,
-			DailyObservations: []engine.DailyObservation{{Timestamp: day, Cost: cost, Currency: "USD"}},
-		}
-	}
-	points, report := collectDailyPoints(&engine.CostResultWithErrors{Results: []engine.CostResult{
-		result("urn:big", math.MaxFloat64),
-		result("urn:ok", 3),
-		result("urn:big", math.MaxFloat64),
-	}}, nil, day.Add(48*time.Hour))
-
-	require.Len(t, points, 1, "the healthy resource is still stored")
-	assert.Equal(t, "urn:ok", points[0].ResourceID)
-	require.Len(t, report.Errors, 1)
-	assert.Equal(t, "urn:big", report.Errors[0].Resource)
-}
-
 func TestCollectDaily_TerraformStateNeedsAnExplicitFrom(t *testing.T) {
 	t.Parallel()
 
@@ -900,7 +877,7 @@ func TestCollectDailyPoints_AFailedReplacementIsNotMaskedByItsTwin(t *testing.T)
 	priced := func() *engine.CostResultWithErrors {
 		return &engine.CostResultWithErrors{
 			Results: []engine.CostResult{{
-				ResourceID:        "urn:r",
+				CloudIdentity: "i-1", ResourceID: "urn:r",
 				DailyObservations: []engine.DailyObservation{{Timestamp: day, Cost: 2, Currency: "USD"}},
 			}},
 			Errors: []engine.ErrorDetail{{ResourceID: "urn:r", Error: errors.New("plugin down")}},

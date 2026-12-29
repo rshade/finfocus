@@ -703,7 +703,14 @@ type CostResult struct {
 	// DailyObservations are the plugin's timestamped buckets. A nil slice means
 	// the plugin did not send day buckets. Calculated days are not added here.
 	DailyObservations []DailyObservation `json:"dailyObservations,omitempty"`
-	CostPeriod        string             `json:"costPeriod,omitempty"`
+	// CloudIdentity is the cloud id of the resource the actual cost was asked
+	// for, or its ARN when it has no cloud id. It tells apart two resources under
+	// one URN. CloudARN is its ARN, and empty for a resource that has none. Both
+	// are cleared with DailyObservations, so only a request that retains the day
+	// buckets, and its cache entry, hold them.
+	CloudIdentity string `json:"cloudIdentity,omitempty"`
+	CloudARN      string `json:"cloudArn,omitempty"`
+	CostPeriod    string `json:"costPeriod,omitempty"`
 	//nolint:modernize // omitempty is a no-op for time.Time, but omitzero would change serialized output.
 	StartDate time.Time `json:"startDate,omitempty"`
 	//nolint:modernize // omitempty is a no-op for time.Time, but omitzero would change serialized output.
