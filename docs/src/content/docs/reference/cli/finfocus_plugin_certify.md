@@ -24,6 +24,9 @@ A plugin is certified if:
 - All error handling tests pass
 - All context/timeout tests pass
 - All performance tests pass
+
+With --level basic, standard, or advanced, the plugin must also pass that level
+of the finfocus-spec conformance suite, and the report records the level.
 ```
 
 ```text
@@ -41,12 +44,16 @@ finfocus plugin certify <plugin-path> [flags]
 
   # Use stdio mode
   finfocus plugin certify --mode stdio ./plugins/aws-cost
+
+  # Also require the finfocus-spec Standard conformance level
+  finfocus plugin certify --level standard ./plugins/aws-cost
 ```
 
 ## Options
 
 ```text
   -h, --help[=true|false]   help for certify
+      --level string        finfocus-spec level to require (default "none")
       --mode string         Communication mode: tcp, stdio (default "tcp")
   -o, --output string       Output file for certification report (default: stdout)
       --timeout string      Global certification timeout (default "10m")

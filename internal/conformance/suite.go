@@ -50,6 +50,12 @@ func NewSuite(cfg SuiteConfig) (*Suite, error) {
 		cfg.Timeout = DefaultSuiteTimeout
 	}
 
+	if cfg.SpecLevel == "" {
+		cfg.SpecLevel = SpecLevelNone
+	} else if !IsValidSpecLevel(string(cfg.SpecLevel)) {
+		return nil, fmt.Errorf("invalid spec level: %s", cfg.SpecLevel)
+	}
+
 	// Compile test filter regex if provided
 	var filter *regexp.Regexp
 	if cfg.TestFilter != "" {
@@ -255,7 +261,10 @@ func (s *Suite) Run(ctx context.Context) (*SuiteReport, error) {
 		Msg("starting conformance suite")
 
 	// Create a factory function for connecting to the plugin
-	launcher := pluginhost.NewProcessLauncher()
+	var launcher pluginhost.Launcher = pluginhost.NewProcessLauncher()
+	if s.config.CommMode == CommModeStdio {
+		launcher = pluginhost.NewStdioLauncher()
+	}
 	connectFn := func(ctx context.Context) (any, func() error, error) {
 		conn, closeFn, err := launcher.Start(ctx, s.config.PluginPath)
 		if err != nil {
@@ -277,22 +286,29 @@ func (s *Suite) Run(ctx context.Context) (*SuiteReport, error) {
 
 	// Fetch plugin info for report
 	nameResp, err := client.Name(suiteCtx, &pbc.NameRequest{})
-	pluginName := "unknown"
-	pluginVersion := "unknown"
+	pluginName := unknownValue
+	pluginVersion := unknownValue
 	if err == nil {
 		pluginName = nameResp.GetName()
 	}
-	providers := pluginProviders(suiteCtx, client)
+	info, discoveryErr := discoverPluginInfo(suiteCtx, client, s.config)
 	_ = closeFn() // Close initial connection
 
 	// Create runner
 	runner := NewRunner(s.logger, s.config.Verbosity)
-	runner.probe = resolveProbe(s.config.Probe, providers)
+	runner.probe = resolveProbe(s.config.Probe, info.GetProviders())
 	runner.identity = ResolveExpectedName(s.config.PluginPath, s.config.ExpectedName)
 	runner.manifestSpec = ResolveManifestSpecVersion(s.config.PluginPath)
 
 	// Run tests with restart support
 	results := runner.RunTests(suiteCtx, testCases, connectFn)
+
+	// Run finfocus-spec conformance suite when enabled, reusing core's launcher
+	// so both tcp and stdio modes and process-group cleanup apply.
+	specResults, specLevelAchieved := s.runSpecSuiteIfEnabled(
+		suiteCtx, launcher, runner.probe, info.GetCapabilities(), discoveryErr,
+	)
+	results = append(results, specResults...)
 
 	endTime := time.Now()
 
@@ -312,6 +328,7 @@ func (s *Suite) Run(ctx context.Context) (*SuiteReport, error) {
 		EndTime:   endTime,
 		TotalTime: endTime.Sub(startTime),
 		Timestamp: endTime,
+		SpecLevel: specLevelAchieved,
 	}
 
 	s.logger.Info().
@@ -324,6 +341,42 @@ func (s *Suite) Run(ctx context.Context) (*SuiteReport, error) {
 		Msg("conformance suite completed")
 
 	return report, nil
+}
+
+// runSpecSuiteIfEnabled runs the finfocus-spec conformance suite using core's
+// process launcher when enabled by config and category filters. A discoveryErr
+// fails only the spec suite, since which optional suites apply is then unknown.
+func (s *Suite) runSpecSuiteIfEnabled(
+	ctx context.Context,
+	launcher pluginhost.Launcher,
+	probe probePlan,
+	capabilities []pbc.PluginCapability,
+	discoveryErr error,
+) ([]TestResult, string) {
+	specLevel, enabled := shouldRunSpecSuite(s.config)
+	if !enabled {
+		return nil, ""
+	}
+	if err := ctx.Err(); err != nil {
+		return []TestResult{specSuiteStopped(err)}, ""
+	}
+	if discoveryErr != nil {
+		return []TestResult{specSuiteError(specSuiteTestName, discoveryErr.Error())}, ""
+	}
+	specConn, specCloseFn, startErr := launcher.Start(ctx, s.config.PluginPath)
+	if startErr != nil {
+		return []TestResult{specSuiteError(
+			specSuiteTestName, fmt.Sprintf("failed to connect to plugin for spec suite: %v", startErr),
+		)}, ""
+	}
+	specResults, achieved, specErr := runSpecSuite(
+		ctx, specConn, specLevel, probe, capabilities, s.filter, s.logger,
+	)
+	_ = specCloseFn()
+	if specErr != nil {
+		return []TestResult{specSuiteStopped(specErr)}, ""
+	}
+	return specResults, achieved
 }
 
 // calculateSummary computes aggregate counts from test results.

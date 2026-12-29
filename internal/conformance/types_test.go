@@ -44,6 +44,7 @@ func TestCategory_Constants(t *testing.T) {
 		{"performance category", conformance.CategoryPerformance, "performance"},
 		{"error category", conformance.CategoryError, "error"},
 		{"context category", conformance.CategoryContext, "context"},
+		{"spec category", conformance.CategorySpec, "spec"},
 	}
 
 	for _, tc := range tests {
@@ -59,11 +60,12 @@ func TestAllCategories(t *testing.T) {
 
 	categories := conformance.AllCategories()
 
-	require.Len(t, categories, 4)
+	require.Len(t, categories, 5)
 	assert.Contains(t, categories, conformance.CategoryProtocol)
 	assert.Contains(t, categories, conformance.CategoryPerformance)
 	assert.Contains(t, categories, conformance.CategoryError)
 	assert.Contains(t, categories, conformance.CategoryContext)
+	assert.Contains(t, categories, conformance.CategorySpec)
 }
 
 func TestIsValidCategory(t *testing.T) {
@@ -78,6 +80,7 @@ func TestIsValidCategory(t *testing.T) {
 		{"valid performance", "performance", true},
 		{"valid error", "error", true},
 		{"valid context", "context", true},
+		{"valid spec", "spec", true},
 		{"invalid empty", "", false},
 		{"invalid unknown", "unknown", false},
 		{"invalid case", "Protocol", false},
@@ -87,6 +90,31 @@ func TestIsValidCategory(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, tc.expected, conformance.IsValidCategory(tc.category))
+		})
+	}
+}
+
+func TestIsValidSpecLevel(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		level    string
+		expected bool
+	}{
+		{"valid none", "none", true},
+		{"valid basic", "basic", true},
+		{"valid standard", "standard", true},
+		{"valid advanced", "advanced", true},
+		{"invalid empty", "", false},
+		{"invalid unknown", "ultra", false},
+		{"invalid case", "Standard", false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.expected, conformance.IsValidSpecLevel(tc.level))
 		})
 	}
 }

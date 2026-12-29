@@ -37,6 +37,8 @@ const (
 	CategoryError Category = "error"
 	// CategoryContext tests context cancellation and deadline propagation.
 	CategoryContext Category = "context"
+	// CategorySpec runs the finfocus-spec conformance suite.
+	CategorySpec Category = "spec"
 )
 
 // AllCategories returns all available test categories.
@@ -46,13 +48,38 @@ func AllCategories() []Category {
 		CategoryPerformance,
 		CategoryError,
 		CategoryContext,
+		CategorySpec,
 	}
 }
 
 // IsValidCategory checks if a category string is valid.
 func IsValidCategory(cat string) bool {
 	switch Category(cat) {
-	case CategoryProtocol, CategoryPerformance, CategoryError, CategoryContext:
+	case CategoryProtocol, CategoryPerformance, CategoryError, CategoryContext, CategorySpec:
+		return true
+	default:
+		return false
+	}
+}
+
+// SpecLevel represents the finfocus-spec conformance suite level to run.
+type SpecLevel string
+
+const (
+	// SpecLevelNone disables the finfocus-spec conformance suite (default).
+	SpecLevelNone SpecLevel = "none"
+	// SpecLevelBasic runs the finfocus-spec Basic conformance level.
+	SpecLevelBasic SpecLevel = "basic"
+	// SpecLevelStandard runs the finfocus-spec Standard conformance level.
+	SpecLevelStandard SpecLevel = "standard"
+	// SpecLevelAdvanced runs the finfocus-spec Advanced conformance level.
+	SpecLevelAdvanced SpecLevel = "advanced"
+)
+
+// IsValidSpecLevel checks if a spec level string is valid.
+func IsValidSpecLevel(level string) bool {
+	switch SpecLevel(level) {
+	case SpecLevelNone, SpecLevelBasic, SpecLevelStandard, SpecLevelAdvanced:
 		return true
 	default:
 		return false
@@ -217,6 +244,9 @@ type SuiteConfig struct {
 	// ExpectedName is the install name the plugin should report (optional).
 	// Without it the suite derives the name from the binary path.
 	ExpectedName string
+	// SpecLevel selects the finfocus-spec conformance suite level to run.
+	// Empty or SpecLevelNone disables the spec suite unless CategorySpec is requested.
+	SpecLevel SpecLevel
 }
 
 // Summary contains aggregate test counts.
@@ -253,6 +283,9 @@ type SuiteReport struct {
 	TotalTime time.Duration `json:"duration_ns"`
 	// Timestamp is the report generation time (for JSON output).
 	Timestamp time.Time `json:"timestamp"`
+	// SpecLevel is the finfocus-spec level whose checks all passed. It is empty
+	// when the spec suite did not run or any of its core checks failed.
+	SpecLevel string `json:"spec_level,omitempty"`
 }
 
 // DefaultTimeout is the default timeout for individual tests (10 seconds).

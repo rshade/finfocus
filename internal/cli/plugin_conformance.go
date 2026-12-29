@@ -31,19 +31,11 @@ const (
 // NewPluginConformanceCmd returns a Cobra command configured to run conformance tests against a plugin binary.
 // The command verifies a plugin's protocol compliance and supports the following flags:
 // --mode (tcp|stdio), --verbosity (quiet|normal|verbose|debug), --output (table|json|junit), --output-file,
-// --timeout, --category (repeatable: protocol, error, performance, context), and --filter (regex for test names).
+// --timeout, --category (repeatable: protocol, error, performance, context, spec), --level (none|basic|standard|advanced), and --filter (regex for test names).
 func NewPluginConformanceCmd() *cobra.Command {
-	var (
-		mode         string
-		verbosity    string
-		output       string
-		outputFile   string
-		timeout      string
-		categories   []string
-		filter       string
-		probe        probeFlags
-		expectedName string
-	)
+	var mode, verbosity, output, outputFile, timeout, filter, expectedName, level string
+	var categories []string
+	var probe probeFlags
 
 	cmd := &cobra.Command{
 		Use:   "conformance <plugin-path>",
@@ -53,6 +45,11 @@ func NewPluginConformanceCmd() *cobra.Command {
 The conformance suite validates that a plugin correctly implements the FinFocus
 gRPC protocol. It tests protocol compliance, error handling, timeout behavior,
 and context cancellation.
+
+Categories for --category are protocol, error, performance, context, and spec.
+The spec category runs the checks of the finfocus-spec conformance suite. Choose
+how many with --level: none (the default), basic, standard, or advanced. With
+"--category spec" and no --level, the level is basic.
 
 Some probes send a resource and depend on its type:
 
@@ -101,11 +98,18 @@ fails the run, changes the exit code, or blocks certification.
 
   # Probe a Kubernetes-only plugin with a resource it prices
   finfocus plugin conformance --provider kubernetes \
-    --resource-type kubernetes:apps/v1:Deployment ./plugins/opencost`,
+    --resource-type kubernetes:apps/v1:Deployment ./plugins/opencost
+
+  # Run both core checks and the finfocus-spec Standard conformance suite
+  finfocus plugin conformance --level standard ./plugins/aws-cost
+
+  # Run only the finfocus-spec conformance checks (defaults to basic level)
+  finfocus plugin conformance --category spec ./plugins/aws-cost`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runPluginConformanceCmd(
-				cmd, args[0], mode, verbosity, output, outputFile, timeout, categories, filter, probe, expectedName,
+				cmd, args[0], mode, verbosity, output, outputFile, timeout,
+				categories, filter, probe, expectedName, level,
 			)
 		},
 	}
@@ -117,11 +121,13 @@ fails the run, changes the exit code, or blocks certification.
 	cmd.Flags().StringVar(&outputFile, "output-file", "", "Write output to file (default: stdout)")
 	cmd.Flags().StringVar(&timeout, "timeout", "5m", "Global suite timeout")
 	cmd.Flags().StringSliceVar(
-		&categories, "category", nil, "Filter by category (repeatable): protocol, error, performance, context",
+		&categories, "category", nil, "Run only this category (repeatable)",
 	)
 	cmd.Flags().StringVar(&filter, "filter", "", "Regex filter for test names")
 	cmd.Flags().StringVar(&expectedName, "expected-name", "",
 		"Install name the plugin should report (default: derived from the binary path)")
+	cmd.Flags().StringVar(&level, "level", string(conformance.SpecLevelNone),
+		"finfocus-spec suite level")
 	probe.register(cmd)
 
 	return cmd
@@ -165,13 +171,15 @@ func runPluginConformanceCmd(
 	categories []string,
 	filter string,
 	probe probeFlags,
-	expectedName string,
+	expectedName, level string,
 ) error {
 	ctx := cmd.Context()
 	output = resolveOutputFormat(cmd, "output", output)
 
 	// Validate inputs and create suite config
-	cfg, err := buildSuiteConfig(ctx, pluginPath, mode, verbosity, timeout, categories, filter, probe, expectedName)
+	cfg, err := buildSuiteConfig(
+		ctx, pluginPath, mode, verbosity, timeout, categories, filter, probe, expectedName, level,
+	)
 	if err != nil {
 		return err
 	}
@@ -208,7 +216,7 @@ func buildSuiteConfig(
 	categories []string,
 	filter string,
 	probe probeFlags,
-	expectedName string,
+	expectedName, level string,
 ) (conformance.SuiteConfig, error) {
 	// Validate plugin path exists
 	if _, err := os.Stat(pluginPath); os.IsNotExist(err) {
@@ -231,6 +239,11 @@ func buildSuiteConfig(
 		return conformance.SuiteConfig{}, fmt.Errorf(
 			"invalid verbosity %q: must be quiet, normal, verbose, or debug", verbosity,
 		)
+	}
+
+	// Validate spec level
+	if err = validateSpecLevel(ctx, level); err != nil {
+		return conformance.SuiteConfig{}, err
 	}
 
 	// Validate categories
@@ -257,13 +270,21 @@ func buildSuiteConfig(
 		Logger:       *logger,
 		Probe:        probeResource,
 		ExpectedName: expectedName,
+		SpecLevel:    conformance.SpecLevel(level),
 	}, nil
+}
+
+func validateSpecLevel(ctx context.Context, level string) error {
+	if conformance.IsValidSpecLevel(level) {
+		return nil
+	}
+	return toValidationError(ctx, fmt.Errorf("invalid level %q: must be none, basic, standard, or advanced", level))
 }
 
 // parseCategories validates the provided category strings and converts them to
 // conformance.Category values. It returns a slice of converted categories or an
-// error if any input is not one of: "protocol", "error", "performance", or
-// "context".
+// error if any input is not one of: "protocol", "error", "performance",
+// "context", or "spec".
 //
 // The returned slice preserves the order of the input slice.
 func parseCategories(categories []string) ([]conformance.Category, error) {
@@ -271,7 +292,7 @@ func parseCategories(categories []string) ([]conformance.Category, error) {
 	for _, cat := range categories {
 		if !conformance.IsValidCategory(cat) {
 			return nil, fmt.Errorf(
-				"invalid category %q: must be protocol, error, performance, or context",
+				"invalid category %q: must be protocol, error, performance, context, or spec",
 				cat,
 			)
 		}

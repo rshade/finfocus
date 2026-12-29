@@ -1557,6 +1557,13 @@ Specs 613-623 hold the details. Invariants:
 - finfocus-spec v0.8.9 is additive: `BilledCoverage` on `GetActualCostResponse`
   and `ActualCostData` says which UTC days a bill covers and which have finished
   posting (#2688, core does not read it yet).
+- `plugin conformance --level` and `plugin certify --level` run the spec's own
+  suite (`internal/conformance/spec_suite.go`, `specs/632-spec-conformance-runner/`).
+  A new `PluginCapability` needs an `optionalServiceSuites` entry or a place in
+  the CostSource list of `TestOptionalServiceSuites_ClassifyEveryCapability`.
+  Never report the runner's `LevelAchieved` after a failure: it is never below
+  Basic. The Go `pluginsdk` has no `--stdio` server, so `--mode stdio` fails for
+  plugins built with it (#2578).
 - `SpecVersion` must be `v`-prefixed, or `GetPluginInfo` returns `Internal`.
 - `plugin.manifest.json` is the flat `registry.Manifest`; `plugin validate`
   needs name and version to match the install dir.

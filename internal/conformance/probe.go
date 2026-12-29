@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 )
 
@@ -141,12 +144,18 @@ func (p probePlan) skipReason(need ProbeNeed) string {
 	return ""
 }
 
-// pluginProviders asks the plugin which providers it prices. An unanswered or
-// unimplemented GetPluginInfo returns nil, which keeps the built-in probe.
-func pluginProviders(ctx context.Context, client pbc.CostSourceServiceClient) []string {
+// discoverPluginInfo keeps the built-in probe for core-only runs and legacy plugins.
+func discoverPluginInfo(
+	ctx context.Context,
+	client pbc.CostSourceServiceClient,
+	cfg SuiteConfig,
+) (*pbc.GetPluginInfoResponse, error) {
 	info, err := client.GetPluginInfo(ctx, &pbc.GetPluginInfoRequest{})
 	if err != nil {
-		return nil
+		if _, enabled := shouldRunSpecSuite(cfg); enabled && status.Code(err) != codes.Unimplemented {
+			return nil, fmt.Errorf("GetPluginInfo failed during capability discovery: %w", err)
+		}
+		return &pbc.GetPluginInfoResponse{}, nil
 	}
-	return info.GetProviders()
+	return info, nil
 }

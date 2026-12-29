@@ -49,6 +49,7 @@ func TestPluginCertifyCmd_FlagDefaults(t *testing.T) {
 	assert.Empty(t, cmd.Flags().Lookup("output").DefValue)
 	assert.Equal(t, "tcp", cmd.Flags().Lookup("mode").DefValue)
 	assert.Equal(t, "10m", cmd.Flags().Lookup("timeout").DefValue)
+	assert.Equal(t, "none", cmd.Flags().Lookup("level").DefValue)
 }
 
 //nolint:paralleltest // SetResolvedProjectDir sets the process-wide project directory (via NewRootCmd)
@@ -90,6 +91,22 @@ func TestPluginCertifyCmd_InvalidMode(t *testing.T) {
 
 	assert.NotEqual(t, 0, result.ExitCode)
 	assert.Contains(t, string(result.Stderr), "invalid mode")
+}
+
+//nolint:paralleltest // SetResolvedProjectDir sets the process-wide project directory (via NewRootCmd)
+func TestPluginCertifyCmd_InvalidLevel(t *testing.T) {
+	pluginPath := filepath.Join(t.TempDir(), "test-plugin")
+	require.NoError(t, os.WriteFile(pluginPath, []byte("#!/bin/bash\necho test"), 0o755))
+
+	result := axtest.Run(
+		context.Background(),
+		t,
+		cli.NewRootCmd("test"),
+		[]string{"plugin", "certify", "--level", "expert", pluginPath},
+	)
+
+	assert.Equal(t, 2, result.ExitCode)
+	assert.Contains(t, string(result.Stderr), "invalid level")
 }
 
 //nolint:paralleltest // SetResolvedProjectDir sets the process-wide project directory (via NewRootCmd)

@@ -75,6 +75,39 @@ built into FinFocus, an older FinFocus release doesn't know the alias.
 Release the renamed plugin after the FinFocus release that adds the alias,
 and tell users to upgrade FinFocus before they upgrade the plugin.
 
+### Running the `finfocus-spec` Conformance Suite
+
+Pass `--level` to run the `finfocus-spec` conformance suite alongside core's
+checks using the same plugin connection (`tcp` or `stdio`):
+
+```bash
+finfocus plugin conformance --level standard ./path/to/your-plugin
+```
+
+Accepted levels are `none` (default), `basic`, `standard`, and `advanced`.
+Use `--category spec` to run only the spec checks. If you omit `--level` with
+`--category spec`, the runner defaults to `basic`. Spec results appear in
+table, JSON, and JUnit reports as `spec/<CheckName>`. When every check of the
+level passes, the report records that level in `spec_level`. If any of them
+fails, the report has no `spec_level`. Core's name checks, which
+only warn, cover the plugin name.
+
+`finfocus plugin certify --level standard` also requires the spec checks of that
+level and records the level in the certification report.
+
+Optional-service suites run only when the plugin advertises the matching
+capability in `GetPluginInfo` (scorer, allocator, usage source, policy source,
+lifecycle source, vulnerability source, license entitlements, contract
+commitments, invoice dataset, cost event source, black-box cost parse,
+ownership source, SKU prices, unit metric source, and scoped cost source).
+Unadvertised optional suites are reported as skipped (`spec/optional/<suite>`)
+with the reason, and don't block certification.
+
+With `--mode stdio`, FinFocus starts the plugin with `--stdio` and exchanges
+gRPC over standard input and output. A plugin that serves only TCP, which
+includes every plugin built with the Go `pluginsdk`, needs the default
+`--mode tcp`.
+
 ## Best Practices
 
 1. **Error Handling**: Return appropriate gRPC error codes
