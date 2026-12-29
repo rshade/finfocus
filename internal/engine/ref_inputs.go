@@ -156,6 +156,62 @@ func withReferencedInputs(ctx context.Context, resources []ResourceDescriptor) [
 	return out
 }
 
+// baselineTargets returns the resources in a canonical inventory that existed
+// before the change, by ID, holding the properties they had then. A resource
+// that is created, or whose old properties are unknown, is left out.
+func baselineTargets(resources []ResourceDescriptor) map[string]*ResourceDescriptor {
+	targets := make(map[string]*ResourceDescriptor, len(resources))
+	for _, resource := range resources {
+		if _, exists := targets[resource.ID]; resource.ID == "" || exists {
+			continue
+		}
+		switch normalizeDiffOperation(resource.Operation) {
+		case DiffOperationCreate:
+			continue
+		case DiffOperationUpdate:
+			if resource.BaselineUnavailable || resource.OldProperties == nil {
+				continue
+			}
+			resource.Properties = resource.OldProperties
+		case DiffOperationDelete:
+			resource.Properties = deleteBaseline(resource)
+		}
+		targets[resource.ID] = &resource
+	}
+	return targets
+}
+
+// baselineRefTags returns tags for pricing resource as it was before the
+// change: the referenced properties in them become the ones each target had
+// then. The ref.* tags stay, and so do the planned properties of a target with
+// no known baseline, which keeps both prices on the same basis.
+func baselineRefTags(
+	resource ResourceDescriptor, tags map[string]any, targets map[string]*ResourceDescriptor,
+) map[string]any {
+	var out map[string]any
+	for prop, urns := range resource.Refs {
+		key := refInputsPrefix + prop
+		if _, carried := tags[key]; !carried || len(urns) != 1 {
+			continue
+		}
+		target, ok := targets[urns[0]]
+		if !ok {
+			continue
+		}
+		if out == nil {
+			out = maps.Clone(tags)
+		}
+		delete(out, key)
+		before := ResourceDescriptor{Provider: resource.Provider}
+		setRefInputs(&before, prop, target)
+		maps.Copy(out, before.Properties)
+	}
+	if out == nil {
+		return tags
+	}
+	return out
+}
+
 // refInputAttributes returns the referenced properties in props as the value of
 // the reserved top-level "ref" attribute, keyed by referencing property, with
 // the attribute redaction rules applied. It is nil when there are none.
@@ -164,7 +220,8 @@ func refInputAttributes(ctx context.Context, props map[string]any) *structpb.Val
 	for key, value := range props {
 		prop, isRef := strings.CutPrefix(key, refInputsPrefix)
 		inputs, isMap := value.(map[string]any)
-		if !isRef || !isMap {
+		// A plan can declare a property under the reserved prefix itself.
+		if !isRef || !isMap || history.IsPulumiSecret(value) {
 			continue
 		}
 		if attrs := attributeStruct(ctx, inputs, false); len(attrs.GetFields()) > 0 {

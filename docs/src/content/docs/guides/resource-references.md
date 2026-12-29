@@ -80,9 +80,11 @@ and the stack total then read a missing target from deployed state. The
 per-resource plan prices in `cost projected` don't, so a service whose task
 definition is omitted keeps the plugin's default size there.
 
-When a preview updates a resource, `cost projected` prices it before and after
-the change with the referenced resource's planned inputs. If only the task size
-changes, the service shows its new price in both columns and a change of zero.
+When a preview updates a resource, `cost projected` prices it before the change
+with the inputs the referenced resource had then, and after it with the planned
+ones. If the referenced resource is new, or the preview doesn't show its old
+inputs, both prices use the planned inputs. The `ref.*` tags are always the
+planned ones.
 
 ## Where references resolve
 

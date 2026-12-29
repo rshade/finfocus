@@ -53,10 +53,12 @@ func ApplyCrossResourceRefs(ctx context.Context, resources []ResourceDescriptor)
 // references are resolved over a whole inventory. Plan is the scope a preview
 // prices with: state-origin targets appended to a preview never change a plan
 // resource's request. Stack resolves against the full inventory and equals
-// Plan when the inventory holds no deployed state.
+// Plan when the inventory holds no deployed state. Before is Plan with the
+// properties each target had before the change, for the price before it.
 type ResolvedRefs struct {
-	Plan  map[string]any
-	Stack map[string]any
+	Plan   map[string]any
+	Stack  map[string]any
+	Before map[string]any
 }
 
 // ResolveInventoryRefs resolves cross-resource references once over the whole
@@ -74,8 +76,11 @@ func ResolveInventoryRefs(ctx context.Context, resources []ResourceDescriptor) {
 		return
 	}
 	plan, stack := resolveCanonicalRefTags(ctx, resources)
+	targets := baselineTargets(uniqueStateInventory(CollapseReplacements(resources)))
 	for i := range resources {
-		resolved := &ResolvedRefs{Plan: plan[i], Stack: plan[i]}
+		resolved := &ResolvedRefs{
+			Plan: plan[i], Stack: plan[i], Before: baselineRefTags(resources[i], plan[i], targets),
+		}
 		if stack != nil {
 			resolved.Stack = stack[i]
 		}

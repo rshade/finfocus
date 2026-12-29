@@ -590,7 +590,9 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   (`internal/engine/ref_inputs.go`, #2738), same provider only. They travel in
   `Properties` under the internal key `__ref.<property>`, which
   `ConvertToProto`, `Validate`, and descriptor JSON skip. JSON-document strings
-  are left out, because key redaction cannot see inside them.
+  are left out, because key redaction cannot see inside them. A diff prices
+  "before" with the target's old properties (`baselineRefTags`); `ref.*` tags
+  stay planned on both sides.
 - **AWS region from the provider resource** (`internal/stackload/provider_region.go`):
   an AWS resource gets the `region` input of the `pulumi:providers:aws`
   resource its provider reference (`<urn>::<id>`) names, or its output only when

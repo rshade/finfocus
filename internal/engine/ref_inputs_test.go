@@ -6,6 +6,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -306,4 +307,64 @@ func TestRefInputsChangeRecommendationsCacheKey(t *testing.T) {
 		return (&Engine{}).generateRecommendationsCacheKey(resources[:1], nil)
 	}
 	assert.NotEqual(t, key("512"), key("4096"))
+}
+
+func TestRefInputsDropSecretUnderReservedKey(t *testing.T) {
+	t.Parallel()
+	attrs := BuildAttributes(context.Background(), map[string]any{
+		"cpu": "256",
+		refInputsPrefix + "taskDefinition": map[string]any{
+			"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270", "value": "LEAK",
+		},
+	})
+	assert.Equal(t, map[string]any{"cpu": "256"}, attrs.AsMap())
+}
+
+func TestDiffPricesBeforeWithOldRefInputs(t *testing.T) {
+	t.Parallel()
+	oldTask := map[string]any{"cpu": "512", "memory": "1024", "region": "us-east-1"}
+	newTask := map[string]any{"cpu": "1024", "memory": "2048", "region": "us-east-1"}
+	service := ecsPair()[0]
+	service.Operation, service.OldProperties = DiffOperationUpdate, service.Properties
+	task := func(op string, old, planned map[string]any) ResourceDescriptor {
+		out := ecsPair()[1]
+		out.Operation, out.OldProperties, out.Properties = op, old, planned
+		return out
+	}
+	unavailable := task(DiffOperationUpdate, nil, newTask)
+	unavailable.BaselineUnavailable = true
+	for name, tc := range map[string]struct {
+		targets []ResourceDescriptor
+		before  string
+	}{
+		"update": {[]ResourceDescriptor{task(DiffOperationUpdate, oldTask, newTask)}, "512"},
+		"replacement": {[]ResourceDescriptor{
+			task(opCreateReplacement, nil, newTask), task(opDeleteReplaced, oldTask, oldTask),
+		}, "512"},
+		"unchanged":   {[]ResourceDescriptor{task(DiffOperationSame, nil, newTask)}, "1024"},
+		"new target":  {[]ResourceDescriptor{task(DiffOperationCreate, nil, newTask)}, "1024"},
+		"no baseline": {[]ResourceDescriptor{unavailable}, "1024"},
+	} {
+		inventory := append([]ResourceDescriptor{service}, tc.targets...)
+		resolved := slices.Clone(inventory)
+		ResolveInventoryRefs(context.Background(), resolved)
+		for scope, resources := range map[string][]ResourceDescriptor{
+			"whole": CollapseReplacements(inventory), "filtered": resolved[:1],
+		} {
+			client := &recordingCostClient{}
+			_, err := New([]*pluginhost.Client{{Name: "aws", API: client}}, nil).
+				GetProjectedCostDiff(context.Background(), resources)
+			require.NoError(t, err)
+			var sent []string
+			for _, request := range client.projected {
+				for _, resource := range request.Resources {
+					if cpu, ok := pluginsdk.AttributeValue(resource.Attributes, "ref.taskDefinition.cpu"); ok {
+						sent = append(sent, cpu.GetStringValue())
+						assert.Equal(t, "us-east-1", resource.Properties["ref.taskDefinition.region"])
+					}
+				}
+			}
+			assert.ElementsMatch(t, []string{tc.before, "1024"}, sent, "%s, %s: before and after", name, scope)
+		}
+	}
 }

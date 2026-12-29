@@ -188,17 +188,24 @@ func planDiffPricing(ctx context.Context, resources []ResourceDescriptor) diffPr
 	plan := diffPricingPlan{ops: make([]string, len(resources))}
 	refTags, stackTags := resolveOriginDiffRefTags(ctx, resources)
 	refTags, stackTags = withResolvedRefs(resources, refTags, stackTags)
+	targets := baselineTargets(resources)
+	beforeTags := func(i int) map[string]any {
+		if resolved := resources[i].Resolved; resolved != nil {
+			return resolved.Before
+		}
+		return baselineRefTags(resources[i], refTags[i], targets)
+	}
 	for i, resource := range resources {
 		op := normalizeDiffOperation(resource.Operation)
 		plan.ops[i] = op
 		switch op {
 		case DiffOperationDelete:
-			plan.before = append(plan.before, descriptorForDiff(resource, deleteBaseline(resource), refTags[i]))
+			plan.before = append(plan.before, descriptorForDiff(resource, deleteBaseline(resource), beforeTags(i)))
 			plan.beforeAt = append(plan.beforeAt, i)
 			continue
 		case DiffOperationUpdate:
 			if !resource.BaselineUnavailable {
-				plan.before = append(plan.before, descriptorForDiff(resource, resource.OldProperties, refTags[i]))
+				plan.before = append(plan.before, descriptorForDiff(resource, resource.OldProperties, beforeTags(i)))
 				plan.beforeAt = append(plan.beforeAt, i)
 			}
 		}
@@ -237,7 +244,8 @@ func withResolvedRefs(
 // descriptorForDiff copies resource and swaps in props plus the origin-scoped ref
 // tags. Refs is cleared because the tags are already resolved: the before and
 // after slices hold different resource sets, so resolving inside either one
-// would miss targets that are only present in the other.
+// would miss targets that are only present in the other. Resolved is cleared so
+// that pricing does not write the planned tags over them.
 func descriptorForDiff(resource ResourceDescriptor, props, refTags map[string]any) ResourceDescriptor {
 	out := resource
 	out.Properties = cloneProperties(props)
@@ -248,6 +256,7 @@ func descriptorForDiff(resource ResourceDescriptor, props, refTags map[string]an
 		maps.Copy(out.Properties, refTags)
 	}
 	out.Refs = nil
+	out.Resolved = nil
 	return out
 }
 
@@ -283,7 +292,8 @@ func resolveOriginDiffRefTags(
 // plan and returns the ref.<property>.* tags, and the referenced properties
 // carried beside them, that each resource earns, by index. The
 // diff prices before and after from separate slices, so both sides take these
-// tags to stay on the same basis.
+// tags to stay on the same basis. Only the referenced properties differ before
+// the change (baselineRefTags).
 func resolveDiffRefTags(ctx context.Context, resources []ResourceDescriptor) []map[string]any {
 	tags := make([]map[string]any, len(resources))
 	hasRefs := false

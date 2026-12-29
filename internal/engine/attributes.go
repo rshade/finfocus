@@ -37,6 +37,7 @@ func BuildAttributes(ctx context.Context, props map[string]any) *structpb.Struct
 		logging.FromContext(ctx).Warn().
 			Ctx(ctx).
 			Str("component", "engine").
+			Str("operation", "build_attributes").
 			Int("attributes_bytes", refOversize).
 			Int("limit_bytes", pluginsdk.MaxAttributesBytes).
 			Msg("referenced resource properties exceed the attributes size limit and are not sent")
