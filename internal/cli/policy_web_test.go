@@ -266,3 +266,37 @@ func TestPolicyPartialResultRendering(t *testing.T) {
 	require.Len(t, out.Errors, 2)
 	assert.Equal(t, "broken", out.Errors[1]["source"])
 }
+
+type priceCountingAPI struct {
+	noPriceAPI
+
+	calls atomic.Int32
+}
+
+func (a *priceCountingAPI) GetProjectedCost(
+	context.Context, *proto.GetProjectedCostRequest, ...grpc.CallOption,
+) (*proto.GetProjectedCostResponse, error) {
+	a.calls.Add(1)
+	return &proto.GetProjectedCostResponse{}, nil
+}
+
+// A scorer opened past --adapter is added to the session for scoring only.
+//
+//nolint:paralleltest // isolatePolicyHome sets the environment and global config
+func TestPolicyWebDoesNotPriceWithAnAddedScorer(t *testing.T) {
+	isolatePolicyHome(t)
+	data := policyWebData(t)
+	data.params.cfg.Scoring = &config.ScoringConfig{Enabled: true, Plugin: "scorer"}
+	api := &priceCountingAPI{}
+	data.resolveScorer = func(context.Context, string, config.ResolvedScoring,
+		[]*pluginhost.Client, *auditContext,
+	) (*pluginhost.Client, string, func()) {
+		return &pluginhost.Client{Name: "scorer", API: api}, "", func() {}
+	}
+	_, release := data.newEngine(t.Context(), &cobra.Command{}, data.clients)
+	defer release()
+
+	_, err := data.policyCheck(t.Context())
+	require.NoError(t, err)
+	assert.Zero(t, api.calls.Load())
+}

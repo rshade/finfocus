@@ -29,14 +29,16 @@ import (
 // webData owns the shared CLI domain pipelines. Its immutable source snapshot is
 // captured before engine publication; the gate bounds concurrent plugin queries.
 type webData struct {
-	cmd          *cobra.Command
-	params       overviewParams
-	dates        engine.DateRange
-	audit        *auditContext
-	eng          *engine.Engine
-	history      history.Store
-	cache        cache.Cache
-	clients      []*pluginhost.Client
+	cmd     *cobra.Command
+	params  overviewParams
+	dates   engine.DateRange
+	audit   *auditContext
+	eng     *engine.Engine
+	history history.Store
+	cache   cache.Cache
+	clients []*pluginhost.Client
+	// addedScorer is a scorer in clients that was opened only for scoring.
+	addedScorer  *pluginhost.Client
 	snapshot     *stackload.Snapshot
 	publishGraph func(engine.DependencyGraph)
 	// inputPlanned and inputDeployed are the resources of a session with no
@@ -336,12 +338,14 @@ func (d *webData) newEngine(
 		d.eng, d.history, d.cache, cleanup = newEngineWithCacheAndHistory(ctx, cmd, clients, nil, d.params.cfg)
 	}
 	d.clients = append([]*pluginhost.Client(nil), clients...)
+	d.addedScorer = nil
 	scorerCleanup := func() {}
 	if cfg := d.params.cfg.Scoring.Resolve(); cfg.Enabled {
 		scorer, _, release := d.resolveScorer(ctx, d.params.adapter, cfg, clients, d.audit)
 		scorerCleanup = release
 		if scorer != nil && !slices.Contains(d.clients, scorer) {
 			d.clients = append(d.clients, scorer)
+			d.addedScorer = scorer
 		}
 	}
 	d.trends, d.totalTrend = costTableTrends(cmd)
@@ -376,15 +380,17 @@ func (d *webData) reloadPlugins(ctx context.Context) error {
 	}
 	scorerCleanup := func() {}
 	nextClients := append([]*pluginhost.Client(nil), clients...)
+	var addedScorer *pluginhost.Client
 	if resolved := cfg.Scoring.Resolve(); resolved.Enabled {
 		scorer, _, release := d.resolveScorer(ctx, d.params.adapter, resolved, clients, d.audit)
 		scorerCleanup = release
 		if scorer != nil && !slices.Contains(nextClients, scorer) {
 			nextClients = append(nextClients, scorer)
+			addedScorer = scorer
 		}
 	}
 	d.eng = eng
-	d.clients = nextClients
+	d.clients, d.addedScorer = nextClients, addedScorer
 	next := func() {
 		scorerCleanup()
 		pluginCleanup()
@@ -789,4 +795,11 @@ func (d *webData) buildQueryEngine(
 		return nil, err
 	}
 	return eng, nil
+}
+
+// pricingClients are the clients the session engine prices with.
+func (d *webData) pricingClients() []*pluginhost.Client {
+	return slices.DeleteFunc(slices.Clone(d.clients), func(c *pluginhost.Client) bool {
+		return c == d.addedScorer
+	})
 }
