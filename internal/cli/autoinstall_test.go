@@ -16,6 +16,7 @@ import (
 
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/registry"
 )
 
@@ -302,6 +303,133 @@ func TestPlanProvider(t *testing.T) {
 		Provider: "aws", Type: "aws:s3/bucket:Bucket",
 	}})
 	assert.Equal(t, []string{"aws"}, got)
+}
+
+func TestProjectedFilterInstallsReferencedProvider(t *testing.T) {
+	t.Parallel()
+	inventory := []engine.ResourceDescriptor{
+		{
+			Provider: "aws", Type: "aws:autoscaling/group:Group", ID: "asg",
+			Refs: map[string][]string{"db": {"db"}},
+		},
+		{Provider: "azure-native", Type: "azure-native:db:Server", ID: "db"},
+		{Provider: "gcp", Type: "gcp:storage/bucket:Bucket", ID: "spare"},
+	}
+	filtered := []engine.ResourceDescriptor{inventory[0]}
+
+	t.Run("referenced target", func(t *testing.T) {
+		t.Parallel()
+		got := projectedInstallProvidersFromCommand(t, inventory, filtered)
+		assert.ElementsMatch(t, []string{"aws", "azure"}, got)
+	})
+
+	t.Run("unreferenced drop", func(t *testing.T) {
+		t.Parallel()
+		plain := append([]engine.ResourceDescriptor{}, inventory...)
+		plain[0].Refs = nil
+		got := projectedInstallProvidersFromCommand(t, plain, []engine.ResourceDescriptor{plain[0]})
+		assert.Equal(t, []string{"aws"}, got)
+	})
+}
+
+func projectedInstallProvidersFromCommand(
+	t *testing.T, inventory, filtered []engine.ResourceDescriptor,
+) []string {
+	t.Helper()
+	var got []string
+	params := costProjectedParams{
+		publicInstall: func(_ context.Context, _ string, providers []string) (bool, error) {
+			got = append([]string(nil), providers...)
+			return false, nil
+		},
+	}
+	_, _, err := reopenProjectedPlugins(
+		context.Background(), &cobra.Command{}, params, nil,
+		[]*pluginhost.Client{{}}, func() {}, inventory, filtered,
+	)
+	require.NoError(t, err)
+	return got
+}
+
+func TestPublicInstallStderr(t *testing.T) {
+	t.Parallel()
+	aws := registry.RegistryEntry{
+		Name: "aws-public", SupportedProviders: []string{"aws"},
+		Capabilities: []string{"cost_projection"}, AutoInstall: true,
+	}
+
+	t.Run("success", func(t *testing.T) {
+		t.Parallel()
+		stderr := publicInstallStderr(t, publicApply{
+			providers: []string{"aws"},
+			entries:   []registry.RegistryEntry{aws},
+			install: func(context.Context, string, registry.InstallOptions) (registry.InstallResult, error) {
+				return registry.InstallResult{Name: "aws-public", Version: "1.2.3"}, nil
+			},
+		})
+		assert.Contains(t, stderr, "Installed aws-public v1.2.3 for provider aws")
+	})
+
+	t.Run("failure", func(t *testing.T) {
+		t.Parallel()
+		stderr := publicInstallStderr(t, publicApply{
+			providers: []string{"aws"},
+			entries:   []registry.RegistryEntry{aws},
+			install: func(context.Context, string, registry.InstallOptions) (registry.InstallResult, error) {
+				return registry.InstallResult{}, errors.New("checksum mismatch")
+			},
+		})
+		assert.Contains(t, stderr, "Could not install aws-public for provider aws: checksum mismatch")
+	})
+
+	t.Run("ambiguous", func(t *testing.T) {
+		t.Parallel()
+		other := aws
+		other.Name = "other-public"
+		stderr := publicInstallStderr(t, publicApply{
+			providers: []string{"aws"},
+			entries:   []registry.RegistryEntry{other, aws},
+			install: func(context.Context, string, registry.InstallOptions) (registry.InstallResult, error) {
+				t.Fatal("install must not run")
+				return registry.InstallResult{}, nil
+			},
+		})
+		assert.Contains(t, stderr,
+			"More than one public pricing plugin can price provider aws (aws-public, other-public).")
+		assert.Contains(t, stderr, `Run "finfocus plugin install" to choose one.`)
+	})
+}
+
+func TestPublicInstallCatalogReadStderr(t *testing.T) {
+	original := loadPublicCatalog
+	t.Cleanup(func() { loadPublicCatalog = original })
+	loadPublicCatalog = func() ([]registry.RegistryEntry, error) {
+		return nil, errors.New("catalog broke")
+	}
+	t.Setenv(config.EnvAutoInstall, "true")
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	config.ResetGlobalConfigForTest()
+	t.Cleanup(config.ResetGlobalConfigForTest)
+
+	cmd := &cobra.Command{}
+	var stderr bytes.Buffer
+	cmd.SetErr(&stderr)
+	installed, err := installPublicPricingPlugins(context.Background(), cmd, "", []string{"aws"})
+	require.NoError(t, err)
+	assert.False(t, installed)
+	assert.Contains(t, stderr.String(),
+		"Could not read the plugin catalog, so no public pricing plugin was installed: catalog broke")
+	assert.NotContains(t, stderr.String(), "Installed ")
+}
+
+func publicInstallStderr(t *testing.T, apply publicApply) string {
+	t.Helper()
+	cmd := &cobra.Command{}
+	var stderr bytes.Buffer
+	cmd.SetErr(&stderr)
+	_, err := applyPublicInstall(context.Background(), cmd, apply)
+	require.NoError(t, err)
+	return stderr.String()
 }
 
 func applyInstall(t *testing.T, apply publicApply) (bool, []string) {

@@ -461,10 +461,10 @@ func reopenProjectedPlugins(
 	audit *auditContext,
 	clients []*pluginhost.Client,
 	cleanup func(),
-	resources []engine.ResourceDescriptor,
+	inventory, filtered []engine.ResourceDescriptor,
 ) ([]*pluginhost.Client, func(), error) {
 	installed, installErr := installPlanPlugins(
-		ctx, cmd, params.adapter, providersFromDescriptors(resources), params.publicInstall,
+		ctx, cmd, params.adapter, projectedInstallProviders(inventory, filtered), params.publicInstall,
 	)
 	if installErr != nil {
 		return clients, cleanup, installErr
@@ -476,7 +476,7 @@ func reopenProjectedPlugins(
 		cleanup = func() {}
 		clients = nil
 	}
-	opened, openedCleanup, err := ensurePlugins(ctx, cmd, params, audit, clients, resources)
+	opened, openedCleanup, err := ensurePlugins(ctx, cmd, params, audit, clients, filtered)
 	if err != nil {
 		return clients, cleanup, err
 	}
@@ -532,7 +532,9 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 		return err
 	}
 
-	clients, cleanup, err = reopenProjectedPlugins(ctx, cmd, params, audit, clients, cleanup, resources)
+	clients, cleanup, err = reopenProjectedPlugins(
+		ctx, cmd, params, audit, clients, cleanup, inventory, resources,
+	)
 	if err != nil {
 		return err
 	}

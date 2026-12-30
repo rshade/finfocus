@@ -31,6 +31,12 @@ copied onto that command, including an explicit false. A bad
 `FINFOCUS_AUTO_INSTALL` exits 2 before the text interface starts and before
 `finfocus --web` listens.
 
+`cost projected` installs for the resources `--filter` keeps. It also
+installs the provider of a target that a kept resource references when the
+filter removed that target. Reference resolution type-resolves that target
+with the opened plugins. A provider the filter removed, and that no kept
+resource references, is not installed.
+
 ## Error stream
 
 Success, one line per provider, after a single download of that plugin:

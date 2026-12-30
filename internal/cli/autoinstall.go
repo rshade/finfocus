@@ -103,7 +103,7 @@ func installPublicPricingPlugins(
 	if err != nil || !enabled {
 		return false, err
 	}
-	entries, err := embeddedCatalogEntries()
+	entries, err := loadPublicCatalog()
 	if err != nil {
 		writePublicInstallLine(ctx, cmd, fmt.Sprintf(
 			"Could not read the plugin catalog, so no public pricing plugin was installed: %s", err,
@@ -193,6 +193,12 @@ func catalogPublicInstaller(
 	return *result, nil
 }
 
+// loadPublicCatalog reads the embedded catalog. Tests replace it because a
+// committed catalog cannot be made to fail.
+//
+//nolint:gochecknoglobals // Test seam for the catalog-read stderr line.
+var loadPublicCatalog = embeddedCatalogEntries
+
 func embeddedCatalogEntries() ([]registry.RegistryEntry, error) {
 	reg, err := registry.GetEmbeddedRegistry()
 	if err != nil {
@@ -203,6 +209,47 @@ func embeddedCatalogEntries() ([]registry.RegistryEntry, error) {
 		entries = append(entries, entry)
 	}
 	return entries, nil
+}
+
+// projectedInstallProviders is who projected auto-install asks about.
+// --filter removes resources from the priced set. A kept resource can still
+// reference one of those, and reference resolution type-resolves that target
+// with the plugins that were opened. The target's provider is installed too.
+// A provider the filter dropped, and that nothing kept references, is not.
+func projectedInstallProviders(inventory, filtered []engine.ResourceDescriptor) []string {
+	providers := providersFromDescriptors(filtered)
+	targets := referencedTargetIDs(filtered)
+	if len(targets) == 0 {
+		return providers
+	}
+	byID := make(map[string]engine.ResourceDescriptor, len(inventory))
+	for _, resource := range inventory {
+		if resource.ID != "" {
+			byID[resource.ID] = resource
+		}
+	}
+	for id := range targets {
+		resource, ok := byID[id]
+		if !ok {
+			continue
+		}
+		providers = append(providers, planProvider(resource.Provider, resource.Type))
+	}
+	return providers
+}
+
+func referencedTargetIDs(resources []engine.ResourceDescriptor) map[string]struct{} {
+	targets := make(map[string]struct{})
+	for _, resource := range resources {
+		for _, urns := range resource.Refs {
+			for _, urn := range urns {
+				if urn != "" {
+					targets[urn] = struct{}{}
+				}
+			}
+		}
+	}
+	return targets
 }
 
 func providersFromDescriptors(resources []engine.ResourceDescriptor) []string {

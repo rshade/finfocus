@@ -727,7 +727,11 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   advertises `cost_projection` or `cost_retrieval`. An uncataloged
   `plugin.manifest.json` `Providers` list counts. `*` and carbon do not cover
   a provider. Credentialed plugins are never installed. The hook runs for
-  projected, actual, estimate, and overview, including `--web`. Anomalies,
+  projected, actual, estimate, and overview, including `--web`. Projected
+  cost installs for the resources `--filter` keeps, and also for a provider
+  a kept resource references when the filter dropped that target.
+  `carryInventoryRefs` type-resolves that target with the opened plugins.
+  Anomalies,
   compare, and push reuse the overview pipeline and do not opt in, so they
   neither install nor reject a bad environment value. The analyzer never
   installs. When the switch is on, overview waits for the plan before
