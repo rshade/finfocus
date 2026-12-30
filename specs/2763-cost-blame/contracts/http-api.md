@@ -22,7 +22,7 @@
 - `400 Bad Request` (`invalid_query`): Malformed query parameters (mirrors CLI exit `2`).
 - `401 Unauthorized` / `403 Forbidden`: Handled by outer session auth / `Sec-Fetch-Site` middleware.
 - `503 Service Unavailable` (`not_ready`): Overview session has not finished loading or `SessionOptions.CostBlame` is nil.
-- `502 Bad Gateway` (`blame_unavailable`): Every live actual-cost call failed and no stored day is usable, the two-minute query deadline passed (the message names `finfocus cost blame`, which has no such limit), or Pulumi Cloud unreadable while `cost.history.pulumi_cloud.enabled` is `true` (the CLI's exit `1` or `2`). Under `auto` or `off`, unavailable deployment history is **never** an HTTP error—it returns `200 OK` with `availability.deploymentHistory: "unavailable"` and `availability.notes`. When only some calls fail, the answer is `200 OK` with `availability.failedResources` and a note.
+- `502 Bad Gateway` (`blame_unavailable`): Every live actual-cost call failed and no stored day is usable, the two-minute query deadline passed (the message names `finfocus cost blame`, which has no such limit), or Pulumi Cloud unreadable while `cost.history.pulumi_cloud.enabled` is `true` (the CLI's exit `1` or `2`). Under `auto` or `false`, unavailable deployment history is **never** an HTTP error—it returns `200 OK` with `availability.deploymentHistory: "unavailable"` and `availability.notes`. When only some calls fail, the answer is `200 OK` with `availability.failedResources` and a note.
 
 ## Go Methods the Hook Calls
 
@@ -32,7 +32,7 @@ Per Constitution Principle VII, the HTTP handler is transport only and adds zero
 | --- | --- |
 | Parse & validate query parameters | `blame.ParseQuery` (`internal/blame`, the exact validator the `RunE` of `cli.NewCostBlameCmd` calls before `toValidationError`) |
 | Session lifecycle & query gate | `(*webui.Session).beginQuery` (`internal/webui`) |
-| Shared domain pipeline callback | `webui.SessionOptions.CostBlame`, wired to `(*cli.webData).costBlame` in `internal/cli/web_blame.go`, which merges the session's startup `params.filter` with `query.Filter`, uses the session's `mergedCfg.Cost.History.PulumiCloud.Enabled` (`auto` default / `true` / `off`) and stack ESC source, and calls `cli.executeCostBlame` |
+| Shared domain pipeline callback | `webui.SessionOptions.CostBlame`, wired to `(*cli.webData).costBlame` in `internal/cli/web_blame.go`, which merges the session's startup `params.filter` with `query.Filter`, uses the session's `mergedCfg.Cost.History.PulumiCloud.Enabled` (`false` default / `auto` / `true`) and stack ESC source, and calls `cli.executeCostBlame` |
 | Shared CLI/Web execution helper | `cli.executeCostBlame` (`internal/cli/cost_blame.go`, reading stored daily points via `cli.readDailyPoints`, falling back to `(*engine.Engine).GetActualCostWithOptionsAndErrors` for missing days, loading local snapshots + `cost.history.pulumi_cloud.enabled` cloud updates/transient export comparison in `internal/cli/cost_blame_changes.go`, calling `blame.Analyze`, and populating display fields via `viewmodel.PopulateBlameDisplay`) |
 | Core attribution & 6-hop graph analysis | `blame.Analyze` (`internal/blame`) |
 | Display string population | `viewmodel.PopulateBlameDisplay` (`internal/viewmodel/blame_display.go`) |
@@ -40,7 +40,7 @@ Per Constitution Principle VII, the HTTP handler is transport only and adds zero
 
 ## CLI / Web Parity Invariants (`H6`, `SC-003`)
 
-- **Cloud history parity**: Both `finfocus cost blame` and `(*cli.webData).costBlame` read the resolved project-merged `cost.history.pulumi_cloud.enabled` (`auto` / `true` / `off`) and run `cli.executeCostBlame`.
+- **Cloud history parity**: Both `finfocus cost blame` and `(*cli.webData).costBlame` read the resolved project-merged `cost.history.pulumi_cloud.enabled` (`false` / `auto` / `true`) and run `cli.executeCostBlame`.
 - **Filter parity**: When `finfocus --web --filter provider=aws` is launched, `(*cli.webData).costBlame` prepends the session's `params.filter` ahead of any query `filter`, filtering evaluated target resources and `considered` while keeping the full `Snapshot.Graph()` available for indirect 6-hop connector paths—matching `finfocus cost blame --filter provider=aws` identically. Both use `cli.matchesOverviewFilters`, and a resource that left the stack never matches a `status` filter.
 - **Payload parity**: `webui.BlamePage` embeds `blame.Report` verbatim (with `display` already populated by `viewmodel.PopulateBlameDisplay`), so `GET /api/cost/blame` returns the exact JSON document `finfocus cost blame --output json` produces for the same stack, config, and filters (`SC-003`).
 

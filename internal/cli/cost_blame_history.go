@@ -1,0 +1,516 @@
+package cli
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+
+	"github.com/rshade/finfocus/internal/blame"
+	"github.com/rshade/finfocus/internal/cloudhistory"
+	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/history"
+	"github.com/rshade/finfocus/internal/logging"
+	"github.com/rshade/finfocus/internal/pulumicloud"
+)
+
+const (
+	updateKindUpdate  = "update"
+	updateKindDestroy = "destroy"
+
+	// maxComparedUpdates bounds the exports that one report downloads.
+	maxComparedUpdates  = 50
+	exportDownloadLimit = 4
+)
+
+// blameHistoryDeps reads deployment history. A nil function is a source that
+// this input does not have. None of them writes.
+type blameHistoryDeps struct {
+	// stack is the stack the sources below describe.
+	stack history.StackContext
+	// checkpoints returns every collected cost snapshot and its annotation.
+	checkpoints func(context.Context) ([]history.CostSnapshot, []history.CostAnnotation, error)
+	// page returns one page of `pulumi stack history --json`, newest first.
+	page func(ctx context.Context, number int) ([]byte, error)
+	// identities returns the cloud IDs seen in a period.
+	identities func(from, to time.Time) ([]history.ResourceHistoryEntry, error)
+	// cloud lists the updates Pulumi Cloud holds.
+	cloud func(context.Context) (cloudhistory.UpdateListing, cloudhistory.Request, error)
+	// required is true when an unreadable Pulumi Cloud must fail the report.
+	required bool
+}
+
+// blameUpdate is one stack update from any source, with every kind and result.
+type blameUpdate struct {
+	blame.DeploymentEvent
+
+	start  time.Time
+	end    time.Time
+	counts map[string]int
+}
+
+// explains reports whether the update can have changed deployed resources.
+func (u blameUpdate) explains() bool {
+	return (u.Kind == updateKindUpdate || u.Kind == updateKindDestroy) &&
+		(u.Result == blame.ResultSucceeded || u.Result == blame.ResultFailed)
+}
+
+// blameHistory is the deployment evidence of one report.
+type blameHistory struct {
+	deployments []blame.Deployment
+	source      string
+	notes       []string
+
+	client pulumicloud.Client
+	ref    pulumicloud.StackRef
+}
+
+// loadBlameHistory reads the updates in (since, until] and what the local
+// sources say they changed. compareUpdates adds what only an export shows.
+func loadBlameHistory(
+	ctx context.Context,
+	deps blameHistoryDeps,
+	since, until time.Time,
+	resources []engine.ResourceDescriptor,
+) (blameHistory, error) {
+	result := blameHistory{source: blame.SourceUnavailable}
+	if inputStackMismatch(resources, deps.stack) || inputProjectMismatch(resources, deps.stack) {
+		result.notes = append(result.notes, "The input belongs to a different stack than the project's selected one, "+
+			"so no deployment history was read. Run from that stack's project and select the stack.")
+		return result, nil
+	}
+	cloudUpdates, err := result.readCloud(ctx, deps)
+	if err != nil {
+		return blameHistory{}, err
+	}
+	snapshots, checkpointUpdates := readCheckpoints(ctx, deps)
+	inPeriod := func(update blameUpdate) bool {
+		return update.explains() && update.Timestamp.After(since) && !update.Timestamp.After(until)
+	}
+	localUpdates := checkpointUpdates
+	// Old checkpoints say nothing about the updates of this period.
+	hasLocal := slices.ContainsFunc(checkpointUpdates, inPeriod)
+	// The Pulumi CLI reads the same list from Pulumi Cloud, only slower.
+	if result.client == nil {
+		listed, ok := readStackHistory(ctx, deps, since)
+		localUpdates, hasLocal = mergeUpdates(listed, checkpointUpdates), hasLocal || ok
+	}
+	if ctx.Err() != nil {
+		return blameHistory{}, ctx.Err()
+	}
+	switch hasCloud := result.client != nil; {
+	case hasCloud && hasLocal:
+		result.source = blame.SourceMerged
+	case hasCloud:
+		result.source = blame.SourcePulumiCloud
+	case hasLocal:
+		result.source = blame.SourceLocal
+	default:
+		result.notes = append(result.notes, "No deployment history is available. "+
+			"Run finfocus cost history collect, or set cost.history.pulumi_cloud.enabled to auto and log in to Pulumi Cloud.")
+	}
+	updates := mergeUpdates(cloudUpdates, localUpdates)
+	changes := checkpointChanges(snapshots, updates)
+	addCreatedResources(ctx, changes, updates, resources, deps, since, until)
+	for _, update := range updates {
+		if !inPeriod(update) {
+			continue
+		}
+		result.deployments = append(result.deployments, blame.Deployment{
+			DeploymentEvent: update.DeploymentEvent,
+			Changes:         changes[update.Version],
+			ResourceChanges: update.counts,
+		})
+	}
+	return result, nil
+}
+
+// inputProjectMismatch reports whether the resources name another project than
+// the one the history belongs to.
+func inputProjectMismatch(resources []engine.ResourceDescriptor, stack history.StackContext) bool {
+	project := projectOfResources(resources)
+	return project != "" && stack.Project != "" && project != stack.Project
+}
+
+func (h *blameHistory) readCloud(ctx context.Context, deps blameHistoryDeps) ([]blameUpdate, error) {
+	if deps.cloud == nil {
+		return nil, nil
+	}
+	listing, request, err := deps.cloud(ctx)
+	if err != nil {
+		return nil, err
+	}
+	switch listing.Reason {
+	case "":
+	case string(pulumicloud.NonCloudBackend):
+		return nil, nil
+	default:
+		h.notes = append(h.notes, fmt.Sprintf("Pulumi Cloud updates could not be read (%s).", listing.Reason))
+		return nil, nil
+	}
+	h.client, h.ref = listing.Client, request.Stack
+	updates := make([]blameUpdate, 0, len(listing.Updates))
+	for _, item := range listing.Updates {
+		updates = append(updates, newBlameUpdate(blame.SourcePulumiCloud, history.StackUpdate{
+			Version: item.Version, Kind: item.Kind, Result: item.Result,
+			Start: unixTime(item.Start), End: unixTime(item.End),
+			Commit: item.Commit, Branch: item.Branch, PullRequest: item.PullRequest,
+			ResourceChanges: item.ResourceChanges,
+		}))
+	}
+	return updates, nil
+}
+
+func unixTime(seconds int64) time.Time {
+	if seconds <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(seconds, 0).UTC()
+}
+
+func newBlameUpdate(source string, update history.StackUpdate) blameUpdate {
+	at := update.End
+	if at.IsZero() {
+		at = update.Start
+	}
+	return blameUpdate{
+		Version: update.Version, Timestamp: at, Kind: update.Kind, Result: update.Result,
+		Commit: update.Commit, Branch: update.Branch, PullRequest: update.PullRequest, Source: source,
+		start: update.Start, end: update.End, counts: update.ResourceChanges,
+	}
+}
+
+// mergeUpdates joins two lists by version. The first list wins, because its
+// source records more about an update.
+func mergeUpdates(first, second []blameUpdate) []blameUpdate {
+	merged := slices.Clone(first)
+	seen := make(map[int]struct{}, len(first))
+	for _, update := range first {
+		seen[update.Version] = struct{}{}
+	}
+	for _, update := range second {
+		if _, known := seen[update.Version]; !known {
+			seen[update.Version] = struct{}{}
+			merged = append(merged, update)
+		}
+	}
+	slices.SortFunc(merged, func(a, b blameUpdate) int { return cmp.Compare(a.Version, b.Version) })
+	return merged
+}
+
+func readCheckpoints(ctx context.Context, deps blameHistoryDeps) ([]history.CostSnapshot, []blameUpdate) {
+	if deps.checkpoints == nil {
+		return nil, nil
+	}
+	snapshots, annotations, err := deps.checkpoints(ctx)
+	if err != nil {
+		logBlameSource(ctx, err, "cost checkpoints unreadable")
+		return nil, nil
+	}
+	notes := make(map[int]history.CostAnnotation, len(annotations))
+	for _, annotation := range annotations {
+		notes[annotation.Version] = annotation
+	}
+	updates := make([]blameUpdate, 0, len(snapshots))
+	for _, snapshot := range snapshots {
+		note := notes[snapshot.Version]
+		// Collecting keeps only succeeded updates.
+		updates = append(updates, newBlameUpdate(blame.SourceLocal, history.StackUpdate{
+			Version: snapshot.Version, Start: snapshot.Timestamp.UTC(),
+			Kind: cmp.Or(note.Kind, updateKindUpdate), Result: blame.ResultSucceeded,
+			ResourceChanges: note.ResourceChanges,
+		}))
+	}
+	return snapshots, updates
+}
+
+// readStackHistory reads pages until one reaches back past since. A page that
+// fails ends the read and keeps the pages before it, and the result is false
+// when the first one does.
+func readStackHistory(ctx context.Context, deps blameHistoryDeps, since time.Time) ([]blameUpdate, bool) {
+	if deps.page == nil {
+		return nil, false
+	}
+	var updates []blameUpdate
+	seen := make(map[int]struct{})
+	for number := 1; number <= maxHistoryPages; number++ {
+		raw, err := deps.page(ctx, number)
+		if err != nil {
+			logBlameSource(ctx, err, "stack history unreadable")
+			return updates, number > 1
+		}
+		parsed, err := history.ParseStackHistory(raw)
+		if err != nil {
+			logBlameSource(ctx, err, "stack history malformed")
+			return updates, number > 1
+		}
+		fresh, older := false, false
+		for _, item := range parsed {
+			update := newBlameUpdate(blame.SourceLocal, item)
+			if _, known := seen[update.Version]; !known {
+				seen[update.Version] = struct{}{}
+				updates = append(updates, update)
+				fresh = true
+			}
+			older = older || !update.Timestamp.After(since)
+		}
+		if !fresh || older {
+			break
+		}
+	}
+	return updates, true
+}
+
+// logBlameSource records a failed source at debug level only: subprocess text
+// can hold paths and account names.
+func logBlameSource(ctx context.Context, err error, message string) {
+	logging.FromContext(ctx).Debug().Ctx(ctx).Err(err).
+		Str("component", "cli").Str("operation", "cost_blame").Msg(message)
+}
+
+// checkpointChanges compares each collected checkpoint with the one before it.
+// Two checkpoints with another update between them are not compared, because the
+// change could belong to that update.
+func checkpointChanges(
+	snapshots []history.CostSnapshot, updates []blameUpdate,
+) map[int]map[string]blame.ResourceChangeSummary {
+	ordered := slices.Clone(snapshots)
+	slices.SortFunc(ordered, func(a, b history.CostSnapshot) int { return cmp.Compare(a.Version, b.Version) })
+	unchanged := make(map[int]bool, len(updates))
+	for _, update := range updates {
+		unchanged[update.Version] = !update.explains()
+	}
+	changes := make(map[int]map[string]blame.ResourceChangeSummary)
+	for i := 1; i < len(ordered); i++ {
+		before, after := ordered[i-1], ordered[i]
+		adjacent := true
+		for version := before.Version + 1; version < after.Version; version++ {
+			adjacent = adjacent && unchanged[version]
+		}
+		if adjacent {
+			changes[after.Version] = compareCheckpoints(before, after)
+		}
+	}
+	return changes
+}
+
+func compareCheckpoints(before, after history.CostSnapshot) map[string]blame.ResourceChangeSummary {
+	older := checkpointResources(before)
+	newer := checkpointResources(after)
+	changes := make(map[string]blame.ResourceChangeSummary)
+	for urn, now := range newer {
+		change := blame.ResourceChangeSummary{
+			URN: urn, Type: now.Type, Provider: now.Provider, Operation: blame.OperationCreate,
+			AfterSKU: now.SKU, AfterRegion: now.Region, AfterMonthly: &now.MonthlyCost,
+		}
+		if was, existed := older[urn]; existed {
+			if was == now {
+				continue
+			}
+			change.Operation, change.BeforeType = blame.OperationUpdate, was.Type
+			change.BeforeSKU, change.BeforeRegion, change.BeforeMonthly = was.SKU, was.Region, &was.MonthlyCost
+		}
+		changes[urn] = change
+	}
+	for urn, was := range older {
+		if _, exists := newer[urn]; !exists {
+			changes[urn] = blame.ResourceChangeSummary{
+				URN: urn, Type: was.Type, Provider: was.Provider, Operation: blame.OperationDelete,
+				BeforeSKU: was.SKU, BeforeRegion: was.Region, BeforeMonthly: &was.MonthlyCost,
+			}
+		}
+	}
+	return changes
+}
+
+func checkpointResources(snapshot history.CostSnapshot) map[string]history.CostResource {
+	resources := make(map[string]history.CostResource, len(snapshot.Resources))
+	for _, resource := range snapshot.Resources {
+		resources[resource.URN] = resource
+	}
+	return resources
+}
+
+// addCreatedResources marks a resource as created by the update that was running
+// when its cloud resource was made, or as replaced when the same URN had another
+// cloud ID or was in the checkpoint before.
+func addCreatedResources(
+	ctx context.Context,
+	changes map[int]map[string]blame.ResourceChangeSummary,
+	updates []blameUpdate,
+	resources []engine.ResourceDescriptor,
+	deps blameHistoryDeps,
+	since, until time.Time,
+) {
+	earlier := earlierCloudIDs(ctx, deps, since, until)
+	for _, resource := range resources {
+		created := createdTime(resource)
+		if created.IsZero() || resource.Properties[engine.PropertyPulumiExternal] != nil {
+			continue
+		}
+		index := slices.IndexFunc(updates, func(update blameUpdate) bool {
+			return update.explains() && update.Result == blame.ResultSucceeded &&
+				!update.start.IsZero() && !update.end.IsZero() &&
+				!created.Before(update.start) && created.Before(update.end.Add(time.Second))
+		})
+		if index < 0 {
+			continue
+		}
+		version := updates[index].Version
+		change, listed := changes[version][resource.ID]
+		if !listed {
+			change = blame.ResourceChangeSummary{
+				URN: resource.ID, Type: resource.Type, Provider: resource.Provider, Operation: blame.OperationCreate,
+			}
+		}
+		if change.AfterCloudID == "" {
+			change.AfterCloudID = exportedCloudID(engine.ConvertToProto(resource.Properties))
+		}
+		change.BeforeCloudID = earlier.before(resource.ID, change.AfterCloudID, updates[index].start)
+		if change.BeforeCloudID != "" || change.Operation == blame.OperationUpdate {
+			change.Operation = blame.OperationReplace
+			change.BeforeType = cmp.Or(change.BeforeType, change.Type)
+		}
+		if changes[version] == nil {
+			changes[version] = make(map[string]blame.ResourceChangeSummary)
+		}
+		changes[version][resource.ID] = change
+	}
+}
+
+type cloudIDHistory map[string][]history.ResourceHistoryEntry
+
+func earlierCloudIDs(ctx context.Context, deps blameHistoryDeps, since, until time.Time) cloudIDHistory {
+	seen := make(cloudIDHistory)
+	if deps.identities == nil {
+		return seen
+	}
+	entries, err := deps.identities(since, until)
+	if err != nil {
+		logBlameSource(ctx, err, "resource history unreadable")
+		return seen
+	}
+	for _, entry := range entries {
+		seen[entry.URN] = append(seen[entry.URN], entry)
+	}
+	return seen
+}
+
+// before returns the newest other cloud ID that urn had before at.
+func (h cloudIDHistory) before(urn, current string, at time.Time) string {
+	found := history.ResourceHistoryEntry{}
+	for _, entry := range h[urn] {
+		if entry.CloudID != current && entry.FirstSeen < at.Unix() && entry.LastSeen > found.LastSeen {
+			found = entry
+		}
+	}
+	return found.CloudID
+}
+
+// compareUpdates downloads the stack before and after each update that can
+// explain a shift on one of days, and records exactly what the update changed.
+// Everything stays in memory.
+func (h *blameHistory) compareUpdates(
+	ctx context.Context, deps blameHistoryDeps, days []time.Time, window time.Duration,
+) error {
+	var wanted []int
+	for i, deployment := range h.deployments {
+		if deployment.Result == blame.ResultSucceeded && slices.ContainsFunc(days, func(day time.Time) bool {
+			return blame.InWindow(day, deployment.Timestamp, window)
+		}) {
+			wanted = append(wanted, i)
+		}
+	}
+	if h.client == nil {
+		if len(wanted) > 0 && deps.cloud == nil {
+			h.notes = append(h.notes, "What the updates near these shifts changed is not fully verified. "+
+				"Set cost.history.pulumi_cloud.enabled to auto to compare the stack before and after each one.")
+		}
+		return nil
+	}
+	if skipped := len(wanted) - maxComparedUpdates; skipped > 0 {
+		wanted = wanted[skipped:]
+		h.notes = append(h.notes, fmt.Sprintf(
+			"Only the newest %d updates were compared in full. Use a shorter correlation window to compare the rest.",
+			maxComparedUpdates))
+	}
+	exports, err := h.exports(ctx, wanted)
+	if err != nil {
+		return err
+	}
+	unread := 0
+	for _, i := range wanted {
+		deployment := &h.deployments[i]
+		before, hasBefore := exports[deployment.Version-1]
+		after, hasAfter := exports[deployment.Version]
+		if !hasBefore || !hasAfter {
+			unread++
+			continue
+		}
+		deployment.Changes = withMonthlyCosts(diffResources(before, after), deployment.Changes)
+		deployment.Verified = true
+	}
+	if unread == 0 {
+		return nil
+	}
+	if deps.required {
+		return cloudhistory.UnreadableUpdates()
+	}
+	h.notes = append(h.notes, fmt.Sprintf("Pulumi Cloud could not supply the resources of %s, "+
+		"so what changed there is not verified.", pluralize(unread, "update", "updates")))
+	return nil
+}
+
+// exports reads each version once. A version that can't be read is left out.
+func (h *blameHistory) exports(ctx context.Context, wanted []int) (map[int]map[string]deployedResource, error) {
+	exports := map[int]map[string]deployedResource{0: {}}
+	var versions []int
+	for _, i := range wanted {
+		version := h.deployments[i].Version
+		versions = append(versions, version-1, version)
+	}
+	slices.Sort(versions)
+	versions = slices.DeleteFunc(slices.Compact(versions), func(version int) bool { return version <= 0 })
+	read := make([]map[string]deployedResource, len(versions))
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(exportDownloadLimit)
+	for i, version := range versions {
+		group.Go(func() error {
+			data, err := h.client.ExportVersion(groupCtx, h.ref, version)
+			if err == nil {
+				read[i], err = exportedResources(groupCtx, data)
+			}
+			if err != nil {
+				logBlameSource(groupCtx, err, "stack export unreadable")
+			}
+			return groupCtx.Err()
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, errors.Join(ctx.Err(), err)
+	}
+	for i, version := range versions {
+		if read[i] != nil {
+			exports[version] = read[i]
+		}
+	}
+	return exports, nil
+}
+
+// withMonthlyCosts adds the prices a checkpoint recorded to the changes an
+// export proved.
+func withMonthlyCosts(
+	verified, priced map[string]blame.ResourceChangeSummary,
+) map[string]blame.ResourceChangeSummary {
+	for urn, change := range verified {
+		if known, ok := priced[urn]; ok {
+			change.BeforeMonthly, change.AfterMonthly = known.BeforeMonthly, known.AfterMonthly
+			verified[urn] = change
+		}
+	}
+	return verified
+}

@@ -50,6 +50,8 @@ finfocus cost [flags]
   Fetch actual historical costs
 - [`finfocus cost anomalies`](./finfocus_cost_anomalies.md) -
   List resources whose month-to-date run-rate diverged from the projection
+- [`finfocus cost blame`](./finfocus_cost_blame.md) -
+  Trace daily cost changes to the stack updates behind them
 - [`finfocus cost cluster`](./finfocus_cost_cluster.md) -
   Break down Kubernetes cluster cost by namespace, controller, pod, node, or label
 - [`finfocus cost compare`](./finfocus_cost_compare.md) -

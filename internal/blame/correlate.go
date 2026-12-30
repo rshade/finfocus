@@ -55,8 +55,14 @@ func newCorrelator(window time.Duration, source string, deployments []Deployment
 
 // contains reports whether at falls in the window that ends with day.
 func (c *correlator) contains(day, at time.Time) bool {
+	return InWindow(day, at, c.window)
+}
+
+// InWindow reports whether an update at at can explain a shift on day: it lies
+// in the window that ends with day, a UTC midnight.
+func InWindow(day, at time.Time, window time.Duration) bool {
 	dayEnd := day.AddDate(0, 0, 1).Add(-time.Nanosecond)
-	return at.After(dayEnd.Add(-c.window)) && !at.After(dayEnd)
+	return at.After(dayEnd.Add(-window)) && !at.After(dayEnd)
 }
 
 func (c *correlator) near(day time.Time) []Deployment {

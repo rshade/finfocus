@@ -25,13 +25,13 @@ Mounted under `finfocus cost` (`newCostCmd` in `internal/cli/root.go` -> `NewCos
 
 - `--stack` is inherited from `finfocus cost` and selects the Pulumi stack. It is ignored with `--pulumi-state`. Do not redeclare it.
 - `--format` MUST NOT be redeclared on `cost blame` (`ax.Execute` mounts it on the root command).
-- Pulumi Cloud update import follows the shared `cost.history.pulumi_cloud.enabled` configuration (`auto` default / `true` / `off`), matching `finfocus cost actual` and `finfocus --web` without colliding with the standalone root `--import-cloud-history` flag.
+- Pulumi Cloud update import follows the shared `cost.history.pulumi_cloud.enabled` configuration (`false` default / `auto` / `true`), matching `finfocus cost actual` and `finfocus --web` without colliding with the standalone root `--import-cloud-history` flag.
 
 ## Exit Codes
 
 | Code | Condition |
 | --- | --- |
-| `0` | Analysis completed (whether `0` or `>= 1` inflections were detected, including when some actual-cost calls failed, when no daily data exists, or when optional history sources are unavailable under `auto` or `off`) |
+| `0` | Analysis completed (whether `0` or `>= 1` inflections were detected, including when some actual-cost calls failed, when no daily data exists, or when optional history sources are unavailable under `auto` or `false`) |
 | `1` | Unexpected internal or plugin runtime error (`ax.ExitInternal`), every live actual-cost call failing with no usable stored day, or Pulumi Cloud unreadable while `cost.history.pulumi_cloud.enabled` is `true` |
 | `2` | Validation error (`ax.ExitValidation` via `toValidationError`): malformed `--from`/`--to`, `--to` not after `--from`, unsupported `--direction` or `--output`, `--correlation-window <= 0` or `> 720h`, `--min-delta` negative or not finite, `--urn` over 1024 bytes, invalid `--filter`, or `cost.history.pulumi_cloud.enabled: true` with a backend that is not Pulumi Cloud |
 

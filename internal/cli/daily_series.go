@@ -93,6 +93,16 @@ func explicitDailyTarget(dir, stack, loadedProject string) (historyTarget, bool,
 // currency, whichever cloud resources were billed under the URN. A missing file
 // is no series, not an error: the stack has never been collected.
 func readDailySeries(target historyTarget) ([]history.DailyPoint, error) {
+	points, err := readDailyPoints(target)
+	if err != nil || len(points) == 0 {
+		return nil, err
+	}
+	return history.SeriesByResource(points), nil
+}
+
+// readDailyPoints returns the points as stored, one per cloud resource, for a
+// reader that judges each by the time it was written.
+func readDailyPoints(target historyTarget) ([]history.DailyPoint, error) {
 	if _, err := os.Stat(target.Path); err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -108,7 +118,7 @@ func readDailySeries(target historyTarget) ([]history.DailyPoint, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading daily actuals: %w", err)
 	}
-	return history.SeriesByResource(points), nil
+	return points, nil
 }
 
 // trimDailySeries keeps the points inside the requested window and drops the

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -42,8 +43,8 @@ func validateInfrastructureInputs(cmd *cobra.Command) error {
 		}
 	}
 	// Overview already accepts a Pulumi state and preview together to build a diff.
-	// cost anomalies runs the same pipeline and takes the same inputs.
-	if cmd.Name() == overviewCommandName || cmd.Name() == "anomalies" {
+	// cost anomalies and cost blame run the same pipeline and take the same inputs.
+	if slices.Contains([]string{overviewCommandName, "anomalies", "blame"}, cmd.Name()) {
 		plan, _ := cmd.Flags().GetString("terraform-plan")
 		state, _ := cmd.Flags().GetString("terraform-state")
 		if plan == "" && state == "" {

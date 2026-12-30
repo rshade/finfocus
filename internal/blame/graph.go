@@ -55,13 +55,33 @@ func newPathFinder(graph engine.DependencyGraph, costs map[string]CostEvidence) 
 			finder.dependents[target] = append(finder.dependents[target], urn)
 		}
 	}
-	for urn, targets := range finder.dependsOn {
+	for urn := range finder.dependsOn {
 		slices.Sort(finder.dependents[urn])
-		if len(finder.dependents[urn]) == 0 && len(targets) >= minWiredNodes && costs[urn].ZeroCost {
+		if finder.wiresOthers(urn) && costs[urn].ZeroCost {
 			finder.connectors[urn] = true
 		}
 	}
 	return finder
+}
+
+// wiresOthers reports whether urn has the shape of a connector: nothing depends
+// on it, and it joins at least two resources.
+func (f *pathFinder) wiresOthers(urn string) bool {
+	return len(f.dependents[urn]) == 0 && len(f.dependsOn[urn]) >= minWiredNodes
+}
+
+// ConnectorCandidates lists, sorted, the resources that link others if they cost
+// nothing. They are the only ones whose CostEvidence Analyze reads.
+func ConnectorCandidates(graph engine.DependencyGraph) []string {
+	finder := newPathFinder(graph, nil)
+	var candidates []string
+	for urn := range finder.dependsOn {
+		if finder.wiresOthers(urn) {
+			candidates = append(candidates, urn)
+		}
+	}
+	slices.Sort(candidates)
+	return candidates
 }
 
 // traversable leaves out Pulumi's own nodes and components, which own no cost

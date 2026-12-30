@@ -276,12 +276,8 @@ func (p pulumiExporter) History(ctx context.Context) ([]byte, error) {
 	var merged []json.RawMessage
 	seen := make(map[int]struct{})
 	for page := 1; page <= maxHistoryPages; page++ {
-		raw, err := p.run(ctx, p.bin, "stack", "history", "--json", "--stack", p.stack,
-			"--page-size", strconv.Itoa(historyPageSize), "--page", strconv.Itoa(page))
+		raw, last, err := p.historyPage(ctx, page)
 		if err != nil {
-			if page == 1 && flagRejected(err) {
-				return p.run(ctx, p.bin, "stack", "history", "--json", "--stack", p.stack)
-			}
 			return nil, err
 		}
 		entries, err := newHistoryEntries(raw, seen)
@@ -289,11 +285,24 @@ func (p pulumiExporter) History(ctx context.Context) ([]byte, error) {
 			return nil, err
 		}
 		merged = append(merged, entries...)
-		if len(entries) == 0 {
+		if last || len(entries) == 0 {
 			break
 		}
 	}
 	return json.Marshal(merged)
+}
+
+// historyPage reads one page of the stack's update history, newest first. A
+// Pulumi that rejects the paging flags has one page, read without them. The result
+// is true when no page follows.
+func (p pulumiExporter) historyPage(ctx context.Context, page int) ([]byte, bool, error) {
+	raw, err := p.run(ctx, p.bin, "stack", "history", "--json", "--stack", p.stack,
+		"--page-size", strconv.Itoa(historyPageSize), "--page", strconv.Itoa(page))
+	if err != nil && page == 1 && flagRejected(err) {
+		raw, err = p.run(ctx, p.bin, "stack", "history", "--json", "--stack", p.stack)
+		return raw, true, err
+	}
+	return raw, false, err
 }
 
 // flagRejected reports whether a Pulumi error says it does not know a flag.

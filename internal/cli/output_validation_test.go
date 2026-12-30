@@ -34,6 +34,7 @@ func outputFormatCases() []struct {
 		{[]string{"cost", "estimate"}, unsupportedXML},
 		{[]string{"cost", "cluster"}, unsupportedXML},
 		{[]string{"cost", "anomalies"}, unsupportedXML},
+		{[]string{"cost", "blame"}, unsupportedXML},
 		{[]string{"cost", "recommendations"}, unsupportedXML},
 		{[]string{"cost", "recommendations", "history", "rec-1"}, unsupportedXML},
 		{[]string{"cost", "history", "collect-daily"}, unsupportedXML},
