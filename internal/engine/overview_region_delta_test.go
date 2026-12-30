@@ -34,6 +34,17 @@ func TestCalculateRowDelta_MixedConfigRegionIsUnavailable(t *testing.T) {
 	assert.False(t, ok)
 }
 
+func TestReferencedDelta_MixedConfigRegionIsUnavailable(t *testing.T) {
+	t.Setenv("AWS_REGION", "us-east-1")
+	row := mixedConfigRegionRow("aws:ec2:Instance")
+	row.Status, row.PropertyDiffs = StatusActive, nil
+	require.True(t, row.PriceMovedByReference(), "precondition: both prices exist")
+	_, ok := CalculateRowDelta(row, 15)
+	assert.False(t, ok)
+	total, _ := CalculateProjectedDelta([]OverviewRow{row}, 15)
+	assert.Zero(t, total)
+}
+
 func TestCalculateRowDelta_MixedConfigRegionAwsNative(t *testing.T) {
 	t.Setenv("AWS_REGION", "us-east-1")
 	_, ok := CalculateRowDelta(mixedConfigRegionRow("aws-native:ec2:Instance"), 15)

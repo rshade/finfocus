@@ -17,7 +17,8 @@ type OverviewPreviewTickMsg struct{}
 // If preview failed, StatusByURN is empty and HasChanges is false; the error
 // is logged by the sender. The TUI remains usable in state-only mode.
 //
-// PricedRows are the rows the preview turned into updates or replacements,
+// PricedRows are the rows the preview turned into updates or replacements, and
+// unchanged rows that reference a resource it changes,
 // already priced from their projected properties by the sender; the model
 // replaces its row with the same URN by each one.
 type OverviewChangesReadyMsg struct {

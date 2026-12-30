@@ -104,8 +104,9 @@ func overviewRowDescriptors(row OverviewRow) (ResourceDescriptor, ResourceDescri
 	return current, actualResourceForRow(row), projected
 }
 
-// enrichProjection prices the row's projected properties and, for an update
-// or a replacement, also its current properties, so delta math can use
+// enrichProjection prices the row's projected properties and, for an update, a
+// replacement, or an unchanged row whose referenced resource changes, also its
+// current properties, so delta math can use
 // projected(new) - projected(current) and avoid month-to-date extrapolation
 // noise for unchanged pricing. It returns the projected lookup's error.
 func enrichProjection(
@@ -119,12 +120,13 @@ func enrichProjection(
 	wg.Go(func() {
 		projectedErr = enrichProjectedCost(ctx, row, eng, projected)
 	})
-	if !row.BaselineUnavailable && (row.Status == StatusUpdating || row.Status == StatusReplacing) {
+	if !row.BaselineUnavailable && row.pricedBeforeChange() {
 		wg.Go(func() {
 			enrichBaselineProjectedCost(ctx, row, eng, current)
 		})
 	}
 	wg.Wait()
+	settleReferencedPrices(row)
 	return projectedErr
 }
 
@@ -142,6 +144,7 @@ func finishOverviewRow(
 	row.ActualError = actualErr
 	row.ProjectedError = projectedErr
 	applyOverviewBasis(ctx, row, eng, actualResource)
+	findBilledCurrentPrice(ctx, row, eng, actualResource)
 	if actualErr != nil {
 		row.Error = actualErr
 	} else if projectedErr != nil {
@@ -493,14 +496,22 @@ func enrichRecommendations(ctx context.Context, row *OverviewRow, eng overviewEn
 // Effective start time is dateRange.Start unless CreatedAt is within the window, in which
 // case CreatedAt is used. This avoids treating pre-creation time as zero spend and fixes
 // early-month bias caused by integer day-of-month rounding.
+//
+// A row whose price moves with a resource it references is compared with its
+// current price: the spend so far says nothing about the new one. It has no
+// drift when that price is not known.
 func enrichCostDrift(row *OverviewRow, dateRange DateRange) {
 	refTime := dateRange.End
 	daysInMonth := daysInCurrentMonth(refTime)
 	elapsedDays := driftElapsedDays(dateRange.Start, refTime, row.CreatedAt)
 
+	expected, ok := row.spendPrice()
+	if !ok {
+		return
+	}
 	drift, err := CalculateCostDriftWithElapsedDays(
 		row.ActualCost.MTDCost,
-		row.ProjectedCost.MonthlyCost,
+		expected,
 		elapsedDays,
 		daysInMonth,
 	)

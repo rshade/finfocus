@@ -1,0 +1,18 @@
+╭────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ RESOURCE DETAIL                                                                                │
+│                                                                                                │
+│ URN:    urn:pulumi:prod::myapp::aws:ecs/service:Service::api                                   │
+│ Type:   aws:ecs/service:Service                                                                │
+│ Status: active                                                                                 │
+│                                                                                                │
+│ PROJECTED COST (Monthly)                                                                       │
+│   Total: $36.04                                                                                │
+│                                                                                                │
+│ COST IMPACT                                                                                    │
+│   Current (est. monthly): $18.02                                                               │
+│   After Change:           $36.04                                                               │
+│   Delta:                  +$18.02                                                              │
+│                                                                                                │
+│                                                                                                │
+│ Press ESC to return                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────╯

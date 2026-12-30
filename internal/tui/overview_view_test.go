@@ -454,6 +454,28 @@ func TestRenderDetailCostImpact_ActiveResource(t *testing.T) {
 	assert.Empty(t, content.String(), "active resources should not show COST IMPACT")
 }
 
+func TestRenderDetailCostImpact_ActiveResourceWithReferencedChange(t *testing.T) {
+	t.Parallel()
+
+	var content strings.Builder
+	delta := 30.0
+	row := engine.OverviewRow{
+		URN:                   "urn:pulumi:stack::proj::aws:ecs/service:Service::api",
+		Type:                  "aws:ecs/service:Service",
+		Status:                engine.StatusActive,
+		ProjectedCost:         &engine.ProjectedCostData{MonthlyCost: 40, Currency: "USD"},
+		BaselineProjectedCost: &engine.ProjectedCostData{MonthlyCost: 10, Currency: "USD"},
+		ComputedDelta:         &delta,
+	}
+
+	renderDetailCostImpactForDay(&content, engine.ComputeOverviewRowResult(row), 15)
+	output := content.String()
+	assert.Contains(t, output, "COST IMPACT")
+	assert.Contains(t, output, "$10.00")
+	assert.Contains(t, output, "$40.00")
+	assert.Contains(t, output, "+$30.00")
+}
+
 func TestRenderDetailCostImpact_NoCostData(t *testing.T) {
 	t.Parallel()
 

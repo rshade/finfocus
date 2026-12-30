@@ -139,6 +139,8 @@ func validateDaysInMonth(daysInMonth int) error {
 //     projected(after) - extrapolated_actual.
 //   - Creating: delta += projected
 //   - Deleting: delta -= extrapolated_actual
+//   - Active, when a referenced resource moves the price: delta +=
+//     projected(after) - projected(current)
 //
 // The currency is taken from the first non-empty cost currency in rows that
 // contributed a delta. Mixed currencies cannot reach this function because
@@ -165,9 +167,12 @@ func CalculateProjectedDelta(rows []OverviewRow, currentDayOfMonth int) (float64
 // calculateProjectedDeltaForRow returns the change-impact delta for a single
 // pending row and whether that row contributes to projected delta aggregation.
 func calculateProjectedDeltaForRow(row OverviewRow, dayOfMonth int) (float64, bool) {
+	if row.PriceMovedByReference() {
+		return referencedRowDelta(row)
+	}
 	switch row.Status { //nolint:exhaustive // Active/default intentionally excluded.
 	case StatusUpdating, StatusReplacing:
-		if len(row.PropertyDiffs) == 0 || baselineRegionUnestablished(row) {
+		if !row.hasPricedChange() || baselineRegionUnestablished(row) {
 			return 0, false
 		}
 		projected := GetProjectedMonthlyCost(row)
@@ -251,7 +256,9 @@ func ForceExtrapolateActual(row OverviewRow, dayOfMonth int) float64 {
 // projected(after) - extrapolated actual when actual cost is present. A missing
 // or failed lookup on a side the delta needs leaves no delta.
 //
-// For active resources, CostDrift.Delta is used if available.
+// An active resource whose price moves with a resource it references has that
+// change as its delta. For other active resources, CostDrift.Delta is used if
+// available.
 //
 // Returns (delta, true) when a meaningful delta can be computed, or (0, false)
 // when no delta is available (e.g., active resource without drift data).
@@ -275,7 +282,10 @@ func CalculateRowDelta(row OverviewRow, dayOfMonth int) (float64, bool) {
 		return -actual, true
 
 	default:
-		// Active resources: use drift delta if available.
+		if row.PriceMovedByReference() {
+			return referencedRowDelta(row)
+		}
+		// Other active resources: use drift delta if available.
 		if row.CostDrift != nil {
 			return row.CostDrift.Delta, true
 		}
@@ -286,7 +296,7 @@ func CalculateRowDelta(row OverviewRow, dayOfMonth int) (float64, bool) {
 // changeRowDelta is CalculateRowDelta for an updating or replacing row:
 // projected(after) - projected(current), falling back to extrapolated actual.
 func changeRowDelta(row OverviewRow, dayOfMonth int) (float64, bool) {
-	if len(row.PropertyDiffs) == 0 || row.ProjectedLookupFailed() || baselineRegionUnestablished(row) {
+	if !row.hasPricedChange() || row.ProjectedLookupFailed() || baselineRegionUnestablished(row) {
 		return 0, false
 	}
 	projected := GetProjectedMonthlyCost(row)
@@ -304,6 +314,15 @@ func changeRowDelta(row OverviewRow, dayOfMonth int) (float64, bool) {
 		return 0, false
 	}
 	return projected - actual, true
+}
+
+// referencedRowDelta is the delta of a row PriceMovedByReference reports. It is
+// unavailable when the two prices are for different regions.
+func referencedRowDelta(row OverviewRow) (float64, bool) {
+	if baselineRegionUnestablished(row) {
+		return 0, false
+	}
+	return row.ProjectedCost.MonthlyCost - row.BaselineProjectedCost.MonthlyCost, true
 }
 
 // PopulateComputedDeltas computes and stores per-row delta values.

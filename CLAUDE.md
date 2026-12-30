@@ -592,7 +592,10 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   `ConvertToProto`, `Validate`, and descriptor JSON skip. JSON-document strings
   are left out, because key redaction cannot see inside them. A diff prices
   "before" with the target's old properties (`baselineRefTags`); `ref.*` tags
-  stay planned on both sides.
+  stay planned on both sides. "Unchanged" does not mean "price unchanged": an
+  active overview row keeps a `BaselineProjectedCost` only when a referenced
+  resource moves its price (`internal/engine/overview_referenced.go`), and
+  repricing, delta, billed basis, drift, and the detail panes all test that.
 - **AWS region from the provider resource** (`internal/stackload/provider_region.go`):
   an AWS resource gets the `region` input of the `pulumi:providers:aws`
   resource its provider reference (`<urn>::<id>`) names, or its output only when

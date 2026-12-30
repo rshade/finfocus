@@ -426,13 +426,14 @@ func writeDetailBasisNote(content *strings.Builder, note string) {
 }
 
 // renderDetailCostImpactForDay writes the cost impact section for resources with
-// pending changes (updating, replacing, creating, deleting). For active
-// resources this section is not shown — drift covers that case.
+// pending changes (updating, replacing, creating, deleting) and for an active
+// one whose price a referenced resource changes. For other active resources this
+// section is not shown — drift covers that case.
 //
 // It accepts a fixed dayOfMonth for the sub-line extrapolation display;
 // the delta value itself is read from the pre-computed Delta field.
 func renderDetailCostImpactForDay(content *strings.Builder, row engine.OverviewRowResult, dayOfMonth int) {
-	if row.Status == engine.StatusActive {
+	if row.Status == engine.StatusActive && !row.Source.PriceMovedByReference() {
 		return
 	}
 

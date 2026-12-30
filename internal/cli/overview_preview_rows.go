@@ -10,7 +10,8 @@ import (
 // applyPreviewToRows applies an on-demand preview to rows priced from deployed
 // state: each row's status, property diffs, and projected properties, the ref
 // tags resolved over the previewed inventory, then a new price for every row
-// the preview turned into an update or a replacement. The web and the TUI both
+// the preview turned into an update or a replacement, or that references a
+// resource the preview changes. The web and the TUI both
 // call it, so the two surfaces price a preview the same way, and the way
 // overview --pulumi-json does. A nil engine applies the preview without
 // pricing. It returns the indices of the repriced rows.
