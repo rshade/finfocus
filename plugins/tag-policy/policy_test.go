@@ -99,6 +99,12 @@ func TestLoadRejectsBrokenFiles(t *testing.T) {
 		{name: "null file", body: `null`, want: "policy must be an object"},
 		{name: "null rules", body: `{"rules": null}`, want: "must be an array"},
 		{
+			name: "null allowed",
+			body: `{"rules": [{"id": "env", "key": "Environment", "severity": "mandatory",
+				"allowed": null, "types": ["aws:*"]}]}`,
+			want: "rules[0].allowed",
+		},
+		{
 			name: "unknown rule field",
 			body: `{"rules": [{"id": "env", "key": "Environment", "severity": "mandatory",
 				"alowed": ["prod"], "types": ["aws:*"]}]}`,
@@ -126,6 +132,25 @@ func TestLoadRejectsBrokenFiles(t *testing.T) {
 			require.ErrorContains(t, err, tc.want)
 		})
 	}
+}
+
+func TestUnknownTagValueIsAnError(t *testing.T) {
+	t.Parallel()
+	policy := mustPolicy(t, `{
+		"rules": [
+			{"id": "cost", "key": "CostCenter", "severity": "mandatory", "types": ["aws:*"]}
+		]
+	}`)
+	resp, err := New(policy).EvaluatePolicies(t.Context(), &pbc.EvaluatePoliciesRequest{
+		Resources: []*pbc.ResourceDescriptor{
+			resource("aws:s3/bucket:Bucket", map[string]any{
+				"tags": map[string]any{"CostCenter": unknownSentinel},
+			}),
+		},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, resp.GetResults()[0].GetError())
+	assert.Contains(t, resp.GetResults()[0].GetError().GetMessage(), "CostCenter is unknown")
 }
 
 func TestKubernetesMetadataMustBeAnObject(t *testing.T) {

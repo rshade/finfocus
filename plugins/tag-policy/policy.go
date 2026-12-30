@@ -38,12 +38,16 @@ type policyFile struct {
 }
 
 type policyRule struct {
-	ID       string   `json:"id"`
-	Key      string   `json:"key"`
-	Severity string   `json:"severity"`
-	Allowed  []string `json:"allowed"`
-	Types    []string `json:"types"`
+	ID       string          `json:"id"`
+	Key      string          `json:"key"`
+	Severity string          `json:"severity"`
+	Allowed  json.RawMessage `json:"allowed"`
+	Types    []string        `json:"types"`
 }
+
+// unknownSentinel is the value Pulumi uses for a preview input that has not
+// resolved. It is not a tag value.
+const unknownSentinel = "04da6b54-80e4-46f7-96ec-b56ff0331ba9"
 
 // Load reads a HuJSON policy file. The error names the file and, for a schema
 // problem, the field. An empty path is rejected here; callers treat a blank
@@ -116,21 +120,39 @@ func parseRule(path string, i int, raw policyRule) (rule, error) {
 	if !ok {
 		return rule{}, field("severity", "%q must be mandatory or advisory", raw.Severity)
 	}
-	if raw.Allowed != nil && len(raw.Allowed) == 0 {
-		return rule{}, field("allowed", "must list at least one value, or be omitted")
+	allowed, err := parseAllowed(raw.Allowed)
+	if err != nil {
+		return rule{}, field("allowed", "%w", err)
 	}
 	if len(raw.Types) == 0 {
 		return rule{}, field("types", "must list at least one type glob")
 	}
 	globs := make([]*regexp.Regexp, len(raw.Types))
 	for j, pattern := range raw.Types {
-		compiled, err := compileGlob(pattern)
-		if err != nil {
-			return rule{}, field("types", "types[%d]: %w", j, err)
+		compiled, globErr := compileGlob(pattern)
+		if globErr != nil {
+			return rule{}, field("types", "types[%d]: %w", j, globErr)
 		}
 		globs[j] = compiled
 	}
-	return rule{id: raw.ID, key: raw.Key, severity: severity, allowed: raw.Allowed, types: globs}, nil
+	return rule{id: raw.ID, key: raw.Key, severity: severity, allowed: allowed, types: globs}, nil
+}
+
+func parseAllowed(raw json.RawMessage) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if bytes.Equal(raw, []byte("null")) {
+		return nil, errors.New("must list at least one value, or be omitted")
+	}
+	var allowed []string
+	if err := json.Unmarshal(raw, &allowed); err != nil {
+		return nil, err
+	}
+	if len(allowed) == 0 {
+		return nil, errors.New("must list at least one value, or be omitted")
+	}
+	return allowed, nil
 }
 
 // duplicateTopKey rejects a repeated key on the policy object. encoding/json
@@ -266,6 +288,9 @@ func (p Policy) evaluate(resource *pbc.ResourceDescriptor) *pbc.PolicyResult {
 		}
 		if readErr != nil {
 			return errorResult(readErr.Error())
+		}
+		if value, ok := tags[item.key]; ok && value.isString && value.text == unknownSentinel {
+			return errorResult(item.key + " is unknown")
 		}
 		outcomes[i] = item.outcome(tags)
 	}
