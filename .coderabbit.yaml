@@ -37,7 +37,6 @@ reviews:
     - '!**/.git/**'
     - '!**/.specify/**'
     - '!**/.claude/**'
-    - '!**/.gemini/**'
     - '!ROADMAP.md'
     - '!**/CHANGELOG.md'
     - '!**/.opencode/**'

@@ -5,6 +5,7 @@ compatibility: "Requires spec-kit project structure with .specify/ directory"
 metadata:
   author: "github-spec-kit"
   source: "templates/commands/checklist.md"
+  version: "1.5.1"
 ---
 
 
@@ -84,7 +85,7 @@ You **MUST** consider the user input before proceeding (if not empty).
 
 ## Execution Steps
 
-1. **Setup**: Run `.specify/scripts/bash/check-prerequisites.sh --json --template checklist-template` from repo root and parse JSON for FEATURE_DIR, AVAILABLE_DOCS list, and TEMPLATE_CONTENT.
+1. **Setup**: Run `.specify/scripts/bash/check-prerequisites.sh --json --require-spec --template checklist-template` from repo root and parse JSON for FEATURE_DIR, AVAILABLE_DOCS list, and TEMPLATE_CONTENT.
    - All file paths must be absolute.
    - For single quotes in args like "I'm Groot", use escape syntax: e.g 'I'\''m Groot' (or double-quote if possible: "I'm Groot").
 
@@ -130,7 +131,7 @@ You **MUST** consider the user input before proceeding (if not empty).
 
 5. **Load feature context**: Read from FEATURE_DIR:
    - spec.md: Feature requirements and scope
-   - plan.md (if exists): Technical details, dependencies
+   - plan.md: Technical details, dependencies
    - tasks.md (if exists): Implementation tasks
 
    **Context Loading Strategy**:
@@ -273,17 +274,6 @@ You **MUST** consider the user input before proceeding (if not empty).
 - Easy identification and navigation in the `checklists/` folder
 
 To avoid clutter, use descriptive types and clean up obsolete checklists when done.
-
-## Web Parity Items (Constitution Principle VII)
-
-For any feature whose spec has user-facing output, EVERY checklist MUST include a `Web Parity` category, whatever the checklist type, unless spec.md records Web UI Fit as `Not applicable` with a reason. Sample items (testing the requirements, NOT the implementation):
-
-- "Does the spec have a Web UI Fit section naming the view it extends or adds? [Completeness, Spec §Web UI Fit]"
-- "Does the contract name the exact Go method(s) each `internal/webui` endpoint calls? [Clarity, Gap]"
-- "Is it clear that the web layer adds no engine or redaction logic of its own? [Consistency]"
-- "Is the layout fit described in the existing slots (heading, controls row, status line, summary strip, captioned table)? [Clarity]"
-- "Does the spec require a Playwright render of the nearest existing view against a populated stack, and say where its result is recorded? [Traceability]"
-- "Is the follow-up `web-ui` issue scoped to UX only, with no engine, API, or data-shape work? [Measurability]"
 
 ## Example Checklist Types & Sample Items
 

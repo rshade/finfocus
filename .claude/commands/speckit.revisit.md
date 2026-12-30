@@ -12,7 +12,7 @@ You **MUST** consider the user input before proceeding (if not empty).
 
 ## Purpose
 
-During implementation (`/speckit.implement`), issues may arise that cannot be resolved at the task level:
+During implementation (`/speckit-implement`), issues may arise that cannot be resolved at the task level:
 
 - **Constitution violations** discovered in generated code or tests
 - **Conflicting instructions** from different sources (e.g., mode prompts vs constitution)
@@ -40,7 +40,7 @@ This command creates a formal escalation path to revisit earlier phases without 
    | instruction-conflict | Research + Plan | Research the conflict, update plan with resolution |
    | design-gap | Spec + Plan | Clarify spec, update plan with missing design |
    | technical-blocker | Research | Research alternatives, update research.md |
-   | scope-creep | Spec | Re-run /speckit.clarify to capture new requirements |
+   | scope-creep | Spec | Re-run /speckit-clarify to capture new requirements |
 
 4. **Create Issue Log**: Append to `FEATURE_DIR/issues.md`:
 
@@ -71,15 +71,15 @@ This command creates a formal escalation path to revisit earlier phases without 
    - Add research question to research.md under "## Open Questions"
    - Dispatch research agent to investigate
    - Update research.md with findings
-   - Recommend: "Run `/speckit.plan` to incorporate findings"
+   - Recommend: "Run `/speckit-plan` to incorporate findings"
 
    **For Plan-Level Issues**:
    - Document the gap in plan.md under "## Discovered Constraints"
    - Update relevant sections (architecture, data model, etc.)
-   - Recommend: "Run `/speckit.tasks` to regenerate affected tasks"
+   - Recommend: "Run `/speckit-tasks` to regenerate affected tasks"
 
    **For Spec-Level Issues**:
-   - Recommend: "Run `/speckit.clarify` with the new requirement context"
+   - Recommend: "Run `/speckit-clarify` with the new requirement context"
    - Provide specific questions to address
 
 7. **Update Constitution Compliance Log**: If constitution violation, add to `FEATURE_DIR/constitution-checks.md`:
@@ -104,15 +104,15 @@ This command creates a formal escalation path to revisit earlier phases without 
 
    | Issue Type | Next Command | Purpose |
    |------------|--------------|---------|
-   | constitution-violation | `/speckit.plan` | Update plan to comply with constitution |
-   | instruction-conflict | `/speckit.plan` | Research conflict, update plan |
-   | design-gap | `/speckit.clarify` | Capture missing requirements |
-   | technical-blocker | `/speckit.plan` | Research alternatives |
-   | scope-creep | `/speckit.specify` | Update specification |
+   | constitution-violation | `/speckit-plan` | Update plan to comply with constitution |
+   | instruction-conflict | `/speckit-plan` | Research conflict, update plan |
+   | design-gap | `/speckit-clarify` | Capture missing requirements |
+   | technical-blocker | `/speckit-plan` | Research alternatives |
+   | scope-creep | `/speckit-specify` | Update specification |
 
    After the recommended command completes:
-   - Run `/speckit.tasks` to regenerate task list
-   - Run `/speckit.implement` to resume implementation
+   - Run `/speckit-tasks` to regenerate task list
+   - Run `/speckit-implement` to resume implementation
 
 ## Example Usage
 

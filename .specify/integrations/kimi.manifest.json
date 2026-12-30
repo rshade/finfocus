@@ -1,17 +1,16 @@
 {
   "integration": "kimi",
-  "version": "1.0.8",
-  "installed_at": "2026-09-22T10:23:42.861911+00:00",
+  "version": "1.5.1",
+  "installed_at": "2026-12-30T02:57:37.883645+00:00",
   "files": {
-    ".kimi-code/skills/speckit-analyze/SKILL.md": "39210d3af2357d463650126fac92f8ffca0a6019d6263b1be28f654b17d835cc",
-    ".kimi-code/skills/speckit-clarify/SKILL.md": "27969ae8948029ff8f3ebb4732bbc786817689388c5d8dc5b65897320cb8a96f",
-    ".kimi-code/skills/speckit-constitution/SKILL.md": "f52930eb0bbc00b511b0805b7499598894d66bec6f84a784ce1e566314a7b3e1",
-    ".kimi-code/skills/speckit-implement/SKILL.md": "dec037565ca1a085c7bd0f4e217742870c4fd067b82427ab1358acfa6f646ee5",
-    ".kimi-code/skills/speckit-converge/SKILL.md": "fb58b4f2a31c5330ec81c90757f3978c124fc1c98d028d35e9ce05af65494e0d",
-    ".kimi-code/skills/speckit-plan/SKILL.md": "c6b5890ff052c6c73fd12b0709ad701f75ee1ae4cb4403314c2687955bc8e8f6",
-    ".kimi-code/skills/speckit-checklist/SKILL.md": "96306b22f2c409fbcf5830c8937cbb4134c10271589056abe9ec9105368c4b77",
-    ".kimi-code/skills/speckit-specify/SKILL.md": "32796528c677352ee10953bd956060f0f9294d7930e98f47790ba1da5b9076c1",
-    ".kimi-code/skills/speckit-tasks/SKILL.md": "c04efcb3116a30701ccb51a8349a735d6aa8f68c0e3cc07c97426f612fa1edfb",
-    ".kimi-code/skills/speckit-taskstoissues/SKILL.md": "a4174b3a5e0a3c94e8a292de6afe972cab07262470090b2f8577dbb5ebb862e7"
+    ".kimi-code/skills/speckit-analyze/SKILL.md": "50528eb60693d4d1b5ffa92c24a8b9206484d0922e3e2e63a675e594aa1e087a",
+    ".kimi-code/skills/speckit-clarify/SKILL.md": "e9369842b85d78a565d8dd301e2fe078ff8626502d608cb5761273d8d4d03fd5",
+    ".kimi-code/skills/speckit-constitution/SKILL.md": "f49b9304b710d241b6bb996bd9fe68be7c487934844a35206d26f1c3ed491229",
+    ".kimi-code/skills/speckit-implement/SKILL.md": "69d68408c9ed4a82d94a55bb5ac34e1d8add33601d0fa48101cb66e2f029e322",
+    ".kimi-code/skills/speckit-converge/SKILL.md": "99a4dd71286746330c58286eba05d61fdf82723b6da64fa9b65dbdaf9536af7f",
+    ".kimi-code/skills/speckit-plan/SKILL.md": "bbd88c9ce2466db3158710dd7df9ce867e933ea1984ed7c097f016d913f8f782",
+    ".kimi-code/skills/speckit-checklist/SKILL.md": "fdcd3aafcf79cb281e985b2e6e90bd94e8063a6ea9ed39e25cf986499c41e560",
+    ".kimi-code/skills/speckit-specify/SKILL.md": "d2b954eacdb87e322628c108bc90a11d3a7cf5ee49d81c49219e22f8f61927b0",
+    ".kimi-code/skills/speckit-tasks/SKILL.md": "fdde2c39749de4b15e4480e50d7d60414add34f58461137764927c6fea7f74d8"
   }
 }
