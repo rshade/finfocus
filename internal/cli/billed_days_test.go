@@ -753,6 +753,14 @@ func TestBilledDays_OverviewSavesAfterItsResult(t *testing.T) {
 	pipe.OnAllRowsLoaded = cancel
 	require.ErrorIs(t, pipe.Run(ctx), context.Canceled)
 	assert.Empty(t, dailyFiles(t, saver.historyDir), "a view closed before its result saves nothing")
+
+	pipe, saver = newPipe(t)
+	ctx, cancel = context.WithCancel(t.Context())
+	defer cancel()
+	pipe.OnReady = func(OverviewPipelineResult) { cancel() }
+	require.NoError(t, pipe.Run(ctx))
+	assert.Equal(t, []string{"app@dev.daily.db"}, dailyFiles(t, saver.historyDir),
+		"a view closed right after its result keeps the days it showed")
 }
 
 //nolint:paralleltest // a save reads the process-wide config and working directory

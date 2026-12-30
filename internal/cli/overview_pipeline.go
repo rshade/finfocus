@@ -342,7 +342,8 @@ func (p *OverviewPipeline) Run(ctx context.Context) error {
 	if err := p.run(recording); err != nil {
 		return err
 	}
-	p.cfg.billedDays.save(ctx, fetches)
+	// The run is complete, so closing the view now must not lose its days.
+	p.cfg.billedDays.save(context.WithoutCancel(ctx), fetches)
 	return nil
 }
 
