@@ -85,12 +85,21 @@ func (e *Engine) CheckPolicies(
 	report.BasisErrors = diffErrorsJSON(basisErrs)
 	descriptors := make([]*pbc.ResourceDescriptor, len(resources))
 	for i, r := range resources {
+		// The redaction pass drops every "__" internal, including a dynamic
+		// resource's serialized provider. The region is restored because the
+		// descriptor's Region comes from it.
+		props := RedactedProperties(ctx, r.Properties)
+		if region, ok := r.Properties[adapter.ProviderRegionProperty]; ok {
+			props[adapter.ProviderRegionProperty] = region
+		}
+		// BuildAttributes redacts its own inputs and needs the typed reference
+		// values that the pass above strips.
 		descriptors[i] = adapter.PrepareProjectedDescriptor(
 			ctx,
 			r.ID,
 			r.Provider,
 			r.Type,
-			ConvertToProto(r.Properties),
+			ConvertToProto(props),
 			BuildAttributes(ctx, r.Properties),
 		)
 	}

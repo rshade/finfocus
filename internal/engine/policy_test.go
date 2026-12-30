@@ -214,17 +214,24 @@ func policyResult(evaluation *pbc.PolicyEvaluation) *pbc.PolicyResult {
 
 func TestPolicySourceSeesProviderRegion(t *testing.T) {
 	t.Parallel()
-	var region string
+	var sent *pbc.ResourceDescriptor
 	conn := policyFuncConn{invoke: func(req *pbc.EvaluatePoliciesRequest, _ *pbc.EvaluatePoliciesResponse) error {
-		region = req.GetResources()[0].GetRegion()
+		sent = req.GetResources()[0]
 		return errors.New("only the request matters here")
 	}}
 	_, err := New(nil, nil).CheckPolicies(t.Context(), []ResourceDescriptor{{
 		ID: "b", Provider: "aws", Type: "aws:s3/bucket:Bucket",
-		Properties: map[string]any{proto.ProviderRegionProperty: "eu-west-1"},
+		Properties: map[string]any{
+			proto.ProviderRegionProperty: "eu-west-1",
+			"__provider":                 "serialized-provider-code",
+			"masterPassword":             "must-be-redacted",
+		},
 	}}, []*pluginhost.Client{{Name: "test", Conn: conn}})
 	require.NoError(t, err)
-	assert.Equal(t, "eu-west-1", region)
+	require.NotNil(t, sent)
+	assert.Equal(t, "eu-west-1", sent.GetRegion())
+	assert.NotContains(t, sent.GetTags(), "__provider")
+	assert.NotContains(t, sent.GetTags(), "masterPassword")
 }
 
 func TestPolicyBadAnswerKeepsOthers(t *testing.T) {
