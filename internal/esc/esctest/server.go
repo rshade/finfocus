@@ -92,7 +92,11 @@ func New(token string, envs map[string]*Environment) *Server {
 // Close shuts the server down. It does not call [httptest.Server.Close], which
 // also closes the idle connections of [http.DefaultTransport]. Every parallel test
 // shares those, and a request that has just picked one up would fail.
-func (s *Server) Close() { _ = s.http.Config.Close() }
+func (s *Server) Close() {
+	// Config.Close misses a listener that Serve has not registered yet.
+	_ = s.http.Listener.Close()
+	_ = s.http.Config.Close()
+}
 
 // Opens returns how many open calls the environment has received.
 func (s *Server) Opens(org, project, name string) int {
