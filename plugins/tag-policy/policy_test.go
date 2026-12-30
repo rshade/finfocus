@@ -105,6 +105,11 @@ func TestLoadRejectsBrokenFiles(t *testing.T) {
 			want: "alowed",
 		},
 		{
+			name: "case variant rules",
+			body: `{"rules": [{"id": "cost", "key": "CostCenter", "severity": "mandatory", "types": ["aws:*"]}], "Rules": []}`,
+			want: "duplicate key",
+		},
+		{
 			name: "duplicate severity",
 			body: `{"rules": [{"id": "env", "key": "Environment", "severity": "mandatory",
 				"severity": "advisory", "types": ["aws:*"]}]}`,
@@ -121,6 +126,25 @@ func TestLoadRejectsBrokenFiles(t *testing.T) {
 			require.ErrorContains(t, err, tc.want)
 		})
 	}
+}
+
+func TestKubernetesMetadataMustBeAnObject(t *testing.T) {
+	t.Parallel()
+	policy := mustPolicy(t, `{
+		"rules": [
+			{"id": "app", "key": "Application", "severity": "mandatory", "types": ["kubernetes:*"]}
+		]
+	}`)
+	attrs, err := structpb.NewStruct(map[string]any{"metadata": "pod"})
+	require.NoError(t, err)
+	resp, err := New(policy).EvaluatePolicies(t.Context(), &pbc.EvaluatePoliciesRequest{
+		Resources: []*pbc.ResourceDescriptor{{
+			Provider: "kubernetes", ResourceType: "kubernetes:core/v1:Pod", Attributes: attrs,
+		}},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, resp.GetResults()[0].GetError())
+	assert.Contains(t, resp.GetResults()[0].GetError().GetMessage(), "metadata is not an object")
 }
 
 func TestNullTagFieldIsAMissingKey(t *testing.T) {

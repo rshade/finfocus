@@ -81,7 +81,7 @@ func Load(path string) (Policy, error) {
 		return Policy{}, fmt.Errorf("policy file %s: rules: %w", path, err)
 	}
 	rules := make([]rule, len(rawRules))
-	seen := make(map[string]int, len(file.Rules))
+	seen := make(map[string]int, len(rawRules))
 	for i, raw := range rawRules {
 		parsed, parseErr := parseRule(path, i, raw)
 		if parseErr != nil {
@@ -154,8 +154,10 @@ func duplicateTopKey(data []byte) error {
 		if !ok {
 			return errors.New("object key is not a string")
 		}
-		if seen[key] {
-			return fmt.Errorf("duplicate key %q", key)
+		for existing := range seen {
+			if strings.EqualFold(existing, key) {
+				return fmt.Errorf("duplicate key %q", key)
+			}
 		}
 		seen[key] = true
 		var skip json.RawMessage
@@ -382,6 +384,12 @@ func awsTags(attrs *structpb.Struct) (map[string]tagValue, error) {
 // resources use, including an empty list. Any other shape is an error, so
 // the resource is not passed or failed on tags the plugin cannot read.
 func objectTags(attrs *structpb.Struct, path string) (map[string]tagValue, error) {
+	if parent, _, ok := strings.Cut(path, "."); ok {
+		parentValue, parentFound := pluginsdk.AttributeValue(attrs, parent)
+		if parentFound && !isNull(parentValue) && parentValue.GetStructValue() == nil {
+			return nil, fmt.Errorf("%s is not an object", parent)
+		}
+	}
 	value, found := pluginsdk.AttributeValue(attrs, path)
 	if !found || isNull(value) {
 		return map[string]tagValue{}, nil
