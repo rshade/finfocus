@@ -40,9 +40,10 @@ jobs:
           generated="$(jq -r .speckit_version .specify/init-options.json)"
           [[ "$pinned" =~ ^[0-9]+(\.[0-9]+)+$ ]]
           # A closed pull request counts too: closing it is how to skip a version.
+          # The owner prefix leaves out forks that use the same branch name.
           needed=false
           if [[ "$pinned" != "$generated" ]]; then
-            count="$(gh pr list --head "chore/speckit-$pinned" --state all --json number --jq length)"
+            count="$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:chore/speckit-$pinned&base=main&state=all" --jq length)"
             if [[ "$count" == 0 ]]; then needed=true; fi
           fi
           {
@@ -98,18 +99,32 @@ jobs:
           branch="chore/speckit-$PINNED"
           title="chore(speckit): regenerate files with specify-cli $PINNED"
 
-          if ! git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-            git apply --index "$RUNNER_TEMP/speckit.patch"
-            unexpected="$(git diff --cached --name-only --no-renames | grep -vE '^(\.specify/|\.(claude|agents|kimi-code)/skills/speckit-|\.opencode/commands/speckit\.)' || true)"
-            if [[ -n "$unexpected" ]]; then
-              printf 'The upgrade changed files outside Spec Kit:\n%s\n' "$unexpected" >&2
+          current="$(sed -n 's/^"pipx:specify-cli" = "\(.*\)"$/\1/p' mise.toml)"
+          if [[ "$current" != "$PINNED" ]]; then
+            echo "::notice::main now pins specify-cli $current, so the files for $PINNED are not published."
+            exit 0
+          fi
+
+          git apply --index "$RUNNER_TEMP/speckit.patch"
+          unexpected="$(git diff --cached --name-only --no-renames | grep -vE '^(\.specify/|\.(claude|agents|kimi-code)/skills/speckit-|\.opencode/commands/speckit\.)' || true)"
+          if [[ -n "$unexpected" ]]; then
+            printf 'The upgrade changed files outside Spec Kit:\n%s\n' "$unexpected" >&2
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "$title"
+
+          # An earlier run can push the branch and then fail to open the pull request.
+          if [[ -n "$(git ls-remote --heads origin "refs/heads/$branch")" ]]; then
+            git fetch --depth=1 origin "refs/heads/$branch"
+            if ! git diff --quiet HEAD FETCH_HEAD; then
+              echo "Branch $branch already exists with other content. Delete it and run this workflow again." >&2
               exit 1
             fi
-
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git switch -c "$branch"
-            git commit -m "$title"
+          else
             git push origin "$branch"
           fi
 

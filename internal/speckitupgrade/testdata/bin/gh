@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Stands in for "gh pr create" and "gh api", and logs the arguments.
+set -euo pipefail
+echo "$*" >> "$STUB_LOG"
+if [[ "$1" == "api" ]]; then echo "$STUB_PR_COUNT"; fi

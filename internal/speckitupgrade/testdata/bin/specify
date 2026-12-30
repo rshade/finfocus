@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Stands in for "specify integration upgrade <key>" and logs each key.
+set -euo pipefail
+[[ "$1 $2" == "integration upgrade" ]]
+echo "$3" >> "$STUB_LOG"
+[[ "$3" != "${STUB_FAIL_KEY:-}" ]]
