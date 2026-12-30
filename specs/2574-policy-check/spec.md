@@ -6,7 +6,11 @@ Feature #2501. Approved behavior for the v0.5.20 feature cycle.
 
 1. P1. As a CI operator I can run `finfocus policy check` in Pulumi and
    Terraform projects or supply a saved preview and state. A mandatory failure
-   returns 1 or my selected exit code. Advisory failures return 0. Without a
+   (`policy_failed`) or any report error (`policy_incomplete`, including
+   plugin startup failures) returns 1 or my selected exit code after the
+   full report. Mandatory failures take precedence. `--allow-unknown`
+   permits incomplete checks only. `--exit-code 0` disables both gates.
+   Advisory failures and billed-rate errors alone return 0. Without a
    source I get installation guidance and status 2.
 2. P1. As a stack owner I see each source and rule, failing resource IDs,
    pass, fail, unknown and inapplicable counts, and unpriced counts.

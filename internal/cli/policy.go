@@ -23,6 +23,7 @@ func newPolicyCmd() *cobra.Command {
 	group := &cobra.Command{Use: "policy", Short: "Inspect plugin policy results"}
 	params := costProjectedParams{utilization: 1}
 	var code int
+	var allowUnknown bool
 	check := &cobra.Command{
 		Use: "check", Short: "Show policy failures weighted by projected monthly cost",
 		Args: cobra.NoArgs,
@@ -44,15 +45,7 @@ func newPolicyCmd() *cobra.Command {
 			if err = writePolicyReport(cmd.OutOrStdout(), format, report); err != nil {
 				return fmt.Errorf("writing policy report: %w", err)
 			}
-			if report.MandatoryFailure && code != 0 {
-				return ax.NewError(
-					cmd.Context(),
-					"policy_failed",
-					"mandatory policy failed",
-					ax.WithErrorExitCode(code),
-				)
-			}
-			return nil
+			return policyGate(cmd.Context(), report, code, allowUnknown)
 		},
 	}
 	flags := check.Flags()
@@ -61,10 +54,41 @@ func newPolicyCmd() *cobra.Command {
 	flags.StringVar(&params.terraformPlan, "terraform-plan", "", "Terraform or OpenTofu show -json file")
 	flags.StringVar(&params.terraformState, "terraform-state", "", "Terraform state file")
 	flags.StringVar(&params.output, "output", "", "Output format: table, json, or ndjson")
-	flags.IntVar(&code, "exit-code", 1, "Exit code for mandatory failures (0 disables the gate)")
+	flags.IntVar(&code, "exit-code", 1, "Exit code for mandatory failures or incomplete checks (0 disables the gate)")
+	flags.BoolVar(&allowUnknown, "allow-unknown", false, "Allow missing policy results and plugin startup failures")
 	addProjectedBasisFlag(check)
 	group.AddCommand(check)
 	return group
+}
+
+func policyGate(ctx context.Context, report engine.PolicyReport, code int, allowUnknown bool) error {
+	if code == 0 {
+		return nil
+	}
+	if report.MandatoryFailure {
+		return ax.NewError(ctx, "policy_failed", "mandatory policy failed", ax.WithErrorExitCode(code))
+	}
+	if allowUnknown || len(report.Errors) == 0 {
+		return nil
+	}
+	details := make([]string, 0, len(report.Errors))
+	for _, e := range report.Errors {
+		details = append(details, formatPolicyError(e))
+	}
+	return ax.NewError(
+		ctx,
+		"policy_incomplete",
+		"policy check incomplete: "+strings.Join(details, ", "),
+		ax.WithErrorExitCode(code),
+	)
+}
+
+func formatPolicyError(e engine.PolicyError) string {
+	detail := fmt.Sprintf("%q: %s", e.Source, e.Error)
+	if e.Unknown > 0 {
+		detail += fmt.Sprintf(" (%d unknown)", e.Unknown)
+	}
+	return detail
 }
 
 func policySources(clients []*pluginhost.Client) []*pluginhost.Client {
@@ -213,11 +237,7 @@ func writePolicyReport(w io.Writer, format string, report engine.PolicyReport) e
 		return err
 	}
 	for _, e := range report.Errors {
-		fmt.Fprintf(&b, "%q: %s", e.Source, e.Error)
-		if e.Unknown > 0 {
-			fmt.Fprintf(&b, " (%d unknown)", e.Unknown)
-		}
-		b.WriteByte('\n')
+		fmt.Fprintln(&b, formatPolicyError(e))
 	}
 	if len(report.BasisErrors) > 0 {
 		b.WriteString("\nBILLED RATE NOTES\n")
