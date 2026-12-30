@@ -341,6 +341,7 @@ func TestWebParserProjectAnswersEveryPage(t *testing.T) {
 			})
 			now := time.Now()
 			data := newWebData(cmd, params, engine.DateRange{Start: now.AddDate(0, 0, -7), End: now}, nil)
+			joinBilledDays(t, data)
 			data.eng, data.clients = eng, clients
 			// The dashboard reads the source here, before the pipeline finishes.
 			pipe.OnDataReady = func([]engine.OverviewRow, int, string) {

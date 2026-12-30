@@ -27,8 +27,19 @@ import (
 // Test sources enter through the same pipeline publication used by the web session.
 func publishWebTestState(t *testing.T, data *webData, state []ingest.StackExportResource) {
 	t.Helper()
+	joinBilledDays(t, data)
 	snapshot := &stackload.Snapshot{RawState: state, StateStatus: stackload.Status{Loaded: true}}
 	require.NoError(t, data.setPipelineSource(context.Background(), OverviewPipelineResult{Snapshot: snapshot}))
+}
+
+// joinBilledDays waits for the background save that actualCosts starts. The save
+// reads the global config, so it must end before the test resets the config or
+// restores its environment.
+func joinBilledDays(t *testing.T, data *webData) {
+	t.Helper()
+	if data.billedDays != nil {
+		t.Cleanup(data.billedDays.wait)
+	}
 }
 
 func publishWebTestPlan(ctx context.Context, t *testing.T, data *webData, plan *ingest.PulumiPlan) {
