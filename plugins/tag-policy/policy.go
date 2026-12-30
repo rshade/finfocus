@@ -77,7 +77,11 @@ func Load(path string) (Policy, error) {
 	if err = dec.Decode(&file); err != nil {
 		return Policy{}, fmt.Errorf("policy file %s: %w", path, err)
 	}
-	if dec.More() {
+	// More is false when the next byte is ] or }, so it misses a stray
+	// delimiter. HuJSON already rejects those. This check still rejects any
+	// bytes the decoder would skip.
+	offset := dec.InputOffset()
+	if offset < 0 || offset > int64(len(standard)) || len(bytes.TrimSpace(standard[offset:])) > 0 {
 		return Policy{}, fmt.Errorf("policy file %s: extra content after the policy object", path)
 	}
 	rawRules, err := decodeRules(file.Rules)

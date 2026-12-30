@@ -87,9 +87,9 @@ func TestLoadRejectsBrokenFiles(t *testing.T) {
 		]}`, want: "rules[1].id"},
 		{name: "not hujson", body: `{`, want: "policy file"},
 		{
-			name: "extra content",
+			name: "second value",
 			body: "{\"rules\": []}\n{\"rules\": []}",
-			want: "extra content",
+			want: "after top-level value",
 		},
 		{
 			name: "duplicate key",
@@ -107,9 +107,11 @@ func TestLoadRejectsBrokenFiles(t *testing.T) {
 		{
 			name: "unknown rule field",
 			body: `{"rules": [{"id": "env", "key": "Environment", "severity": "mandatory",
-				"alowed": ["prod"], "types": ["aws:*"]}]}`,
-			want: "alowed",
+				"notAField": ["prod"], "types": ["aws:*"]}]}`,
+			want: "notAField",
 		},
+		{name: "trailing brace", body: `{"rules":[]} }`, want: "after top-level value"},
+		{name: "trailing bracket", body: `{"rules":[]}]`, want: "after top-level value"},
 		{
 			name: "case variant rules",
 			body: `{"rules": [{"id": "cost", "key": "CostCenter", "severity": "mandatory", "types": ["aws:*"]}], "Rules": []}`,
@@ -255,7 +257,7 @@ func TestLoadRejectsAnOversizeFile(t *testing.T) {
 
 func TestLoadEmptyRuleArray(t *testing.T) {
 	t.Parallel()
-	policy := mustPolicy(t, `{"rules": []}`)
+	policy := mustPolicy(t, "{\"rules\": []}\n")
 	assert.Empty(t, policy.rules)
 }
 
