@@ -224,12 +224,12 @@ func TestOpenDailyDBRead_ReadsVersion1WithoutMigrating(t *testing.T) {
 	assert.Equal(t, before, after)
 }
 
-// dailyV1Day is a version 1 store with one record for the web URN on day 0.
-func dailyV1Day(t *testing.T, amount float64, provenance DailyProvenance) *DailyDB {
+// dailyV1Day is a version 1 store with one record of 10 for the web URN on day 0.
+func dailyV1Day(t *testing.T, provenance DailyProvenance) *DailyDB {
 	t.Helper()
 	return openDaily(t, writeDailyV1(t, map[string]string{
 		webURN + "\x002026-12-01\x00USD": fmt.Sprintf(
-			`{"amount":%g,"written_at":"2026-12-04T00:00:00Z","provenance":%q}`, amount, provenance),
+			`{"amount":10,"written_at":"2026-12-04T00:00:00Z","provenance":%q}`, provenance),
 	}))
 }
 
@@ -256,6 +256,43 @@ func TestDailyDB_AReplacementHasItsOwnRecord(t *testing.T) {
 	require.ErrorContains(t, err, "cloud identity contains NUL")
 	_, err = db.Replace([]DailyPoint{webPoint("", 0, 1, billed)})
 	require.ErrorContains(t, err, "has no cloud identity", "only a migration makes a record with no owner")
+	require.NoError(t, db.Close())
+}
+
+// An incomplete day lacks a resource that the migrated record may include, so
+// it can't stand in for that record. Without one, there is nothing to protect.
+func TestDailyDB_AnIncompleteDayKeepsTheMigratedRecord(t *testing.T) {
+	t.Parallel()
+
+	billed := DailyProvenanceBilled
+	incomplete := webPoint(newWeb, 0, 7, billed)
+	incomplete.Incomplete = true
+	for _, migrated := range []DailyProvenance{billed, DailyProvenanceUnknown, DailyProvenanceEstimated} {
+		db := dailyV1Day(t, migrated)
+		kept, err := db.Replace([]DailyPoint{incomplete})
+		require.NoError(t, err)
+		assert.Equal(t, 1, kept)
+		points, err := db.Points()
+		require.NoError(t, err)
+		assert.Equal(t, []DailyPoint{webPoint("", 0, 10, migrated)}, points)
+
+		kept, err = db.Replace([]DailyPoint{webPoint(newWeb, 0, 7, billed), webPoint(oldWeb, 0, 4, billed)})
+		require.NoError(t, err)
+		assert.Zero(t, kept)
+		points, err = db.Points()
+		require.NoError(t, err)
+		assert.Equal(t, []DailyPoint{webPoint("", 0, 11, billed)}, SeriesByResource(points),
+			"a complete day takes over")
+		require.NoError(t, db.Close())
+	}
+
+	db := openDaily(t, filepath.Join(t.TempDir(), "demo@dev.daily.db"))
+	kept, err := db.Replace([]DailyPoint{incomplete})
+	require.NoError(t, err)
+	assert.Zero(t, kept)
+	points, err := db.Points()
+	require.NoError(t, err)
+	assert.Equal(t, []DailyPoint{webPoint(newWeb, 0, 7, billed)}, points)
 	require.NoError(t, db.Close())
 }
 
@@ -313,7 +350,7 @@ func TestDailyDB_KeepRuleBesideAnotherOwner(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := dailyV1Day(t, 10, tc.migrated)
+			db := dailyV1Day(t, tc.migrated)
 			kept, err := db.Replace([]DailyPoint{tc.incoming})
 			require.NoError(t, err)
 			assert.Equal(t, tc.kept, kept)
@@ -336,7 +373,7 @@ func TestDailyDB_AMigratedDayIsReplacedAsAWhole(t *testing.T) {
 	t.Parallel()
 
 	billed, estimated := DailyProvenanceBilled, DailyProvenanceEstimated
-	db := dailyV1Day(t, 10, billed)
+	db := dailyV1Day(t, billed)
 	merged := webPoint("", 0, 10, billed)
 	for _, incoming := range [][]DailyPoint{
 		{webPoint(oldWeb, 0, 7, billed), webPoint(newWeb, 0, 3, estimated)},
@@ -411,7 +448,7 @@ func TestDailyDB_ErrorsNameTheKeyAndTheFile(t *testing.T) {
 func TestDailyDB_PruneReadsTheDayOfTheKey(t *testing.T) {
 	t.Parallel()
 
-	db := dailyV1Day(t, 10, DailyProvenanceBilled)
+	db := dailyV1Day(t, DailyProvenanceBilled)
 	_, err := db.Replace([]DailyPoint{
 		webPoint(oldWeb, 0, 1, DailyProvenanceBilled),
 		webPoint(newWeb, 5, 1, DailyProvenanceBilled),

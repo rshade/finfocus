@@ -257,8 +257,9 @@ func writeDailyOwner(meta *bolt.Bucket, project, stack string) error {
 //
 // A migrated record has no identity and can cover several resources under its id,
 // so it is compared with all of the id's incoming points for that day together.
-// When it is kept, none of them is written. A point with no identity is refused:
-// only a migration makes such a record.
+// It is always kept when one of them is Incomplete. When it is kept, none of them
+// is written. A point with no identity is refused: only a migration makes such a
+// record.
 //
 // The count is the number of resource-days left unchanged, in whole or in part.
 // points is not modified, and holds each key once.
@@ -333,7 +334,9 @@ func allowedDailyPoints(bucket *bolt.Bucket, incoming []DailyPoint) ([]DailyPoin
 	if err != nil {
 		return nil, err
 	}
-	if keepDailyDay(provenances(migrated), FoldDailyProvenance(provenances(incoming))) {
+	incomplete := slices.ContainsFunc(incoming, func(point DailyPoint) bool { return point.Incomplete })
+	if len(migrated) > 0 && incomplete ||
+		keepDailyDay(provenances(migrated), FoldDailyProvenance(provenances(incoming))) {
 		return nil, nil
 	}
 	allowed := make([]DailyPoint, 0, len(incoming))

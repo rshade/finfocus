@@ -265,7 +265,9 @@ before and after.
 - **FR-017**: *(#2687)* The keep rule applies per URN, UTC day, and cloud
   identity. A migrated record can cover several resources under
   its URN, so it is compared with all of their incoming rows for the day
-  together, and the day is written or kept as a whole.
+  together, and the day is written or kept as a whole. When one of those rows
+  has no cloud id and no ARN, the migrated record MUST be kept, because the
+  other rows are not the whole day.
 - **FR-018**: *(#2687)* `finfocus cost anomalies` MUST keep reading one series
   per URN. It MUST count records with the same non-empty ARN once, and MUST leave
   out an estimate that a later collect of that day no longer has. A record with
