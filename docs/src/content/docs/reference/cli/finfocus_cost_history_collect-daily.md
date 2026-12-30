@@ -24,9 +24,11 @@ same way. A later bill still replaces a stored bill.
 
 Each point also records the resource's cloud ID, or its ARN when it has no
 cloud ID, so a replaced resource and its replacement keep separate days. The
-first run of FinFocus v0.5.20 or later, other than a dry run, upgrades an
-existing file and keeps every stored day. Earlier versions can't open an
-upgraded file.
+first time FinFocus v0.5.20 or later saves to an existing file, it upgrades the
+file and keeps every stored day. Earlier versions can't open an upgraded file.
+
+overview, cost actual, and the web dashboard save the billed days they fetch to
+the same file, unless history is disabled.
 
 The default window is the last 30 complete UTC days. --from and --to accept
 YYYY-MM-DD or RFC3339, the same formats as cost actual.

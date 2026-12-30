@@ -20,8 +20,11 @@ import (
 // timeline and it is not the resource-observation store.
 type DailyDB struct {
 	db        *bolt.DB
+	file      *os.File
 	path      string
 	version   uint64
+	upgraded  bool
+	damage    error
 	closeOnce sync.Once
 	closeErr  error
 }
@@ -36,7 +39,9 @@ type dailyRecord struct {
 // OpenDailyDB creates or opens the daily actuals file for stack of project.
 // An existing symlink or other non-regular file is rejected. A projected
 // timeline is rejected. A database that already belongs to another project or
-// stack is an error. A store written by an older version is migrated.
+// stack is an error. A store written by an older version is migrated, which
+// Upgraded reports. A file found to be damaged is ErrDailyDamaged and is not
+// changed.
 func OpenDailyDB(path, project, stack string) (*DailyDB, error) {
 	if path == "" {
 		return nil, errors.New("daily actuals path is required")
@@ -47,11 +52,14 @@ func OpenDailyDB(path, project, stack string) (*DailyDB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), dbDirPermissions); err != nil {
 		return nil, fmt.Errorf("creating daily actuals directory: %w", err)
 	}
-	db, err := bolt.Open(path, dbFilePermissions, &bolt.Options{Timeout: time.Second, OpenFile: openDailyFile})
-	if err != nil {
-		return nil, fmt.Errorf("opening daily actuals: %w", err)
+	if err := checkDailyFile(path); err != nil {
+		return nil, err
 	}
-	store := &DailyDB{db: db, path: path}
+	db, file, err := openDailyBolt(path, false)
+	if err != nil {
+		return nil, err
+	}
+	store := &DailyDB{db: db, file: file, path: path}
 	if initErr := store.init(project, stack); initErr != nil {
 		_ = store.Close()
 		return nil, initErr
@@ -72,13 +80,11 @@ func OpenDailyDBRead(path, project, stack string) (*DailyDB, error) {
 	if err := rejectNonRegularDailyFile(path); err != nil {
 		return nil, err
 	}
-	db, err := bolt.Open(path, dbFilePermissions, &bolt.Options{
-		ReadOnly: true, Timeout: time.Second, OpenFile: openDailyFile,
-	})
+	db, file, err := openDailyBolt(path, true)
 	if err != nil {
-		return nil, fmt.Errorf("opening daily actuals: %w", err)
+		return nil, err
 	}
-	store := &DailyDB{db: db, path: path}
+	store := &DailyDB{db: db, file: file, path: path}
 	if err = store.validate(project, stack); err != nil {
 		_ = store.Close()
 		return nil, err
@@ -91,7 +97,7 @@ func OpenDailyDBRead(path, project, stack string) (*DailyDB, error) {
 // recorded owner must match, and the points bucket must exist. No bucket is
 // created and no meta is written.
 func (d *DailyDB) validate(project, stack string) error {
-	return d.db.View(func(tx *bolt.Tx) error {
+	return d.view(func(tx *bolt.Tx) error {
 		if err := rejectTimelineFile(tx); err != nil {
 			return err
 		}
@@ -186,8 +192,38 @@ func (d *DailyDB) Path() string {
 	return d.path
 }
 
+// Upgraded reports whether this open migrated the file from an older schema
+// version. It stays true when a later write fails, because the file has changed.
+func (d *DailyDB) Upgraded() bool {
+	return d != nil && d.upgraded
+}
+
+// ready reports whether the file already is what init would make it. A
+// transaction that changes nothing still rewrites the file's meta pages.
+func (d *DailyDB) ready(project, stack string) (bool, error) {
+	ready := false
+	err := d.view(func(tx *bolt.Tx) error {
+		meta := tx.Bucket([]byte(costBucketMeta))
+		ready = meta != nil && tx.Bucket([]byte(dailyBucketPoints)) != nil &&
+			getUint64(meta, metaKeyDailySchema) == dailySchemaVersion &&
+			(stack == "" || string(meta.Get([]byte(metaKeyStack))) == stack) &&
+			(project == "" || string(meta.Get([]byte(metaKeyProject))) == project)
+		return nil
+	})
+	return ready, err
+}
+
 func (d *DailyDB) init(project, stack string) error {
-	err := d.db.Update(func(tx *bolt.Tx) error {
+	ready, readyErr := d.ready(project, stack)
+	if readyErr != nil {
+		return readyErr
+	}
+	if ready {
+		d.version = dailySchemaVersion
+		return nil
+	}
+	upgraded := false
+	err := d.update(func(tx *bolt.Tx) error {
 		if err := rejectTimelineFile(tx); err != nil {
 			return err
 		}
@@ -198,9 +234,11 @@ func (d *DailyDB) init(project, stack string) error {
 		if _, pointErr := tx.CreateBucketIfNotExists([]byte(dailyBucketPoints)); pointErr != nil {
 			return fmt.Errorf("creating daily points bucket: %w", pointErr)
 		}
-		if err = checkDailySchema(getUint64(meta, metaKeyDailySchema)); err != nil {
+		stored := getUint64(meta, metaKeyDailySchema)
+		if err = checkDailySchema(stored); err != nil {
 			return err
 		}
+		upgraded = stored == dailySchemaVersion1
 		if err = writeDailyOwner(meta, project, stack); err != nil {
 			return err
 		}
@@ -213,6 +251,7 @@ func (d *DailyDB) init(project, stack string) error {
 		return err
 	}
 	d.version = dailySchemaVersion
+	d.upgraded = upgraded
 	return nil
 }
 
@@ -273,7 +312,7 @@ func (d *DailyDB) Replace(points []DailyPoint) (int, error) {
 		return 0, err
 	}
 	kept := 0
-	err := d.db.Update(func(tx *bolt.Tx) error {
+	err := d.update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket([]byte(dailyBucketPoints))
 		if bucket == nil {
 			return errors.New("daily points bucket is missing")
@@ -413,7 +452,7 @@ func (d *DailyDB) Points() ([]DailyPoint, error) {
 		return nil, errors.New("daily actuals are not open")
 	}
 	var points []DailyPoint
-	err := d.db.View(func(tx *bolt.Tx) error {
+	err := d.view(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket([]byte(dailyBucketPoints))
 		if bucket == nil {
 			return errors.New("daily points bucket is missing")
@@ -480,7 +519,7 @@ func (d *DailyDB) PruneBefore(day time.Time, keep []string) (int, error) {
 		kept[id] = struct{}{}
 	}
 	deleted := 0
-	err := d.db.Update(func(tx *bolt.Tx) error {
+	err := d.update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket([]byte(dailyBucketPoints))
 		if bucket == nil {
 			return errors.New("daily points bucket is missing")

@@ -1,4 +1,36 @@
 <!--
+Sync Impact Report - Constitution v1.10.0 (Damaged Stores That Can't Be Rebuilt)
+===============================================================================
+
+Version Change: 1.9.1 → 1.10.0
+Change Type: Expanded guidance (MINOR), for #2688
+
+Changes Made:
+- Persistence Model, permitted stores: added the daily actuals store, which
+  #1862 introduced and this table did not list
+- Persistence Model, constraint 4: added a narrow exception. A store whose data
+  can't be fetched again is left alone when it is damaged. The rule for every
+  other store is unchanged
+- No principles renamed, added, or removed; no new sections
+
+Rationale:
+- A stored bill can be older than the period a provider still returns, so
+  deleting the file can lose it for good
+
+Templates Requiring Updates:
+- ✅ .specify/templates/plan-template.md (stock Spec Kit file since v1.9.1; it reads
+  its gates from this constitution, so no change required)
+- ✅ .specify/templates/spec-template.md (reviewed; no change required)
+- ✅ .specify/templates/tasks-template.md (reviewed; no change required)
+- ✅ CONTEXT.md (daily actuals entry states the rule)
+
+Follow-up TODOs:
+- None
+
+Date: 2026-12-29
+-->
+
+<!--
 Sync Impact Report - Constitution v1.9.1
 Clarified Principles II and VII. The spec, plan, and tasks templates and the
 analyze, checklist, and tasks skills are stock Spec Kit files again, so the
@@ -494,6 +526,7 @@ correct results without any prior local state. However, finfocus uses
 | Cost cache | `~/.finfocus/cache/cache.db` | Avoids redundant plugin queries | Yes — rebuilds on next run |
 | Resource history | `~/.finfocus/history/history.db` | Tracks resource identity across billing periods | Yes — accuracy degrades for past periods |
 | Pulumi Cloud import cache | `history.db`: `pulumi_cloud_updates`, `pulumi_cloud_snapshots` | Update metadata and extracted identity only; never raw exports or resource properties | Yes — enabled import rebuilds it |
+| Daily actuals | `~/.finfocus/history/<project>@<stack>.daily.db` | Keeps one actual cost per resource and UTC day, after the provider stops returning it | No — bills older than the provider's window can't be fetched again. Commands still work without it |
 | Recommendation dismissals | `~/.finfocus/dismissed.json` | Persists user dismissal decisions | Yes — dismissals reset |
 
 ### Constraints
@@ -509,7 +542,11 @@ correct results without any prior local state. However, finfocus uses
    this constitution before implementation.
 4. **Stores MUST handle corruption gracefully.** A corrupted BoltDB file
    MUST be auto-detected, deleted, and recreated — never causing a
-   command failure.
+   command failure. **Exception**: a store whose data can't be fetched
+   again MUST be left unchanged when it is found to be damaged. A command
+   that saves to it as a side effect MUST save nothing, warn, and
+   otherwise succeed. The daily actuals store is the only such store; adding
+   another requires an amendment.
 
 **Rationale**: Infrastructure CLI tools run in diverse environments
 (developer laptops, CI containers, ephemeral runners). Stateless core
@@ -572,4 +609,4 @@ When using the Pulumi SDK (`github.com/pulumi/pulumi/sdk/v3`):
 - Earlier versions may have different package structures or missing types
 - This ensures compatibility with the current Pulumi Analyzer protocol
 
-**Version**: 1.9.1 | **Ratified**: 2025-11-06 | **Last Amended**: 2026-12-29
+**Version**: 1.10.0 | **Ratified**: 2025-11-06 | **Last Amended**: 2026-12-29

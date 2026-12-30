@@ -77,13 +77,7 @@ func storeProjection(
 	if cfg == nil {
 		cfg = config.New()
 	}
-	enabled := cfg.Cost.History.IsEnabled()
-	if value := os.Getenv(config.HistoryEnvEnabled); value != "" {
-		if parsed, err := strconv.ParseBool(value); err == nil {
-			enabled = parsed
-		}
-	}
-	if !enabled {
+	if !automaticHistoryEnabled(cfg) {
 		return
 	}
 	if err := writeProjection(ctx, cfg, source, resolve, results); err != nil {
@@ -94,6 +88,16 @@ func storeProjection(
 			Str("operation", "record_projection").
 			Msgf("could not record %s projection", source)
 	}
+}
+
+// automaticHistoryEnabled reports whether a command may record history the user
+// did not ask for. FINFOCUS_HISTORY_ENABLED wins over cost.history.enabled, and
+// a value that is not a boolean is ignored.
+func automaticHistoryEnabled(cfg *config.Config) bool {
+	if enabled, err := strconv.ParseBool(os.Getenv(config.HistoryEnvEnabled)); err == nil {
+		return enabled
+	}
+	return cfg.Cost.History.IsEnabled()
 }
 
 func writeProjection(
@@ -469,6 +473,33 @@ func historyDirectory(ctx context.Context, cfg *config.Config, projectDir string
 func historyDirectoryIsProjectTier(cfg *config.Config, projectDir string) bool {
 	project := config.ProjectHistoryDirectory(projectDir)
 	return project != "" && filepath.Clean(project) == filepath.Clean(cfg.Cost.History.Directory)
+}
+
+// automaticRetention is the age limit for a history file in dir that a command
+// writes without being asked to. A cloned repository controls the project
+// overlay, so that limit applies only to a file in a directory that the overlay
+// set and that is inside the project. An overlay can also name the user's own
+// directory, which is then rejected and reached again as the default, or the
+// one that FINFOCUS_HISTORY_DIR chose.
+// Any other file follows the global tier. It is read again because an overlay
+// that sets any cost key replaces the whole global cost section.
+func automaticRetention(ctx context.Context, cfg *config.Config, dir string) config.CostHistoryRetention {
+	projectDir := config.GetResolvedProjectDir()
+	if projectDir == "" || (os.Getenv(config.HistoryEnvDir) == "" &&
+		historyDirectoryIsProjectTier(cfg, projectDir) &&
+		filepath.Clean(dir) == filepath.Clean(cfg.Cost.History.Directory) &&
+		projectHistoryDirectorySafe(projectDir, dir)) {
+		return cfg.Cost.History.Retention
+	}
+	global := config.New().Cost.History.Retention
+	project := config.ProjectHistoryRetention(projectDir)
+	if project.AutoPrune && project.MaxAgeDays > 0 && project != global {
+		logging.FromContext(ctx).Warn().Ctx(ctx).
+			Str("component", "history").
+			Strs("keys", []string{"cost.history.retention.auto_prune", "cost.history.retention.max_age_days"}).
+			Msg("ignoring history retention from project config for a history directory the project did not choose")
+	}
+	return global
 }
 
 // projectHistoryDirectoryRejected judges the project overlay's own

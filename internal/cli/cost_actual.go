@@ -247,6 +247,8 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 	if err != nil {
 		return err
 	}
+	ctx, fetches := collectActualFetches(ctx)
+	defer newBilledDaySaver(cmd, stackFlagName(cmd), params.terraformState).save(ctx, fetches)
 	start := time.Now()
 	resultWithErrors, err := eng.GetActualCostWithOptionsAndErrors(ctx, request)
 	if err != nil {
@@ -270,21 +272,33 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 	log.Info().Ctx(ctx).Str("operation", "cost_actual").Int("result_count", len(resultWithErrors.Results)).
 		Dur("duration_ms", time.Since(audit.start)).Msg("actual cost calculation complete")
 
-	spend, spendErr := actualBudgetSpend(
-		ctx, cmd, eng, window, request, resultWithErrors.Results, len(resultWithErrors.Errors),
-	)
-	if spendErr != nil {
-		audit.logFailure(ctx, spendErr)
-		return toAxExitError(ctx, checkBudgetExit(cmd, nil, spendErr))
-	}
-	if budgetErr := evaluateBudgetStatusForOutput(
-		cmd, spend, params.output, storedBudgetFlagOverrides(cmd),
-	); budgetErr != nil {
-		audit.logFailure(ctx, budgetErr)
-		return toAxExitError(ctx, budgetErr)
+	if budgetErr := evaluateActualBudget(ctx, cmd, eng, window, request, resultWithErrors, audit); budgetErr != nil {
+		return budgetErr
 	}
 
 	audit.logSuccess(ctx, len(resultWithErrors.Results), sumTotalCosts(resultWithErrors.Results))
+	return nil
+}
+
+func evaluateActualBudget(
+	ctx context.Context,
+	cmd *cobra.Command,
+	eng *engine.Engine,
+	window actualWindow,
+	request engine.ActualCostRequest,
+	result *engine.CostResultWithErrors,
+	audit *auditContext,
+) error {
+	spend, err := actualBudgetSpend(ctx, cmd, eng, window, request, result.Results, len(result.Errors))
+	if err != nil {
+		audit.logFailure(ctx, err)
+		return toAxExitError(ctx, checkBudgetExit(cmd, nil, err))
+	}
+	err = evaluateBudgetStatusForOutput(cmd, spend, window.params.output, storedBudgetFlagOverrides(cmd))
+	if err != nil {
+		audit.logFailure(ctx, err)
+		return toAxExitError(ctx, err)
+	}
 	return nil
 }
 

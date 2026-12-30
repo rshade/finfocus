@@ -49,7 +49,7 @@ func currentWorkspace(ctx context.Context, dir string) (string, error) {
 	}
 	cmd := exec.CommandContext(ctx, binary, "workspace", "show")
 	cmd.Dir = dir
-	out, err := cmd.Output()
+	out, err := sourceid.Output(ctx, cmd)
 	if err != nil {
 		return "", fmt.Errorf("reading OpenTofu workspace: %w", err)
 	}

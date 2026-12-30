@@ -113,6 +113,10 @@ percentage is undefined. The web page marks the same rows `n/a`.
 
 ## The robust-median method
 
+Stored daily actuals come from `cost history collect-daily`, and from the billed
+days that `overview`, `cost actual`, and the dashboard
+[save automatically](../guides/user-guide.md#billed-days-saved-automatically).
+
 A resource whose stored daily actuals cover at least 14 earlier days in one
 currency is scored. Its drift row is replaced only when the most recent
 complete UTC day crosses the cutoff below. The most recent complete UTC day of the

@@ -119,18 +119,28 @@ func ProjectConfigPath(projectDir string) string {
 // overlay, or the overlay does not set it. The merged Config cannot say which
 // tier a value came from, so callers compare against this.
 func ProjectHistoryDirectory(projectDir string) string {
+	return projectHistory(projectDir).Directory
+}
+
+// ProjectHistoryRetention returns the cost.history.retention value set by the
+// project-tier overlay in projectDir, or zero when there is none.
+func ProjectHistoryRetention(projectDir string) CostHistoryRetention {
+	return projectHistory(projectDir).Retention
+}
+
+func projectHistory(projectDir string) HistoryConfig {
 	if projectDir == "" {
-		return ""
+		return HistoryConfig{}
 	}
 	overlayPath := ProjectConfigPath(projectDir)
 	if _, err := os.Stat(overlayPath); err != nil {
-		return ""
+		return HistoryConfig{}
 	}
 	overlay := &Config{}
 	if err := ShallowMergeYAML(overlay, overlayPath); err != nil {
-		return ""
+		return HistoryConfig{}
 	}
-	return overlay.Cost.History.Directory
+	return overlay.Cost.History
 }
 
 // projectSkeletonHujson is the minimal template written by SaveProjectSkeleton.

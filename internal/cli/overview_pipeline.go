@@ -159,6 +159,8 @@ type overviewPipelineConfig struct {
 	// stores supplies the process-wide cache and history. Nil keeps the
 	// single-run behavior: the pipeline opens and closes history per call.
 	stores *sharedStores
+	// billedDays keeps the billed days that Run fetches. Nil keeps none.
+	billedDays *billedDaySaver
 
 	openPlugins    func(ctx context.Context, adapter string, audit *auditContext) ([]*pluginhost.Client, func(), error)
 	newEngine      func(ctx context.Context, cmd *cobra.Command, clients []*pluginhost.Client) (*engine.Engine, func())
@@ -315,7 +317,22 @@ func (p *OverviewPipeline) emitError(err error) {
 // stack loading. The two sides do not share writes. A plugin failure cancels
 // the load, and a load failure cancels plugin startup. Clients are released
 // before Run returns unless both succeeded.
+//
+// With a billed-day saver, the billed days it fetched are written last, after
+// OnReady has shown the result.
 func (p *OverviewPipeline) Run(ctx context.Context) error {
+	if p.cfg.billedDays == nil {
+		return p.run(ctx)
+	}
+	recording, fetches := collectActualFetches(ctx)
+	if err := p.run(recording); err != nil {
+		return err
+	}
+	p.cfg.billedDays.save(ctx, fetches)
+	return nil
+}
+
+func (p *OverviewPipeline) run(ctx context.Context) error {
 	// runCtx cancels only the load. Plugin processes keep a child of ctx so
 	// joining the load cannot kill them; see startPluginOpen.
 	runCtx, cancelRun := context.WithCancel(ctx)

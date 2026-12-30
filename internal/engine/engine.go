@@ -1754,7 +1754,6 @@ func (e *Engine) GetActualCostWithOptionsAndErrors(
 	var wg sync.WaitGroup
 
 	worker := func() {
-		defer wg.Done()
 		for j := range jobs {
 			if ctx.Err() != nil {
 				return
@@ -1770,8 +1769,7 @@ func (e *Engine) GetActualCostWithOptionsAndErrors(
 	}
 
 	for range numWorkers {
-		wg.Add(1)
-		go worker()
+		wg.Go(worker)
 	}
 
 	for i, resource := range request.Resources {
@@ -1784,31 +1782,30 @@ func (e *Engine) GetActualCostWithOptionsAndErrors(
 		close(resultsChan)
 	}()
 
-	var collectedResults []workerResult
+	collectedResults := make([]workerResult, len(request.Resources))
 	for res := range resultsChan {
-		collectedResults = append(collectedResults, res)
+		collectedResults[res.index] = res
 	}
 
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 
-	sort.Slice(collectedResults, func(i, j int) bool {
-		return collectedResults[i].index < collectedResults[j].index
-	})
-
 	result := &CostResultWithErrors{
 		Results: []CostResult{},
 		Errors:  []ErrorDetail{},
 	}
 
-	for _, cr := range collectedResults {
+	fetched := make([]*CostResult, len(request.Resources))
+	for i, cr := range collectedResults {
 		if cr.result != nil {
-			stampCloudResource(cr.result, request.Resources[cr.index].Properties)
+			stampCloudResource(cr.result, request.Resources[i].Properties)
 			result.Results = append(result.Results, *cr.result)
 		}
+		fetched[i] = cr.result
 		result.Errors = append(result.Errors, cr.errors...)
 	}
+	e.recordActualCosts(ctx, request, fetched)
 
 	// Day buckets are for daily collection. Other callers get the results they
 	// always had, and their cache entries carry no buckets.

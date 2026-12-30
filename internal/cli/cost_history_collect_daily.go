@@ -74,9 +74,11 @@ same way. A later bill still replaces a stored bill.
 
 Each point also records the resource's cloud ID, or its ARN when it has no
 cloud ID, so a replaced resource and its replacement keep separate days. The
-first run of FinFocus v0.5.20 or later, other than a dry run, upgrades an
-existing file and keeps every stored day. Earlier versions can't open an
-upgraded file.
+first time FinFocus v0.5.20 or later saves to an existing file, it upgrades the
+file and keeps every stored day. Earlier versions can't open an upgraded file.
+
+overview, cost actual, and the web dashboard save the billed days they fetch to
+the same file, unless history is disabled.
 
 The default window is the last 30 complete UTC days. --from and --to accept
 YYYY-MM-DD or RFC3339, the same formats as cost actual.`,
@@ -747,24 +749,15 @@ func writeDailyPoints(
 	errs []dailyResourceError,
 ) (int, int, error) {
 	warnDailySkips(cmd, skipped, errs)
-	name, err := history.DailyFileNameFor(target.Project, target.Stack)
+	var retention config.CostHistoryRetention
+	if deps.cfg != nil {
+		retention = deps.cfg.Cost.History.Retention
+	}
+	done, err := writeDailyActuals(dir, target, points, retention, deps.now(), failedDailyResources(errs))
 	if err != nil {
 		return 0, 0, err
 	}
-	db, err := history.OpenDailyDB(joinDailyPath(dir, name), target.Project, target.Stack)
-	if err != nil {
-		return 0, 0, err
-	}
-	defer func() { _ = db.Close() }()
-	kept, err := db.Replace(points)
-	if err != nil {
-		return 0, 0, err
-	}
-	pruned, err := pruneDailyAge(db, deps.cfg, deps.now(), failedDailyResources(errs))
-	if err != nil {
-		return 0, 0, err
-	}
-	return pruned, kept, nil
+	return done.pruned, done.kept, nil
 }
 
 func warnDailySkips(cmd *cobra.Command, skipped []string, errs []dailyResourceError) {
@@ -776,32 +769,12 @@ func warnDailySkips(cmd *cobra.Command, skipped []string, errs []dailyResourceEr
 	}
 }
 
-func joinDailyPath(dir, name string) string {
-	return filepath.Join(dir, name)
-}
-
 func failedDailyResources(errs []dailyResourceError) []string {
 	ids := make([]string, 0, len(errs))
 	for _, item := range errs {
 		ids = append(ids, item.Resource)
 	}
 	return ids
-}
-
-func pruneDailyAge(db *history.DailyDB, cfg *config.Config, now time.Time, keep []string) (int, error) {
-	cutoff, ok := dailyAgeCutoff(cfg, now)
-	if !ok {
-		return 0, nil
-	}
-	return db.PruneBefore(cutoff, keep)
-}
-
-func dailyAgeCutoff(cfg *config.Config, now time.Time) (time.Time, bool) {
-	if cfg == nil || !cfg.Cost.History.Retention.AutoPrune || cfg.Cost.History.Retention.MaxAgeDays <= 0 {
-		return time.Time{}, false
-	}
-	today := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(), 0, 0, 0, 0, time.UTC)
-	return today.AddDate(0, 0, -cfg.Cost.History.Retention.MaxAgeDays), true
 }
 
 func renderDailyReport(w io.Writer, format string, report dailyCollectReport) error {

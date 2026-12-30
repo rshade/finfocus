@@ -24,6 +24,25 @@ func TestMarkedCosts_CoversUndatedBuckets(t *testing.T) {
 	}
 
 	require.Len(t, actualCostObservations(buckets), 1)
-	assert.Equal(t, MarkedCosts{Billed: 3, Estimated: 2, HasEstimated: true}, markedCosts(buckets))
+	assert.Equal(t, MarkedCosts{Billed: 3, Estimated: 2, HasEstimated: true, HasUndated: true}, markedCosts(buckets))
 	assert.Equal(t, MarkedCosts{Billed: 3}, markedCosts(buckets[:1]))
+}
+
+func TestMarkedCosts_HasUndated(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	bucket := func(cost float64, end time.Time) *pbc.ActualCostResult {
+		return &pbc.ActualCostResult{
+			Cost: cost, Timestamp: timestamppb.New(start), Provenance: pbc.CostProvenance_COST_PROVENANCE_BILLED,
+			FocusRecord: &pbc.FocusCostRecord{
+				ChargePeriodStart: timestamppb.New(start), ChargePeriodEnd: timestamppb.New(end),
+			},
+		}
+	}
+	day, month := start.AddDate(0, 0, 1), start.AddDate(0, 1, 0)
+	assert.False(t, markedCosts([]*pbc.ActualCostResult{bucket(3, day)}).HasUndated)
+	assert.True(t, markedCosts([]*pbc.ActualCostResult{bucket(3, day), bucket(100, month)}).HasUndated)
+	assert.False(t, markedCosts([]*pbc.ActualCostResult{bucket(3, day), bucket(0, month)}).HasUndated,
+		"a month that cost nothing leaves the days complete")
 }

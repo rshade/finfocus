@@ -323,8 +323,9 @@ snapshots. `--older-than` takes a duration such as `365d`, `6m`, or `2y`.
 delete, the database is compacted. Set `cost.history.retention.auto_prune`
 to apply `max_snapshots` and `max_age_days` after `collect`. The same
 `auto_prune` and `max_age_days` settings delete daily actual points older
-than that many days after `collect-daily`. `max_snapshots` applies only to
-projected checkpoints.
+than that many days after `collect-daily`, and after `overview`, `cost actual`,
+or the dashboard saves billed days. `max_snapshots` applies only to projected
+checkpoints.
 
 `export` writes the same database as JSON, CSV, or NDJSON. `--from` and
 `--to` limit the dates. `--provider` keeps one provider's monthly cost.
@@ -375,15 +376,17 @@ per URN and adds the two on a day both have a cost. A cost never counts twice:
   for the replacement. The day then has only the later run's cost, plus any
   bills stored for the old resource.
 
-FinFocus v0.5.20 changed the file format to hold that ID. The first
-`collect-daily` run that isn't a dry run upgrades the file in one step and keeps
-every stored day. Days stored before the upgrade have no cloud ID. FinFocus
+FinFocus v0.5.20 changed the file format to hold that ID. The first command
+that saves a day upgrades the file in one step and keeps every stored day. When
+that command is `overview`, `cost actual`, or the dashboard, it prints one notice
+on stderr. Days stored before the upgrade have no cloud ID. FinFocus
 v0.5.19 and earlier refuse an upgraded file with `unsupported daily actuals schema version 2` and
-don't change it, so upgrade every machine and CI job that shares the file. To
+don't change it. They refuse a file that a later version created in the same
+way, so upgrade every machine and CI job that shares the file. To
 go back to an earlier version, restore a copy of the file from before the
 upgrade.
 
-Run it beside `collect` after a deploy when you want a baseline that isn't
+Run `collect-daily` beside `collect` after a deploy when you want a baseline that isn't
 tied to checkpoints.
 
 Each stack of each project has one database, `<project>@<stack>.history.db`,
@@ -400,6 +403,79 @@ that doesn't own one gets a new file instead of sharing it. Outside a project
 directory, `--stack dev` uses a single matching database, and asks for a project
 when several match. `view --output json` prints the snapshots and annotations.
 `--plain` forces the text chart.
+
+### Billed days saved automatically
+
+Cloud providers return daily bills for each resource only for a short time. AWS
+keeps them for 14 days. From v0.5.20, `overview`, `cost actual`, and each stack
+open in the web dashboard save the billed days they fetch to the same file.
+You don't need a flag, and the provider doesn't get an extra request. The
+command's output and exit code stay the same.
+
+A day is saved only when the plugin marks it as billed, sends a separate amount
+for each day, and the day is complete and at least 48 hours old. Estimated days
+are never saved this way. Use `collect-daily` to store those. Some days aren't
+saved:
+
+- A default `overview` or dashboard covers the current month to date. The last
+  two or three days of a month settle after the next month starts, so it never
+  saves them. West of UTC it also skips the first day of the month, because the
+  month starts partway through that UTC day.
+- An answer from the cost cache saves nothing. The run that filled the cache
+  usually saved its days. A `--dry-run` or a command that doesn't save can fill
+  it too, and then the days are saved by the first run after the entry expires.
+- A resource with only one billed day in a longer window isn't saved, because one
+  amount can also be the total for the whole window. The first
+  day of a new resource waits until a second day has an amount. If that never
+  happens, because you deleted the resource the day you created it, its bill
+  isn't saved.
+- When two cloud resources share a URN and one of them has no bill for a day,
+  that day isn't saved for either one. After a replacement, this ends two days
+  after the new resource is created. If the old resource still exists then,
+  because its deletion failed or your program retains it, the total for the URN
+  can read low.
+- When the provider also sends a charge that covers several days, such as a
+  monthly fee, the resource's daily bills leave that charge out, so they aren't
+  saved.
+- `cost anomalies`, `cost compare`, `cost push`, and `asset export` don't save
+  billed days. Neither does a run with `--dry-run`.
+
+To save the end of last month, run either command while the provider still
+returns those days:
+
+```bash
+finfocus cost actual --stack dev --from 2026-12-28 --to 2027-01-01
+finfocus cost history collect-daily --stack dev \
+  --from 2026-12-28 --to 2027-01-01
+```
+
+Each machine has its own file, so a bill is kept only where FinFocus ran while
+the provider still returned it. For a complete record, schedule `collect-daily`
+on one machine.
+
+When the days can't be saved, the command prints one warning on stderr and
+finishes as usual. This happens when another process is using the file, the
+file is read-only, or the file is damaged. FinFocus never deletes or
+changes a file it finds damaged, because the bills in it can be older than
+what the provider still returns. Move the file away to start a new one. The
+format has no checksum, so FinFocus can't notice every kind of damage. Back up
+the file if you depend on it.
+
+Automatic saving follows the `auto_prune` and `max_age_days` settings under
+`cost.history.retention` in your global configuration. A project's own values
+apply only when FinFocus uses a history directory that the project set inside
+itself.
+Otherwise FinFocus ignores them and logs a warning, so that a repository you
+clone can't delete bills from your file. `collect-daily` follows the project's
+values in both cases.
+
+To turn automatic saving off, set `cost.history.enabled` to `false` or
+`FINFOCUS_HISTORY_ENABLED=false`. FinFocus then doesn't create a file.
+`collect-daily` still works.
+
+`cost anomalies` and the Anomalies page read the same file. After about 15 saved
+days they can score a resource by its own daily costs, even if you never ran
+`collect-daily`.
 
 ---
 

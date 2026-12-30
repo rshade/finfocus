@@ -244,7 +244,7 @@ full-month cost reporting by remembering all cloud IDs a resource has ever had.
 
 | Option | Type | Default | Variable | Description |
 | --- | --- | --- | --- | --- |
-| `cost.history.enabled` | `bool` | `true` | `FINFOCUS_HISTORY_ENABLED` | Master switch for resource history tracking. When off, all history operations are no-ops and commands fall back to current-state-only behavior. |
+| `cost.history.enabled` | `bool` | `true` | `FINFOCUS_HISTORY_ENABLED` | Master switch for resource history tracking and for the [billed days commands save on their own](../guides/user-guide.md#billed-days-saved-automatically). When off, all history operations are no-ops and commands fall back to current-state-only behavior. |
 | `cost.history.retention_days` | int | `90` | `FINFOCUS_HISTORY_RETENTION_DAYS` | Days before stale entries are removed. Entries with `LastSeen` older than this window are cleaned up on startup. |
 | `cost.history.directory` | string | `<FinFocus home>/history` | `FINFOCUS_HISTORY_DIR` | History database directory. |
 | `cost.history.pulumi_cloud.enabled` | `bool` or string enum | `false` | None | Import Pulumi Cloud resource identities: `false` disables requests, `auto` falls back to local history, `true` requires a complete import. Requires `cost.history.enabled`. |
