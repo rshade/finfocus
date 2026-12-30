@@ -55,7 +55,8 @@ runtime metadata. A plugin that cannot start stays in the output with
 `notes: "Failed: <error>"`, so read `notes` rather than assuming it is absent.
 
 Official registry plugins: `aws-public`, `aws-ce`, `azure-public`, `opencost`, `flexera`,
-`vantage`, `cloudzero`, `kubernetes`, `prometheus`, `scorer`, `carbon`, and deprecated `jev`. Details and provider mapping:
+`vantage`, `cloudzero`, `kubernetes`, `prometheus`, `scorer`, `carbon`, `tag-policy`,
+and deprecated `jev`. Details and provider mapping:
 [references/registry-and-layout.md](references/registry-and-layout.md).
 
 ## Install

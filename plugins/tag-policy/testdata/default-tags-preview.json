@@ -1,0 +1,178 @@
+{
+    "steps": [
+        {
+            "op": "create",
+            "urn": "urn:pulumi:dev::default-tags-preview::pulumi:pulumi:Stack::default-tags-preview-dev",
+            "newState": {
+                "urn": "urn:pulumi:dev::default-tags-preview::pulumi:pulumi:Stack::default-tags-preview-dev",
+                "custom": false,
+                "type": "pulumi:pulumi:Stack",
+                "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/server/server.go#317",
+                "stackTrace": [
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/server/server.go#317"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/github.com/pulumi/pulumi/sdk/v3@v3.223.0/proto/go/language_grpc.pb.go#579"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/google.golang.org/grpc@v1.79.1/server.go#1426"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/google.golang.org/grpc@v1.79.1/server.go#1830"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/google.golang.org/grpc@v1.79.1/server.go#1061"
+                    },
+                    {
+                        "sourcePosition": "project:///../../opt/hostedtoolcache/go/1.25.0/x64/src/runtime/asm_amd64.s#1693"
+                    }
+                ]
+            },
+            "detailedDiff": null
+        },
+        {
+            "op": "create",
+            "urn": "urn:pulumi:dev::default-tags-preview::pulumi:providers:aws::aws",
+            "newState": {
+                "urn": "urn:pulumi:dev::default-tags-preview::pulumi:providers:aws::aws",
+                "custom": true,
+                "type": "pulumi:providers:aws",
+                "inputs": {
+                    "defaultTags": "{\"tags\":{\"CostCenter\":\"from-default\",\"Owner\":\"platform\"}}",
+                    "region": "us-east-1",
+                    "skipCredentialsValidation": "true",
+                    "skipMetadataApiCheck": "true",
+                    "skipRegionValidation": "true",
+                    "skipRequestingAccountId": "true"
+                },
+                "parent": "urn:pulumi:dev::default-tags-preview::pulumi:pulumi:Stack::default-tags-preview-dev",
+                "propertyDependencies": {
+                    "defaultTags": [],
+                    "region": [],
+                    "skipCredentialsValidation": [],
+                    "skipMetadataApiCheck": [],
+                    "skipRequestingAccountId": []
+                },
+                "additionalSecretOutputs": [
+                    "accessKey",
+                    "secretKey",
+                    "token"
+                ],
+                "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/pulumiyaml/run.go#998",
+                "stackTrace": [
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/pulumiyaml/run.go#998"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/pulumiyaml/run.go#1222"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/pulumiyaml/run.go#1077"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/pulumiyaml/run.go#505"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/server/server.go#319"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/github.com/pulumi/pulumi/sdk/v3@v3.223.0/go/pulumi/run.go#141"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/server/server.go#317"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/github.com/pulumi/pulumi/sdk/v3@v3.223.0/proto/go/language_grpc.pb.go#579"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/google.golang.org/grpc@v1.79.1/server.go#1426"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/google.golang.org/grpc@v1.79.1/server.go#1830"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/google.golang.org/grpc@v1.79.1/server.go#1061"
+                    },
+                    {
+                        "sourcePosition": "project:///../../opt/hostedtoolcache/go/1.25.0/x64/src/runtime/asm_amd64.s#1693"
+                    }
+                ]
+            },
+            "detailedDiff": null
+        },
+        {
+            "op": "create",
+            "urn": "urn:pulumi:dev::default-tags-preview::aws:s3/bucket:Bucket::bucket",
+            "provider": "urn:pulumi:dev::default-tags-preview::pulumi:providers:aws::aws::04da6b54-80e4-46f7-96ec-b56ff0331ba9",
+            "newState": {
+                "urn": "urn:pulumi:dev::default-tags-preview::aws:s3/bucket:Bucket::bucket",
+                "custom": true,
+                "type": "aws:s3/bucket:Bucket",
+                "inputs": {
+                    "__defaults": [],
+                    "bucketPrefix": "finfocus-tag-check-",
+                    "region": "us-east-1",
+                    "tags": {
+                        "Name": "explicit"
+                    },
+                    "tagsAll": {
+                        "CostCenter": "from-default",
+                        "Name": "explicit",
+                        "Owner": "platform"
+                    }
+                },
+                "parent": "urn:pulumi:dev::default-tags-preview::pulumi:pulumi:Stack::default-tags-preview-dev",
+                "provider": "urn:pulumi:dev::default-tags-preview::pulumi:providers:aws::aws::04da6b54-80e4-46f7-96ec-b56ff0331ba9",
+                "propertyDependencies": {
+                    "bucketPrefix": [],
+                    "tags": []
+                },
+                "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/pulumiyaml/run.go#998",
+                "stackTrace": [
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/pulumiyaml/run.go#998"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/pulumiyaml/run.go#1222"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/pulumiyaml/run.go#1077"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/pulumiyaml/run.go#505"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/server/server.go#319"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/github.com/pulumi/pulumi/sdk/v3@v3.223.0/go/pulumi/run.go#141"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/work/pulumi-yaml/pulumi-yaml/pkg/server/server.go#317"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/github.com/pulumi/pulumi/sdk/v3@v3.223.0/proto/go/language_grpc.pb.go#579"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/google.golang.org/grpc@v1.79.1/server.go#1426"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/google.golang.org/grpc@v1.79.1/server.go#1830"
+                    },
+                    {
+                        "sourcePosition": "project:///../../home/runner/go/pkg/mod/google.golang.org/grpc@v1.79.1/server.go#1061"
+                    },
+                    {
+                        "sourcePosition": "project:///../../opt/hostedtoolcache/go/1.25.0/x64/src/runtime/asm_amd64.s#1693"
+                    }
+                ]
+            },
+            "detailedDiff": null
+        }
+    ],
+    "duration": 1184998652,
+    "changeSummary": {
+        "create": 3
+    }
+}

@@ -108,6 +108,19 @@ func TestCarbonCatalogMetadata(t *testing.T) {
 	require.NoError(t, ValidateRegistryEntry(*entry))
 }
 
+func TestTagPolicyCatalogMetadata(t *testing.T) {
+	t.Parallel()
+	entry, err := GetPlugin("tag-policy")
+	require.NoError(t, err)
+	assert.Equal(t, "rshade/finfocus", entry.Repository)
+	assert.Equal(t, "tag-policy-", entry.TagPrefix)
+	assert.Equal(t, []string{"policy_source"}, entry.Capabilities)
+	assert.Equal(t, []string{"*"}, entry.SupportedProviders)
+	require.NotNil(t, entry.AssetHints)
+	assert.Equal(t, "finfocus-plugin-tag-policy", entry.AssetHints.AssetPrefix)
+	require.NoError(t, ValidateRegistryEntry(*entry))
+}
+
 func TestCloudZeroCatalogMetadata(t *testing.T) {
 	t.Parallel()
 	entry, err := GetPlugin("cloudzero")

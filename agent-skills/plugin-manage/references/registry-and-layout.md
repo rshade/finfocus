@@ -65,6 +65,7 @@ GitHub repository. Fields: `name`, `description`, `repository`,
 | `scorer` | `rshade/finfocus` (tag prefix `scorer-`) | any |
 | `jev` | `rshade/finfocus` (tag prefix `jev-`, deprecated; use `scorer`) | any |
 | `carbon` | `rshade/finfocus` (tag prefix `carbon-`) | aws |
+| `tag-policy` | `rshade/finfocus` (tag prefix `tag-policy-`) | any |
 
 The `scorer` plugin replaces legacy `jev` for new installations and supports
 Jev or Clef backends. The `jev` catalog entry is deprecated: installing it

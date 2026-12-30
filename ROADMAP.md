@@ -185,7 +185,7 @@ decision.*
   - [ ] Policy results in `cost projected` and `overview`
         ([#2502](https://github.com/rshade/finfocus/issues/2502)) [M]
         *v0.5.20 milestone. Waits on #2501*
-  - [ ] Required-tags reference plugin, `plugins/tag-policy`
+  - [x] Required-tags reference plugin, `plugins/tag-policy`
         ([#2503](https://github.com/rshade/finfocus/issues/2503)) [M]
         *v0.5.20 milestone*
   - *Cross-Repo, shipped:* opt-in support lifecycle rules as policy sources in

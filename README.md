@@ -786,6 +786,7 @@ finfocus plugin validate
 | `cloudzero` | Available | Actual cost per resource, budgets, and recommendations from CloudZero |
 | `prometheus` | Available | Historical Kubernetes CPU and memory usage from Prometheus for `cost cluster --from/--to`. See the [Prometheus plugin page](docs/src/content/docs/plugins/prometheus.md). |
 | `carbon` | Available | Offline EC2 operational carbon estimates alongside monetary pricing. See the [carbon plugin guide](docs/src/content/docs/plugins/carbon.md). |
+| `tag-policy` | Available | Required-tag policy source. Rules come from a HuJSON file. See the [tag policy guide](docs/src/content/docs/plugins/tag-policy.md). |
 | `scorer` | Available | Opt-in recommendation ranking with Jev (default) or Clef. Uses `SCORER_API_KEY`. Hosted backends send recommendation data to TypeSafe AI or Cloudflare. See the [plugin README](https://github.com/rshade/finfocus/tree/main/plugins/scorer) and [scoring guide](docs/src/content/docs/guides/recommendation-scoring.md) |
 
 `jev` stays in the registry so an existing install can be updated, and it's
