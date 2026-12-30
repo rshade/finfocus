@@ -25,7 +25,7 @@
 
 - **Decision**: An installed plugin covers a provider only when the catalog
   lists that provider by name and the capabilities include `cost_projection`
-  or `cost_retrieval`. An uncatalogued install covers the providers named on
+  or `cost_retrieval`. An uncataloged install covers the providers named on
   its `plugin.manifest.json`. `supported_providers: ["*"]` does not cover a
   named provider. `carbon` does not cover AWS.
 - **Rationale**: The scorer and Jev plugins advertise `*`. Treating that as

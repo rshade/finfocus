@@ -724,7 +724,7 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   Candidates come only from embedded catalog entries marked `auto_install`
   (`aws-public` and `azure-public`). An installed plugin covers a provider
   only when the catalog lists that provider by name (not `*`) and the plugin
-  advertises `cost_projection` or `cost_retrieval`. An uncatalogued
+  advertises `cost_projection` or `cost_retrieval`. An uncataloged
   `plugin.manifest.json` `Providers` list counts. `*` and carbon do not cover
   a provider. Credentialed plugins are never installed. The hook runs for
   projected, actual, estimate, and overview, including `--web`. Anomalies,

@@ -94,7 +94,7 @@ func TestPricingCoverage(t *testing.T) {
 	_, gcp := covered["gcp"]
 	_, star := covered["*"]
 	assert.True(t, aws, "alias of a pricing plugin covers aws")
-	assert.True(t, gcp, "uncatalogued manifest provider counts")
+	assert.True(t, gcp, "uncataloged manifest provider counts")
 	assert.False(t, star)
 	assert.NotContains(t, covered, "azure")
 
