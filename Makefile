@@ -277,7 +277,7 @@ test-e2e:
 # Kind-based cost cluster E2E - requires Docker, kind, and kubectl; no cloud credentials
 # Pinned so a just-published release whose assets are still uploading cannot break the run.
 # renovate: datasource=github-releases depName=rshade/finfocus-plugin-aws-public
-E2E_AWS_PUBLIC_VERSION?=v0.3.5
+E2E_AWS_PUBLIC_VERSION?=v0.3.6
 export E2E_AWS_PUBLIC_VERSION
 
 .PHONY: test-e2e-kind
