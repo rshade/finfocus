@@ -52,9 +52,13 @@ Specs, plans, and tasks live in `specs/NNN-*/`, produced by **Spec Kit**
 from other planning tools must become a Spec Kit feature folder before
 implementation.
 
-`.specify/scripts/bash/update-agent-context.sh claude` rewrites the end of this
-file and drops older "Active Technologies" entries (seen 2026-12-01). Diff it
-and restore what it removed.
+Never edit a file Spec Kit generates (the `speckit-*` skills and commands,
+`.specify/scripts/`, `.specify/templates/`). Project rules go in the
+constitution, which every skill loads; an edited file stops the next upgrade.
+`speckit.revisit` and `.specify/extensions/status/` are ours. Renovate bumps
+only the `specify-cli` pin, then `speckit-upgrade.yml` runs
+`scripts/upgrade-speckit.sh` and opens a pull request with the new files. Do not
+install `specify-cli` with `uv tool`: that copy shadows the pin on `PATH`.
 
 ### Web parity (constitution Principle VII)
 

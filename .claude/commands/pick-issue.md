@@ -232,7 +232,7 @@ cd "$WORKTREE"
 
 If the branch or path exists, inspect it and resume only when it belongs to
 this issue; otherwise choose a unique path and branch. Never overwrite it.
-Record the starting commit for review before Spec Kit changes the branch name.
+Record the starting commit for review.
 
 | Issue scope | Route |
 | --- | --- |
@@ -281,24 +281,26 @@ A user-facing CLI feature is not complete until it is reachable from
 
 Look for an existing feature under `specs/` and resume its branch and artifacts
 where appropriate. For a new feature, run specification creation **inside the
-worktree**. The command creates a numbered feature branch; use the branch and
-paths it returns for all later work, including the PR.
+worktree**. Spec Kit creates the spec folder but no branch, so stay on
+`issue-$N`. Give it the folder, named after the issue:
+`SPECIFY_FEATURE_DIRECTORY=specs/$N-<short-name>`.
+When you resume a feature in a new worktree, set the variable to its existing
+folder on the first Spec Kit script call. The scripts no longer find it from
+the branch name; that call records it in the ignored `.specify/feature.json`.
 
-1. [speckit.specify](speckit.specify.md): create `spec.md`, including the
+1. [speckit-specify](../skills/speckit-specify/SKILL.md): create `spec.md`, including the
    `Web UI Fit` section.
-2. [speckit.clarify](speckit.clarify.md): resolve material ambiguity if needed.
-3. [speckit.plan](speckit.plan.md): create `plan.md` and supporting design.
-4. [speckit.tasks](speckit.tasks.md): create `tasks.md`.
-5. [speckit.analyze](speckit.analyze.md): reconcile requirements, design, and
+2. [speckit-clarify](../skills/speckit-clarify/SKILL.md): resolve material ambiguity if needed.
+3. [speckit-plan](../skills/speckit-plan/SKILL.md): create `plan.md` and supporting design.
+4. [speckit-tasks](../skills/speckit-tasks/SKILL.md): create `tasks.md`.
+5. [speckit-analyze](../skills/speckit-analyze/SKILL.md): reconcile requirements, design, and
    tasks; address valid findings before implementation and rerun after changes.
    A Principle VII finding (missing `Web UI Fit`, an API hook that names no Go
    method, or missing Web Parity tasks) is CRITICAL and blocks implementation.
-6. [speckit.implement](speckit.implement.md): implement and update task status.
+6. [speckit-implement](../skills/speckit-implement/SKILL.md): implement and update task status.
 
-Follow FinFocus's feature-creation script: let it discover the next number;
-do not hardcode `--number`. Check active feature branches and claims for
-numbering collisions. Coordinate concurrent specification creation instead
-of committing a specification on `main` to reserve a number.
+Do not let Spec Kit choose the number: it reads only this worktree's `specs/`,
+so two active branches can get the same one. The issue number is unique.
 
 Keep core provider-agnostic, preserve operation without prior local state,
 and coordinate protocol changes through finfocus-spec. Update docs and spec

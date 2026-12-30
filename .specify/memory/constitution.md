@@ -1,4 +1,13 @@
 <!--
+Sync Impact Report - Constitution v1.9.1
+Clarified Principles II and VII. The spec, plan, and tasks templates and the
+analyze, checklist, and tasks skills are stock Spec Kit files again, so the
+rules their local edits carried are stated here: test tasks are mandatory,
+unit tests are colocated, and the Web UI Fit section has named fields.
+No requirement was added or removed.
+-->
+
+<!--
 Sync Impact Report - Constitution v1.9.0
 Expanded permitted stores for #2619. Caching release versions limits
 outbound requests without making commands depend on prior state.
@@ -287,6 +296,12 @@ minimum 80% test coverage. Critical paths (CLI entry points, cost calculation
 engine, plugin communication) MUST achieve 95% coverage. Tests MUST pass in
 CI before any pull request merges.
 
+`/speckit.tasks` MUST generate test tasks for every user story, ahead of its
+implementation tasks. This overrides any generated template or skill that calls
+tests optional. Go unit tests are colocated with the source as
+`internal/<package>/<name>_test.go`; cross-component tests go in
+`test/integration/` and `test/e2e/`. `test/unit/` is retired.
+
 **TUI Visual Verification**: Changes to terminal UI code (`internal/tui/`)
 MUST include rendered output verification beyond string-contains assertions:
 
@@ -385,8 +400,10 @@ true, and all three belong to the CLI feature:
    feature in the existing layout (see
    `docs/src/content/docs/architecture/web-ui.md`): an extension of a current
    view or a new view, built from the same slots (heading, controls row,
-   status line, summary strip, captioned table). The fit is checked against a
-   Playwright render of a populated stack. A feature with no web surface
+   status line, summary strip, captioned table). It states the disposition
+   (extends a view, new view, or `Not applicable`), the web data in user terms,
+   the layout fit, any additions, and the render evidence. The fit is checked
+   against a Playwright render of a populated stack. A feature with no web surface
    (for example `analyzer serve`, `mcp-server`) records `Not applicable` and a
    reason in the spec, which review MUST accept before implementation. An
    accepted `Not applicable` exempts the feature from requirement 1, the
@@ -550,4 +567,4 @@ When using the Pulumi SDK (`github.com/pulumi/pulumi/sdk/v3`):
 - Earlier versions may have different package structures or missing types
 - This ensures compatibility with the current Pulumi Analyzer protocol
 
-**Version**: 1.9.0 | **Ratified**: 2025-11-06 | **Last Amended**: 2026-12-20
+**Version**: 1.9.1 | **Ratified**: 2025-11-06 | **Last Amended**: 2026-12-29

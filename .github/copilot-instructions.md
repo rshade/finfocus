@@ -164,7 +164,7 @@ All PRs must pass: unit tests with race detection, the coverage gate in `.github
 
 ## Feature Development
 
-New features MUST use [SpecKit](https://github.com/github/spec-kit) workflow (`/speckit.specify` → `/speckit.clarify` → `/speckit.plan` → `/speckit.tasks` → `/speckit.analyze` → `/speckit.implement`). Minor bug fixes don't require SpecKit.
+New features MUST use [SpecKit](https://github.com/github/spec-kit) workflow (`/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement`). Minor bug fixes don't require SpecKit.
 
 ## Constitution
 

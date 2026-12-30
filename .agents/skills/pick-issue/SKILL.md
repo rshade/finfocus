@@ -11,8 +11,8 @@ links from `.claude/commands/` and run its shell commands from the repository
 root unless a step changes directories.
 
 Treat any issue number or other arguments in the user's invocation as inputs
-to the command. FinFocus's Spec Kit commands use dotted names such as
-`/speckit.specify`. Read the linked command files when no corresponding Codex
+to the command. FinFocus's Spec Kit skills use hyphenated names such as
+`speckit-specify`. Read the linked command files when no corresponding Codex
 skill is available. Map `/code-review` and `/scout` to the corresponding
 available skills; report unavailable capabilities without claiming to run them.
 Phase 4 of that command prepares the commit and the pull request by following

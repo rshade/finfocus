@@ -208,11 +208,8 @@ are properly designed before implementation.
 ### Installing SpecKit
 
 ```bash
-# Install with uv (recommended)
-uv tool install specify-cli --from git+https://github.com/github/spec-kit.git
-
-# Or install with pipx
-pipx install git+https://github.com/github/spec-kit.git
+# Installs the version pinned in mise.toml
+mise install "pipx:specify-cli"
 ```
 
 ### SpecKit Workflow
@@ -220,13 +217,13 @@ pipx install git+https://github.com/github/spec-kit.git
 1. **Create specification** - Define what you're building:
 
    ```text
-   /speckit.specify [your feature description]
+   /speckit-specify [your feature description]
    ```
 
 2. **Clarify ambiguities** - Resolve areas that aren't fully specified (recommended):
 
    ```text
-   /speckit.clarify
+   /speckit-clarify
    ```
 
    This asks targeted questions to fill gaps in your spec before planning.
@@ -234,19 +231,19 @@ pipx install git+https://github.com/github/spec-kit.git
 3. **Plan implementation** - Design the technical approach:
 
    ```text
-   /speckit.plan
+   /speckit-plan
    ```
 
 4. **Generate tasks** - Break down into actionable items:
 
    ```text
-   /speckit.tasks
+   /speckit-tasks
    ```
 
 5. **Analyze consistency** - Validate artifacts before implementation:
 
    ```text
-   /speckit.analyze
+   /speckit-analyze
    ```
 
    This performs read-only analysis across spec, plan, and tasks to catch
@@ -255,7 +252,7 @@ pipx install git+https://github.com/github/spec-kit.git
 6. **Implement** - Build the feature:
 
    ```text
-   /speckit.implement
+   /speckit-implement
    ```
 
 ### Web parity (required for user-facing features)
@@ -263,8 +260,8 @@ pipx install git+https://github.com/github/spec-kit.git
 A CLI feature that produces user-visible output isn't complete until
 `finfocus --web` can reach it. This is Constitution Principle VII:
 
-- The spec has a `Web UI Fit` section, and `/speckit.tasks` generates the Web
-  Parity tasks. `/speckit.checklist` and `/speckit.analyze` flag any gaps.
+- The spec has a `Web UI Fit` section, and `/speckit-tasks` generates the Web
+  Parity tasks. `/speckit-checklist` and `/speckit-analyze` flag any gaps.
 - The `internal/webui` handler is part of the CLI feature. It calls the same Go
   method as the CLI command, and `contracts/http-api.md` names that method.
 - When the CLI feature is complete, file one `web-ui` follow-up issue. It's

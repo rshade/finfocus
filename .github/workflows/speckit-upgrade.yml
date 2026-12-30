@@ -1,0 +1,66 @@
+name: Spec Kit Upgrade
+
+# Renovate bumps the specify-cli pin in mise.toml, but the hosted app cannot run
+# commands, so the files that CLI generates would stay on the old version.
+on:
+  push:
+    branches: [main]
+    paths: [mise.toml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: speckit-upgrade
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compare the pinned and generated versions
+        id: versions
+        run: |
+          pinned="$(sed -n 's/^"pipx:specify-cli" = "\(.*\)"$/\1/p' mise.toml)"
+          generated="$(jq -r .speckit_version .specify/init-options.json)"
+          test -n "$pinned"
+          echo "pinned=$pinned" >> "$GITHUB_OUTPUT"
+          echo "generated=$generated" >> "$GITHUB_OUTPUT"
+
+      - uses: jdx/mise-action@v5
+        if: steps.versions.outputs.pinned != steps.versions.outputs.generated
+        with:
+          install: false
+
+      - name: Regenerate and open a pull request
+        if: steps.versions.outputs.pinned != steps.versions.outputs.generated
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PINNED: ${{ steps.versions.outputs.pinned }}
+          GENERATED: ${{ steps.versions.outputs.generated }}
+        run: |
+          branch="chore/speckit-$PINNED"
+          title="chore(speckit): regenerate files with specify-cli $PINNED"
+          if [[ "$(gh pr list --head "$branch" --state all --json number --jq length)" != 0 ]]; then
+            echo "$branch already has a pull request; nothing to do."
+            exit 0
+          fi
+
+          if ! git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            mise install "pipx:specify-cli"
+            scripts/upgrade-speckit.sh
+
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch -c "$branch"
+            git add -A
+            git commit -m "$title"
+            git push origin "$branch"
+          fi
+
+          printf '## Summary\n\nRegenerates the Spec Kit skills, scripts, and templates from %s to %s, to match the pin in mise.toml.\n' \
+            "$GENERATED" "$PINNED" > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"
