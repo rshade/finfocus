@@ -55,10 +55,14 @@ implementation.
 Never edit a file Spec Kit generates (the `speckit-*` skills and commands,
 `.specify/scripts/`, `.specify/templates/`). Project rules go in the
 constitution, which every skill loads; an edited file stops the next upgrade.
-`speckit.revisit` and `.specify/extensions/status/` are ours. Renovate bumps
-only the `specify-cli` pin, then `speckit-upgrade.yml` runs
-`scripts/upgrade-speckit.sh` and opens a pull request with the new files. Do not
-install `specify-cli` with `uv tool`: that copy shadows the pin on `PATH`.
+`speckit.revisit` and `.specify/extensions/status/` are ours. An upgrade
+regenerates the Kimi status skills from that extension's `commands/status.md`,
+so edit the source, and write a command name there as a token such as
+`__SPECKIT_COMMAND_PLAN__`. Renovate bumps only the `specify-cli` pin, then
+`speckit-upgrade.yml` runs `scripts/upgrade-speckit.sh` and opens a pull request
+with the new files. `internal/speckitupgrade` tests that script and two of the
+workflow's steps, which it finds by name. Do not install
+`specify-cli` with `uv tool`: that copy shadows the pin on `PATH`.
 
 ### Web parity (constitution Principle VII)
 
