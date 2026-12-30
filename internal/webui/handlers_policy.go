@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/rshade/finfocus/internal/engine"
@@ -21,7 +22,12 @@ func (s *Server) handlePolicyCheck(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.logger.Warn().Err(err).Str("component", "webui").Str("operation", "policy_check").
 			Msg("policy check failed")
-		s.writeError(w, http.StatusBadGateway, "policy_unavailable", "check the stack and installed policy sources")
+		// Other errors can carry subprocess text, so only this one is shown.
+		message := "check the stack and installed policy sources"
+		if missing, ok := errors.AsType[*engine.PolicySourceMissingError](err); ok {
+			message = missing.Error()
+		}
+		s.writeError(w, http.StatusBadGateway, "policy_unavailable", message)
 		return
 	}
 	display := make([]engine.PolicyDisplay, len(report.Rules))

@@ -52,9 +52,17 @@ Specs, plans, and tasks live in `specs/NNN-*/`, produced by **Spec Kit**
 from other planning tools must become a Spec Kit feature folder before
 implementation.
 
-`.specify/scripts/bash/update-agent-context.sh claude` rewrites the end of this
-file and drops older "Active Technologies" entries (seen 2026-12-01). Diff it
-and restore what it removed.
+Never edit a file Spec Kit generates (the `speckit-*` skills and commands,
+`.specify/scripts/`, `.specify/templates/`). Project rules go in the
+constitution, which every skill loads; an edited file stops the next upgrade.
+`speckit.revisit` and `.specify/extensions/status/` are ours. An upgrade
+regenerates the Kimi status skills from that extension's `commands/status.md`,
+so edit the source, and write a command name there as a token such as
+`__SPECKIT_COMMAND_PLAN__`. Renovate bumps only the `specify-cli` pin, then
+`speckit-upgrade.yml` runs `scripts/upgrade-speckit.sh` and opens a pull request
+with the new files. `internal/speckitupgrade` tests that script and two of the
+workflow's steps, which it finds by name. Do not install
+`specify-cli` with `uv tool`: that copy shadows the pin on `PATH`.
 
 ### Web parity (constitution Principle VII)
 
@@ -1035,6 +1043,11 @@ Web session:
   and in the pool's `Close` for a `--stack` list.
   `server_sigterm_test.go` is `//go:build unix`. Under WSL the browser open
   waits `wslBrowserOpenDelay` (1.5s).
+- Dashboard engines have no spec loader, as `overview` has none. The policy
+  check builds its own (`buildQueryEngine`, with the project-merged config and
+  a spec loader) so it prices as `policy check` does. That engine stays off the
+  shared cache, whose key records neither the routing nor the loader. Open web
+  plugins through `webData.openPlugins`, which records the startup failures.
 - The session holds one `*stackload.Snapshot`. Estimate and Recommendations
   read `Descriptors()`; Cost reads `ActualDescriptors()`. Overview appends
   plan-only creates with `engine.AppendPlanOnlyRows` and prices only those.

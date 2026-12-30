@@ -1,0 +1,133 @@
+name: Spec Kit Upgrade
+
+# Renovate bumps the specify-cli pin in mise.toml, but the hosted app cannot run
+# commands, so the files that CLI generates would stay on the old version.
+on:
+  push:
+    branches: [main]
+    paths: [mise.toml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: speckit-upgrade
+
+jobs:
+  # Runs the newly released CLI, so it gets no write access.
+  generate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      needed: ${{ steps.versions.outputs.needed }}
+      pinned: ${{ steps.versions.outputs.pinned }}
+      generated: ${{ steps.versions.outputs.generated }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Compare the pinned and generated versions
+        id: versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pinned="$(sed -n 's/^"pipx:specify-cli" = "\(.*\)"$/\1/p' mise.toml)"
+          generated="$(jq -r .speckit_version .specify/init-options.json)"
+          [[ "$pinned" =~ ^[0-9]+(\.[0-9]+)+$ ]]
+          # A closed pull request counts too: closing it is how to skip a version.
+          # The owner prefix leaves out forks that use the same branch name.
+          needed=false
+          if [[ "$pinned" != "$generated" ]]; then
+            count="$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:chore/speckit-$pinned&base=main&state=all" --jq length)"
+            if [[ "$count" == 0 ]]; then needed=true; fi
+          fi
+          {
+            echo "needed=$needed"
+            echo "pinned=$pinned"
+            echo "generated=$generated"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: jdx/mise-action@v5
+        if: steps.versions.outputs.needed == 'true'
+        with:
+          install: false
+
+      - name: Regenerate the files
+        if: steps.versions.outputs.needed == 'true'
+        run: |
+          mise install "pipx:specify-cli"
+          scripts/upgrade-speckit.sh
+          git add -A
+          git diff --cached --binary > "$RUNNER_TEMP/speckit.patch"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.versions.outputs.needed == 'true'
+        with:
+          name: speckit-patch
+          path: ${{ runner.temp }}/speckit.patch
+          if-no-files-found: error
+
+  # Applies the patch as data. It must not run anything the patch contains.
+  publish:
+    needs: generate
+    if: needs.generate.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: speckit-patch
+          path: ${{ runner.temp }}
+
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PINNED: ${{ needs.generate.outputs.pinned }}
+          GENERATED: ${{ needs.generate.outputs.generated }}
+        run: |
+          branch="chore/speckit-$PINNED"
+          title="chore(speckit): regenerate files with specify-cli $PINNED"
+
+          current="$(sed -n 's/^"pipx:specify-cli" = "\(.*\)"$/\1/p' mise.toml)"
+          if [[ "$current" != "$PINNED" ]]; then
+            echo "::notice::main now pins specify-cli $current, so the files for $PINNED are not published."
+            exit 0
+          fi
+
+          git apply --index "$RUNNER_TEMP/speckit.patch"
+          unexpected="$(git diff --cached --name-only --no-renames | grep -vE '^(\.specify/|\.(claude|agents|kimi-code)/skills/speckit-|\.opencode/commands/speckit\.)' || true)"
+          if [[ -n "$unexpected" ]]; then
+            printf 'The upgrade changed files outside Spec Kit:\n%s\n' "$unexpected" >&2
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "$title"
+
+          # An earlier run can push the branch and then fail to open the pull request.
+          if [[ -n "$(git ls-remote --heads origin "refs/heads/$branch")" ]]; then
+            git fetch --depth=1 origin "refs/heads/$branch"
+            if ! git diff --quiet HEAD FETCH_HEAD; then
+              echo "Branch $branch already exists with other content. Delete it and run this workflow again." >&2
+              exit 1
+            fi
+          else
+            git push origin "$branch"
+          fi
+
+          printf '## Summary\n\nRegenerates the Spec Kit skills, scripts, and templates from %s to %s, to match the pin in mise.toml.\n' \
+            "$GENERATED" "$PINNED" > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"

@@ -6,16 +6,10 @@ description: "Task list template for feature implementation"
 # Tasks: [FEATURE NAME]
 
 **Input**: Design documents from `/specs/[###-feature-name]/`
+
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
 
-**Tests**: Per Constitution Principle II (Test-Driven Development), tests are
-MANDATORY and must be written BEFORE implementation. All code changes must
-maintain minimum 80% test coverage (95% for critical paths). TUI changes
-MUST include golden file snapshot tests and visual render verification.
-
-**Completeness**: Per Constitution Principle VI (Implementation Completeness), all tasks MUST be fully implemented. Stub functions, placeholders, and TODO comments are strictly forbidden.
-
-**Documentation**: Per Constitution Principle IV (Documentation Integrity), documentation (README, docs/) MUST be updated concurrently with implementation and verified in CI to prevent drift.
+**Tests**: The examples below include test tasks. Tests are OPTIONAL - only include them if explicitly requested in the feature specification.
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 
@@ -32,37 +26,21 @@ MUST include golden file snapshot tests and visual render verification.
 - **Mobile**: `api/src/`, `ios/src/` or `android/src/`
 - Paths shown below assume single project - adjust based on plan.md structure
 
-## Go Test Path Conventions
-
-Unit tests for Go projects MUST be colocated with source code, not placed in `test/unit/`.
-
-- **Unit tests**: `internal/[package]/[name]_test.go` (colocated with source)
-  - Black-box (public API): `package foo_test`
-  - White-box (unexported access): `package foo`
-  - Run with: `go test ./internal/...`
-- **Integration tests**: `test/integration/` (cross-component, requires running plugins)
-  - Run with: `go test ./test/integration/...`
-- **E2E tests**: `test/e2e/` (requires built binary and external credentials)
-  - Run with: `go test -tags e2e ./test/e2e/...`
-
-> **RETIRED**: `test/unit/` is retired as of issue #732. Do NOT place new Go unit tests
-> there — they will not be discovered by `make test` or CI.
-
-<!-- 
+<!--
   ============================================================================
   IMPORTANT: The tasks below are SAMPLE TASKS for illustration purposes only.
-  
-  The /speckit.tasks command MUST replace these with actual tasks based on:
+
+  The /skill:speckit-tasks command MUST replace these with actual tasks based on:
   - User stories from spec.md (with their priorities P1, P2, P3...)
   - Feature requirements from plan.md
   - Entities from data-model.md
   - Endpoints from contracts/
-  
+
   Tasks MUST be organized by user story so each story can be:
   - Implemented independently
   - Tested independently
   - Delivered as an MVP increment
-  
+
   DO NOT keep these sample tasks in the generated tasks.md file.
   ============================================================================
 -->
@@ -102,9 +80,9 @@ Examples of foundational tasks (adjust based on your project):
 
 **Independent Test**: [How to verify this story works on its own]
 
-### Tests for User Story 1 (MANDATORY - TDD Required) ⚠️
+### Tests for User Story 1 (OPTIONAL - only if tests requested) ⚠️
 
-> **CONSTITUTION REQUIREMENT: Write these tests FIRST, ensure they FAIL before implementation**
+> **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
 - [ ] T010 [P] [US1] Contract test for [endpoint] in tests/contract/test_[name].py
 - [ ] T011 [P] [US1] Integration test for [user journey] in tests/integration/test_[name].py
@@ -128,7 +106,7 @@ Examples of foundational tasks (adjust based on your project):
 
 **Independent Test**: [How to verify this story works on its own]
 
-### Tests for User Story 2 (MANDATORY - TDD Required) ⚠️
+### Tests for User Story 2 (OPTIONAL - only if tests requested) ⚠️
 
 - [ ] T018 [P] [US2] Contract test for [endpoint] in tests/contract/test_[name].py
 - [ ] T019 [P] [US2] Integration test for [user journey] in tests/integration/test_[name].py
@@ -150,7 +128,7 @@ Examples of foundational tasks (adjust based on your project):
 
 **Independent Test**: [How to verify this story works on its own]
 
-### Tests for User Story 3 (MANDATORY - TDD Required) ⚠️
+### Tests for User Story 3 (OPTIONAL - only if tests requested) ⚠️
 
 - [ ] T024 [P] [US3] Contract test for [endpoint] in tests/contract/test_[name].py
 - [ ] T025 [P] [US3] Integration test for [user journey] in tests/integration/test_[name].py
@@ -169,21 +147,6 @@ Examples of foundational tasks (adjust based on your project):
 
 ---
 
-## Phase N-1: Web Parity (Constitution Principle VII; omit only when the spec says Not applicable)
-
-**Purpose**: The CLI feature is not complete without its API hook and fit check
-
-- [ ] TXXX `internal/webui` handler for [feature] calling [exact Go method(s)], with redaction and a
-  parity test against the CLI output (no web-only engine logic)
-- [ ] TXXX [P] Contract entry in `specs/[###-feature-name]/contracts/http-api.md` naming the Go methods
-- [ ] TXXX Render the nearest web view with Playwright against a populated stack, compare with the
-  spec's Web UI Fit section, and record the result in the spec
-- [ ] TXXX [P] Update `docs/src/content/docs/reference/web-ui.md` for the endpoint and view
-- [ ] TXXX Final task: file one `web-ui` follow-up issue, UX only (layout, rendering, interaction,
-  copy, accessibility); no engine, API, redaction, or data-shape work
-
----
-
 ## Phase N: Polish & Cross-Cutting Concerns
 
 **Purpose**: Improvements that affect multiple user stories
@@ -191,9 +154,7 @@ Examples of foundational tasks (adjust based on your project):
 - [ ] TXXX [P] Documentation updates in docs/
 - [ ] TXXX Code cleanup and refactoring
 - [ ] TXXX Performance optimization across all stories
-- [ ] TXXX [P] Additional unit tests (ensure 80% coverage minimum) colocated in
-  `internal/[package]/[feature]_test.go` (Go standard: `package foo_test` for black-box,
-  `package foo` for white-box)
+- [ ] TXXX [P] Additional unit tests (if requested) in tests/unit/
 - [ ] TXXX Security hardening
 - [ ] TXXX Run quickstart.md validation
 
@@ -208,7 +169,6 @@ Examples of foundational tasks (adjust based on your project):
 - **User Stories (Phase 3+)**: All depend on Foundational phase completion
   - User stories can then proceed in parallel (if staffed)
   - Or sequentially in priority order (P1 → P2 → P3)
-- **Web Parity (Phase N-1)**: Depends on the CLI user stories it exposes; MUST finish before the feature is complete
 - **Polish (Final Phase)**: Depends on all desired user stories being complete
 
 ### User Story Dependencies

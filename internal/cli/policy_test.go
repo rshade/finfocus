@@ -22,9 +22,10 @@ func TestPolicyCheckWebFilter(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	source := &pluginhost.Client{
 		Name:     "policy",
+		API:      &noPriceAPI{},
 		Metadata: &proto.PluginMetadata{Capabilities: []string{"policy_source"}},
 	}
-	legacy := &pluginhost.Client{Name: "legacy"}
+	legacy := &pluginhost.Client{Name: "legacy", API: &noPriceAPI{}}
 	clients := []*pluginhost.Client{legacy, source}
 	assert.Equal(t, []*pluginhost.Client{source}, policySources(clients))
 	data := newWebData(&cobra.Command{}, overviewParams{filter: []string{"status=active"}}, engine.DateRange{}, nil)
@@ -76,10 +77,14 @@ func TestPolicyWebResolvesTerraform(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	data := newWebData(&cobra.Command{}, overviewParams{}, engine.DateRange{}, nil)
 	data.eng = engine.New(nil, nil)
-	stub := &stubResolverClient{}
+	stub := &stubResolverClient{CostSourceClient: &noPriceAPI{}}
 	data.clients = []*pluginhost.Client{
 		newResolverTestClient(true, stub),
-		{Name: "policy", Metadata: &proto.PluginMetadata{Capabilities: []string{"policy_source"}}},
+		{
+			Name:     "policy",
+			API:      &noPriceAPI{},
+			Metadata: &proto.PluginMetadata{Capabilities: []string{"policy_source"}},
+		},
 	}
 	data.hasInput = true
 	data.inputPlanned = tfDescriptors()
@@ -118,6 +123,7 @@ func policyPricingClients(t *testing.T) []*pluginhost.Client {
 		{Name: "pricing", API: &skuPreviewClient{}},
 		{
 			Name:     "policy",
+			API:      &noPriceAPI{},
 			Conn:     policyPassConn{t: t},
 			Metadata: &proto.PluginMetadata{Capabilities: []string{"policy_source"}},
 		},

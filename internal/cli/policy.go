@@ -79,8 +79,6 @@ func policySources(clients []*pluginhost.Client) []*pluginhost.Client {
 	return sources
 }
 
-const noPolicySource = "no policy source installed: use finfocus plugin install <name> to add a policy source"
-
 func runPolicyCheck(cmd *cobra.Command, params costProjectedParams) (engine.PolicyReport, error) {
 	ctx := cmd.Context()
 	audit := newAuditContext(ctx, "policy check", map[string]string{auditKeyOutput: params.output})
@@ -110,27 +108,19 @@ func runPolicyCheck(cmd *cobra.Command, params costProjectedParams) (engine.Poli
 	eng = eng.WithPricingSpecFallback(pricingSpecFallbackForCmd(cmd, false, cfg))
 	resources = resolveResourceTypes(ctx, clients, store, resources)
 	engine.ResolveInventoryRefs(ctx, resources)
-	report, err := buildPolicyReport(ctx, eng, sources, liveDescriptors(resources))
-	if err != nil {
-		return report, err
-	}
-	addStartupFailures(&report, failures)
-	return report, nil
+	return buildPolicyReport(ctx, eng, sources, liveDescriptors(resources), failures)
 }
 
 // missingPolicySource keeps the install guidance and names every plugin that
-// failed to start, since one of them may be the missing source.
+// failed to start.
 func missingPolicySource(failures []engine.PluginStartupError) error {
 	var report engine.PolicyReport
 	addStartupFailures(&report, failures)
-	if len(report.Errors) == 0 {
-		return errors.New(noPolicySource)
+	missing := &engine.PolicySourceMissingError{}
+	for _, failure := range report.Errors {
+		missing.Failed = append(missing.Failed, failure.Source)
 	}
-	names := make([]string, len(report.Errors))
-	for i, failure := range report.Errors {
-		names[i] = failure.Source
-	}
-	return fmt.Errorf("%s (failed to start: %s)", noPolicySource, strings.Join(names, ", "))
+	return missing
 }
 
 // addStartupFailures lists plugins that never started. Their capabilities are
@@ -151,15 +141,23 @@ func buildPolicyReport(
 	eng *engine.Engine,
 	sources []*pluginhost.Client,
 	resources []engine.ResourceDescriptor,
+	failures []engine.PluginStartupError,
 ) (engine.PolicyReport, error) {
 	if len(sources) == 0 {
-		return engine.PolicyReport{}, errors.New(noPolicySource)
+		return engine.PolicyReport{}, missingPolicySource(failures)
 	}
-	return eng.CheckPolicies(ctx, resources, sources)
+	report, err := eng.CheckPolicies(ctx, resources, sources)
+	if err != nil {
+		return report, err
+	}
+	addStartupFailures(&report, failures)
+	return report, nil
 }
 
 func (d *webData) policyCheck(ctx context.Context) (engine.PolicyReport, error) {
-	eng, release, err := d.queryEngine(ctx)
+	// The session engine must exist, and the query gate keeps the plugin set
+	// from being replaced under this check.
+	_, release, err := d.queryEngine(ctx)
 	if err != nil {
 		return engine.PolicyReport{}, err
 	}
@@ -176,7 +174,13 @@ func (d *webData) policyCheck(ctx context.Context) (engine.PolicyReport, error) 
 		return engine.PolicyReport{}, err
 	}
 	resources = resolveResourceTypes(ctx, d.clients, d.cache, resources)
-	return buildPolicyReport(ctx, eng, policySources(d.clients), resources)
+	// Price with the project's settings and local specs, as the command does.
+	cfg, specDir := projectedPricingConfig("")
+	eng, err := d.buildQueryEngine(ctx, cfg, d.pricingClients(), spec.NewLoader(specDir))
+	if err != nil {
+		return engine.PolicyReport{}, err
+	}
+	return buildPolicyReport(ctx, eng, policySources(d.clients), resources, d.pluginStartupFailures())
 }
 
 func writePolicyReport(w io.Writer, format string, report engine.PolicyReport) error {

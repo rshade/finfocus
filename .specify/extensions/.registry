@@ -11,10 +11,6 @@
           "speckit.status.check",
           "speckit.status"
         ],
-        "gemini": [
-          "speckit.status.check",
-          "speckit.status"
-        ],
         "copilot": [
           "speckit.status.check",
           "speckit.status"
@@ -22,9 +18,16 @@
         "opencode": [
           "speckit.status.check",
           "speckit.status"
+        ],
+        "kimi": [
+          "speckit.status.check",
+          "speckit.status"
         ]
       },
-      "installed_at": "2026-03-13T02:35:22.548957+00:00"
+      "installed_at": "2026-03-13T02:35:22.548957+00:00",
+      "registered_skills": [
+        "speckit-status-check"
+      ]
     }
   }
 }

@@ -1,4 +1,15 @@
 <!--
+Sync Impact Report - Constitution v1.9.1
+Clarified Principles II and VII. The spec, plan, and tasks templates and the
+analyze, checklist, and tasks skills are stock Spec Kit files again, so the
+rules their local edits carried are stated here: test tasks are mandatory,
+unit tests are colocated, the Web UI Fit section has named fields, and every
+checklist has a Web Parity category. The amendment process now says that
+generated files are not edited.
+No principle was added or removed.
+-->
+
+<!--
 Sync Impact Report - Constitution v1.9.0
 Expanded permitted stores for #2619. Caching release versions limits
 outbound requests without making commands depend on prior state.
@@ -287,6 +298,12 @@ minimum 80% test coverage. Critical paths (CLI entry points, cost calculation
 engine, plugin communication) MUST achieve 95% coverage. Tests MUST pass in
 CI before any pull request merges.
 
+`/speckit.tasks` MUST generate test tasks for every user story, ahead of its
+implementation tasks. This overrides any generated template or skill that calls
+tests optional. Go unit tests are colocated with the source as
+`internal/<package>/<name>_test.go`; cross-component tests go in
+`test/integration/` and `test/e2e/`. `test/unit/` is retired.
+
 **TUI Visual Verification**: Changes to terminal UI code (`internal/tui/`)
 MUST include rendered output verification beyond string-contains assertions:
 
@@ -385,8 +402,10 @@ true, and all three belong to the CLI feature:
    feature in the existing layout (see
    `docs/src/content/docs/architecture/web-ui.md`): an extension of a current
    view or a new view, built from the same slots (heading, controls row,
-   status line, summary strip, captioned table). The fit is checked against a
-   Playwright render of a populated stack. A feature with no web surface
+   status line, summary strip, captioned table). It states the disposition
+   (extends a view, new view, or `Not applicable`), the web data in user terms,
+   the layout fit, any additions, and the render evidence. The fit is checked
+   against a Playwright render of a populated stack. A feature with no web surface
    (for example `analyzer serve`, `mcp-server`) records `Not applicable` and a
    reason in the spec, which review MUST accept before implementation. An
    accepted `Not applicable` exempts the feature from requirement 1, the
@@ -401,7 +420,9 @@ true, and all three belong to the CLI feature:
 follow-up issue unless the feature is exempt. `/speckit.checklist` and
 `/speckit.analyze` MUST flag their absence. A missing Web UI Fit section is
 always CRITICAL; for a feature that is not exempt, so is a contract that does
-not name the hook's Go methods.
+not name the hook's Go methods. Every checklist for a feature with user-facing
+output MUST include a `Web Parity` category, whatever the checklist type, unless
+the feature is exempt.
 
 **Rationale**: The web handlers are transport only, so every capability has
 one implementation. Shipping the CLI feature without its hook pushes engine
@@ -508,8 +529,9 @@ compliance with these principles.
 - Breaking changes to principles require MAJOR version bump
 - New principles or expanded guidance require MINOR version bump
 - Clarifications and non-semantic changes require PATCH version bump
-- All amendments MUST update this document and propagate changes to dependent
-  templates
+- All amendments MUST update this document. Project rules are stated here and
+  never edited into the templates, scripts, or skills Spec Kit generates, which
+  read this document
 
 **Complexity Justification**:
 
@@ -550,4 +572,4 @@ When using the Pulumi SDK (`github.com/pulumi/pulumi/sdk/v3`):
 - Earlier versions may have different package structures or missing types
 - This ensures compatibility with the current Pulumi Analyzer protocol
 
-**Version**: 1.9.0 | **Ratified**: 2025-11-06 | **Last Amended**: 2026-12-20
+**Version**: 1.9.1 | **Ratified**: 2025-11-06 | **Last Amended**: 2026-12-29

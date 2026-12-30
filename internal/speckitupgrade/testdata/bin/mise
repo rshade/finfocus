@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Stands in for "mise which specify".
+set -euo pipefail
+[[ "$*" == "which specify" ]]
+command -v specify
