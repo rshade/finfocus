@@ -3,8 +3,10 @@ Sync Impact Report - Constitution v1.9.1
 Clarified Principles II and VII. The spec, plan, and tasks templates and the
 analyze, checklist, and tasks skills are stock Spec Kit files again, so the
 rules their local edits carried are stated here: test tasks are mandatory,
-unit tests are colocated, and the Web UI Fit section has named fields.
-No requirement was added or removed.
+unit tests are colocated, the Web UI Fit section has named fields, and every
+checklist has a Web Parity category. The amendment process now says that
+generated files are not edited.
+No principle was added or removed.
 -->
 
 <!--
@@ -418,7 +420,9 @@ true, and all three belong to the CLI feature:
 follow-up issue unless the feature is exempt. `/speckit.checklist` and
 `/speckit.analyze` MUST flag their absence. A missing Web UI Fit section is
 always CRITICAL; for a feature that is not exempt, so is a contract that does
-not name the hook's Go methods.
+not name the hook's Go methods. Every checklist for a feature with user-facing
+output MUST include a `Web Parity` category, whatever the checklist type, unless
+the feature is exempt.
 
 **Rationale**: The web handlers are transport only, so every capability has
 one implementation. Shipping the CLI feature without its hook pushes engine
@@ -525,8 +529,9 @@ compliance with these principles.
 - Breaking changes to principles require MAJOR version bump
 - New principles or expanded guidance require MINOR version bump
 - Clarifications and non-semantic changes require PATCH version bump
-- All amendments MUST update this document and propagate changes to dependent
-  templates
+- All amendments MUST update this document. Project rules are stated here and
+  never edited into the templates, scripts, or skills Spec Kit generates, which
+  read this document
 
 **Complexity Justification**:
 

@@ -30,6 +30,9 @@ exist, assess their completeness, and recommend the next action.
 
 ### 1. Detect Feature Context
 
+If the user named a spec folder or number, set `SPECIFY_FEATURE_DIRECTORY` to that `specs/` folder for the command below.
+If a number matches several folders, list them and ask which one.
+
 Run `.specify/scripts/bash/check-prerequisites.sh --json --paths-only` from repo root. Parse JSON for:
 
 - `REPO_ROOT`, `BRANCH`, `FEATURE_DIR`, `FEATURE_SPEC`, `IMPL_PLAN`, `TASKS`
@@ -44,7 +47,7 @@ To resume one, set "feature_directory" in .specify/feature.json to its specs/ fo
 Run /speckit.specify to start a new feature.
 ```
 
-Then stop.
+Then stop, unless the user passed `all` or `--all`: in that case still list the features (step 8).
 
 ### 2. Check Constitution
 
@@ -75,8 +78,8 @@ if [ -d "$d/checklists" ]; then
   for c in "$d/checklists/"*.md; do
     [ -f "$c" ] || continue
     bn=$(basename "$c")
-    t=$(grep -c '\[x\]\|\[X\]\|\[ \]' "$c" || echo 0)
-    dn=$(grep -c '\[x\]\|\[X\]' "$c" || echo 0)
+    t=$(grep -c '\[x\]\|\[X\]\|\[ \]' "$c" || true)
+    dn=$(grep -c '\[x\]\|\[X\]' "$c" || true)
     echo "CL $bn $t $dn"
   done
 else
@@ -111,21 +114,21 @@ exact, tested commands (assign the file path to a variable first):
 f="/absolute/path/to/file.md"
 
 # Total checkbox items (done + undone)
-grep -c '\[x\]\|\[X\]\|\[ \]' "$f" || echo 0
+grep -c '\[x\]\|\[X\]\|\[ \]' "$f" || true
 
 # Completed items only
-grep -c '\[x\]\|\[X\]' "$f" || echo 0
+grep -c '\[x\]\|\[X\]' "$f" || true
 
 # NEEDS CLARIFICATION markers
-grep -c 'NEEDS CLARIFICATION' "$f" || echo 0
+grep -c 'NEEDS CLARIFICATION' "$f" || true
 
 # Phase headings (top-level only, exclude sub-phases)
 grep '^## Phase' "$f" || true
 ```
 
-Always append `|| echo 0` (for counts) or `|| true` (for
-listings) to prevent grep exit-code 1 on zero matches from
-aborting the command.
+Always append `|| true` to prevent grep exit-code 1 on zero
+matches from aborting the command. Never use `|| echo 0`:
+`grep -c` already prints `0`, so it would print a second one.
 
 **spec.md analysis:**
 
@@ -141,8 +144,8 @@ aborting the command.
 
 ```bash
 f="<FEATURE_DIR>/tasks.md"
-total=$(grep -c '\[x\]\|\[X\]\|\[ \]' "$f" || echo 0)
-done=$(grep -c '\[x\]\|\[X\]' "$f" || echo 0)
+total=$(grep -c '\[x\]\|\[X\]\|\[ \]' "$f" || true)
+done=$(grep -c '\[x\]\|\[X\]' "$f" || true)
 echo "Total: $total Done: $done"
 # Phase headings (top-level ## only, skip ### sub-phases)
 grep '^## Phase' "$f" | grep -v Dependencies || true
@@ -244,7 +247,7 @@ skipped.
 If the user passes arguments:
 
 - `all` or `--all`: Also list all feature folders found in `specs/` with their artifact counts
-- A specific spec folder name or number: Run the script with `SPECIFY_FEATURE_DIRECTORY` set to that `specs/` folder
+- A specific spec folder name or number: Show status for that feature (selected in step 1)
 - `--tasks`: Show detailed task-by-task status (full task list with checkboxes)
 - `--checklists`: Show detailed checklist item status
 

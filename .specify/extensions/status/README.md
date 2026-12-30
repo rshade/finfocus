@@ -1,24 +1,23 @@
 # Spec Kit Status
 
 A [Spec Kit](https://github.com/statsperform/spec-kit) extension that provides a
-workflow status dashboard for feature branches. Shows artifact completeness,
+workflow status dashboard for features. Shows artifact completeness,
 checklist progress, task breakdown, and recommends the next action in the
 speckit pipeline.
 
 ## Installation
 
-```bash
-# Install from catalog
-specify extension add status
+This extension isn't in the Spec Kit catalog. The catalog entry with the ID
+`status` is a different project, so install this one from a local copy:
 
-# Or install from GitHub
+```bash
 specify extension add --dev /path/to/spec-kit-status
 ```
 
 ## Usage
 
 ```bash
-# Show status for current feature branch
+# Show status for the selected feature
 > /speckit.status
 
 # Full command name also works
@@ -29,11 +28,11 @@ specify extension add --dev /path/to/spec-kit-status
 
 | Argument        | Description                                 |
 |-----------------|---------------------------------------------|
-| *(none)* | Show status for the current feature branch |
-| `--all` | List all feature branches with artifact counts |
+| *(none)* | Show status for the feature selected in `.specify/feature.json` |
+| `--all` | List all feature folders in `specs/` with artifact counts |
 | `--tasks` | Show detailed task-by-task status with checkboxes |
 | `--checklists` | Show detailed checklist item status |
-| `<branch-name>` | Show status for a specific feature branch |
+| `<spec-folder>` | Show status for a specific `specs/` folder, by name or number |
 
 ### Examples
 
@@ -47,8 +46,8 @@ specify extension add --dev /path/to/spec-kit-status
 # Detailed task progress
 > /speckit.status --tasks
 
-# Check a specific branch
-> /speckit.status feature/auth-system
+# Check a specific feature
+> /speckit.status 631-carbon-plugin
 ```
 
 ## Pipeline Overview

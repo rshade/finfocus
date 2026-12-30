@@ -26,6 +26,9 @@ exist, assess their completeness, and recommend the next action.
 
 ### 1. Detect Feature Context
 
+If the user named a spec folder or number, set `SPECIFY_FEATURE_DIRECTORY` to that `specs/` folder for the command below.
+If a number matches several folders, list them and ask which one.
+
 Run `.specify/scripts/bash/check-prerequisites.sh --json --paths-only` from repo root. Parse JSON for:
 
 - `REPO_ROOT`, `BRANCH`, `FEATURE_DIR`, `FEATURE_SPEC`, `IMPL_PLAN`, `TASKS`
@@ -37,10 +40,10 @@ For single quotes in args like "I'm Groot", use escape syntax: e.g 'I'\''m Groot
 ```text
 No feature is selected.
 To resume one, set "feature_directory" in .specify/feature.json to its specs/ folder.
-Run /speckit.specify to start a new feature.
+Run /skill:speckit-specify to start a new feature.
 ```
 
-Then stop.
+Then stop, unless the user passed `all` or `--all`: in that case still list the features (step 8).
 
 ### 2. Check Constitution
 
@@ -71,8 +74,8 @@ if [ -d "$d/checklists" ]; then
   for c in "$d/checklists/"*.md; do
     [ -f "$c" ] || continue
     bn=$(basename "$c")
-    t=$(grep -c '\[x\]\|\[X\]\|\[ \]' "$c" || echo 0)
-    dn=$(grep -c '\[x\]\|\[X\]' "$c" || echo 0)
+    t=$(grep -c '\[x\]\|\[X\]\|\[ \]' "$c" || true)
+    dn=$(grep -c '\[x\]\|\[X\]' "$c" || true)
     echo "CL $bn $t $dn"
   done
 else
@@ -84,15 +87,15 @@ Artifact-to-command mapping for reference:
 
 | Artifact               | File/Dir                      | Produced By        |
 |------------------------|-------------------------------|--------------------|
-| Specification | `spec.md` | `/speckit.specify` |
-| Requirements Checklist | `checklists/requirements.md` | `/speckit.specify` |
-| Implementation Plan | `plan.md` | `/speckit.plan` |
-| Research Notes | `research.md` | `/speckit.plan` |
-| Data Model | `data-model.md` | `/speckit.plan` |
-| API Contracts | `contracts/` (non-empty) | `/speckit.plan` |
-| Quickstart | `quickstart.md` | `/speckit.plan` |
-| Domain Checklists | `checklists/*.md` (excl requirements) | `/speckit.checklist` |
-| Task Breakdown | `tasks.md` | `/speckit.tasks` |
+| Specification | `spec.md` | `/skill:speckit-specify` |
+| Requirements Checklist | `checklists/requirements.md` | `/skill:speckit-specify` |
+| Implementation Plan | `plan.md` | `/skill:speckit-plan` |
+| Research Notes | `research.md` | `/skill:speckit-plan` |
+| Data Model | `data-model.md` | `/skill:speckit-plan` |
+| API Contracts | `contracts/` (non-empty) | `/skill:speckit-plan` |
+| Quickstart | `quickstart.md` | `/skill:speckit-plan` |
+| Domain Checklists | `checklists/*.md` (excl requirements) | `/skill:speckit-checklist` |
+| Task Breakdown | `tasks.md` | `/skill:speckit-tasks` |
 
 ### 4. Analyze Artifact Content (when files exist)
 
@@ -107,21 +110,21 @@ exact, tested commands (assign the file path to a variable first):
 f="/absolute/path/to/file.md"
 
 # Total checkbox items (done + undone)
-grep -c '\[x\]\|\[X\]\|\[ \]' "$f" || echo 0
+grep -c '\[x\]\|\[X\]\|\[ \]' "$f" || true
 
 # Completed items only
-grep -c '\[x\]\|\[X\]' "$f" || echo 0
+grep -c '\[x\]\|\[X\]' "$f" || true
 
 # NEEDS CLARIFICATION markers
-grep -c 'NEEDS CLARIFICATION' "$f" || echo 0
+grep -c 'NEEDS CLARIFICATION' "$f" || true
 
 # Phase headings (top-level only, exclude sub-phases)
 grep '^## Phase' "$f" || true
 ```
 
-Always append `|| echo 0` (for counts) or `|| true` (for
-listings) to prevent grep exit-code 1 on zero matches from
-aborting the command.
+Always append `|| true` to prevent grep exit-code 1 on zero
+matches from aborting the command. Never use `|| echo 0`:
+`grep -c` already prints `0`, so it would print a second one.
 
 **spec.md analysis:**
 
@@ -137,8 +140,8 @@ aborting the command.
 
 ```bash
 f="<FEATURE_DIR>/tasks.md"
-total=$(grep -c '\[x\]\|\[X\]\|\[ \]' "$f" || echo 0)
-done=$(grep -c '\[x\]\|\[X\]' "$f" || echo 0)
+total=$(grep -c '\[x\]\|\[X\]\|\[ \]' "$f" || true)
+done=$(grep -c '\[x\]\|\[X\]' "$f" || true)
 echo "Total: $total Done: $done"
 # Phase headings (top-level ## only, skip ### sub-phases)
 grep '^## Phase' "$f" | grep -v Dependencies || true
@@ -159,13 +162,13 @@ Pipeline: constitution -> specify -> clarify -> plan -> checklist -> tasks -> an
 
 Use this logic:
 
-1. **No feature dir or no spec.md** -> State: `NOT_STARTED` -> Next: `/speckit.specify`
-2. **spec.md exists, has [NEEDS CLARIFICATION]** -> State: `SPEC_NEEDS_CLARIFY` -> Next: `/speckit.clarify`
-3. **spec.md exists, no plan.md** -> State: `SPEC_COMPLETE` -> Next: `/speckit.plan` (or `/speckit.clarify` for refinement)
+1. **No feature dir or no spec.md** -> State: `NOT_STARTED` -> Next: `/skill:speckit-specify`
+2. **spec.md exists, has [NEEDS CLARIFICATION]** -> State: `SPEC_NEEDS_CLARIFY` -> Next: `/skill:speckit-clarify`
+3. **spec.md exists, no plan.md** -> State: `SPEC_COMPLETE` -> Next: `/skill:speckit-plan` (or `/skill:speckit-clarify` for refinement)
 4. **plan.md exists, no tasks.md** -> State: `PLAN_COMPLETE`
-   -> Next: `/speckit.tasks` (or `/speckit.checklist` for quality gates)
-5. **tasks.md exists, 0% complete** -> State: `TASKS_READY` -> Next: `/speckit.analyze` then `/speckit.implement`
-6. **tasks.md exists, >0% but <100%** -> State: `IMPLEMENTING` -> Next: `/speckit.implement` (continue)
+   -> Next: `/skill:speckit-tasks` (or `/skill:speckit-checklist` for quality gates)
+5. **tasks.md exists, 0% complete** -> State: `TASKS_READY` -> Next: `/skill:speckit-analyze` then `/skill:speckit-implement`
+6. **tasks.md exists, >0% but <100%** -> State: `IMPLEMENTING` -> Next: `/skill:speckit-implement` (continue)
 7. **tasks.md exists, 100% complete** -> State: `IMPLEMENTATION_COMPLETE` -> Next: PR review / merge
 
 ### 6. Output Status Report
@@ -240,7 +243,7 @@ skipped.
 If the user passes arguments:
 
 - `all` or `--all`: Also list all feature folders found in `specs/` with their artifact counts
-- A specific spec folder name or number: Run the script with `SPECIFY_FEATURE_DIRECTORY` set to that `specs/` folder
+- A specific spec folder name or number: Show status for that feature (selected in step 1)
 - `--tasks`: Show detailed task-by-task status (full task list with checkboxes)
 - `--checklists`: Show detailed checklist item status
 
