@@ -183,7 +183,15 @@ func renderPage(cmd *cobra.Command, order int) ([]byte, error) {
 	if err := doc.GenMarkdownCustom(cmd, &body, linkHandler); err != nil {
 		return nil, err
 	}
-	page.WriteString(withAliases(toStarlight(body.String()), cmd.Aliases))
+	markdown := body.String()
+	// Wrap the new policy pages without reformatting every existing reference.
+	if group, _, _ := strings.Cut(sidebarLabel(cmd), " "); group == "policy" {
+		const columns = 80
+		local, inherited := cmd.NonInheritedFlags(), cmd.InheritedFlags()
+		markdown = strings.Replace(markdown, local.FlagUsages(), local.FlagUsagesWrapped(columns), 1)
+		markdown = strings.Replace(markdown, inherited.FlagUsages(), inherited.FlagUsagesWrapped(columns), 1)
+	}
+	page.WriteString(withAliases(toStarlight(markdown), cmd.Aliases))
 	return page.Bytes(), nil
 }
 

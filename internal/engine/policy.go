@@ -1,0 +1,228 @@
+package engine
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sort"
+
+	"google.golang.org/protobuf/proto"
+
+	"github.com/rshade/finfocus-spec/sdk/go/pluginsdk"
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+
+	"github.com/rshade/finfocus/internal/config"
+	"github.com/rshade/finfocus/internal/pluginhost"
+	adapter "github.com/rshade/finfocus/internal/proto"
+)
+
+// PolicyReport keeps rules from different plugins separate.
+type PolicyReport struct {
+	Rules            []PolicyRule  `json:"rules"`
+	Errors           []PolicyError `json:"errors"`
+	MandatoryFailure bool          `json:"mandatoryFailure"`
+}
+
+// PolicyError accounts for unknown results even when no rule IDs were returned.
+type PolicyError struct {
+	Source  string `json:"source"`
+	Unknown int    `json:"unknown"`
+	Error   string `json:"error"`
+}
+
+// PolicyRule summarizes one source's answers over the planned inventory.
+type PolicyRule struct {
+	Source            string   `json:"source"`
+	RuleID            string   `json:"ruleId"`
+	Pass              int      `json:"pass"`
+	Fail              int      `json:"fail"`
+	NotApplicable     int      `json:"notApplicable"`
+	Unknown           int      `json:"unknown"`
+	Unpriced          int      `json:"unpriced"`
+	Currency          string   `json:"currency"`
+	FailingMonthly    float64  `json:"failingMonthly"`
+	ApplicableMonthly float64  `json:"applicableMonthly"`
+	FailingPercent    *float64 `json:"failingPercent"`
+	FailedResources   []string `json:"failedResources"`
+	MandatoryFailure  bool     `json:"mandatoryFailure"`
+}
+
+// CheckPolicies prices once and sends only redacted inventory to the selected sources.
+func (e *Engine) CheckPolicies(
+	ctx context.Context,
+	resources []ResourceDescriptor,
+	sources []*pluginhost.Client,
+) (PolicyReport, error) {
+	report := PolicyReport{Rules: []PolicyRule{}, Errors: []PolicyError{}}
+	if len(resources) == 0 {
+		return report, nil
+	}
+	resources = uniqueStateInventory(resources)
+	ApplyCrossResourceRefs(ctx, resources)
+	prices, err := e.policyPrices(ctx, resources)
+	if err != nil {
+		return report, err
+	}
+	descriptors := make([]*pbc.ResourceDescriptor, len(resources))
+	for i, r := range resources {
+		props := RedactedProperties(ctx, r.Properties)
+		descriptors[i] = adapter.PrepareProjectedDescriptor(
+			ctx,
+			r.ID,
+			r.Provider,
+			r.Type,
+			ConvertToProto(props),
+			BuildAttributes(ctx, props),
+		)
+	}
+	for _, source := range sources {
+		answers := policyAnswers(ctx, source, descriptors)
+		if err = ctx.Err(); err != nil {
+			return report, err
+		}
+		report.addPolicySource(source.Name, descriptors, answers, prices)
+	}
+	return report, nil
+}
+
+func policyAnswers(
+	ctx context.Context,
+	source *pluginhost.Client,
+	resources []*pbc.ResourceDescriptor,
+) []*pbc.PolicyEvaluation {
+	const splitFactor = 2
+	const maxBatch = 100
+	const maxBytes = 4 << 20
+	answers := make([]*pbc.PolicyEvaluation, len(resources))
+	if source.Conn == nil {
+		return answers
+	}
+	client := pbc.NewPolicySourceServiceClient(source.Conn)
+	for start := 0; start < len(resources) && ctx.Err() == nil; {
+		end := min(start+maxBatch, len(resources))
+		req := &pbc.EvaluatePoliciesRequest{Resources: resources[start:end]}
+		// A single invalid descriptor must not hide failures on adjacent resources.
+		for end > start && (proto.Size(req) > maxBytes || pluginsdk.ValidateEvaluatePoliciesRequest(req) != nil) {
+			end = start + (end-start)/splitFactor
+			req.Resources = resources[start:end]
+		}
+		if end == start {
+			start++
+			continue
+		}
+		batchCtx, cancel := context.WithTimeout(ctx, defaultQueryTimeout)
+		resp, err := client.EvaluatePolicies(batchCtx, req)
+		cancel()
+		if err == nil && pluginsdk.ValidateEvaluatePoliciesResponse(req, resp) == nil {
+			for i, result := range resp.GetResults() {
+				answers[start+i] = result.GetEvaluation()
+			}
+		}
+		start = end
+	}
+	return answers
+}
+
+func (report *PolicyReport) addPolicySource(
+	source string,
+	resources []*pbc.ResourceDescriptor,
+	answers []*pbc.PolicyEvaluation,
+	prices []*CostResult,
+) {
+	rules := make(map[string]*PolicyRule)
+	unknown := 0
+	for i, answer := range answers {
+		if answer == nil {
+			unknown++
+			continue
+		}
+		for _, outcome := range answer.GetOutcomes() {
+			id := outcome.GetRuleId()
+			if rules[id] == nil {
+				rules[id] = &PolicyRule{Source: source, RuleID: id, FailedResources: []string{}}
+			}
+			resource := resources[i].GetId()
+			price := prices[i]
+			rules[id].recordOutcome(outcome, resource, price)
+		}
+	}
+	if unknown > 0 {
+		report.Errors = append(
+			report.Errors,
+			PolicyError{Source: source, Unknown: unknown, Error: "policy results unavailable"},
+		)
+	}
+	first := len(report.Rules)
+	for _, rule := range rules {
+		rule.Unknown = unknown
+		rule.NotApplicable = len(resources) - unknown - rule.Pass - rule.Fail
+		if rule.ApplicableMonthly > 0 {
+			percent := rule.FailingMonthly / rule.ApplicableMonthly * PercentageMultiplier
+			rule.FailingPercent = &percent
+		}
+		report.MandatoryFailure = report.MandatoryFailure || rule.MandatoryFailure
+		report.Rules = append(report.Rules, *rule)
+	}
+	added := report.Rules[first:]
+	sort.Slice(added, func(i, j int) bool { return added[i].RuleID < added[j].RuleID })
+}
+
+func (r *PolicyRule) recordOutcome(outcome *pbc.PolicyRuleOutcome, id string, cost *CostResult) {
+	priced := cost != nil && cost.Adapter != adapterNone && cost.Error == nil
+	switch outcome.GetOutcome() {
+	case pbc.PolicyOutcome_POLICY_OUTCOME_PASS:
+		r.Pass++
+	case pbc.PolicyOutcome_POLICY_OUTCOME_FAIL:
+		r.Fail++
+		r.FailedResources = append(r.FailedResources, id)
+		if outcome.GetSeverity() == pbc.PolicySeverity_POLICY_SEVERITY_MANDATORY {
+			r.MandatoryFailure = true
+		}
+		if priced {
+			r.FailingMonthly += cost.Monthly
+		}
+	case pbc.PolicyOutcome_POLICY_OUTCOME_UNSPECIFIED, pbc.PolicyOutcome_POLICY_OUTCOME_NOT_APPLICABLE:
+		return
+	}
+	if !priced {
+		r.Unpriced++
+		return
+	}
+	r.Currency = cost.Currency
+	r.ApplicableMonthly += cost.Monthly
+}
+
+// PolicyDisplay holds the table cells shared with the dashboard.
+type PolicyDisplay struct {
+	Monthly string `json:"monthly"`
+	Percent string `json:"percent"`
+}
+
+// Display distinguishes an unavailable price from a priced zero.
+func (r *PolicyRule) Display() PolicyDisplay {
+	d := PolicyDisplay{Monthly: "n/a", Percent: "n/a"}
+	if r.FailingPercent != nil {
+		d.Percent = fmt.Sprintf("%.2f%%", *r.FailingPercent)
+	}
+	if r.Pass+r.Fail > r.Unpriced {
+		d.Monthly = fmt.Sprintf("%.2f / %.2f %s", r.FailingMonthly, r.ApplicableMonthly, r.Currency)
+	}
+	return d
+}
+
+// policyPrices uses the same billed eligibility as the projected diff. A
+// changed resource needs its old price to establish whether the rate holds.
+func (e *Engine) policyPrices(ctx context.Context, resources []ResourceDescriptor) ([]*CostResult, error) {
+	after, pricingErrs, err := e.priceAligned(ctx, resources)
+	if err != nil || e.ProjectedBasis() != config.ProjectedBasisBilled {
+		return after, err
+	}
+	plan := planDiffPricing(ctx, resources)
+	old, oldErrs, err := e.priceAligned(ctx, plan.before)
+	if err != nil {
+		return nil, err
+	}
+	before := costsByResource(plan.beforeAt, old, len(resources))
+	_, err = e.applyDiffBasis(ctx, resources, plan.ops, before, after, slices.Concat(pricingErrs, oldErrs))
+	return after, err
+}

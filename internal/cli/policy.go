@@ -1,0 +1,175 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/rshade/ax-go"
+	"github.com/spf13/cobra"
+
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+
+	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/spec"
+)
+
+func newPolicyCmd(open projectedPluginOpener) *cobra.Command {
+	group := &cobra.Command{Use: "policy", Short: "Inspect plugin policy results"}
+	params := costProjectedParams{openPlugins: open, utilization: 1}
+	var code int
+	check := &cobra.Command{
+		Use: "check", Short: "Show policy failures weighted by projected monthly cost",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := resolvedCommandOutput(cmd, params.output)
+			if err != nil {
+				return err
+			}
+			if err = validateCostProjectedParams(params); err != nil {
+				return toValidationError(cmd.Context(), err)
+			}
+			if code < 0 || code > 255 {
+				return toValidationError(cmd.Context(), errors.New("--exit-code must be between 0 and 255"))
+			}
+			report, err := runPolicyCheck(cmd, params)
+			if err != nil {
+				return err
+			}
+			if err = writePolicyReport(cmd.OutOrStdout(), format, report); err != nil {
+				return fmt.Errorf("writing policy report: %w", err)
+			}
+			if report.MandatoryFailure && code != 0 {
+				return ax.NewError(
+					cmd.Context(),
+					"policy_failed",
+					"mandatory policy failed",
+					ax.WithErrorExitCode(code),
+				)
+			}
+			return nil
+		},
+	}
+	flags := check.Flags()
+	flags.StringVar(&params.pulumiJSONPath, "pulumi-json", "", "Pulumi preview JSON file")
+	flags.StringVar(&params.pulumiState, "pulumi-state", "", "Pulumi stack export JSON file")
+	flags.StringVar(&params.terraformPlan, "terraform-plan", "", "Terraform or OpenTofu show -json file")
+	flags.StringVar(&params.terraformState, "terraform-state", "", "Terraform state file")
+	flags.StringVar(&params.output, "output", "", "Output format: table, json, or ndjson")
+	flags.IntVar(&code, "exit-code", 1, "Exit code for mandatory failures (0 disables the gate)")
+	addProjectedBasisFlag(check)
+	group.AddCommand(check)
+	return group
+}
+
+func policySources(clients []*pluginhost.Client) []*pluginhost.Client {
+	var sources []*pluginhost.Client
+	for _, c := range clients {
+		// Legacy pricing plugins advertise all capabilities implicitly.
+		if c != nil && c.Metadata != nil && len(c.Metadata.Capabilities) > 0 &&
+			c.AdvertisesCapability(pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE) {
+			sources = append(sources, c)
+		}
+	}
+	return sources
+}
+
+const noPolicySource = "no policy source installed: use finfocus plugin install <name> to add a policy source"
+
+func runPolicyCheck(cmd *cobra.Command, params costProjectedParams) (engine.PolicyReport, error) {
+	ctx := cmd.Context()
+	audit := newAuditContext(ctx, "policy check", map[string]string{auditKeyOutput: params.output})
+	clients, closePlugins, err := params.openPlugins(ctx, "", audit)
+	if err != nil {
+		return engine.PolicyReport{}, err
+	}
+	defer closePlugins()
+	sources := policySources(clients)
+	if len(sources) == 0 {
+		return engine.PolicyReport{}, toValidationError(ctx, errors.New(noPolicySource))
+	}
+	resources, _, _, err := loadProjectedInventory(ctx, cmd, params, audit)
+	if err != nil {
+		return engine.PolicyReport{}, projectedLoadError(ctx, params, audit, err)
+	}
+	cfg, dir := projectedPricingConfig("")
+	eng, store, cleanup := newEngineWithCache(ctx, cmd, clients, spec.NewLoader(dir), cfg)
+	defer cleanup()
+	if err = applyProjectionSettings(cmd, eng, cfg); err != nil {
+		return engine.PolicyReport{}, toValidationError(ctx, err)
+	}
+	eng = eng.WithPricingSpecFallback(pricingSpecFallbackForCmd(cmd, false, cfg))
+	resources = resolveResourceTypes(ctx, clients, store, resources)
+	return buildPolicyReport(ctx, eng, sources, liveDescriptors(resources))
+}
+
+func buildPolicyReport(
+	ctx context.Context,
+	eng *engine.Engine,
+	sources []*pluginhost.Client,
+	resources []engine.ResourceDescriptor,
+) (engine.PolicyReport, error) {
+	if len(sources) == 0 {
+		return engine.PolicyReport{}, errors.New(noPolicySource)
+	}
+	return eng.CheckPolicies(ctx, resources, sources)
+}
+
+func (d *webData) policyCheck(ctx context.Context) (engine.PolicyReport, error) {
+	eng, release, err := d.queryEngine(ctx)
+	if err != nil {
+		return engine.PolicyReport{}, err
+	}
+	defer release()
+	resources, err := d.liveResources()
+	if err != nil {
+		return engine.PolicyReport{}, err
+	}
+	resources, err = d.filterResources(resources)
+	if err != nil {
+		return engine.PolicyReport{}, err
+	}
+	resources = resolveResourceTypes(ctx, d.clients, d.cache, resources)
+	return buildPolicyReport(ctx, eng, policySources(d.clients), resources)
+}
+
+func writePolicyReport(w io.Writer, format string, report engine.PolicyReport) error {
+	if format != outputFormatTable {
+		return json.NewEncoder(w).Encode(report)
+	}
+	var b strings.Builder
+	tw := tabwriter.NewWriter(&b, 0, 0, tabPadding, ' ', 0)
+	fmt.Fprintln(
+		tw,
+		"SOURCE\tRULE\tPASS\tFAIL\tN/A\tUNKNOWN\tUNPRICED\tFAILING / APPLICABLE PER MONTH\tFAIL %\tMANDATORY FAILURE\tFAILED RESOURCES",
+	)
+	for _, r := range report.Rules {
+		display := r.Display()
+		fmt.Fprintf(
+			tw,
+			"%q\t%q\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%t\t%q\n",
+			r.Source,
+			r.RuleID,
+			r.Pass,
+			r.Fail,
+			r.NotApplicable,
+			r.Unknown,
+			r.Unpriced,
+			display.Monthly, display.Percent, r.MandatoryFailure,
+			r.FailedResources,
+		)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	for _, e := range report.Errors {
+		fmt.Fprintf(&b, "%q: %s (%d unknown)\n", e.Source, e.Error, e.Unknown)
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}

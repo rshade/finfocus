@@ -1534,8 +1534,8 @@ Specs 613-623 hold the details. Invariants:
   v0.7.13 adds `ActualCostResult.provenance` (`BILLED`, then `UNSPECIFIED`,
   then `ESTIMATED`), which actual-cost ranking reads (#2341).
 - finfocus-spec v0.8.1 is additive: `PolicySourceService`
-  (`PLUGIN_CAPABILITY_POLICY_SOURCE`, skipped in `capabilityUses` because core
-  has no caller yet; #2501), `RecommendationImpact` sustainability impact
+  (`PLUGIN_CAPABILITY_POLICY_SOURCE`, called by `policy check` for explicitly
+  advertising plugins), `RecommendationImpact` sustainability impact
   metrics (`current_impact_metrics`, `projected_impact_metrics`; #2565),
   negative `estimated_savings` on `ANOMALY` recommendations with
   `RecommendationSummary.total_anomaly_overspend` (#2562), and FOCUS 1.5 Cost

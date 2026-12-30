@@ -473,6 +473,9 @@ const (
 	// CapabilityContractCommitments is the normalized capability name of a
 	// plugin that serves SupplementalDatasetService.GetContractCommitments.
 	CapabilityContractCommitments = "contract_commitments"
+	// CapabilityPolicySource identifies a plugin that evaluates its own rules.
+	CapabilityPolicySource = "policy_source"
+
 	// CapabilityLifecycleSource is the normalized capability name of a plugin
 	// that serves SupportLifecycleSourceService.GetSupportLifecycles.
 	CapabilityLifecycleSource = "lifecycle_source"
@@ -520,7 +523,7 @@ var capabilityUses = map[pbc.PluginCapability]capabilityUse{
 	pbc.PluginCapability_PLUGIN_CAPABILITY_LIFECYCLE_SOURCE:        {name: CapabilityLifecycleSource},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS:    {skipped: "#2393"},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_VULNERABILITY_SOURCE:    {name: CapabilityVulnerabilitySource},
-	pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE:           {skipped: "#2501"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE:           {name: CapabilityPolicySource},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY: {
 		skipped: "n/a: core calls GetRecommendationHistory on every plugin and treats Unimplemented as no history",
 	},

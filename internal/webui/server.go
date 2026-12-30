@@ -477,6 +477,7 @@ func (s *Server) buildMux() *http.ServeMux {
 	s.registerRecommendations(mux)
 	s.registerForecast(mux)
 	s.registerCluster(mux)
+	mux.HandleFunc("POST /api/policy/check", s.handlePolicyCheck)
 	s.registerHistory(mux)
 	s.registerAssets(mux)
 	s.registerConfig(mux)

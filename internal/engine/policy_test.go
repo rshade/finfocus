@@ -1,0 +1,137 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+
+	"github.com/rshade/finfocus/internal/config"
+	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/proto"
+)
+
+func policyEvaluation(result pbc.PolicyOutcome) *pbc.PolicyEvaluation {
+	return &pbc.PolicyEvaluation{Outcomes: []*pbc.PolicyRuleOutcome{{
+		RuleId: "tags", Outcome: result, Severity: pbc.PolicySeverity_POLICY_SEVERITY_ADVISORY,
+	}}}
+}
+
+func TestPolicyWeights(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		prices   []*CostResult
+		unpriced int
+		percent  *float64
+	}{
+		{"priced", []*CostResult{{Monthly: 30}, {Monthly: 70}}, 0, new(30.0)},
+		{"free", []*CostResult{{}, {}}, 0, nil},
+		{"missing", []*CostResult{nil, {Adapter: adapterNone}}, 2, nil},
+		{"partial", []*CostResult{nil, {Monthly: 70}}, 1, new(0.0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var report PolicyReport
+			resources := []*pbc.ResourceDescriptor{{Id: "failed"}, {Id: "passed"}, {}, {}, {}}
+			answers := []*pbc.PolicyEvaluation{
+				policyEvaluation(pbc.PolicyOutcome_POLICY_OUTCOME_FAIL),
+				policyEvaluation(pbc.PolicyOutcome_POLICY_OUTCOME_PASS),
+				policyEvaluation(pbc.PolicyOutcome_POLICY_OUTCOME_NOT_APPLICABLE), nil, {}}
+			prices := tc.prices
+			prices = append(prices, &CostResult{Monthly: 50}, nil, nil)
+			report.addPolicySource("source", resources, answers, prices)
+			require.Len(t, report.Rules, 1)
+			rule := report.Rules[0]
+			assert.Equal(t, tc.percent, rule.FailingPercent)
+			assert.Equal(t, tc.unpriced, rule.Unpriced)
+			assert.Equal(t, []string{"failed"}, rule.FailedResources)
+			assert.Equal(t, 1, rule.Pass)
+			assert.Equal(t, 1, rule.Fail)
+			assert.Equal(t, 2, rule.NotApplicable)
+			assert.Equal(t, 1, rule.Unknown)
+			assert.False(t, report.MandatoryFailure)
+			require.Len(t, report.Errors, 1)
+			assert.Equal(t, 1, report.Errors[0].Unknown)
+		})
+	}
+}
+
+type policyConn struct {
+	grpc.ClientConnInterface
+
+	sizes []int
+}
+
+func (c *policyConn) Invoke(_ context.Context, _ string, in, out any, _ ...grpc.CallOption) error {
+	req := in.(*pbc.EvaluatePoliciesRequest)
+	c.sizes = append(c.sizes, len(req.GetResources()))
+	if len(c.sizes) == 1 {
+		return errors.New("unavailable")
+	}
+	resp := out.(*pbc.EvaluatePoliciesResponse)
+	for range req.GetResources() {
+		resp.Results = append(resp.Results, &pbc.PolicyResult{Result: &pbc.PolicyResult_Evaluation{
+			Evaluation: policyEvaluation(pbc.PolicyOutcome_POLICY_OUTCOME_FAIL),
+		}})
+	}
+	return nil
+}
+
+func TestPolicyBatchAlignment(t *testing.T) {
+	t.Parallel()
+	conn := &policyConn{}
+	resources := make([]*pbc.ResourceDescriptor, 101)
+	for i := range resources {
+		resources[i] = &pbc.ResourceDescriptor{Id: strconv.Itoa(i), Provider: "aws", ResourceType: "instance"}
+	}
+	answers := policyAnswers(t.Context(), &pluginhost.Client{Conn: conn}, resources)
+	assert.Equal(t, []int{100, 1}, conn.sizes)
+	var report PolicyReport
+	report.addPolicySource("test", resources, answers, make([]*CostResult, len(resources)))
+	require.Len(t, report.Rules, 1)
+	assert.Equal(t, 100, report.Rules[0].Unknown)
+	assert.Equal(t, []string{"100"}, report.Rules[0].FailedResources)
+}
+
+func TestPolicyInvalidDescriptorDoesNotHideNeighbors(t *testing.T) {
+	t.Parallel()
+	valid := &pbc.ResourceDescriptor{Provider: "aws", ResourceType: "instance"}
+	invalid := &pbc.ResourceDescriptor{
+		Provider:     "aws",
+		ResourceType: "instance",
+		Tags:         map[string]string{"big": strings.Repeat("a", 2049)},
+	}
+	conn := &policyConn{sizes: []int{1}}
+	answers := policyAnswers(
+		t.Context(),
+		&pluginhost.Client{Conn: conn},
+		[]*pbc.ResourceDescriptor{valid, invalid, valid},
+	)
+	require.Len(t, answers, 3)
+	require.NotNil(t, answers[0])
+	require.Nil(t, answers[1])
+	require.NotNil(t, answers[2])
+}
+
+func TestPolicyBilledBasis(t *testing.T) {
+	t.Parallel()
+	plugin := &billedPlugin{
+		skuPricePlugin: newSKUPricePlugin(map[string]float64{"t3.micro": 10}, nil),
+		buckets:        map[string][]proto.ActualCostPoint{"i-kept": twoBilledDays(1.2, "")},
+	}
+	eng := billedEngine(plugin, config.ProjectedBasisBilled)
+	resources := []ResourceDescriptor{billedResource("kept", DiffOperationSame, "t3.micro", "", "i-kept", "")}
+	sources := []*pluginhost.Client{{Name: "test", Conn: &policyConn{sizes: []int{1}}}}
+	report, err := eng.CheckPolicies(t.Context(), resources, sources)
+	require.NoError(t, err)
+	require.Len(t, report.Rules, 1)
+	assert.InDelta(t, 36.5, report.Rules[0].FailingMonthly, 0.001)
+}

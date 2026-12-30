@@ -62,6 +62,8 @@ type SessionOptions struct {
 	// unavailable.
 	Cluster       func(context.Context, ClusterQuery) (engine.ClusterReport, error)
 	ClusterPolicy func(context.Context, ClusterPolicyQuery) (engine.ClusterPolicy, error)
+	// PolicyCheck evaluates the current stack through the CLI pipeline.
+	PolicyCheck func(context.Context) (engine.PolicyReport, error)
 	// HistoryView, HistoryDiff, and HistoryResource read the session stack's
 	// stored cost history read-only. history.IsNoHistory errors mean nothing
 	// is stored yet, history.IsQueryError is the caller's mistake, and any
