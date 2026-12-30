@@ -138,3 +138,16 @@ func TestPolicyWebUsesLocalPricingSpecs(t *testing.T) {
 	assert.Zero(t, report.Rules[0].Unpriced)
 	assert.InDelta(t, 12.5, report.Rules[0].ApplicableMonthly, 0.001)
 }
+
+//nolint:paralleltest // isolatePolicyHome sets the environment and global config
+func TestPolicyWebMissingSourceNamesStartupFailure(t *testing.T) {
+	installBrokenPlugin(t, isolatePolicyHome(t))
+	data := policyWebData(t)
+	_, cleanup, err := data.openPlugins(t.Context(), "", nil)
+	require.NoError(t, err)
+	defer cleanup()
+	data.clients = nil
+
+	_, err = data.policyCheck(t.Context())
+	require.ErrorContains(t, err, "failed to start: broken")
+}
