@@ -144,15 +144,15 @@ func finishOverviewRow(
 	row.ActualError = actualErr
 	row.ProjectedError = projectedErr
 	applyOverviewBasis(ctx, row, eng, actualResource)
+	findBilledCurrentPrice(ctx, row, eng, actualResource)
 	if actualErr != nil {
 		row.Error = actualErr
 	} else if projectedErr != nil {
 		row.Error = projectedErr
 	}
 
-	// Calculate cost drift when both actual and projected data exist, and the
-	// price the spend was charged at is known.
-	if row.ActualCost != nil && row.ProjectedCost != nil && spentAtKnownPrice(row, eng, actualResource) {
+	// Calculate cost drift when both actual and projected data exist
+	if row.ActualCost != nil && row.ProjectedCost != nil {
 		enrichCostDrift(row, dateRange)
 	}
 	deriveWarnings(row)
@@ -498,15 +498,16 @@ func enrichRecommendations(ctx context.Context, row *OverviewRow, eng overviewEn
 // early-month bias caused by integer day-of-month rounding.
 //
 // A row whose price moves with a resource it references is compared with its
-// current price: the spend so far says nothing about the new one.
+// current price: the spend so far says nothing about the new one. It has no
+// drift when that price is not known.
 func enrichCostDrift(row *OverviewRow, dateRange DateRange) {
 	refTime := dateRange.End
 	daysInMonth := daysInCurrentMonth(refTime)
 	elapsedDays := driftElapsedDays(dateRange.Start, refTime, row.CreatedAt)
 
-	expected := row.ProjectedCost.MonthlyCost
-	if row.PriceMovedByReference() {
-		expected = row.BaselineProjectedCost.MonthlyCost
+	expected, ok := row.spendPrice()
+	if !ok {
+		return
 	}
 	drift, err := CalculateCostDriftWithElapsedDays(
 		row.ActualCost.MTDCost,

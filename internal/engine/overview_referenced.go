@@ -4,6 +4,7 @@
 package engine
 
 import (
+	"context"
 	"reflect"
 
 	"github.com/rshade/finfocus/internal/config"
@@ -43,6 +44,7 @@ func (r *OverviewRow) PriceMovedByReference() bool {
 // bill like any other. A missing one is recorded: the projected price is then
 // not known to be what the row costs now.
 func settleReferencedPrices(row *OverviewRow) {
+	row.currentPriceUnknown, row.billedCurrentPrice = false, nil
 	if row.Status != StatusActive {
 		return
 	}
@@ -52,18 +54,41 @@ func settleReferencedPrices(row *OverviewRow) {
 	}
 }
 
-// spentAtKnownPrice reports whether the row has the price its spend so far was
-// charged at. Without it, a planned change would look like drift. A billed
-// projection is that price. When projections use billed rates but this row's
-// price moves, its baseline is the list price, not the rate it is billed at.
-func spentAtKnownPrice(row *OverviewRow, eng overviewEnricher, identity ResourceDescriptor) bool {
-	if row.Status != StatusActive || row.ProjectedCost.Basis == basisBilled {
-		return true
-	}
-	if row.currentPriceUnknown {
-		return false
-	}
+// findBilledCurrentPrice looks up the bill of an unchanged row whose price moves,
+// when projections use billed rates. The row projects its new list price, but
+// its spend so far was charged at the billed rate. A row with no bill was
+// charged at list price, its baseline.
+func findBilledCurrentPrice(ctx context.Context, row *OverviewRow, eng overviewEnricher, identity ResourceDescriptor) {
 	source, ok := eng.(overviewBasisSource)
-	billed := ok && source.ProjectedBasis() == config.ProjectedBasisBilled && cloudIdentity(identity.Properties) != ""
-	return !billed || !row.PriceMovedByReference()
+	if !ok || source.ProjectedBasis() != config.ProjectedBasisBilled || !row.PriceMovedByReference() ||
+		cloudIdentity(identity.Properties) == "" {
+		return
+	}
+	if row.External {
+		identity.Properties = withExternalMark(identity.Properties)
+	}
+	rate, failure := lookupBilledRate(ctx, eng, identity, source.now())
+	switch {
+	case failure != nil:
+		row.currentPriceUnknown = true
+	case rate != nil && rate.currency == row.BaselineProjectedCost.Currency:
+		row.billedCurrentPrice = &rate.monthly
+	}
+}
+
+// spendPrice is the monthly price the row's spend so far was charged at. ok is
+// false when that is not known, and a planned change would look like drift.
+func (r *OverviewRow) spendPrice() (float64, bool) {
+	switch {
+	case r.Status != StatusActive || r.ProjectedCost.Basis == basisBilled:
+		return r.ProjectedCost.MonthlyCost, true
+	case r.currentPriceUnknown:
+		return 0, false
+	case r.billedCurrentPrice != nil:
+		return *r.billedCurrentPrice, true
+	case r.PriceMovedByReference():
+		return r.BaselineProjectedCost.MonthlyCost, true
+	default:
+		return r.ProjectedCost.MonthlyCost, true
+	}
 }

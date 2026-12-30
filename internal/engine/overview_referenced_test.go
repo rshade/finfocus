@@ -4,7 +4,10 @@
 package engine
 
 import (
+	"bytes"
 	"context"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -156,31 +159,65 @@ func TestReferencedChangeOnUpdateWithoutPropertyDiffs(t *testing.T) {
 	}
 }
 
-// A row's spend is compared only with a price it was charged at. When that
-// price is not known, a planned change must not be reported as drift.
-func TestReferencedChangeDriftNeedsCurrentPrice(t *testing.T) {
+// A row's spend is compared only with the price it was charged at: its bill when
+// projections use billed rates and it has one, else its current list price. When
+// that price is not known, a planned change must not be reported as drift. The
+// rendered row shows the planned change either way.
+func TestReferencedChangeDriftUsesCurrentPrice(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	dates := DateRange{Start: billedDay(1), End: billedNow()}
+	month := float64(daysInCurrentMonth(dates.End))
+	const billed, list = 1.2 * 730 / 24, 100.0
 	for name, tc := range map[string]struct {
-		basis     config.ProjectedBasis
-		before    string
-		wantDrift bool
+		basis    config.ProjectedBasis
+		before   string
+		cloudID  string
+		billFail bool
+		monthly  float64
+		current  float64
+		delta    string
+		warn     bool
 	}{
-		"list, current price known":   {config.ProjectedBasisList, "t3.micro", true},
-		"list, current price missing": {config.ProjectedBasisList, "unpriced", false},
-		"billed, discounted":          {config.ProjectedBasisBilled, "t3.micro", false},
+		"list price":             {config.ProjectedBasisList, "t3.micro", "i-1", false, billed, list, "+$300.00", true},
+		"list price missing":     {config.ProjectedBasisList, "unpriced", "i-1", false, billed, 0, "-", false},
+		"billed rate held":       {config.ProjectedBasisBilled, "t3.micro", "i-1", false, billed, billed, "+$300.00", false},
+		"billed rate exceeded":   {config.ProjectedBasisBilled, "t3.micro", "i-1", false, 2 * billed, billed, "+$300.00", true},
+		"billed, but no bill":    {config.ProjectedBasisBilled, "t3.micro", "i-2", false, billed, list, "+$300.00", true},
+		"billed rate unreadable": {config.ProjectedBasisBilled, "t3.micro", "i-1", true, billed, 0, "+$300.00", false},
 	} {
 		plugin := &billedPlugin{
-			skuPricePlugin: newSKUPricePlugin(map[string]float64{"t3.micro": 100, "m5.large": 400}, nil),
+			skuPricePlugin: newSKUPricePlugin(map[string]float64{"t3.micro": list, "m5.large": 400}, nil),
 			buckets:        map[string][]proto.ActualCostPoint{"i-1": twoBilledDays(1.2, "")},
+			failActual:     map[string]bool{"i-1": tc.billFail},
 		}
 		plugin.emptyUnknown = true
-		row := overviewBilledRow("group", "i-1", StatusActive, "", "")
+		eng := billedEngine(plugin, tc.basis)
+		row := overviewBilledRow("group", tc.cloudID, StatusActive, "", "")
 		row.BaselineRefTags = map[string]any{"instanceType": tc.before}
 		row.RefTags = map[string]any{"instanceType": "m5.large"}
-		enrichOverviewRow(ctx, &row, billedEngine(plugin, tc.basis), dates)
-		require.NotNil(t, row.ActualCost, name)
-		assert.Equal(t, tc.wantDrift, row.CostDrift != nil, name)
+		current, identity, projected := overviewRowDescriptors(row)
+		elapsed := dates.End.Sub(dates.Start).Hours() / hoursPerDay
+		row.ActualCost = &ActualCostData{MTDCost: tc.monthly * elapsed / month, Currency: "USD", Period: dates}
+		projectedErr := enrichProjection(ctx, &row, eng, current, projected)
+		finishOverviewRow(ctx, &row, eng, identity, nil, projectedErr, dates)
+
+		require.NotNil(t, row.ProjectedCost, name)
+		assert.InDelta(t, 400, row.ProjectedCost.MonthlyCost, 1e-9, name)
+		if price, ok := row.spendPrice(); assert.Equal(t, tc.current != 0, ok, name) && ok {
+			assert.InDelta(t, tc.current, price, 1e-9, name)
+		}
+
+		result := ComputeOverviewResult([]OverviewRow{row}, 14)
+		stack := StackContext{StackName: "dev", TimeWindow: dates, TotalResources: 1}
+		var table, document bytes.Buffer
+		require.NoError(t, RenderOverviewAsTable(&table, result, stack), name)
+		require.NoError(t, RenderOverviewAsJSON(ctx, &document, result, stack, nil), name)
+		line := regexp.MustCompile(`(?m)^group .*$`).FindString(table.String())
+		assert.Contains(t, line, "$400.00", name)
+		assert.Contains(t, line, tc.delta, name)
+		assert.Equal(t, tc.warn, strings.Contains(line, "drift"), "%s: %s", name, line)
+		assert.Equal(t, tc.warn, strings.Contains(line, "%"), "%s: %s", name, line)
+		assert.Equal(t, tc.warn, strings.Contains(document.String(), `"costDrift"`), name)
 	}
 }
