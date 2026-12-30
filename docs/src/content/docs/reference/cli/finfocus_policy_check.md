@@ -18,18 +18,21 @@ finfocus policy check [flags]
 ## Options
 
 ```text
-      --basis string             Projected basis: list (default) prices
-                                 from list price; billed projects an
-                                 existing, unchanged resource from its
-                                 complete billed days
-      --exit-code int            Exit code for mandatory failures (0
-                                 disables the gate) (default 1)
-  -h, --help[=true|false]        help for check
-      --output string            Output format: table, json, or ndjson
-      --pulumi-json string       Pulumi preview JSON file
-      --pulumi-state string      Pulumi stack export JSON file
-      --terraform-plan string    Terraform or OpenTofu show -json file
-      --terraform-state string   Terraform state file
+      --allow-unknown[=true|false]   Allow missing policy results and
+                                     plugin startup failures
+      --basis string                 Projected basis: list (default)
+                                     prices from list price; billed
+                                     projects an existing, unchanged
+                                     resource from its complete billed days
+      --exit-code int                Exit code for mandatory failures or
+                                     incomplete checks (0 disables the
+                                     gate) (default 1)
+  -h, --help[=true|false]            help for check
+      --output string                Output format: table, json, or ndjson
+      --pulumi-json string           Pulumi preview JSON file
+      --pulumi-state string          Pulumi stack export JSON file
+      --terraform-plan string        Terraform or OpenTofu show -json file
+      --terraform-state string       Terraform state file
 ```
 
 ## Options inherited from parent commands

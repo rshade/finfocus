@@ -73,6 +73,25 @@ func TestPolicyCheck(t *testing.T) {
 	assert.InDelta(t, 100, *rule.FailingPercent, 0.001)
 	assert.Equal(t, 7, run(append(args, "--exit-code", "7")...))
 	assert.Equal(t, 1, run(args...))
+	checkIncompletePolicy(t, args, "pass", "broken", "plugin failed to start")
+	require.NoError(t, os.Remove(filepath.Join(broken, brokenName)))
+	for _, tc := range []struct{ mode, detail string }{
+		{"error", "3 unknown"}, {"unset", "3 unknown"}, {"partial", "1 unknown"},
+	} {
+		checkIncompletePolicy(t, args, tc.mode, "policysource", tc.detail)
+	}
+	for _, mode := range []string{"pass", "empty"} {
+		t.Setenv("FINFOCUS_FIXTURE_POLICY", mode)
+		assert.Zero(t, run(args...))
+	}
+	t.Setenv("FINFOCUS_FIXTURE_POLICY", "mixed")
+	for _, extra := range [][]string{nil, {"--allow-unknown"}} {
+		result := axtest.Run(t.Context(), t, cli.NewRootCmd("test"), append(args, extra...))
+		assert.Equal(t, 1, result.ExitCode)
+		assert.Contains(t, string(result.Stderr), "policy_failed")
+	}
+	assert.Zero(t, run(append(args, "--exit-code", "0")...))
+	t.Setenv("FINFOCUS_FIXTURE_POLICY", "")
 	checkAdvisoryInputs(t, helper)
 }
 
@@ -92,5 +111,34 @@ func checkAdvisoryInputs(t *testing.T, helper *helpers.CLIHelper) {
 		require.Len(t, report.Rules, 1)
 		assert.Equal(t, tc.count, report.Rules[0].Fail)
 		assert.False(t, report.MandatoryFailure)
+	}
+}
+
+func checkIncompletePolicy(t *testing.T, args []string, mode, source, detail string) {
+	t.Helper()
+	t.Setenv("FINFOCUS_FIXTURE_POLICY", mode)
+	var baseline engine.PolicyReport
+	for _, tc := range []struct {
+		flags []string
+		code  int
+	}{
+		{nil, 1}, {[]string{"--exit-code", "7"}, 7}, {[]string{"--allow-unknown"}, 0}, {[]string{"--exit-code", "0"}, 0},
+	} {
+		result := axtest.Run(t.Context(), t, cli.NewRootCmd("test"), append(args, tc.flags...))
+		assert.Equal(t, tc.code, result.ExitCode, "%s %v: %s", mode, tc.flags, result.Stderr)
+		var report engine.PolicyReport
+		require.NoError(t, json.Unmarshal(result.Stdout, &report))
+		if tc.flags == nil {
+			baseline = report
+			require.Len(t, report.Errors, 1)
+			assert.Equal(t, source, report.Errors[0].Source)
+		} else {
+			assert.Equal(t, baseline, report)
+		}
+		if tc.code != 0 {
+			assert.Contains(t, string(result.Stderr), "policy_incomplete")
+			assert.Contains(t, string(result.Stderr), source)
+			assert.Contains(t, string(result.Stderr), detail)
+		}
 	}
 }

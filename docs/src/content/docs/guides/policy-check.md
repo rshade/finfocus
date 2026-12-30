@@ -13,7 +13,7 @@ you can copy.
 ## Check a plan
 
 Run `finfocus policy check` from a Pulumi project or Terraform root.
-To check saved inputs and return 7 on a mandatory failure, run
+To check saved inputs and return 7 on a mandatory failure or incomplete check, run
 
 ```sh
 finfocus policy check --pulumi-json preview.json --pulumi-state state.json \
@@ -38,15 +38,24 @@ JSON. Such a lookup leaves the unknown count and the exit status as they were.
 The command stops with an error if pricing takes longer than five minutes, and
 the dashboard request has a two-minute limit.
 
-A mandatory failure returns 1 by default. Advisory failures return 0.
-Without a policy source the command returns 2. A source that can't answer
+The command prints the full report before it exits. A mandatory failure
+(`policy_failed`) or any entry in `errors` (`policy_incomplete`) returns 1
+by default. Set `--exit-code` to choose another status or use
+`--exit-code 0` to turn off both checks. Mandatory failures take precedence.
+Without a policy source the command still returns 2.
+
+Use `--allow-unknown` to accept incomplete checks. This includes any plugin
+that fails to start, even a pricing plugin, because its capabilities are
+unknown. The flag leaves mandatory failures in effect. Advisory failures,
+empty evaluations (no applicable rules) and billed-rate lookup errors in
+`basisErrors` alone return 0.
+
+A source that can't answer
 adds unknown results to `errors`, and a warning in the log gives the resource
 ID and the cause. The array also lists any plugin that failed to start. When
 one rule in an answer is invalid, the other rules still count, and a repeated
 rule keeps its most severe failure. A rule that also has an invalid outcome
 keeps a failure, but not a pass.
-Check `errors` in CI if your deployment requires
-complete coverage. An unavailable source alone leaves the exit status at 0.
 
 JSON and NDJSON each return one report with `rules` and `errors`.
 The MCP tool is `finfocus-policy-check`. The dashboard can request the

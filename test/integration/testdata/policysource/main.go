@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 
 	"github.com/rs/zerolog"
@@ -28,18 +29,32 @@ func (*source) EvaluatePolicies(
 	if err := pluginsdk.ValidateEvaluatePoliciesRequest(req); err != nil {
 		return nil, err
 	}
+	mode := os.Getenv("FINFOCUS_FIXTURE_POLICY")
+	if mode == "error" {
+		return nil, errors.New("policy service unavailable")
+	}
 	resp := &pbc.EvaluatePoliciesResponse{}
 	severity := pbc.PolicySeverity_POLICY_SEVERITY_MANDATORY
 	if os.Getenv("FINFOCUS_FIXTURE_ADVISORY") == "1" {
 		severity = pbc.PolicySeverity_POLICY_SEVERITY_ADVISORY
 	}
-	for range req.GetResources() {
+	for i := range req.GetResources() {
+		if mode == "unset" || (i == 0 && (mode == "partial" || mode == "mixed")) {
+			resp.Results = append(resp.Results, &pbc.PolicyResult{})
+			continue
+		}
 		outcome := &pbc.PolicyRuleOutcome{
 			RuleId:   "owner",
 			Outcome:  pbc.PolicyOutcome_POLICY_OUTCOME_FAIL,
 			Severity: severity,
 		}
 		evaluation := &pbc.PolicyEvaluation{Outcomes: []*pbc.PolicyRuleOutcome{outcome}}
+		switch mode {
+		case "pass", "partial":
+			outcome.Outcome = pbc.PolicyOutcome_POLICY_OUTCOME_PASS
+		case "empty":
+			evaluation.Outcomes = nil
+		}
 		resp.Results = append(
 			resp.Results,
 			&pbc.PolicyResult{Result: &pbc.PolicyResult_Evaluation{Evaluation: evaluation}},
