@@ -200,9 +200,44 @@ test-carbon:
 lint-carbon:
 	cd $(CARBON_PLUGIN_DIR) && $(GOLANGCI_LINT) run --allow-parallel-runners ./...
 
+TAG_POLICY_PLUGIN_DIR=plugins/tag-policy
+TAG_POLICY_VERSION=$(shell jq -r '."plugins/tag-policy" // "0.1.0"' .release-please-manifest.json)
+TAG_POLICY_INSTALL_DIR=$(HOME)/.finfocus/plugins/tag-policy/v$(TAG_POLICY_VERSION)
+
+.PHONY: build-tag-policy
+build-tag-policy:
+	@mkdir -p bin
+	go -C $(TAG_POLICY_PLUGIN_DIR) build -ldflags "-X main.version=v$(TAG_POLICY_VERSION)" \
+		-o $(CURDIR)/bin/finfocus-plugin-tag-policy ./cmd
+
+.PHONY: install-tag-policy
+install-tag-policy: build-tag-policy
+	@command -v jq >/dev/null 2>&1 || { \
+		echo "install-tag-policy requires jq to stamp the installed plugin manifest version; install jq and retry" >&2; \
+		exit 1; \
+	}
+	@if [ -z "$(TAG_POLICY_VERSION)" ]; then \
+		echo "install-tag-policy: TAG_POLICY_VERSION resolved empty (check jq and .release-please-manifest.json)" >&2; \
+		exit 1; \
+	fi
+	@mkdir -p $(TAG_POLICY_INSTALL_DIR)
+	cp bin/finfocus-plugin-tag-policy $(TAG_POLICY_INSTALL_DIR)/
+	jq --arg v "v$(TAG_POLICY_VERSION)" '.version = $$v' \
+		$(TAG_POLICY_PLUGIN_DIR)/plugin.manifest.json > $(TAG_POLICY_INSTALL_DIR)/plugin.manifest.json
+	chmod 644 $(TAG_POLICY_INSTALL_DIR)/plugin.manifest.json
+	@echo "Point plugins.tag-policy.policy_file at a HuJSON rule file. Verify with: finfocus plugin list"
+
+.PHONY: test-tag-policy
+test-tag-policy:
+	go -C $(TAG_POLICY_PLUGIN_DIR) test -race ./...
+
+.PHONY: lint-tag-policy
+lint-tag-policy:
+	cd $(TAG_POLICY_PLUGIN_DIR) && $(GOLANGCI_LINT) run --allow-parallel-runners ./...
+
 .PHONY: license-check
 license-check:
-	@for dir in . $(KUBERNETES_PLUGIN_DIR) $(SCORER_PLUGIN_DIR) $(PROMETHEUS_PLUGIN_DIR) $(CARBON_PLUGIN_DIR); do \
+	@for dir in . $(KUBERNETES_PLUGIN_DIR) $(SCORER_PLUGIN_DIR) $(PROMETHEUS_PLUGIN_DIR) $(CARBON_PLUGIN_DIR) $(TAG_POLICY_PLUGIN_DIR); do \
 		out=$$(cd $$dir && go-licenses check ./... $(addprefix --ignore ,$(LICENSE_IGNORE)) --allowed_licenses=$(ALLOWED_LICENSES) 2>&1) || { \
 			echo "$$out" | grep -v '^W[0-9]* ' >&2; \
 			echo "$$dir has a dependency outside the license allowlist" >&2; exit 1; }; \
@@ -211,19 +246,19 @@ license-check:
 
 .PHONY: check-plugin-boundaries
 check-plugin-boundaries:
-	@for dir in $(KUBERNETES_PLUGIN_DIR) $(SCORER_PLUGIN_DIR) $(PROMETHEUS_PLUGIN_DIR) $(CARBON_PLUGIN_DIR); do \
+	@for dir in $(KUBERNETES_PLUGIN_DIR) $(SCORER_PLUGIN_DIR) $(PROMETHEUS_PLUGIN_DIR) $(CARBON_PLUGIN_DIR) $(TAG_POLICY_PLUGIN_DIR); do \
 		if go -C $$dir list -deps ./... | grep -E '^github.com/rshade/finfocus/(internal|pkg)(/|$$)'; then \
 			echo "$$dir must not import finfocus core packages" >&2; exit 1; fi; \
 	done
 	@echo "plugin boundaries OK"
 
 .PHONY: build-all
-build-all: build build-recorder build-plugin build-kubernetes build-scorer build-prometheus build-carbon
+build-all: build build-recorder build-plugin build-kubernetes build-scorer build-prometheus build-carbon build-tag-policy
 
 # Default test target - runs unit tests only (fast, for CI and local dev)
 # Unit tests are colocated with source; see test/README.md for details
 .PHONY: test
-test: test-unit test-frontend test-zerolog-viewer test-vscode-extension test-kubernetes test-scorer test-prometheus test-carbon
+test: test-unit test-frontend test-zerolog-viewer test-vscode-extension test-kubernetes test-scorer test-prometheus test-carbon test-tag-policy
 
 # Browser renderer regression tests use the Node version pinned in mise.toml.
 .PHONY: test-frontend
@@ -318,7 +353,7 @@ test-all:
 	go test -v -timeout 15m ./internal/... ./pkg/... ./test/integration/...
 
 .PHONY: lint
-lint: lint-kubernetes lint-scorer lint-prometheus lint-carbon lint-vscode-extension check-plugin-boundaries license-check
+lint: lint-kubernetes lint-scorer lint-prometheus lint-carbon lint-tag-policy lint-vscode-extension check-plugin-boundaries license-check
 	@echo "Running golangci-lint (expected version $(GOLANGCI_LINT_VERSION))..."
 	@$(GOLANGCI_LINT) --version | grep -q "$(GOLANGCI_LINT_VERSION)" || \
 		(echo "golangci-lint $(GOLANGCI_LINT_VERSION) required. Install with"; \
@@ -538,6 +573,10 @@ help:
 	@echo "  install-carbon   - Install the carbon estimation plugin"
 	@echo "  test-carbon      - Test the carbon plugin with race detection"
 	@echo "  lint-carbon      - Lint the carbon plugin module"
+	@echo "  build-tag-policy - Build the required-tag policy plugin"
+	@echo "  install-tag-policy - Install the required-tag policy plugin"
+	@echo "  test-tag-policy  - Test the tag-policy plugin with race detection"
+	@echo "  lint-tag-policy  - Lint the tag-policy plugin module"
 	@echo "  build-prometheus - Build the prometheus usage plugin"
 	@echo "  install-prometheus - Build and install prometheus plugin to ~/.finfocus/plugins/"
 	@echo "  build-all        - Build binary and all plugins"

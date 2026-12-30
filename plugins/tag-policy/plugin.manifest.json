@@ -1,0 +1,13 @@
+{
+  "name": "tag-policy",
+  "version": "0.1.0",
+  "description": "Required-tag policy source. Rules come from a HuJSON file the user writes.",
+  "author": "FinFocus Team",
+  "supported_providers": ["*"],
+  "protocols": ["grpc"],
+  "binary": "finfocus-plugin-tag-policy",
+  "metadata": {
+    "repository": "https://github.com/rshade/finfocus",
+    "docs": "https://github.com/rshade/finfocus/tree/main/plugins/tag-policy"
+  }
+}

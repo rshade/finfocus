@@ -7,6 +7,8 @@ layout: docs
 Install a plugin that advertises `policy_source` with
 `finfocus plugin install`. The plugin supplies the rules and marks which
 failures are mandatory. FinFocus adds projected monthly costs.
+The [tag-policy plugin](../plugins/tag-policy.md) is a required-tag source
+you can copy.
 
 ## Check a plan
 

@@ -1,0 +1,30 @@
+name: Plugin tag-policy
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths: &paths
+      - plugins/tag-policy/**
+      - Makefile
+      - .golangci.yml
+      - .github/workflows/plugin-ci.yml
+      - .github/workflows/plugin-tag-policy.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plugin:
+    name: tag-policy
+    uses: ./.github/workflows/plugin-ci.yml
+    with:
+      plugin: tag-policy

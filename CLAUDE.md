@@ -726,6 +726,16 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   coverage. Extend this module rather than adding carbon to one pricing plugin.
   Gaps (other clouds, actual costs, which estimate wins over a pricing plugin's
   own carbon) are in the `specs/631-carbon-plugin/` addendum.
+- **Tag policy** (`plugins/tag-policy/`): required-tag policy source. It
+  advertises only `PLUGIN_CAPABILITY_POLICY_SOURCE`. Rules come from the
+  `policy_file` setting (`FINFOCUS_PLUGIN_TAG_POLICY_POLICY_FILE`); unset means
+  no rules. A rule matches Pulumi type globs, where `*` crosses `/`. AWS reads
+  `tags` laid over `tagsAll`, as an object or a `{key, value}` list. Azure
+  reads `tags`, GCP reads `labels`, and Kubernetes reads `metadata.labels`.
+  Nil attributes on a matching rule are an error result. A map key the host
+  treats as a credential, such as one containing `secret`, is removed before
+  the plugin sees it and cannot pass. The same name inside a tag list is a
+  string, and the host does not remove it.
 - **Terraform names** (#2659): Pulumi HCL's default provider path records
   `<pkg>:index/...` tokens. Each plugin owns its Terraform-to-Pulumi names and
   serves them from `ResolveResourceTypes`; a plugin with an explicit

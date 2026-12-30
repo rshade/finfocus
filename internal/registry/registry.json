@@ -202,6 +202,22 @@
       "asset_hints": {
         "asset_prefix": "finfocus-plugin-carbon"
       }
+    },
+    "tag-policy": {
+      "name": "tag-policy",
+      "description": "Required-tag policy source. Rules come from a HuJSON file the user writes",
+      "repository": "rshade/finfocus",
+      "author": "FinFocus Team",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/rshade/finfocus/tree/main/plugins/tag-policy",
+      "supported_providers": ["*"],
+      "capabilities": ["policy_source"],
+      "security_level": "official",
+      "min_spec_version": "0.8.1",
+      "tag_prefix": "tag-policy-",
+      "asset_hints": {
+        "asset_prefix": "finfocus-plugin-tag-policy"
+      }
     }
   }
 }

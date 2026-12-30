@@ -20,6 +20,7 @@ var allowedRegistryCapabilities = map[string]bool{ //nolint:gochecknoglobals // 
 	"usage_stats":            true,
 	"allocation":             true,
 	"carbon":                 true,
+	"policy_source":          true,
 	"recommendation_scoring": true,
 }
 
