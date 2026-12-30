@@ -5,7 +5,6 @@
     "kimi",
     "claude",
     "codex",
-    "gemini",
     "opencode"
   ],
   "integration_settings": {
@@ -20,10 +19,6 @@
     "codex": {
       "script": "sh",
       "invoke_separator": "-"
-    },
-    "gemini": {
-      "script": "sh",
-      "invoke_separator": "."
     },
     "opencode": {
       "script": "sh",

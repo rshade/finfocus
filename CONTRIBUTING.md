@@ -214,8 +214,9 @@ mise install "pipx:specify-cli"
 
 ### SpecKit Workflow
 
-The commands below use Claude Code's names. Gemini and OpenCode use a dot instead
-of the hyphen (`/speckit.specify`), and Kimi uses `/skill:speckit-specify`.
+The commands below use Claude Code's names. OpenCode uses a dot instead of the
+hyphen (`/speckit.specify`), and Kimi uses `/skill:speckit-specify`. Antigravity
+and Codex load the same skills from `.agents/skills/`.
 
 1. **Create specification** - Define what you're building:
 

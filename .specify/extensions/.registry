@@ -11,10 +11,6 @@
           "speckit.status.check",
           "speckit.status"
         ],
-        "gemini": [
-          "speckit.status.check",
-          "speckit.status"
-        ],
         "copilot": [
           "speckit.status.check",
           "speckit.status"

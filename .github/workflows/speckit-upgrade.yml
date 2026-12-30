@@ -100,7 +100,7 @@ jobs:
 
           if ! git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
             git apply --index "$RUNNER_TEMP/speckit.patch"
-            unexpected="$(git diff --cached --name-only --no-renames | grep -vE '^(\.specify/|\.(claude|agents|kimi-code)/skills/speckit-|\.(gemini|opencode)/commands/speckit\.)' || true)"
+            unexpected="$(git diff --cached --name-only --no-renames | grep -vE '^(\.specify/|\.(claude|agents|kimi-code)/skills/speckit-|\.opencode/commands/speckit\.)' || true)"
             if [[ -n "$unexpected" ]]; then
               printf 'The upgrade changed files outside Spec Kit:\n%s\n' "$unexpected" >&2
               exit 1
