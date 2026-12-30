@@ -1,0 +1,47 @@
+{
+  "version": 3,
+  "deployment": {
+    "manifest": {
+      "time": "2026-12-26T00:00:00Z"
+    },
+    "resources": [
+      {
+        "urn": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "custom": false,
+        "type": "pulumi:pulumi:Stack"
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:s3/bucket:Bucket::other-bucket",
+        "custom": true,
+        "type": "aws:s3/bucket:Bucket",
+        "id": "id-01",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id"
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:s3/bucket:Bucket::demo-bucket",
+        "custom": true,
+        "type": "aws:s3/bucket:Bucket",
+        "id": "id-02",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id"
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:s3/bucketObject:BucketObject::demo-file",
+        "custom": true,
+        "type": "aws:s3/bucketObject:BucketObject",
+        "id": "id-03",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:s3/bucket:Bucket::demo-bucket"
+        ],
+        "propertyDependencies": {
+          "bucket": [
+            "urn:pulumi:dev::demo::aws:s3/bucket:Bucket::demo-bucket"
+          ]
+        }
+      }
+    ]
+  }
+}
