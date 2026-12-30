@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -134,4 +135,63 @@ func TestPolicyBilledBasis(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, report.Rules, 1)
 	assert.InDelta(t, 36.5, report.Rules[0].FailingMonthly, 0.001)
+}
+
+func TestPolicyBilledRateFailure(t *testing.T) {
+	t.Parallel()
+	plugin := &billedPlugin{
+		skuPricePlugin: newSKUPricePlugin(map[string]float64{"t3.micro": 10}, nil),
+		buckets:        map[string][]proto.ActualCostPoint{"i-billed": twoBilledDays(1.2, "")},
+		failActual:     map[string]bool{"i-failed": true},
+	}
+	eng := billedEngine(plugin, config.ProjectedBasisBilled)
+	resources := []ResourceDescriptor{
+		billedResource("billed", DiffOperationSame, "t3.micro", "", "i-billed", ""),
+		billedResource("failed", DiffOperationSame, "t3.micro", "", "i-failed", ""),
+	}
+	sources := []*pluginhost.Client{{Name: "test", Conn: &policyConn{sizes: []int{1}}}}
+	report, err := eng.CheckPolicies(t.Context(), resources, sources)
+	require.NoError(t, err)
+
+	require.Len(t, report.BasisErrors, 1)
+	assert.Equal(t, "failed", report.BasisErrors[0].ResourceID)
+	assert.Contains(t, report.BasisErrors[0].Message, "kept list price")
+	assert.Empty(t, report.Errors)
+	require.Len(t, report.Rules, 1)
+	rule := report.Rules[0]
+	assert.Zero(t, rule.Unknown)
+	assert.Zero(t, rule.Unpriced)
+	assert.Equal(t, "mixed", rule.Basis)
+	assert.Equal(t, 1, rule.BilledRateFailed)
+	assert.InDelta(t, 46.5, rule.FailingMonthly, 0.001)
+	assert.Equal(t, "46.50 / 46.50 USD mixed", rule.Display().Monthly)
+}
+
+type hungPricePlugin struct{ *skuPricePlugin }
+
+func (hungPricePlugin) GetProjectedCost(
+	ctx context.Context, _ *proto.GetProjectedCostRequest, _ ...grpc.CallOption,
+) (*proto.GetProjectedCostResponse, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestPolicyPricingDeadline(t *testing.T) {
+	t.Parallel()
+	plugin := hungPricePlugin{newSKUPricePlugin(nil, nil)}
+	eng := New([]*pluginhost.Client{{Name: "hung", API: plugin}}, nil)
+	eng.policyPricingTimeout = 20 * time.Millisecond
+	// The guard keeps an unbounded run from hanging the suite.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	conn := &policyConn{}
+	report, err := eng.CheckPolicies(
+		ctx,
+		[]ResourceDescriptor{billedResource("hung", DiffOperationSame, "t3.micro", "", "", "")},
+		[]*pluginhost.Client{{Name: "test", Conn: conn}},
+	)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.NoError(t, ctx.Err(), "pricing must stop on its own deadline")
+	assert.Empty(t, report.Rules)
+	assert.Empty(t, conn.sizes, "no source is asked without prices")
 }

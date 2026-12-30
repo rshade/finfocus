@@ -61,6 +61,17 @@ func TestPolicyCheckTable(t *testing.T) {
 	}
 }
 
+func TestPolicyCheckTableBasisNotes(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	report := engine.PolicyReport{BasisErrors: []engine.PolicyBasisError{
+		{ResourceType: "aws:ec2/instance:Instance", ResourceID: "db", Message: "billed rate unavailable"},
+	}}
+	require.NoError(t, writePolicyReport(&out, outputFormatTable, report))
+	assert.True(t, strings.HasSuffix(out.String(),
+		"\nBILLED RATE NOTES\n\"aws:ec2/instance:Instance\" \"db\": \"billed rate unavailable\"\n"), out.String())
+}
+
 func TestPolicyWebResolvesTerraform(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	data := newWebData(&cobra.Command{}, overviewParams{}, engine.DateRange{}, nil)

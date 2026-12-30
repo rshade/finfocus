@@ -29,6 +29,13 @@ don't affect the share. Unpriced passes and failures still count.
 When the priced total is zero or unavailable, the percentage column shows `n/a`
 and JSON returns `null` for `failingPercent`.
 
+With `--basis billed`, an amount marked `billed` or `mixed` includes billed
+rates. When a bill lookup fails, the resource keeps its list price, and the
+failure appears under `BILLED RATE NOTES` in the table or in `basisErrors` in
+JSON. Such a lookup leaves the unknown count and the exit status as they were.
+The command stops with an error if pricing takes longer than five minutes, and
+the dashboard request has a two-minute limit.
+
 A mandatory failure returns 1 by default. Advisory failures return 0.
 Without a policy source the command returns 2. A source that can't answer
 adds unknown results to `errors`. Check this array in CI if your deployment

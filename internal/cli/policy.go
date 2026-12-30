@@ -174,6 +174,12 @@ func writePolicyReport(w io.Writer, format string, report engine.PolicyReport) e
 	for _, e := range report.Errors {
 		fmt.Fprintf(&b, "%q: %s (%d unknown)\n", e.Source, e.Error, e.Unknown)
 	}
+	if len(report.BasisErrors) > 0 {
+		b.WriteString("\nBILLED RATE NOTES\n")
+	}
+	for _, e := range report.BasisErrors {
+		fmt.Fprintf(&b, "%q %q: %q\n", e.ResourceType, e.ResourceID, e.Message)
+	}
 	_, err := io.WriteString(w, b.String())
 	return err
 }

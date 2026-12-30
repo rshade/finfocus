@@ -1140,6 +1140,9 @@ Pricing and plugin calls:
 - `ResourceExhausted` is a rate limit, not a reason to switch plugins: retry
   the same plugin (`retryRateLimited`, three attempts), and retry a batch as a
   batch.
+- `GetProjectedCostWithErrors` (so also `GetProjectedCostDiff`) puts no
+  deadline on a plugin's projected call; `GetProjectedCost` does. A new caller
+  that must not hang bounds its context, as `CheckPolicies` does.
 - Pricing spec: only plugins listing `pricing_spec` are asked, through
   `pricingSpecMatches`; never reuse the projected matches. A `$0` rate is a
   price. Each call has a 5s deadline.

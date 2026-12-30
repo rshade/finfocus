@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -16,12 +17,23 @@ import (
 	adapter "github.com/rshade/finfocus/internal/proto"
 )
 
+// defaultPolicyPricingTimeout bounds both pricing passes of a check: projected
+// prices are otherwise unbounded. It is above the dashboard's two-minute query
+// limit so that a large inventory still finishes from the CLI.
+const defaultPolicyPricingTimeout = 5 * time.Minute
+
 // PolicyReport keeps rules from different plugins separate.
 type PolicyReport struct {
 	Rules            []PolicyRule  `json:"rules"`
 	Errors           []PolicyError `json:"errors"`
 	MandatoryFailure bool          `json:"mandatoryFailure"`
+	// BasisErrors are failed billed-rate lookups. Each resource kept its list
+	// price, so they are not unknown policy results.
+	BasisErrors []PolicyBasisError `json:"basisErrors,omitempty"`
 }
+
+// PolicyBasisError has the shape of an entry in cost projected's basisErrors.
+type PolicyBasisError = diffErrorJSON
 
 // PolicyError accounts for unknown results even when no rule IDs were returned.
 type PolicyError struct {
@@ -45,6 +57,11 @@ type PolicyRule struct {
 	FailingPercent    *float64 `json:"failingPercent"`
 	FailedResources   []string `json:"failedResources"`
 	MandatoryFailure  bool     `json:"mandatoryFailure"`
+	// Basis of the priced amounts: list, billed, or mixed. It is empty when
+	// the check projects list prices.
+	Basis            string `json:"basis,omitempty"`
+	BilledRateFailed int    `json:"billedRateFailed,omitempty"`
+	billed, list     int
 }
 
 // CheckPolicies prices once and sends only redacted inventory to the selected sources.
@@ -59,10 +76,11 @@ func (e *Engine) CheckPolicies(
 	}
 	resources = uniqueStateInventory(resources)
 	ApplyCrossResourceRefs(ctx, resources)
-	prices, err := e.policyPrices(ctx, resources)
+	prices, basisErrs, err := e.boundedPolicyPrices(ctx, resources)
 	if err != nil {
-		return report, err
+		return report, fmt.Errorf("pricing resources for policy check: %w", err)
 	}
+	report.BasisErrors = diffErrorsJSON(basisErrs)
 	descriptors := make([]*pbc.ResourceDescriptor, len(resources))
 	for i, r := range resources {
 		// BuildAttributes redacts its inputs and needs the typed reference
@@ -158,6 +176,7 @@ func (report *PolicyReport) addPolicySource(
 	for _, rule := range rules {
 		rule.Unknown = unknown
 		rule.NotApplicable = len(resources) - unknown - rule.Pass - rule.Fail
+		rule.Basis = BasisOfCounts(rule.billed, rule.list)
 		if rule.ApplicableMonthly > 0 {
 			percent := rule.FailingMonthly / rule.ApplicableMonthly * PercentageMultiplier
 			rule.FailingPercent = &percent
@@ -186,12 +205,21 @@ func (r *PolicyRule) recordOutcome(outcome *pbc.PolicyRuleOutcome, id string, co
 	case pbc.PolicyOutcome_POLICY_OUTCOME_UNSPECIFIED, pbc.PolicyOutcome_POLICY_OUTCOME_NOT_APPLICABLE:
 		return
 	}
+	if cost != nil && cost.BilledRateFailed {
+		r.BilledRateFailed++
+	}
 	if !priced {
 		r.Unpriced++
 		return
 	}
 	r.Currency = cost.Currency
 	r.ApplicableMonthly += cost.Monthly
+	switch cost.ProjectedBasis {
+	case basisBilled:
+		r.billed++
+	case basisList:
+		r.list++
+	}
 }
 
 // PolicyDisplay holds the table cells shared with the dashboard.
@@ -208,23 +236,43 @@ func (r *PolicyRule) Display() PolicyDisplay {
 	}
 	if r.Pass+r.Fail > r.Unpriced {
 		d.Monthly = fmt.Sprintf("%.2f / %.2f %s", r.FailingMonthly, r.ApplicableMonthly, r.Currency)
+		if basis := ShownBasis(r.Basis); basis != "" {
+			d.Monthly += " " + basis
+		}
 	}
 	return d
 }
 
+func (e *Engine) boundedPolicyPrices(
+	ctx context.Context, resources []ResourceDescriptor,
+) ([]*CostResult, []ErrorDetail, error) {
+	timeout := e.policyPricingTimeout
+	if timeout <= 0 {
+		timeout = defaultPolicyPricingTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return e.policyPrices(ctx, resources)
+}
+
 // policyPrices uses the same billed eligibility as the projected diff. A
 // changed resource needs its old price to establish whether the rate holds.
-func (e *Engine) policyPrices(ctx context.Context, resources []ResourceDescriptor) ([]*CostResult, error) {
+// The second result lists failed billed-rate lookups.
+func (e *Engine) policyPrices(
+	ctx context.Context, resources []ResourceDescriptor,
+) ([]*CostResult, []ErrorDetail, error) {
 	after, pricingErrs, err := e.priceAligned(ctx, resources)
 	if err != nil || e.ProjectedBasis() != config.ProjectedBasisBilled {
-		return after, err
+		return after, nil, err
 	}
 	plan := planDiffPricing(ctx, resources)
 	old, oldErrs, err := e.priceAligned(ctx, plan.before)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	before := costsByResource(plan.beforeAt, old, len(resources))
-	_, err = e.applyDiffBasis(ctx, resources, plan.ops, before, after, slices.Concat(pricingErrs, oldErrs))
-	return after, err
+	basisErrs, err := e.applyDiffBasis(
+		ctx, resources, plan.ops, before, after, slices.Concat(pricingErrs, oldErrs),
+	)
+	return after, basisErrs, err
 }
