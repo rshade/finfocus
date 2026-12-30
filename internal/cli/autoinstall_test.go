@@ -323,6 +323,24 @@ func TestProjectedFilterInstallsReferencedProvider(t *testing.T) {
 		assert.ElementsMatch(t, []string{"aws", "azure"}, got)
 	})
 
+	t.Run("previous target", func(t *testing.T) {
+		t.Parallel()
+		kept := engine.ResourceDescriptor{
+			Provider: "aws", Type: "aws:ecs/service:Service", ID: "svc",
+			Refs:    map[string][]string{"task": {"task-new"}},
+			OldRefs: map[string][]string{"task": {"task-old"}},
+		}
+		plan := []engine.ResourceDescriptor{
+			kept,
+			{Provider: "aws", Type: "aws:ecs/taskDefinition:TaskDefinition", ID: "task-new"},
+			{Provider: "azure-native", Type: "azure-native:web:AppServicePlan", ID: "task-old"},
+			{Provider: "gcp", Type: "gcp:storage/bucket:Bucket", ID: "spare"},
+		}
+		got := projectedInstallProvidersFromCommand(t, plan, []engine.ResourceDescriptor{kept})
+		assert.Contains(t, got, "azure")
+		assert.NotContains(t, got, "gcp")
+	})
+
 	t.Run("unreferenced drop", func(t *testing.T) {
 		t.Parallel()
 		plain := append([]engine.ResourceDescriptor{}, inventory...)

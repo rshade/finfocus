@@ -729,7 +729,8 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   a provider. Credentialed plugins are never installed. The hook runs for
   projected, actual, estimate, and overview, including `--web`. Projected
   cost installs for the resources `--filter` keeps, and also for a provider
-  a kept resource references when the filter dropped that target.
+  a kept resource references now or before the change, when the filter
+  dropped that target.
   `carryInventoryRefs` type-resolves that target with the opened plugins.
   Anomalies,
   compare, and push reuse the overview pipeline and do not opt in, so they

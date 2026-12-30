@@ -213,9 +213,10 @@ func embeddedCatalogEntries() ([]registry.RegistryEntry, error) {
 
 // projectedInstallProviders is who projected auto-install asks about.
 // --filter removes resources from the priced set. A kept resource can still
-// reference one of those, and reference resolution type-resolves that target
-// with the plugins that were opened. The target's provider is installed too.
-// A provider the filter dropped, and that nothing kept references, is not.
+// reference one of those, now or on the before side, and reference resolution
+// type-resolves that target with the plugins that were opened. The target's
+// provider is installed too. A provider the filter dropped, and that nothing
+// kept references on either side, is not.
 func projectedInstallProviders(inventory, filtered []engine.ResourceDescriptor) []string {
 	providers := providersFromDescriptors(filtered)
 	targets := referencedTargetIDs(filtered)
@@ -241,15 +242,20 @@ func projectedInstallProviders(inventory, filtered []engine.ResourceDescriptor) 
 func referencedTargetIDs(resources []engine.ResourceDescriptor) map[string]struct{} {
 	targets := make(map[string]struct{})
 	for _, resource := range resources {
-		for _, urns := range resource.Refs {
-			for _, urn := range urns {
-				if urn != "" {
-					targets[urn] = struct{}{}
-				}
+		collectRefIDs(targets, resource.Refs)
+		collectRefIDs(targets, resource.OldRefs)
+	}
+	return targets
+}
+
+func collectRefIDs(targets map[string]struct{}, refs map[string][]string) {
+	for _, urns := range refs {
+		for _, urn := range urns {
+			if urn != "" {
+				targets[urn] = struct{}{}
 			}
 		}
 	}
-	return targets
 }
 
 func providersFromDescriptors(resources []engine.ResourceDescriptor) []string {

@@ -32,10 +32,11 @@ copied onto that command, including an explicit false. A bad
 `finfocus --web` listens.
 
 `cost projected` installs for the resources `--filter` keeps. It also
-installs the provider of a target that a kept resource references when the
-filter removed that target. Reference resolution type-resolves that target
-with the opened plugins. A provider the filter removed, and that no kept
-resource references, is not installed.
+installs the provider of a target that a kept resource references, on the
+current side or the before side, when the filter removed that target.
+Reference resolution type-resolves that target with the opened plugins. A
+provider the filter removed, and that no kept resource references on either
+side, is not installed.
 
 ## Error stream
 
