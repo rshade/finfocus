@@ -136,6 +136,10 @@ type DailyPoint struct {
 	Amount     float64
 	WrittenAt  time.Time
 	Provenance DailyProvenance
+	// Incomplete marks a day that another resource with this ResourceID also had
+	// a cost for, which can't be stored. It tells Replace not to put the day in
+	// front of a migrated record. It is not stored.
+	Incomplete bool
 }
 
 // DailyFileName maps a stack name to `<sanitized>.daily.db`.

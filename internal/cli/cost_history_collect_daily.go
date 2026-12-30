@@ -485,7 +485,7 @@ func collectDailyPoints(
 	failed := map[string]struct{}{}
 	invalid := map[string]struct{}{}
 	skipped := map[string]struct{}{}
-	var points []history.DailyPoint
+	var points, unowned []history.DailyPoint
 	var ownerless []dailyResourceError
 	for i := range priced.Results {
 		result := priced.Results[i]
@@ -504,6 +504,9 @@ func collectDailyPoints(
 			report.Errors = append(report.Errors, dailyResourceError{Resource: result.ResourceID, Message: err.Error()})
 			delete(skipped, result.ResourceID)
 			continue
+		}
+		if result.CloudIdentity == "" {
+			unowned = append(unowned, built...)
 		}
 		if result.CloudIdentity == "" && hasBilledDay(result.DailyObservations) {
 			ownerless = append(ownerless, dailyResourceError{
@@ -528,6 +531,7 @@ func collectDailyPoints(
 	}
 	report.Errors = append(report.Errors, failUnansweredResources(priced, resources, points, failed, skipped)...)
 	points = dropFailedPoints(history.UniqueDailyPoints(points), failed)
+	markIncompleteDays(points, unowned)
 	report.Errors = append(keepUnresolvedErrors(report.Errors, points), ownerless...)
 	for _, point := range points {
 		delete(skipped, point.ResourceID)
@@ -539,6 +543,22 @@ func collectDailyPoints(
 	report.StoredResources = countResources(points)
 	sortDailyErrors(report.Errors)
 	return points, report
+}
+
+// markIncompleteDays marks the days of points that lack a cost in unowned, whose
+// rows have no cloud id or ARN and are not stored.
+func markIncompleteDays(points, unowned []history.DailyPoint) {
+	type resourceDay struct {
+		resourceID string
+		day        int64
+	}
+	missing := make(map[resourceDay]struct{}, len(unowned))
+	for _, point := range unowned {
+		missing[resourceDay{point.ResourceID, point.Day.Unix()}] = struct{}{}
+	}
+	for i := range points {
+		_, points[i].Incomplete = missing[resourceDay{points[i].ResourceID, points[i].Day.Unix()}]
+	}
 }
 
 func hasBilledDay(observations []engine.DailyObservation) bool {

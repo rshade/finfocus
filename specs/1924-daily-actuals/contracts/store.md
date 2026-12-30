@@ -99,7 +99,9 @@ incoming rows with what was stored before the write, never with each other.
 A migrated record can hold the sum of several resources under its URN. It is
 compared with all of the URN's incoming rows for that day together. When it is
 kept, none of them is written and one resource-day is counted as kept: storing
-only a billed row beside it would drop the others from the series.
+only a billed row beside it would drop the others from the series. For the same
+reason it is always kept when one of those rows has no cloud id and no ARN: that
+row isn't stored, so the rest are not the whole day.
 
 Rows that share a resource, an identity, and a UTC day are folded across
 currencies before the write. The incoming day is `estimated` when any row is estimated, `billed`
