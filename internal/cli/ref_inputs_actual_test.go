@@ -78,6 +78,7 @@ func TestWebActualFilterKeepsReferencedInputs(t *testing.T) {
 	now := time.Now()
 	data := newWebData(&cobra.Command{}, overviewParams{filter: []string{refServiceFilter}},
 		engine.DateRange{Start: now.AddDate(0, 0, -7), End: now}, nil)
+	joinBilledDays(t, data)
 	data.eng, data.clients = engine.New(clients, nil).WithJobs(1), clients
 	require.NoError(t, data.setPipelineSource(t.Context(), OverviewPipelineResult{
 		ParsedResources: fargateDescriptors(),
