@@ -38,9 +38,11 @@ the dashboard request has a two-minute limit.
 
 A mandatory failure returns 1 by default. Advisory failures return 0.
 Without a policy source the command returns 2. A source that can't answer
-adds unknown results to `errors`. Check this array in CI if your deployment
-requires complete coverage. An unavailable source alone leaves the exit
-status at 0.
+adds unknown results to `errors`, and a warning in the log gives the resource
+ID and the cause. On the command line, `errors` also lists any plugin that
+failed to start, which the dashboard request omits.
+Check `errors` in CI if your deployment requires
+complete coverage. An unavailable source alone leaves the exit status at 0.
 
 JSON and NDJSON each return one report with `rules` and `errors`.
 The MCP tool is `finfocus-policy-check`. The dashboard can request the

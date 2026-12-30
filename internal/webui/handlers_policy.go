@@ -19,6 +19,8 @@ func (s *Server) handlePolicyCheck(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	report, err := s.session.opts.PolicyCheck(ctx)
 	if err != nil {
+		s.logger.Warn().Err(err).Str("component", "webui").Str("operation", "policy_check").
+			Msg("policy check failed")
 		s.writeError(w, http.StatusBadGateway, "policy_unavailable", "check the stack and installed policy sources")
 		return
 	}

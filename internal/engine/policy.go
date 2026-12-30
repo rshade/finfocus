@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -13,6 +14,7 @@ import (
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 
 	"github.com/rshade/finfocus/internal/config"
+	"github.com/rshade/finfocus/internal/logging"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	adapter "github.com/rshade/finfocus/internal/proto"
 )
@@ -83,15 +85,12 @@ func (e *Engine) CheckPolicies(
 	report.BasisErrors = diffErrorsJSON(basisErrs)
 	descriptors := make([]*pbc.ResourceDescriptor, len(resources))
 	for i, r := range resources {
-		// BuildAttributes redacts its inputs and needs the typed reference
-		// values that RedactedProperties strips from the tag map.
-		props := RedactedProperties(ctx, r.Properties)
 		descriptors[i] = adapter.PrepareProjectedDescriptor(
 			ctx,
 			r.ID,
 			r.Provider,
 			r.Type,
-			ConvertToProto(props),
+			ConvertToProto(r.Properties),
 			BuildAttributes(ctx, r.Properties),
 		)
 	}
@@ -118,6 +117,12 @@ func policyAnswers(
 		return answers
 	}
 	client := pbc.NewPolicySourceServiceClient(source.Conn)
+	log := logging.FromContext(ctx)
+	// unknown records why a resource has no policy answer.
+	unknown := func(resourceID string, err error) {
+		log.Warn().Ctx(ctx).Err(err).Str("component", "engine").Str("operation", "policy_check").
+			Str("plugin", source.Name).Str("resource_id", resourceID).Msg("policy result unavailable")
+	}
 	for start := 0; start < len(resources) && ctx.Err() == nil; {
 		end := min(start+maxBatch, len(resources))
 		req := &pbc.EvaluatePoliciesRequest{Resources: resources[start:end]}
@@ -127,20 +132,61 @@ func policyAnswers(
 			req.Resources = resources[start:end]
 		}
 		if end == start {
+			one := &pbc.EvaluatePoliciesRequest{Resources: resources[start : start+1]}
+			err := pluginsdk.ValidateEvaluatePoliciesRequest(one)
+			if err == nil {
+				err = errors.New("resource is larger than the request limit")
+			}
+			unknown(resources[start].GetId(), err)
 			start++
 			continue
 		}
-		batchCtx, cancel := context.WithTimeout(ctx, defaultQueryTimeout)
-		resp, err := client.EvaluatePolicies(batchCtx, req)
-		cancel()
-		if err == nil && pluginsdk.ValidateEvaluatePoliciesResponse(req, resp) == nil {
-			for i, result := range resp.GetResults() {
-				answers[start+i] = result.GetEvaluation()
+		results, err := policyBatch(ctx, client, req)
+		for i, resource := range req.GetResources() {
+			if err != nil {
+				unknown(resource.GetId(), err)
+				continue
 			}
+			answer, answerErr := policyAnswer(results[i])
+			if answerErr != nil {
+				unknown(resource.GetId(), answerErr)
+				continue
+			}
+			answers[start+i] = answer
 		}
 		start = end
 	}
 	return answers
+}
+
+// policyBatch returns one result per requested resource. Results are
+// positional, so a wrong count makes all of them unusable.
+func policyBatch(
+	ctx context.Context, client pbc.PolicySourceServiceClient, req *pbc.EvaluatePoliciesRequest,
+) ([]*pbc.PolicyResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	resp, err := client.EvaluatePolicies(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if got, want := len(resp.GetResults()), len(req.GetResources()); got != want {
+		return nil, fmt.Errorf("%d results for %d resources", got, want)
+	}
+	return resp.GetResults(), nil
+}
+
+// policyAnswer checks one result alone, so that a malformed answer for one
+// resource does not discard the failures reported for the others.
+func policyAnswer(result *pbc.PolicyResult) (*pbc.PolicyEvaluation, error) {
+	if reported := result.GetError(); reported != nil {
+		return nil, fmt.Errorf("source error: %s", reported.GetMessage())
+	}
+	evaluation := result.GetEvaluation()
+	if err := pluginsdk.ValidatePolicyEvaluation(evaluation); err != nil {
+		return nil, err
+	}
+	return evaluation, nil
 }
 
 func (report *PolicyReport) addPolicySource(

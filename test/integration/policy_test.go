@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/rshade/ax-go/axtest"
@@ -50,11 +51,16 @@ func TestPolicyCheck(t *testing.T) {
 	dir := filepath.Join(home, "plugins", "policysource", "0.1.0")
 	require.NoError(t, os.MkdirAll(dir, 0o750))
 	require.NoError(t, os.Rename(binary, filepath.Join(dir, name)))
+	broken := filepath.Join(home, "plugins", "broken", "0.1.0")
+	require.NoError(t, os.MkdirAll(broken, 0o750))
+	brokenName := strings.Replace(name, "policysource", "broken", 1)
+	require.NoError(t, os.WriteFile(filepath.Join(broken, brokenName), []byte("not a program"), 0o750))
 	helper := helpers.NewCLIHelper(t)
 	stdout, err := helper.Execute(append(args, "--exit-code", "7")...)
 	require.ErrorContains(t, err, "mandatory policy failed")
 	var report engine.PolicyReport
 	require.NoError(t, json.Unmarshal([]byte(stdout), &report))
+	assert.Equal(t, []engine.PolicyError{{Source: "broken", Error: "plugin failed to start"}}, report.Errors)
 	require.Len(t, report.Rules, 1)
 	rule := report.Rules[0]
 	assert.Positive(t, rule.Fail)

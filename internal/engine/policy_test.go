@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"strconv"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -194,4 +196,70 @@ func TestPolicyPricingDeadline(t *testing.T) {
 	require.NoError(t, ctx.Err(), "pricing must stop on its own deadline")
 	assert.Empty(t, report.Rules)
 	assert.Empty(t, conn.sizes, "no source is asked without prices")
+}
+
+type policyFuncConn struct {
+	grpc.ClientConnInterface
+
+	invoke func(*pbc.EvaluatePoliciesRequest, *pbc.EvaluatePoliciesResponse) error
+}
+
+func (c policyFuncConn) Invoke(_ context.Context, _ string, in, out any, _ ...grpc.CallOption) error {
+	return c.invoke(in.(*pbc.EvaluatePoliciesRequest), out.(*pbc.EvaluatePoliciesResponse))
+}
+
+func policyResult(evaluation *pbc.PolicyEvaluation) *pbc.PolicyResult {
+	return &pbc.PolicyResult{Result: &pbc.PolicyResult_Evaluation{Evaluation: evaluation}}
+}
+
+func TestPolicySourceSeesProviderRegion(t *testing.T) {
+	t.Parallel()
+	var region string
+	conn := policyFuncConn{invoke: func(req *pbc.EvaluatePoliciesRequest, _ *pbc.EvaluatePoliciesResponse) error {
+		region = req.GetResources()[0].GetRegion()
+		return errors.New("only the request matters here")
+	}}
+	_, err := New(nil, nil).CheckPolicies(t.Context(), []ResourceDescriptor{{
+		ID: "b", Provider: "aws", Type: "aws:s3/bucket:Bucket",
+		Properties: map[string]any{proto.ProviderRegionProperty: "eu-west-1"},
+	}}, []*pluginhost.Client{{Name: "test", Conn: conn}})
+	require.NoError(t, err)
+	assert.Equal(t, "eu-west-1", region)
+}
+
+func TestPolicyBadAnswerKeepsOthers(t *testing.T) {
+	t.Parallel()
+	conn := policyFuncConn{invoke: func(_ *pbc.EvaluatePoliciesRequest, resp *pbc.EvaluatePoliciesResponse) error {
+		mandatory := policyEvaluation(pbc.PolicyOutcome_POLICY_OUTCOME_FAIL)
+		mandatory.Outcomes[0].Severity = pbc.PolicySeverity_POLICY_SEVERITY_MANDATORY
+		invalid := policyEvaluation(pbc.PolicyOutcome_POLICY_OUTCOME_FAIL)
+		invalid.Outcomes[0].Severity = pbc.PolicySeverity_POLICY_SEVERITY_UNSPECIFIED
+		resp.Results = []*pbc.PolicyResult{policyResult(mandatory), policyResult(invalid)}
+		return nil
+	}}
+	resource := &pbc.ResourceDescriptor{Provider: "aws", ResourceType: "instance"}
+	answers := policyAnswers(
+		t.Context(),
+		&pluginhost.Client{Name: "test", Conn: conn},
+		[]*pbc.ResourceDescriptor{resource, resource},
+	)
+	require.NotNil(t, answers[0])
+	assert.Nil(t, answers[1])
+}
+
+func TestPolicyUnknownCausesAreLogged(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	ctx := zerolog.New(&logs).WithContext(t.Context())
+	conn := policyFuncConn{invoke: func(*pbc.EvaluatePoliciesRequest, *pbc.EvaluatePoliciesResponse) error {
+		return errors.New("token expired")
+	}}
+	policyAnswers(ctx, &pluginhost.Client{Name: "guard", Conn: conn}, []*pbc.ResourceDescriptor{
+		{Id: "sent", Provider: "aws", ResourceType: "instance"},
+		{Id: "rejected", Provider: "aws", ResourceType: "instance",
+			Tags: map[string]string{"big": strings.Repeat("a", 2049)}},
+	})
+	for _, want := range []string{"guard", "token expired", "rejected"} {
+		assert.Contains(t, logs.String(), want)
+	}
 }

@@ -19,9 +19,9 @@ import (
 	"github.com/rshade/finfocus/internal/spec"
 )
 
-func newPolicyCmd(open projectedPluginOpener) *cobra.Command {
+func newPolicyCmd() *cobra.Command {
 	group := &cobra.Command{Use: "policy", Short: "Inspect plugin policy results"}
-	params := costProjectedParams{openPlugins: open, utilization: 1}
+	params := costProjectedParams{utilization: 1}
 	var code int
 	check := &cobra.Command{
 		Use: "check", Short: "Show policy failures weighted by projected monthly cost",
@@ -84,6 +84,10 @@ const noPolicySource = "no policy source installed: use finfocus plugin install 
 func runPolicyCheck(cmd *cobra.Command, params costProjectedParams) (engine.PolicyReport, error) {
 	ctx := cmd.Context()
 	audit := newAuditContext(ctx, "policy check", map[string]string{auditKeyOutput: params.output})
+	var failures []engine.PluginStartupError
+	if params.openPlugins == nil {
+		params.openPlugins = projectedOpener(&failures)
+	}
 	clients, closePlugins, err := params.openPlugins(ctx, "", audit)
 	if err != nil {
 		return engine.PolicyReport{}, err
@@ -91,6 +95,10 @@ func runPolicyCheck(cmd *cobra.Command, params costProjectedParams) (engine.Poli
 	defer closePlugins()
 	sources := policySources(clients)
 	if len(sources) == 0 {
+		if len(failures) > 0 {
+			return engine.PolicyReport{}, toValidationError(ctx, fmt.Errorf(
+				"no policy source is available: plugin %q failed to start", failures[0].Name))
+		}
 		return engine.PolicyReport{}, toValidationError(ctx, errors.New(noPolicySource))
 	}
 	resources, _, _, err := loadProjectedInventory(ctx, cmd, params, audit)
@@ -106,7 +114,25 @@ func runPolicyCheck(cmd *cobra.Command, params costProjectedParams) (engine.Poli
 	eng = eng.WithPricingSpecFallback(pricingSpecFallbackForCmd(cmd, false, cfg))
 	resources = resolveResourceTypes(ctx, clients, store, resources)
 	engine.ResolveInventoryRefs(ctx, resources)
-	return buildPolicyReport(ctx, eng, sources, liveDescriptors(resources))
+	report, err := buildPolicyReport(ctx, eng, sources, liveDescriptors(resources))
+	if err != nil {
+		return report, err
+	}
+	addStartupFailures(&report, failures)
+	return report, nil
+}
+
+// addStartupFailures lists plugins that never started. Their capabilities are
+// unknown, so any of them may have been a policy source.
+func addStartupFailures(report *engine.PolicyReport, failures []engine.PluginStartupError) {
+	seen := make(map[string]bool, len(failures))
+	for _, failure := range failures {
+		if !seen[failure.Name] {
+			seen[failure.Name] = true
+			report.Errors = append(report.Errors,
+				engine.PolicyError{Source: failure.Name, Error: "plugin failed to start"})
+		}
+	}
 }
 
 func buildPolicyReport(
@@ -172,7 +198,11 @@ func writePolicyReport(w io.Writer, format string, report engine.PolicyReport) e
 		return err
 	}
 	for _, e := range report.Errors {
-		fmt.Fprintf(&b, "%q: %s (%d unknown)\n", e.Source, e.Error, e.Unknown)
+		fmt.Fprintf(&b, "%q: %s", e.Source, e.Error)
+		if e.Unknown > 0 {
+			fmt.Fprintf(&b, " (%d unknown)", e.Unknown)
+		}
+		b.WriteByte('\n')
 	}
 	if len(report.BasisErrors) > 0 {
 		b.WriteString("\nBILLED RATE NOTES\n")
