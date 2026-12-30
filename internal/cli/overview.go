@@ -1217,6 +1217,16 @@ func overviewInitAndEnrich(
 	pipe.OnError = func(_ int, err error) { p.Send(tui.OverviewInitErrorMsg{Err: err}) }
 	pipe.OnPassphraseRequired = func() { p.Send(tui.OverviewPassphraseRequiredMsg{}) }
 	pipe.OnReady = func(result OverviewPipelineResult) {
+		inventory := tui.OverviewLicensesReadyMsg{}
+		for i := range result.Rows {
+			row := &result.Rows[i]
+			if len(row.AvailableLicenses) > 0 {
+				inventory[row.URN] = row.AvailableLicenses
+			}
+		}
+		if len(inventory) > 0 {
+			p.Send(inventory)
+		}
 		if overviewUsesTerraform(params) {
 			recordTerraformProjection(enrichCtx, cmd, engine.OverviewListCosts(result.Rows))
 		}

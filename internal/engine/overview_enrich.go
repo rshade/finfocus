@@ -417,6 +417,7 @@ func enrichProjectedCost(
 ) *OverviewRowError {
 	log := logging.FromContext(ctx)
 	// A row can be priced again after a preview, so drop the last explanation.
+	row.AvailableLicenses = nil
 	row.Unpriced, row.PricingFailure, row.FailureDeclines = nil, nil, nil
 
 	result, err := eng.GetProjectedCostWithErrors(ctx, []ResourceDescriptor{resource})
@@ -444,6 +445,7 @@ func enrichProjectedCost(
 			Currency:             costResult.Currency,
 			Breakdown:            costResult.PluginBreakdown(),
 			PricingCategory:      costResult.PricingCategory,
+			License:              costResult.License,
 			SupportLifecycle:     costResult.SupportLifecycle,
 			SpotInterruptionRisk: costResult.SpotInterruptionRisk,
 

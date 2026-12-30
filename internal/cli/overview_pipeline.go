@@ -771,7 +771,11 @@ func (p *OverviewPipeline) RunPricedPreview(ctx context.Context, done <-chan str
 	}
 	result := p.Result()
 	rows := slices.Clone(result.Rows)
-	for _, i := range applyPreviewToRows(ctx, rows, result.Snapshot, result.Engine, p.cfg.dateRange) {
+	repriced := applyPreviewToRows(ctx, rows, result.Snapshot, result.Engine, p.cfg.dateRange)
+	if len(repriced) > 0 && result.Engine != nil {
+		result.Engine.LoadPreviewLicenses(ctx, rows, result.Rows)
+	}
+	for _, i := range repriced {
 		msg.PricedRows = append(msg.PricedRows, rows[i])
 	}
 	p.RefreshFallbackBudget(ctx, rows)
@@ -852,6 +856,12 @@ func (p *OverviewPipeline) priceRows(
 	rows = p.enrich(ctx, rows, eng, dateRange, notify)
 	if err := ctx.Err(); err != nil {
 		return rows, err
+	}
+	if eng != nil && notify {
+		eng.LoadLicenseAvailability(ctx, rows)
+		if err := ctx.Err(); err != nil {
+			return rows, err
+		}
 	}
 	return p.expand(ctx, rows, clients, eng, notify), nil
 }

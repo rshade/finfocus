@@ -19,6 +19,7 @@ import (
 
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/proto"
 	"github.com/rshade/finfocus/internal/sourcepos"
 	"github.com/rshade/finfocus/internal/viewmodel"
 )
@@ -752,4 +753,26 @@ func TestOverviewBudgetScopedEntries(t *testing.T) {
 	assert.Equal(t, "Budget: CRITICAL $100.00 / $500.00 (20.0%)", payload.Display.FooterDisplay)
 	require.Len(t, payload.Display.Details, 3)
 	assert.Equal(t, "Type: aws:ec2/instance:Instance", payload.Display.Details[2].Name)
+}
+
+func TestOverviewLicenseParity(t *testing.T) {
+	t.Parallel()
+	rows := []engine.OverviewRow{{URN: "urn::vm", ProjectedCost: &engine.ProjectedCostData{
+		Currency:    "USD",
+		MonthlyCost: 100,
+		License:     &proto.IncludedLicense{Publisher: "Vendor", Product: "Database", Edition: "Pro"},
+	}}}
+	session := NewSession(t.Context(), SessionOptions{DayOfMonth: 7})
+	session.Ready(rows)
+	server := newRunningServer(t, Options{Session: session})
+	page := decodeOverviewPage(t, overviewRequest(t, server, "POST", "/api/overview/query", `{}`))
+	output, err := engine.BuildOverviewJSONOutput(
+		t.Context(),
+		engine.ComputeOverviewResult(rows, 7),
+		engine.StackContext{},
+		nil,
+	)
+	require.NoError(t, err)
+	require.Len(t, output.Licenses, 1)
+	assert.Equal(t, output.Licenses, page.Licenses)
 }

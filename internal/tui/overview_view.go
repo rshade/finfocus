@@ -397,6 +397,7 @@ func renderDetailProjectedCost(content *strings.Builder, row engine.OverviewRowR
 		content.WriteString(ValueStyle.Render(row.SupportDisplay))
 		content.WriteString("\n")
 	}
+	content.WriteString(row.Source.LicenseDisplay())
 	if row.LifetimeDisplay != "" {
 		content.WriteString(LabelStyle.Render("  Lifetime: "))
 		content.WriteString(ValueStyle.Render(row.LifetimeDisplay))

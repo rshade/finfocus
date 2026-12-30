@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/rshade/finfocus/internal/proto"
 	"github.com/rshade/finfocus/internal/support"
 
 	"github.com/rshade/finfocus/internal/sourcepos"
@@ -220,10 +221,11 @@ func (a *ActualCostData) Validate() error {
 
 // ProjectedCostData holds projected monthly cost information for a resource.
 type ProjectedCostData struct {
-	SupportLifecycle *support.Lifecycle `json:"supportLifecycle,omitempty"`
-	MonthlyCost      float64            `json:"monthlyCost"`
-	Currency         string             `json:"currency"`
-	Breakdown        map[string]float64 `json:"breakdown,omitempty"        datakey:"true"`
+	License          *proto.IncludedLicense `json:"-"`
+	SupportLifecycle *support.Lifecycle     `json:"supportLifecycle,omitempty"`
+	MonthlyCost      float64                `json:"monthlyCost"`
+	Currency         string                 `json:"currency"`
+	Breakdown        map[string]float64     `json:"breakdown,omitempty"        datakey:"true"`
 	// PricingCategory and SpotInterruptionRisk are the plugin's values from
 	// CostResult, with the same meaning. OverviewRowResult.SpotDisplay is the
 	// label every renderer shows.
@@ -343,7 +345,8 @@ const (
 // Each row combines state, plan, actual costs, projected costs, drift, and
 // recommendations for a resource.
 type OverviewRow struct {
-	BaselineUnavailable bool `json:"-"`
+	AvailableLicenses   []LicenseAvailability `json:"-"`
+	BaselineUnavailable bool                  `json:"-"`
 	// Provider preserves the ingestion routing provider; empty derives it from Type.
 	Provider   string         `json:"-"`
 	URN        string         `json:"urn"`
@@ -465,7 +468,7 @@ func (r *OverviewRow) CountsProjected() bool {
 
 // ListProjectedCost is the row's projected cost at list price: the shown
 // amount of a list row, the list amount kept behind a billed one, or nil when
-// no plugin priced it. Cost history reads it; everything else reads the
+// no plugin priced it. Cost history and license comparisons read it. Other views read the
 // shown ProjectedCost.
 func (r *OverviewRow) ListProjectedCost() *ProjectedCostData {
 	if r.ProjectedCost != nil && r.ProjectedCost.Basis == basisBilled {

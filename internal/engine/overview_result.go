@@ -145,8 +145,9 @@ func (s *OverviewTotals) countBasis(basis string) {
 
 // OverviewResult holds all pre-computed display values for the overview.
 type OverviewResult struct {
-	Rows    []OverviewRowResult
-	Summary OverviewTotals
+	Licenses []LicenseGroup
+	Rows     []OverviewRowResult
+	Summary  OverviewTotals
 }
 
 // ComputeOverviewResult computes every display value for the overview once:
@@ -172,7 +173,7 @@ func ComputeOverviewResult(rows []OverviewRow, dayOfMonth int) OverviewResult {
 		}
 	}
 	summary.SupportNotes = changes.Notes()
-	return OverviewResult{Rows: results, Summary: summary}
+	return OverviewResult{Licenses: licenseGroups(rows), Rows: results, Summary: summary}
 }
 
 // ComputeOverviewRowResult computes display-ready values for a single row.

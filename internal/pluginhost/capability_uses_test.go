@@ -74,7 +74,7 @@ func TestConvertCapabilities_EveryValue(t *testing.T) {
 		pbc.PluginCapability_PLUGIN_CAPABILITY_COST_PARSE:              {"cost_parse"},
 		pbc.PluginCapability_PLUGIN_CAPABILITY_HISTORICAL_CARBON:       {"historical_carbon"},
 		pbc.PluginCapability_PLUGIN_CAPABILITY_LIFECYCLE_SOURCE:        {"lifecycle_source"},
-		pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS:    {},
+		pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS:    {"license_entitlements"},
 		pbc.PluginCapability_PLUGIN_CAPABILITY_VULNERABILITY_SOURCE:    {"vulnerability_source"},
 		pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE:           {"policy_source"},
 		pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY:  {},

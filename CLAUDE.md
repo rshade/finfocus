@@ -673,8 +673,8 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   reads `-` as `_`; never normalize `.` (dotted keys are matched by segment).
 - Anything new sent to a plugin must be in the projected cache key; that is
   why keys end in `/tags-`, `/refs-`, `/attrs-` digests and feature suffixes
-  (in key order `/growth-v1`, `/pricing-v3`, `/penv-`, `/pricing-spec`,
-  `/profile-dev|prod|burst`). `/growth-v1` and `/pricing-v3` version the
+  (in key order `/growth-v1`, `/pricing-v4`, `/penv-`, `/pricing-spec`,
+  `/profile-dev|prod|burst`). `/growth-v1` and `/pricing-v4` version the
   stored response format, not anything sent to a plugin. `/penv-` is the digest of the
   cost clients the engine retained at construction: each client's reported name,
   plus its install name when that differs, and the settings delivered to it. A
@@ -1207,7 +1207,7 @@ Pricing and plugin calls:
 Cache:
 
 - Anything stored in cached `[]CostResult` JSON or that changes what a key
-  holds needs a key suffix bump (`/pricing-v3`, `/recs-v8`, `/actual-v8`).
+  holds needs a key suffix bump (`/pricing-v4`, `/recs-v8`, `/actual-v8`).
 - Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
   price depends on its own environment must send `expires_at` = now.
 - Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and
@@ -1607,8 +1607,8 @@ Specs 613-623 hold the details. Invariants:
   register with `Register*Handler` on a `connect.Server`.
   `ClientConfig.ConnectOptions` is `[]connecthttp.Option`. Core dials plugins
   with the gRPC clients, so those call sites stay as they are (n/a).
-  `capabilityUses` skips the v0.8.0 license capability (#2393), because core
-  has no caller for that service. Lifecycle and vulnerability sources run in
+  Overview reads license availability from capable plugins once per product
+  per run and never caches inventory (#2393). Lifecycle and vulnerability sources run in
   `enrichProjectedSources` after pricing: their answers are never cached with a
   price, never change one, and a failed source is only a log line (#2566).
   v0.7.13 adds `ActualCostResult.provenance` (`BILLED`, then `UNSPECIFIED`,

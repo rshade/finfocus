@@ -25,6 +25,7 @@ type OverviewQuery struct {
 
 // OverviewPage is a sorted, filtered and cluster-flattened overview page.
 type OverviewPage struct {
+	Licenses   []engine.LicenseGroup      `json:"licenses,omitempty"`
 	Rows       []engine.OverviewRowResult `json:"rows"`
 	Totals     OverviewTotalsPayload      `json:"totals"`
 	Page       int                        `json:"page"`
@@ -122,6 +123,7 @@ func (s *Server) overviewPage(w http.ResponseWriter, q OverviewQuery) (OverviewP
 		q.Expanded = []string{}
 	}
 	return OverviewPage{
+		Licenses:   result.Licenses,
 		Rows:       display,
 		Totals:     totalsPayload(result.Summary, s.session.IsReady()),
 		Page:       pagination.Page,

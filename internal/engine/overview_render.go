@@ -164,6 +164,11 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 		return err
 	}
 
+	if len(result.Licenses) > 0 {
+		if _, err := io.WriteString(w, FormatLicenses(result.Licenses)); err != nil {
+			return fmt.Errorf("writing licenses: %w", err)
+		}
+	}
 	// State-only footnote written after flush so tabwriter alignment does not affect it.
 	if stackCtx.IsStateOnly {
 		footnote := fmt.Sprintf(
@@ -397,6 +402,7 @@ type OverviewSummary struct {
 
 // OverviewJSONOutput is the top-level JSON output structure.
 type OverviewJSONOutput struct {
+	Licenses  []LicenseGroup       `json:"licenses,omitempty"`
 	Metadata  OverviewMetadata     `json:"metadata"`
 	Resources []OverviewJSONRow    `json:"resources"`
 	Summary   OverviewSummary      `json:"summary"`
@@ -464,6 +470,7 @@ func BuildOverviewJSONOutput(
 	}
 
 	return OverviewJSONOutput{
+		Licenses:  result.Licenses,
 		Metadata:  OverviewMetadata{StackContext: stackCtx},
 		Resources: resources,
 		Summary: OverviewSummary{

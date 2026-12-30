@@ -748,6 +748,7 @@ func mapProtoCostResultToEngine(
 		BreakdownReported: result.BreakdownReported,
 		Sustainability:    make(map[string]SustainabilityMetric),
 		GrowthType:        result.GrowthType,
+		License:           result.License,
 		SupportLifecycle:  result.SupportLifecycle,
 
 		PricingCategory:      PricingCategory(result.PricingCategory),
