@@ -11,10 +11,10 @@ required tag keys and, when a rule lists them, allowed values. Results show up
 in `finfocus policy check`, weighted by each resource's projected monthly cost.
 The dashboard Policy page runs that same check.
 
-FinFocus does not choose the tags. The
+FinFocus doesn't choose the tags. The
 [FinOps Foundation](https://www.finops.org/wg/cloud-cost-allocation/) uses Cost
-Center, Environment, Owner, and Application (or Project) as recurring examples.
-The starter below is a file to copy. It is not installed, and it is not a
+Center, Environment, Owner, and `Application` (or Project) as recurring examples.
+The starter below is a file to copy. It's not installed, and it's not a
 default.
 
 ## Install
@@ -37,9 +37,9 @@ it from the catalog. Set `policy_file` to your HuJSON file:
 ```
 
 The same setting is `FINFOCUS_PLUGIN_TAG_POLICY_POLICY_FILE`. Leave it unset
-and the plugin loads no rules, so cost commands stay as they are. A missing or
-invalid file stops the plugin at startup. The message names the file and, for
-a schema problem, the field.
+and the plugin doesn't load rules, so those commands are unchanged. A missing
+or invalid file stops the plugin at startup. The error includes the file and,
+for a schema problem, the field.
 
 ## Starter file
 
@@ -77,27 +77,28 @@ a schema problem, the field.
 
 A rule applies only to the `types` it lists. Each entry is a glob on the
 Pulumi type token. `*` matches any characters, including `/` and `:`, so
-`aws:*` matches `aws:ec2/instance:Instance`. Any other resource is not
+`aws:*` matches `aws:ec2/instance:Instance`. Any other resource isn't
 applicable. Keys and allowed values match exactly, including case. A near miss
-such as `costcenter` fails, and the message names the key that was found.
+such as `costcenter` fails, and the error includes the key that was found.
 
 ## Where tags are read
 
 | Cloud | Attribute |
 | --- | --- |
-| AWS (`aws`, `aws-native`) | `tags` laid over `tagsAll`. Each field may be an object or a list of `{key, value}` objects, including an empty list. A key present only through the provider's default tags passes, and the resource's own tags win when both set the same key. Any other shape is an error result. |
+| AWS (`aws`, `aws-native`) | `tags` laid over `tagsAll`. Each field may be an object or a list of `{key, value}` objects, including an empty list. A key present only through the provider's default tags passes, and the resource's own tags win when both set the same key. Any other value is an error result. |
 | Azure (`azure`, `azure-native`, `azurerm`) | `tags` |
-| GCP (`gcp`, `google`, `google-native`) | `labels`. GCP requires lowercase keys, so the mixed-case starter above does not list `gcp:*`. |
+| GCP (`gcp`, `google`, `google-native`) | `labels`. GCP requires lowercase keys, so the mixed-case starter doesn't list `gcp:*`. |
 | Kubernetes | `metadata.labels` |
 
 A matching type with no tag field in that table is an error result. The plugin
-does not guess.
+doesn't guess.
 
 When attributes are omitted because they exceed the size limit, a matching
-rule returns an error result. That resource is not counted as a pass or a
+rule returns an error result. That resource isn't counted as a pass or a
 failure. The host removes credential-named property names before the plugin
-sees them, so a map key such as `SecretTier` can never pass. A `{key, value}`
-list stores that name in a string, and the host does not remove it.
+receives them, so a map key such as `SecretTier` can never pass. A
+`{key, value}` list stores that name in a string, and the host doesn't
+remove it.
 
 The [plugin README](https://github.com/rshade/finfocus/tree/main/plugins/tag-policy)
 walks through the code as the example for writing a policy source.
