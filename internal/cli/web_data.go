@@ -29,14 +29,16 @@ import (
 // webData owns the shared CLI domain pipelines. Its immutable source snapshot is
 // captured before engine publication; the gate bounds concurrent plugin queries.
 type webData struct {
-	cmd          *cobra.Command
-	params       overviewParams
-	dates        engine.DateRange
-	audit        *auditContext
-	eng          *engine.Engine
-	history      history.Store
-	cache        cache.Cache
-	clients      []*pluginhost.Client
+	cmd     *cobra.Command
+	params  overviewParams
+	dates   engine.DateRange
+	audit   *auditContext
+	eng     *engine.Engine
+	history history.Store
+	cache   cache.Cache
+	clients []*pluginhost.Client
+	// addedScorer is a scorer in clients that was opened only for scoring.
+	addedScorer  *pluginhost.Client
 	snapshot     *stackload.Snapshot
 	publishGraph func(engine.DependencyGraph)
 	// inputPlanned and inputDeployed are the resources of a session with no
@@ -72,6 +74,9 @@ type webData struct {
 	replaced      bool
 	escMu         sync.Mutex
 	escSource     *esc.Source
+	failMu        sync.Mutex
+	// startupFailures are the plugins of the current set that did not start.
+	startupFailures []engine.PluginStartupError
 	// stores is the process-wide cache and history. When set, newEngine opens
 	// nothing and never closes them; the owner of the stores does.
 	stores *sharedStores
@@ -336,12 +341,14 @@ func (d *webData) newEngine(
 		d.eng, d.history, d.cache, cleanup = newEngineWithCacheAndHistory(ctx, cmd, clients, nil, d.params.cfg)
 	}
 	d.clients = append([]*pluginhost.Client(nil), clients...)
+	d.addedScorer = nil
 	scorerCleanup := func() {}
 	if cfg := d.params.cfg.Scoring.Resolve(); cfg.Enabled {
 		scorer, _, release := d.resolveScorer(ctx, d.params.adapter, cfg, clients, d.audit)
 		scorerCleanup = release
 		if scorer != nil && !slices.Contains(d.clients, scorer) {
 			d.clients = append(d.clients, scorer)
+			d.addedScorer = scorer
 		}
 	}
 	d.trends, d.totalTrend = costTableTrends(cmd)
@@ -358,7 +365,7 @@ func (d *webData) reloadPlugins(ctx context.Context) error {
 	}
 	defer unlock()
 	ctx = d.freshESC(ctx)
-	clients, pluginCleanup, err := openPlugins(ctx, d.params.adapter, d.audit)
+	clients, pluginCleanup, err := d.openPlugins(ctx, d.params.adapter, d.audit)
 	if err != nil {
 		return err
 	}
@@ -366,27 +373,27 @@ func (d *webData) reloadPlugins(ctx context.Context) error {
 	// a second Bolt file fails while that process keeps the lock, and the new
 	// engine would then answer cost queries with neither store.
 	cfg := d.params.cfg
-	eng := engine.New(clients, nil).
-		WithRouter(createRouterForEngine(ctx, cfg, clients)).
-		WithPricingSpecFallback(cfg.Cost.PricingSpecFallback)
-	if settingsErr := applyProjectionSettings(d.cmd, eng, usageProfileSource(cfg)); settingsErr != nil {
+	eng, err := d.buildQueryEngine(ctx, cfg, clients, nil)
+	if err != nil {
 		pluginCleanup()
-		return settingsErr
+		return err
 	}
 	if d.cache != nil {
 		eng = eng.WithCache(d.cache)
 	}
 	scorerCleanup := func() {}
 	nextClients := append([]*pluginhost.Client(nil), clients...)
+	var addedScorer *pluginhost.Client
 	if resolved := cfg.Scoring.Resolve(); resolved.Enabled {
 		scorer, _, release := d.resolveScorer(ctx, d.params.adapter, resolved, clients, d.audit)
 		scorerCleanup = release
 		if scorer != nil && !slices.Contains(nextClients, scorer) {
 			nextClients = append(nextClients, scorer)
+			addedScorer = scorer
 		}
 	}
 	d.eng = eng
-	d.clients = nextClients
+	d.clients, d.addedScorer = nextClients, addedScorer
 	next := func() {
 		scorerCleanup()
 		pluginCleanup()
@@ -758,4 +765,46 @@ func (d *webData) forecastStack() string {
 		return d.snapshot.StackName
 	}
 	return d.params.stack
+}
+
+// openPlugins opens the session's plugin set and records the plugins of that
+// set which failed to start.
+func (d *webData) openPlugins(
+	ctx context.Context, adapter string, audit *auditContext,
+) ([]*pluginhost.Client, func(), error) {
+	var failures []engine.PluginStartupError
+	clients, cleanup, err := projectedOpener(&failures)(ctx, adapter, audit)
+	if err != nil {
+		return nil, nil, err
+	}
+	d.failMu.Lock()
+	defer d.failMu.Unlock()
+	d.startupFailures = failures
+	return clients, cleanup, nil
+}
+
+func (d *webData) pluginStartupFailures() []engine.PluginStartupError {
+	d.failMu.Lock()
+	defer d.failMu.Unlock()
+	return slices.Clone(d.startupFailures)
+}
+
+// buildQueryEngine builds an engine over clients with cfg's routing and pricing
+// settings. It has no cache: the caller attaches one only when it prices the way
+// the session engine does.
+func (d *webData) buildQueryEngine(
+	ctx context.Context, cfg *config.Config, clients []*pluginhost.Client, loader engine.SpecLoader,
+) (*engine.Engine, error) {
+	eng := buildEngine(ctx, clients, loader, cfg)
+	if err := applyProjectionSettings(d.cmd, eng, usageProfileSource(cfg)); err != nil {
+		return nil, err
+	}
+	return eng, nil
+}
+
+// pricingClients are the clients the session engine prices with.
+func (d *webData) pricingClients() []*pluginhost.Client {
+	return slices.DeleteFunc(slices.Clone(d.clients), func(c *pluginhost.Client) bool {
+		return c == d.addedScorer
+	})
 }

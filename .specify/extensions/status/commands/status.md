@@ -38,7 +38,7 @@ For single quotes in args like "I'm Groot", use escape syntax: e.g 'I'\''m Groot
 ```text
 No feature is selected.
 To resume one, set "feature_directory" in .specify/feature.json to its specs/ folder.
-Run /speckit.specify to start a new feature.
+Run __SPECKIT_COMMAND_SPECIFY__ to start a new feature.
 ```
 
 Then stop, unless the user passed `all` or `--all`: in that case still list the features (step 8).
@@ -85,15 +85,15 @@ Artifact-to-command mapping for reference:
 
 | Artifact               | File/Dir                      | Produced By        |
 |------------------------|-------------------------------|--------------------|
-| Specification | `spec.md` | `/speckit.specify` |
-| Requirements Checklist | `checklists/requirements.md` | `/speckit.specify` |
-| Implementation Plan | `plan.md` | `/speckit.plan` |
-| Research Notes | `research.md` | `/speckit.plan` |
-| Data Model | `data-model.md` | `/speckit.plan` |
-| API Contracts | `contracts/` (non-empty) | `/speckit.plan` |
-| Quickstart | `quickstart.md` | `/speckit.plan` |
-| Domain Checklists | `checklists/*.md` (excl requirements) | `/speckit.checklist` |
-| Task Breakdown | `tasks.md` | `/speckit.tasks` |
+| Specification | `spec.md` | `__SPECKIT_COMMAND_SPECIFY__` |
+| Requirements Checklist | `checklists/requirements.md` | `__SPECKIT_COMMAND_SPECIFY__` |
+| Implementation Plan | `plan.md` | `__SPECKIT_COMMAND_PLAN__` |
+| Research Notes | `research.md` | `__SPECKIT_COMMAND_PLAN__` |
+| Data Model | `data-model.md` | `__SPECKIT_COMMAND_PLAN__` |
+| API Contracts | `contracts/` (non-empty) | `__SPECKIT_COMMAND_PLAN__` |
+| Quickstart | `quickstart.md` | `__SPECKIT_COMMAND_PLAN__` |
+| Domain Checklists | `checklists/*.md` (excl requirements) | `__SPECKIT_COMMAND_CHECKLIST__` |
+| Task Breakdown | `tasks.md` | `__SPECKIT_COMMAND_TASKS__` |
 
 ### 4. Analyze Artifact Content (when files exist)
 
@@ -160,13 +160,13 @@ Pipeline: constitution -> specify -> clarify -> plan -> checklist -> tasks -> an
 
 Use this logic:
 
-1. **No feature dir or no spec.md** -> State: `NOT_STARTED` -> Next: `/speckit.specify`
-2. **spec.md exists, has [NEEDS CLARIFICATION]** -> State: `SPEC_NEEDS_CLARIFY` -> Next: `/speckit.clarify`
-3. **spec.md exists, no plan.md** -> State: `SPEC_COMPLETE` -> Next: `/speckit.plan` (or `/speckit.clarify` for refinement)
+1. **No feature dir or no spec.md** -> State: `NOT_STARTED` -> Next: `__SPECKIT_COMMAND_SPECIFY__`
+2. **spec.md exists, has [NEEDS CLARIFICATION]** -> State: `SPEC_NEEDS_CLARIFY` -> Next: `__SPECKIT_COMMAND_CLARIFY__`
+3. **spec.md exists, no plan.md** -> State: `SPEC_COMPLETE` -> Next: `__SPECKIT_COMMAND_PLAN__` (or `__SPECKIT_COMMAND_CLARIFY__` for refinement)
 4. **plan.md exists, no tasks.md** -> State: `PLAN_COMPLETE`
-   -> Next: `/speckit.tasks` (or `/speckit.checklist` for quality gates)
-5. **tasks.md exists, 0% complete** -> State: `TASKS_READY` -> Next: `/speckit.analyze` then `/speckit.implement`
-6. **tasks.md exists, >0% but <100%** -> State: `IMPLEMENTING` -> Next: `/speckit.implement` (continue)
+   -> Next: `__SPECKIT_COMMAND_TASKS__` (or `__SPECKIT_COMMAND_CHECKLIST__` for quality gates)
+5. **tasks.md exists, 0% complete** -> State: `TASKS_READY` -> Next: `__SPECKIT_COMMAND_ANALYZE__` then `__SPECKIT_COMMAND_IMPLEMENT__`
+6. **tasks.md exists, >0% but <100%** -> State: `IMPLEMENTING` -> Next: `__SPECKIT_COMMAND_IMPLEMENT__` (continue)
 7. **tasks.md exists, 100% complete** -> State: `IMPLEMENTATION_COMPLETE` -> Next: PR review / merge
 
 ### 6. Output Status Report
