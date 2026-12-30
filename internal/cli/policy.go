@@ -95,11 +95,7 @@ func runPolicyCheck(cmd *cobra.Command, params costProjectedParams) (engine.Poli
 	defer closePlugins()
 	sources := policySources(clients)
 	if len(sources) == 0 {
-		if len(failures) > 0 {
-			return engine.PolicyReport{}, toValidationError(ctx, fmt.Errorf(
-				"no policy source is available: plugin %q failed to start", failures[0].Name))
-		}
-		return engine.PolicyReport{}, toValidationError(ctx, errors.New(noPolicySource))
+		return engine.PolicyReport{}, toValidationError(ctx, missingPolicySource(failures))
 	}
 	resources, _, _, err := loadProjectedInventory(ctx, cmd, params, audit)
 	if err != nil {
@@ -120,6 +116,21 @@ func runPolicyCheck(cmd *cobra.Command, params costProjectedParams) (engine.Poli
 	}
 	addStartupFailures(&report, failures)
 	return report, nil
+}
+
+// missingPolicySource keeps the install guidance and names every plugin that
+// failed to start, since one of them may be the missing source.
+func missingPolicySource(failures []engine.PluginStartupError) error {
+	var report engine.PolicyReport
+	addStartupFailures(&report, failures)
+	if len(report.Errors) == 0 {
+		return errors.New(noPolicySource)
+	}
+	names := make([]string, len(report.Errors))
+	for i, failure := range report.Errors {
+		names[i] = failure.Source
+	}
+	return fmt.Errorf("%s (failed to start: %s)", noPolicySource, strings.Join(names, ", "))
 }
 
 // addStartupFailures lists plugins that never started. Their capabilities are
