@@ -64,6 +64,7 @@ type PolicyRule struct {
 	Basis            string `json:"basis,omitempty"`
 	BilledRateFailed int    `json:"billedRateFailed,omitempty"`
 	billed, list     int
+	fromPartial      int
 }
 
 // CheckPolicies prices once and sends only redacted inventory to the selected sources.
@@ -104,11 +105,11 @@ func (e *Engine) CheckPolicies(
 		)
 	}
 	for _, source := range sources {
-		answers := policyAnswers(ctx, source, descriptors)
+		answers, partial := policyAnswers(ctx, source, descriptors)
 		if err = ctx.Err(); err != nil {
 			return report, err
 		}
-		report.addPolicySource(source.Name, descriptors, answers, prices)
+		report.addPolicySource(source.Name, descriptors, answers, partial, prices)
 	}
 	return report, nil
 }
@@ -117,13 +118,15 @@ func policyAnswers(
 	ctx context.Context,
 	source *pluginhost.Client,
 	resources []*pbc.ResourceDescriptor,
-) []*pbc.PolicyEvaluation {
+) ([]*pbc.PolicyEvaluation, []bool) {
 	const splitFactor = 2
 	const maxBatch = 100
 	const maxBytes = 4 << 20
 	answers := make([]*pbc.PolicyEvaluation, len(resources))
+	// partial marks an answer that lost some of its outcomes.
+	partial := make([]bool, len(resources))
 	if source.Conn == nil {
-		return answers
+		return answers, partial
 	}
 	client := pbc.NewPolicySourceServiceClient(source.Conn)
 	log := logging.FromContext(ctx)
@@ -159,13 +162,13 @@ func policyAnswers(
 			answer, answerErr := policyAnswer(results[i])
 			if answerErr != nil {
 				unknown(resource.GetId(), answerErr)
-				continue
+				partial[start+i] = answer != nil
 			}
 			answers[start+i] = answer
 		}
 		start = end
 	}
-	return answers
+	return answers, partial
 }
 
 // policyBatch returns one result per requested resource. Results are
@@ -186,7 +189,8 @@ func policyBatch(
 }
 
 // policyAnswer checks one result alone, so that a malformed answer for one
-// resource does not discard the failures reported for the others.
+// resource does not discard the failures reported for the others. An evaluation
+// returned with an error holds only the outcomes that could be used.
 func policyAnswer(result *pbc.PolicyResult) (*pbc.PolicyEvaluation, error) {
 	// A result with nothing set is the source's defined "unknown", not a fault.
 	if result != nil && result.GetResult() == nil {
@@ -197,23 +201,59 @@ func policyAnswer(result *pbc.PolicyResult) (*pbc.PolicyEvaluation, error) {
 	}
 	evaluation := result.GetEvaluation()
 	if err := pluginsdk.ValidatePolicyEvaluation(evaluation); err != nil {
-		return nil, err
+		return usableOutcomes(evaluation), err
 	}
 	return evaluation, nil
+}
+
+// usableOutcomes keeps the outcomes of an invalid evaluation that are valid on
+// their own, so that one bad rule does not hide a reported failure. A rule
+// answered twice keeps its most severe failure. It is nil when nothing is left.
+func usableOutcomes(evaluation *pbc.PolicyEvaluation) *pbc.PolicyEvaluation {
+	var kept []*pbc.PolicyRuleOutcome
+	index := make(map[string]int)
+	for _, outcome := range evaluation.GetOutcomes() {
+		alone := &pbc.PolicyEvaluation{Outcomes: []*pbc.PolicyRuleOutcome{outcome}}
+		if pluginsdk.ValidatePolicyEvaluation(alone) != nil {
+			continue
+		}
+		i, seen := index[outcome.GetRuleId()]
+		if !seen {
+			index[outcome.GetRuleId()] = len(kept)
+			kept = append(kept, outcome)
+		} else if failureRank(outcome) > failureRank(kept[i]) {
+			kept[i] = outcome
+		}
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	return &pbc.PolicyEvaluation{Outcomes: kept}
+}
+
+func failureRank(outcome *pbc.PolicyRuleOutcome) int {
+	if outcome.GetOutcome() != pbc.PolicyOutcome_POLICY_OUTCOME_FAIL {
+		return 0
+	}
+	return int(outcome.GetSeverity())
 }
 
 func (report *PolicyReport) addPolicySource(
 	source string,
 	resources []*pbc.ResourceDescriptor,
 	answers []*pbc.PolicyEvaluation,
+	partial []bool,
 	prices []*CostResult,
 ) {
 	rules := make(map[string]*PolicyRule)
-	unknown := 0
+	unknown, incomplete := 0, 0
 	for i, answer := range answers {
 		if answer == nil {
 			unknown++
 			continue
+		}
+		if partial[i] {
+			incomplete++
 		}
 		for _, outcome := range answer.GetOutcomes() {
 			id := outcome.GetRuleId()
@@ -223,18 +263,22 @@ func (report *PolicyReport) addPolicySource(
 			resource := resources[i].GetId()
 			price := prices[i]
 			rules[id].recordOutcome(outcome, resource, price)
+			if partial[i] {
+				rules[id].fromPartial++
+			}
 		}
 	}
-	if unknown > 0 {
+	if unknown+incomplete > 0 {
 		report.Errors = append(
 			report.Errors,
-			PolicyError{Source: source, Unknown: unknown, Error: "policy results unavailable"},
+			PolicyError{Source: source, Unknown: unknown + incomplete, Error: "policy results unavailable"},
 		)
 	}
 	first := len(report.Rules)
 	for _, rule := range rules {
-		rule.Unknown = unknown
-		rule.NotApplicable = len(resources) - unknown - rule.Pass - rule.Fail
+		// A partial answer that omits this rule says nothing about it.
+		rule.Unknown = unknown + incomplete - rule.fromPartial
+		rule.NotApplicable = len(resources) - rule.Unknown - rule.Pass - rule.Fail
 		rule.Basis = BasisOfCounts(rule.billed, rule.list)
 		if rule.ApplicableMonthly > 0 {
 			percent := rule.FailingMonthly / rule.ApplicableMonthly * PercentageMultiplier

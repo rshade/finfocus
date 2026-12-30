@@ -1,0 +1,119 @@
+package cli
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+
+	"github.com/rshade/finfocus/internal/config"
+	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/proto"
+)
+
+// noPriceAPI is a plugin that supports every resource and prices none. Every
+// plugin client has a pricing API, a policy source included.
+type noPriceAPI struct{ includeDismissedClient }
+
+func (*noPriceAPI) GetProjectedCost(
+	context.Context, *proto.GetProjectedCostRequest, ...grpc.CallOption,
+) (*proto.GetProjectedCostResponse, error) {
+	return &proto.GetProjectedCostResponse{}, nil
+}
+
+type policyFailConn struct{ grpc.ClientConnInterface }
+
+func (policyFailConn) Invoke(_ context.Context, _ string, in, out any, _ ...grpc.CallOption) error {
+	resp := out.(*pbc.EvaluatePoliciesResponse)
+	for range in.(*pbc.EvaluatePoliciesRequest).GetResources() {
+		evaluation := &pbc.PolicyEvaluation{Outcomes: []*pbc.PolicyRuleOutcome{{
+			RuleId:   "owner",
+			Outcome:  pbc.PolicyOutcome_POLICY_OUTCOME_FAIL,
+			Severity: pbc.PolicySeverity_POLICY_SEVERITY_ADVISORY,
+		}}}
+		resp.Results = append(
+			resp.Results,
+			&pbc.PolicyResult{Result: &pbc.PolicyResult_Evaluation{Evaluation: evaluation}},
+		)
+	}
+	return nil
+}
+
+func policyWebData(t *testing.T) *webData {
+	t.Helper()
+	data := newWebData(&cobra.Command{}, overviewParams{}, engine.DateRange{}, nil)
+	data.eng = engine.New(nil, nil)
+	data.clients = []*pluginhost.Client{{
+		Name:     "policy",
+		API:      &noPriceAPI{},
+		Conn:     policyFailConn{},
+		Metadata: &proto.PluginMetadata{Capabilities: []string{"policy_source"}},
+	}}
+	data.hasInput = true
+	data.inputPlanned = []engine.ResourceDescriptor{{
+		ID: "web", Type: "aws:ec2/instance:Instance", Provider: "aws",
+		Properties: map[string]any{"instanceType": "t3.micro"},
+	}}
+	return data
+}
+
+func isolatePolicyHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("FINFOCUS_HOME", home)
+	t.Setenv("FINFOCUS_CACHE_ENABLED", "false")
+	config.ResetGlobalConfigForTest()
+	t.Cleanup(config.ResetGlobalConfigForTest)
+	return home
+}
+
+//nolint:paralleltest // isolatePolicyHome sets the environment and global config
+func TestPolicyWebListsStartupFailures(t *testing.T) {
+	home := isolatePolicyHome(t)
+	name := "finfocus-plugin-broken"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	dir := filepath.Join(home, "plugins", "broken", "0.1.0")
+	require.NoError(t, os.MkdirAll(dir, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("not a program"), 0o750))
+
+	data := policyWebData(t)
+	_, cleanup, err := data.openPlugins(t.Context(), "", nil)
+	require.NoError(t, err)
+	defer cleanup()
+	report, err := data.policyCheck(t.Context())
+	require.NoError(t, err)
+	assert.Contains(t, report.Errors, engine.PolicyError{Source: "broken", Error: "plugin failed to start"})
+
+	require.NoError(t, os.RemoveAll(filepath.Join(home, "plugins", "broken")))
+	_, again, err := data.openPlugins(t.Context(), "", nil)
+	require.NoError(t, err)
+	defer again()
+	report, err = data.policyCheck(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, report.Errors, "a later plugin set replaces the failures")
+}
+
+//nolint:paralleltest // isolatePolicyHome sets the environment and global config
+func TestPolicyWebUsesLocalPricingSpecs(t *testing.T) {
+	home := isolatePolicyHome(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, "specs"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(home, "specs", "aws-ec2-default.yaml"), []byte(
+		"provider: aws\nservice: ec2\nsku: default\ncurrency: USD\npricing:\n  monthlyEstimate: 12.5\n"), 0o600))
+
+	report, err := policyWebData(t).policyCheck(t.Context())
+	require.NoError(t, err)
+	require.Len(t, report.Rules, 1)
+	assert.Zero(t, report.Rules[0].Unpriced)
+	assert.InDelta(t, 12.5, report.Rules[0].ApplicableMonthly, 0.001)
+}

@@ -110,12 +110,7 @@ func runPolicyCheck(cmd *cobra.Command, params costProjectedParams) (engine.Poli
 	eng = eng.WithPricingSpecFallback(pricingSpecFallbackForCmd(cmd, false, cfg))
 	resources = resolveResourceTypes(ctx, clients, store, resources)
 	engine.ResolveInventoryRefs(ctx, resources)
-	report, err := buildPolicyReport(ctx, eng, sources, liveDescriptors(resources))
-	if err != nil {
-		return report, err
-	}
-	addStartupFailures(&report, failures)
-	return report, nil
+	return buildPolicyReport(ctx, eng, sources, liveDescriptors(resources), failures)
 }
 
 // missingPolicySource keeps the install guidance and names every plugin that
@@ -151,15 +146,23 @@ func buildPolicyReport(
 	eng *engine.Engine,
 	sources []*pluginhost.Client,
 	resources []engine.ResourceDescriptor,
+	failures []engine.PluginStartupError,
 ) (engine.PolicyReport, error) {
 	if len(sources) == 0 {
-		return engine.PolicyReport{}, errors.New(noPolicySource)
+		return engine.PolicyReport{}, missingPolicySource(failures)
 	}
-	return eng.CheckPolicies(ctx, resources, sources)
+	report, err := eng.CheckPolicies(ctx, resources, sources)
+	if err != nil {
+		return report, err
+	}
+	addStartupFailures(&report, failures)
+	return report, nil
 }
 
 func (d *webData) policyCheck(ctx context.Context) (engine.PolicyReport, error) {
-	eng, release, err := d.queryEngine(ctx)
+	// The session engine must exist, and the query gate keeps the plugin set
+	// from being replaced under this check.
+	_, release, err := d.queryEngine(ctx)
 	if err != nil {
 		return engine.PolicyReport{}, err
 	}
@@ -176,7 +179,13 @@ func (d *webData) policyCheck(ctx context.Context) (engine.PolicyReport, error) 
 		return engine.PolicyReport{}, err
 	}
 	resources = resolveResourceTypes(ctx, d.clients, d.cache, resources)
-	return buildPolicyReport(ctx, eng, policySources(d.clients), resources)
+	// Price with the local specs, as the command does.
+	_, specDir := projectedPricingConfig("")
+	eng, err := d.buildQueryEngine(ctx, d.clients, spec.NewLoader(specDir))
+	if err != nil {
+		return engine.PolicyReport{}, err
+	}
+	return buildPolicyReport(ctx, eng, policySources(d.clients), resources, d.pluginStartupFailures())
 }
 
 func writePolicyReport(w io.Writer, format string, report engine.PolicyReport) error {

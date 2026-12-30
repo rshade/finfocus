@@ -72,6 +72,9 @@ type webData struct {
 	replaced      bool
 	escMu         sync.Mutex
 	escSource     *esc.Source
+	failMu        sync.Mutex
+	// startupFailures are the plugins of the current set that did not start.
+	startupFailures []engine.PluginStartupError
 	// stores is the process-wide cache and history. When set, newEngine opens
 	// nothing and never closes them; the owner of the stores does.
 	stores *sharedStores
@@ -355,7 +358,7 @@ func (d *webData) reloadPlugins(ctx context.Context) error {
 	}
 	defer unlock()
 	ctx = d.freshESC(ctx)
-	clients, pluginCleanup, err := openPlugins(ctx, d.params.adapter, d.audit)
+	clients, pluginCleanup, err := d.openPlugins(ctx, d.params.adapter, d.audit)
 	if err != nil {
 		return err
 	}
@@ -363,15 +366,10 @@ func (d *webData) reloadPlugins(ctx context.Context) error {
 	// a second Bolt file fails while that process keeps the lock, and the new
 	// engine would then answer cost queries with neither store.
 	cfg := d.params.cfg
-	eng := engine.New(clients, nil).
-		WithRouter(createRouterForEngine(ctx, cfg, clients)).
-		WithPricingSpecFallback(cfg.Cost.PricingSpecFallback)
-	if settingsErr := applyProjectionSettings(d.cmd, eng, usageProfileSource(cfg)); settingsErr != nil {
+	eng, err := d.buildQueryEngine(ctx, clients, nil)
+	if err != nil {
 		pluginCleanup()
-		return settingsErr
-	}
-	if d.cache != nil {
-		eng = eng.WithCache(d.cache)
+		return err
 	}
 	scorerCleanup := func() {}
 	nextClients := append([]*pluginhost.Client(nil), clients...)
@@ -753,4 +751,41 @@ func (d *webData) forecastStack() string {
 		return d.snapshot.StackName
 	}
 	return d.params.stack
+}
+
+// openPlugins opens the session's plugin set and records the plugins of that
+// set which failed to start.
+func (d *webData) openPlugins(
+	ctx context.Context, adapter string, audit *auditContext,
+) ([]*pluginhost.Client, func(), error) {
+	var failures []engine.PluginStartupError
+	clients, cleanup, err := projectedOpener(&failures)(ctx, adapter, audit)
+	if err != nil {
+		return nil, nil, err
+	}
+	d.failMu.Lock()
+	defer d.failMu.Unlock()
+	d.startupFailures = failures
+	return clients, cleanup, nil
+}
+
+func (d *webData) pluginStartupFailures() []engine.PluginStartupError {
+	d.failMu.Lock()
+	defer d.failMu.Unlock()
+	return slices.Clone(d.startupFailures)
+}
+
+// buildQueryEngine builds an engine over clients with the session's settings
+// and cache, the way a reloaded plugin set is priced.
+func (d *webData) buildQueryEngine(
+	ctx context.Context, clients []*pluginhost.Client, loader engine.SpecLoader,
+) (*engine.Engine, error) {
+	eng := buildEngine(ctx, clients, loader, d.params.cfg)
+	if err := applyProjectionSettings(d.cmd, eng, usageProfileSource(d.params.cfg)); err != nil {
+		return nil, err
+	}
+	if d.cache != nil {
+		eng = eng.WithCache(d.cache)
+	}
+	return eng, nil
 }

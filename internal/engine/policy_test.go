@@ -50,7 +50,7 @@ func TestPolicyWeights(t *testing.T) {
 				policyEvaluation(pbc.PolicyOutcome_POLICY_OUTCOME_NOT_APPLICABLE), nil, {}}
 			prices := tc.prices
 			prices = append(prices, &CostResult{Monthly: 50}, nil, nil)
-			report.addPolicySource("source", resources, answers, prices)
+			report.addPolicySource("source", resources, answers, make([]bool, len(resources)), prices)
 			require.Len(t, report.Rules, 1)
 			rule := report.Rules[0]
 			assert.Equal(t, tc.percent, rule.FailingPercent)
@@ -95,10 +95,10 @@ func TestPolicyBatchAlignment(t *testing.T) {
 	for i := range resources {
 		resources[i] = &pbc.ResourceDescriptor{Id: strconv.Itoa(i), Provider: "aws", ResourceType: "instance"}
 	}
-	answers := policyAnswers(t.Context(), &pluginhost.Client{Conn: conn}, resources)
+	answers, partial := policyAnswers(t.Context(), &pluginhost.Client{Conn: conn}, resources)
 	assert.Equal(t, []int{100, 1}, conn.sizes)
 	var report PolicyReport
-	report.addPolicySource("test", resources, answers, make([]*CostResult, len(resources)))
+	report.addPolicySource("test", resources, answers, partial, make([]*CostResult, len(resources)))
 	require.Len(t, report.Rules, 1)
 	assert.Equal(t, 100, report.Rules[0].Unknown)
 	assert.Equal(t, []string{"100"}, report.Rules[0].FailedResources)
@@ -113,7 +113,7 @@ func TestPolicyInvalidDescriptorDoesNotHideNeighbors(t *testing.T) {
 		Tags:         map[string]string{"big": strings.Repeat("a", 2049)},
 	}
 	conn := &policyConn{sizes: []int{1}}
-	answers := policyAnswers(
+	answers, _ := policyAnswers(
 		t.Context(),
 		&pluginhost.Client{Conn: conn},
 		[]*pbc.ResourceDescriptor{valid, invalid, valid},
@@ -245,7 +245,7 @@ func TestPolicyBadAnswerKeepsOthers(t *testing.T) {
 		return nil
 	}}
 	resource := &pbc.ResourceDescriptor{Provider: "aws", ResourceType: "instance"}
-	answers := policyAnswers(
+	answers, _ := policyAnswers(
 		t.Context(),
 		&pluginhost.Client{Name: "test", Conn: conn},
 		[]*pbc.ResourceDescriptor{resource, resource},
@@ -279,9 +279,67 @@ func TestPolicyUnsetResultIsNotLogged(t *testing.T) {
 		resp.Results = []*pbc.PolicyResult{{}}
 		return nil
 	}}
-	answers := policyAnswers(ctx, &pluginhost.Client{Name: "guard", Conn: conn},
+	answers, _ := policyAnswers(ctx, &pluginhost.Client{Name: "guard", Conn: conn},
 		[]*pbc.ResourceDescriptor{{Provider: "aws", ResourceType: "instance"}})
 	require.Len(t, answers, 1)
 	assert.Nil(t, answers[0])
 	assert.Empty(t, logs.String())
+}
+
+func TestPolicyInvalidOutcomeKeepsTheRest(t *testing.T) {
+	t.Parallel()
+	outcome := func(rule string, result pbc.PolicyOutcome, severity pbc.PolicySeverity) *pbc.PolicyRuleOutcome {
+		return &pbc.PolicyRuleOutcome{RuleId: rule, Outcome: result, Severity: severity}
+	}
+	const (
+		pass      = pbc.PolicyOutcome_POLICY_OUTCOME_PASS
+		fail      = pbc.PolicyOutcome_POLICY_OUTCOME_FAIL
+		unset     = pbc.PolicySeverity_POLICY_SEVERITY_UNSPECIFIED
+		advisory  = pbc.PolicySeverity_POLICY_SEVERITY_ADVISORY
+		mandatory = pbc.PolicySeverity_POLICY_SEVERITY_MANDATORY
+	)
+	for _, tc := range []struct {
+		name     string
+		outcomes []*pbc.PolicyRuleOutcome
+	}{
+		{"invalid sibling", []*pbc.PolicyRuleOutcome{outcome("owner", fail, mandatory), outcome("tags", fail, unset)}},
+		{"pass then fail", []*pbc.PolicyRuleOutcome{outcome("owner", pass, unset), outcome("owner", fail, mandatory)}},
+		{"fail then pass", []*pbc.PolicyRuleOutcome{outcome("owner", fail, mandatory), outcome("owner", pass, unset)}},
+		{"severity", []*pbc.PolicyRuleOutcome{outcome("owner", fail, advisory), outcome("owner", fail, mandatory)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			conn := policyFuncConn{
+				invoke: func(req *pbc.EvaluatePoliciesRequest, resp *pbc.EvaluatePoliciesResponse) error {
+					for i := range req.GetResources() {
+						outcomes := tc.outcomes
+						if i > 0 {
+							outcomes = []*pbc.PolicyRuleOutcome{outcome("other", pass, unset)}
+						}
+						resp.Results = append(resp.Results, policyResult(&pbc.PolicyEvaluation{Outcomes: outcomes}))
+					}
+					return nil
+				},
+			}
+			report, err := New(nil, nil).CheckPolicies(t.Context(), []ResourceDescriptor{
+				{ID: "a", Provider: "aws", Type: "aws:s3/bucket:Bucket"},
+				{ID: "b", Provider: "aws", Type: "aws:s3/bucket:Bucket"},
+			}, []*pluginhost.Client{{Name: "guard", Conn: conn}})
+			require.NoError(t, err)
+			assert.True(t, report.MandatoryFailure)
+			require.Len(t, report.Errors, 1)
+			assert.Equal(t, 1, report.Errors[0].Unknown)
+			require.Len(t, report.Rules, 2)
+			owner := report.Rules[1]
+			assert.Equal(t, "owner", owner.RuleID)
+			assert.Equal(t, 1, owner.Fail)
+			assert.Zero(t, owner.Pass)
+			assert.Equal(t, []string{"a"}, owner.FailedResources)
+			// Resource b answered in full, so owner does not apply to it. The
+			// partial answer for a must not count as "not applicable" for other.
+			assert.Equal(t, 1, owner.NotApplicable)
+			assert.Equal(t, 1, report.Rules[0].Unknown)
+			assert.Zero(t, report.Rules[0].NotApplicable)
+		})
+	}
 }

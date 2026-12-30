@@ -1005,6 +1005,10 @@ Web session:
   and in the pool's `Close` for a `--stack` list.
   `server_sigterm_test.go` is `//go:build unix`. Under WSL the browser open
   waits `wslBrowserOpenDelay` (1.5s).
+- Dashboard engines have no spec loader, as `overview` has none. The policy
+  check builds its own (`buildQueryEngine`) so it prices as `policy check`
+  does. Open web plugins through `webData.openPlugins`, which records the
+  startup failures.
 - The session holds one `*stackload.Snapshot`. Estimate and Recommendations
   read `Descriptors()`; Cost reads `ActualDescriptors()`. Overview appends
   plan-only creates with `engine.AppendPlanOnlyRows` and prices only those.
