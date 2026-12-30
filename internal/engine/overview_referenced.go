@@ -3,7 +3,11 @@
 
 package engine
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/rshade/finfocus/internal/config"
+)
 
 // referencedInputsChanged reports a row whose references resolve to something
 // else after the preview, whether or not the row itself changes.
@@ -34,13 +38,32 @@ func (r *OverviewRow) PriceMovedByReference() bool {
 	return r.Status == StatusActive && r.BaselineProjectedCost != nil && r.ProjectedCost != nil
 }
 
-// dropSettledBaseline removes the baseline of an unchanged row whose price did
-// not move, so the row keeps its drift and its bill like any other.
-func dropSettledBaseline(row *OverviewRow) {
+// settleReferencedPrices compares the two prices of an unchanged row. A baseline
+// equal to the projected price is dropped, so the row keeps its drift and its
+// bill like any other. A missing one is recorded: the projected price is then
+// not known to be what the row costs now.
+func settleReferencedPrices(row *OverviewRow) {
 	if row.Status != StatusActive {
 		return
 	}
+	row.currentPriceUnknown = row.referencedInputsChanged() && row.BaselineProjectedCost == nil
 	if row.ProjectedCost == nil || overviewListPriceHolds(row.BaselineProjectedCost, row.ProjectedCost) {
 		row.BaselineProjectedCost = nil
 	}
+}
+
+// spentAtKnownPrice reports whether the row has the price its spend so far was
+// charged at. Without it, a planned change would look like drift. A billed
+// projection is that price. When projections use billed rates but this row's
+// price moves, its baseline is the list price, not the rate it is billed at.
+func spentAtKnownPrice(row *OverviewRow, eng overviewEnricher, identity ResourceDescriptor) bool {
+	if row.Status != StatusActive || row.ProjectedCost.Basis == basisBilled {
+		return true
+	}
+	if row.currentPriceUnknown {
+		return false
+	}
+	source, ok := eng.(overviewBasisSource)
+	billed := ok && source.ProjectedBasis() == config.ProjectedBasisBilled && cloudIdentity(identity.Properties) != ""
+	return !billed || !row.PriceMovedByReference()
 }

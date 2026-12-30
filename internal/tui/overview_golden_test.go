@@ -115,6 +115,21 @@ func TestGolden_DetailView_UpdatingResource(t *testing.T) {
 	testGolden(t, "detail_updating_resource", output)
 }
 
+// TestGolden_DetailView_ReferencedChange verifies the detail view for an
+// unchanged resource whose price changes with one it references.
+func TestGolden_DetailView_ReferencedChange(t *testing.T) {
+	t.Parallel()
+
+	model := newGoldenModel(t, []engine.OverviewRow{{
+		URN:                   "urn:pulumi:prod::myapp::aws:ecs/service:Service::api",
+		Type:                  "aws:ecs/service:Service",
+		Status:                engine.StatusActive,
+		ProjectedCost:         &engine.ProjectedCostData{MonthlyCost: 36.04, Currency: "USD"},
+		BaselineProjectedCost: &engine.ProjectedCostData{MonthlyCost: 18.02, Currency: "USD"},
+	}})
+	testGolden(t, "detail_referenced_change", model.renderDetailViewForDay(goldenDayOfMonth))
+}
+
 // TestGolden_DetailView_CreatingResource verifies the detail view for a new
 // resource being created with projected cost and cost impact.
 func TestGolden_DetailView_CreatingResource(t *testing.T) {

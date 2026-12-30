@@ -404,6 +404,9 @@ type OverviewRow struct {
 	// listProjected is the list-price ProjectedCost behind a billed one, nil
 	// when no plugin priced the row. Read it through ListProjectedCost.
 	listProjected *ProjectedCostData
+	// currentPriceUnknown marks an unchanged row whose referenced resource
+	// changes when its current price could not be read.
+	currentPriceUnknown bool
 	// Warnings lists overview conditions in derivation order: drift, error, new,
 	// calc, estimate. stale is not derived yet. calc comes before estimate so
 	// a calculated bill is not labeled as a state estimate.

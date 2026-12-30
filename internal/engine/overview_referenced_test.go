@@ -155,3 +155,32 @@ func TestReferencedChangeOnUpdateWithoutPropertyDiffs(t *testing.T) {
 		assert.InDelta(t, tc.delta, total, 1e-9, name)
 	}
 }
+
+// A row's spend is compared only with a price it was charged at. When that
+// price is not known, a planned change must not be reported as drift.
+func TestReferencedChangeDriftNeedsCurrentPrice(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dates := DateRange{Start: billedDay(1), End: billedNow()}
+	for name, tc := range map[string]struct {
+		basis     config.ProjectedBasis
+		before    string
+		wantDrift bool
+	}{
+		"list, current price known":   {config.ProjectedBasisList, "t3.micro", true},
+		"list, current price missing": {config.ProjectedBasisList, "unpriced", false},
+		"billed, discounted":          {config.ProjectedBasisBilled, "t3.micro", false},
+	} {
+		plugin := &billedPlugin{
+			skuPricePlugin: newSKUPricePlugin(map[string]float64{"t3.micro": 100, "m5.large": 400}, nil),
+			buckets:        map[string][]proto.ActualCostPoint{"i-1": twoBilledDays(1.2, "")},
+		}
+		plugin.emptyUnknown = true
+		row := overviewBilledRow("group", "i-1", StatusActive, "", "")
+		row.BaselineRefTags = map[string]any{"instanceType": tc.before}
+		row.RefTags = map[string]any{"instanceType": "m5.large"}
+		enrichOverviewRow(ctx, &row, billedEngine(plugin, tc.basis), dates)
+		require.NotNil(t, row.ActualCost, name)
+		assert.Equal(t, tc.wantDrift, row.CostDrift != nil, name)
+	}
+}

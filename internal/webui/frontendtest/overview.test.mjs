@@ -686,6 +686,24 @@ test('resource detail displays actual and projected breakdowns from the server',
   t.mounted.unmount();
 });
 
+test('resource detail shows the cost impact of a referenced change on an active resource', async () => {
+  const t = await setup(); t.calls[0].resolve(page([row('api')])); await flush();
+  t.container.querySelector('.resource-link').dispatch('click');
+  t.calls.at(-1).resolve({
+    row: row('api', { status: 'active' }),
+    display: { impact: [
+      { name: 'Current (est. monthly)', value: '$18.02' }, { name: 'After Change', value: '$36.04' }, { name: 'Delta', value: '+$18.02' },
+    ] },
+    budgets: [],
+  });
+  await flush();
+  const panel = t.container.querySelector('.detail-panel');
+  assert.ok(panel.querySelectorAll('h4').some((node) => node.textContent === 'Cost impact'));
+  assert.ok(panel.querySelectorAll('.detail-list').some((node) => node.textContent
+    === 'Current (est. monthly)$18.02After Change$36.04Delta+$18.02'));
+  t.mounted.unmount();
+});
+
 test('resource detail places Declared at after Type and shows the server text', async () => {
   const termLabel = (dt) => dt.querySelector('.declared-at-label')?.textContent ?? dt.textContent;
   const located = await setup(); located.calls[0].resolve(page([row('alpha')])); await flush();

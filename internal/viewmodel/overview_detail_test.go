@@ -108,3 +108,21 @@ func TestBuildOverviewDetailDisplayUnpriced(t *testing.T) {
 
 	assert.Equal(t, []string{"Declined by aws-public: no a"}, display.Unpriced)
 }
+
+func TestOverviewImpactDisplayReferencedChange(t *testing.T) {
+	t.Parallel()
+	row := engine.OverviewRow{
+		Status:        engine.StatusActive,
+		ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 36.04, Currency: "USD"},
+	}
+	rows := []engine.OverviewRow{row, row}
+	rows[1].BaselineProjectedCost = &engine.ProjectedCostData{MonthlyCost: 18.02, Currency: "USD"}
+	engine.PopulateComputedDeltas(rows, 15)
+
+	assert.Empty(t, OverviewImpactDisplay(engine.ComputeOverviewRowResult(rows[0]), 15))
+	assert.Equal(t, []DisplayField{
+		{Name: "Current (est. monthly)", Value: "$18.02"},
+		{Name: "After Change", Value: "$36.04"},
+		{Name: "Delta", Value: "+$18.02"},
+	}, OverviewImpactDisplay(engine.ComputeOverviewRowResult(rows[1]), 15))
+}

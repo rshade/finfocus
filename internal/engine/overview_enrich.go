@@ -126,7 +126,7 @@ func enrichProjection(
 		})
 	}
 	wg.Wait()
-	dropSettledBaseline(row)
+	settleReferencedPrices(row)
 	return projectedErr
 }
 
@@ -150,8 +150,9 @@ func finishOverviewRow(
 		row.Error = projectedErr
 	}
 
-	// Calculate cost drift when both actual and projected data exist
-	if row.ActualCost != nil && row.ProjectedCost != nil {
+	// Calculate cost drift when both actual and projected data exist, and the
+	// price the spend was charged at is known.
+	if row.ActualCost != nil && row.ProjectedCost != nil && spentAtKnownPrice(row, eng, actualResource) {
 		enrichCostDrift(row, dateRange)
 	}
 	deriveWarnings(row)
