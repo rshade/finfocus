@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -23,6 +24,21 @@ import (
 // prices are otherwise unbounded. It is above the dashboard's two-minute query
 // limit so that a large inventory still finishes from the CLI.
 const defaultPolicyPricingTimeout = 5 * time.Minute
+
+// PolicySourceMissingError means no plugin can evaluate policies. Failed names
+// the plugins that did not start, since one of them may be the source. The
+// message is safe to show a dashboard user.
+type PolicySourceMissingError struct {
+	Failed []string
+}
+
+func (e *PolicySourceMissingError) Error() string {
+	message := "no policy source installed: use finfocus plugin install <name> to add a policy source"
+	if len(e.Failed) > 0 {
+		message += fmt.Sprintf(" (failed to start: %s)", strings.Join(e.Failed, ", "))
+	}
+	return message
+}
 
 // PolicyReport keeps rules from different plugins separate.
 type PolicyReport struct {

@@ -79,8 +79,6 @@ func policySources(clients []*pluginhost.Client) []*pluginhost.Client {
 	return sources
 }
 
-const noPolicySource = "no policy source installed: use finfocus plugin install <name> to add a policy source"
-
 func runPolicyCheck(cmd *cobra.Command, params costProjectedParams) (engine.PolicyReport, error) {
 	ctx := cmd.Context()
 	audit := newAuditContext(ctx, "policy check", map[string]string{auditKeyOutput: params.output})
@@ -114,18 +112,15 @@ func runPolicyCheck(cmd *cobra.Command, params costProjectedParams) (engine.Poli
 }
 
 // missingPolicySource keeps the install guidance and names every plugin that
-// failed to start, since one of them may be the missing source.
+// failed to start.
 func missingPolicySource(failures []engine.PluginStartupError) error {
 	var report engine.PolicyReport
 	addStartupFailures(&report, failures)
-	if len(report.Errors) == 0 {
-		return errors.New(noPolicySource)
+	missing := &engine.PolicySourceMissingError{}
+	for _, failure := range report.Errors {
+		missing.Failed = append(missing.Failed, failure.Source)
 	}
-	names := make([]string, len(report.Errors))
-	for i, failure := range report.Errors {
-		names[i] = failure.Source
-	}
-	return fmt.Errorf("%s (failed to start: %s)", noPolicySource, strings.Join(names, ", "))
+	return missing
 }
 
 // addStartupFailures lists plugins that never started. Their capabilities are

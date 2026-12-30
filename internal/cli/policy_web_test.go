@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -30,6 +33,27 @@ func (*noPriceAPI) GetProjectedCost(
 	context.Context, *proto.GetProjectedCostRequest, ...grpc.CallOption,
 ) (*proto.GetProjectedCostResponse, error) {
 	return &proto.GetProjectedCostResponse{}, nil
+}
+
+type policyPartialConn struct{ grpc.ClientConnInterface }
+
+func (policyPartialConn) Invoke(_ context.Context, _ string, in, out any, _ ...grpc.CallOption) error {
+	resp := out.(*pbc.EvaluatePoliciesResponse)
+	for range in.(*pbc.EvaluatePoliciesRequest).GetResources() {
+		evaluation := &pbc.PolicyEvaluation{Outcomes: []*pbc.PolicyRuleOutcome{
+			{
+				RuleId:   "owner",
+				Outcome:  pbc.PolicyOutcome_POLICY_OUTCOME_FAIL,
+				Severity: pbc.PolicySeverity_POLICY_SEVERITY_MANDATORY,
+			},
+			{RuleId: "tags", Outcome: pbc.PolicyOutcome_POLICY_OUTCOME_FAIL},
+		}}
+		resp.Results = append(
+			resp.Results,
+			&pbc.PolicyResult{Result: &pbc.PolicyResult_Evaluation{Evaluation: evaluation}},
+		)
+	}
+	return nil
 }
 
 type policyFailConn struct{ grpc.ClientConnInterface }
@@ -209,4 +233,36 @@ func TestPolicyWebStaysOffTheSessionCache(t *testing.T) {
 	priced, err := data.eng.GetProjectedCost(t.Context(), data.inputPlanned)
 	require.NoError(t, err)
 	assert.Zero(t, priced[0].Monthly)
+}
+
+// One rule is invalid beside a mandatory failure, and one plugin never started.
+//
+//nolint:paralleltest // isolatePolicyHome sets the environment and global config
+func TestPolicyPartialResultRendering(t *testing.T) {
+	installBrokenPlugin(t, isolatePolicyHome(t))
+	data := policyWebData(t)
+	_, cleanup, err := data.openPlugins(t.Context(), "", nil)
+	require.NoError(t, err)
+	defer cleanup()
+	data.clients[0].Conn = policyPartialConn{}
+	report, err := data.policyCheck(t.Context())
+	require.NoError(t, err)
+
+	var table, encoded bytes.Buffer
+	require.NoError(t, writePolicyReport(&table, outputFormatTable, report))
+	lines := strings.Split(strings.TrimSpace(table.String()), "\n")
+	require.Len(t, lines, 4, table.String())
+	assert.Equal(t, []string{`"policy"`, `"owner"`, "0", "1", "0", "0", "1"}, strings.Fields(lines[1])[:7])
+	assert.Equal(t, `"policy": policy results unavailable (1 unknown)`, lines[2])
+	assert.Equal(t, `"broken": plugin failed to start`, lines[3])
+
+	require.NoError(t, writePolicyReport(&encoded, outputFormatJSON, report))
+	var out struct {
+		MandatoryFailure bool             `json:"mandatoryFailure"`
+		Errors           []map[string]any `json:"errors"`
+	}
+	require.NoError(t, json.Unmarshal(encoded.Bytes(), &out))
+	assert.True(t, out.MandatoryFailure)
+	require.Len(t, out.Errors, 2)
+	assert.Equal(t, "broken", out.Errors[1]["source"])
 }
