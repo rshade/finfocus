@@ -2,6 +2,7 @@ package cloudhistory
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -88,6 +89,10 @@ type concurrentClient struct {
 	*fakeClient
 
 	active, peak atomic.Int64
+}
+
+func (*concurrentClient) ExportVersion(context.Context, pulumicloud.StackRef, int) ([]byte, error) {
+	return nil, errors.New("export not expected")
 }
 
 func (c *concurrentClient) ExportIdentities(

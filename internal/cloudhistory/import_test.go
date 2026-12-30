@@ -41,6 +41,10 @@ func (c *fakeClient) ListUpdates(
 	return pulumicloud.UpdateList{Updates: c.updates, ETag: "tag", NotModified: c.notModified}, nil
 }
 
+func (*fakeClient) ExportVersion(context.Context, pulumicloud.StackRef, int) ([]byte, error) {
+	return nil, errors.New("export not expected")
+}
+
 func (c *fakeClient) ExportIdentities(
 	_ context.Context,
 	_ pulumicloud.StackRef,

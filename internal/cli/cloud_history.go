@@ -86,19 +86,24 @@ func cloudHistoryRequest(
 	deps.Cache = cache
 	// --project-dir resolves configuration only. Enrichment detects the project
 	// from the working directory, so the import must record under the same one.
-	project, err := pulumi.FindProject(".")
+	addCloudStack(ctx, &req, ".", stackFlagName(cmd))
+	return deps, req, nil
+}
+
+// addCloudStack fills the session and the stack to read: stackName, or the
+// project's selected stack when it is empty. Whatever can't be resolved stays
+// empty, and stack detection classifies it according to the selected mode.
+func addCloudStack(ctx context.Context, req *cloudhistory.Request, dir, stackName string) {
+	project, err := pulumi.FindProject(dir)
 	if err != nil {
-		//nolint:nilerr // Import detection classifies unavailable project context according to the selected mode.
-		return deps, req, nil
+		return
 	}
-	stackFlag := stackFlagName(cmd)
-	if stackFlag == "" {
-		stackFlag, _ = pulumi.GetCurrentStack(ctx, project)
+	if stackName == "" {
+		stackName, _ = pulumi.GetCurrentStack(ctx, project)
 	}
-	stack, err := pulumi.LoadStackContext(project, stackFlag)
+	stack, err := pulumi.LoadStackContext(project, stackName)
 	if err != nil {
-		//nolint:nilerr // Import detection classifies unavailable stack context according to the selected mode.
-		return deps, req, nil
+		return
 	}
 	req.StackContext = history.StackContext{Project: stack.ProjectName, Stack: stack.Stack}
 	session, fail := esc.DiscoverSession(os.Getenv, stack.BackendURL, stack.Stack)
@@ -108,15 +113,44 @@ func cloudHistoryRequest(
 		if backend := os.Getenv("PULUMI_BACKEND_URL"); backend != "" {
 			req.Session = esc.Session{Backend: backend, Token: os.Getenv("PULUMI_ACCESS_TOKEN")}
 		}
-		return deps, req, nil
+		return
 	}
 	req.Session = session
-	stackName := stack.Stack
-	if parts := strings.Split(stackName, "/"); len(parts) > 1 {
-		stackName = parts[len(parts)-1]
+	shortName := stack.Stack[strings.LastIndex(stack.Stack, "/")+1:]
+	req.Stack = pulumicloud.StackRef{Org: session.Org, Project: stack.ProjectName, Stack: shortName}
+}
+
+// cloudUpdateQuery names the stack whose Pulumi Cloud updates to list. It holds
+// every input, so a dashboard stack never falls back to the command's own.
+type cloudUpdateQuery struct {
+	Config *config.Config
+	// Store may be nil or disabled: it only saves a request when it has the list.
+	Store      history.Store
+	ProjectDir string
+	Stack      string
+	Now        time.Time
+}
+
+// listCloudUpdates reads a stack's update list and records nothing. The mode
+// comes from cost.history.pulumi_cloud.enabled.
+func listCloudUpdates(
+	ctx context.Context, query cloudUpdateQuery,
+) (cloudhistory.UpdateListing, cloudhistory.Request, error) {
+	req := cloudhistory.Request{Mode: query.Config.Cost.History.PulumiCloud.Enabled}
+	if req.Mode == config.Off {
+		return cloudhistory.UpdateListing{}, req, nil
 	}
-	req.Stack = pulumicloud.StackRef{Org: session.Org, Project: stack.ProjectName, Stack: stackName}
-	return deps, req, nil
+	addCloudStack(ctx, &req, query.ProjectDir, query.Stack)
+	deps := cloudhistory.Deps{
+		Store:  query.Store,
+		Logger: *logging.FromContext(ctx),
+		Now:    func() time.Time { return query.Now },
+	}
+	if cloudCache, ok := query.Store.(history.CloudCache); ok {
+		deps.Cache = cloudCache
+	}
+	listing, err := cloudhistory.ListUpdates(ctx, deps, req)
+	return listing, req, err
 }
 
 func reportActualCloudHistory(

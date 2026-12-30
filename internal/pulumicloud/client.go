@@ -76,10 +76,13 @@ type UpdateList struct {
 	NotModified bool
 }
 
-// Client reads stack updates and identity-only exports from one backend.
+// Client reads stack updates and versioned exports from one backend.
 type Client interface {
 	ListUpdates(context.Context, StackRef, string) (UpdateList, error)
 	ExportIdentities(context.Context, StackRef, int) ([]Identity, error)
+	// ExportVersion returns the whole export of one version. It holds every
+	// resource property, so a caller must not log or store it.
+	ExportVersion(context.Context, StackRef, int) ([]byte, error)
 }
 
 // StackMetadata captures the stack version, operation state, and tags from Pulumi Cloud.
@@ -134,6 +137,7 @@ func withCallState(ctx context.Context, state *callState) context.Context {
 
 var (
 	errExportTooLarge     = errors.New("deployment export exceeds 256 MiB limit")
+	errMissingDeployment  = errors.New("deployment export is missing a deployment")
 	errUpdateListTooLarge = errors.New("invalid Pulumi Cloud update-list response")
 )
 
@@ -514,6 +518,38 @@ func (c *restClient) ExportIdentities(
 	stack StackRef,
 	version int,
 ) ([]Identity, error) {
+	export, err := c.exportAt(ctx, stack, version)
+	if err != nil {
+		return nil, err
+	}
+	return identitiesFromDeployment(export.Deployment)
+}
+
+// ExportVersion returns one version in the format of `pulumi stack export`.
+func (c *restClient) ExportVersion(ctx context.Context, stack StackRef, version int) ([]byte, error) {
+	export, err := c.exportAt(ctx, stack, version)
+	if err != nil {
+		return nil, err
+	}
+	if len(export.Deployment) == 0 || bytes.Equal(bytes.TrimSpace(export.Deployment), []byte("null")) {
+		return nil, errMissingDeployment
+	}
+	encoded, err := json.Marshal(struct {
+		Version    int             `json:"version"`
+		Deployment json.RawMessage `json:"deployment"`
+	}{export.Version, export.Deployment})
+	if err != nil {
+		return nil, errors.New("invalid Pulumi Cloud deployment export")
+	}
+	return encoded, nil
+}
+
+// exportAt downloads one historical deployment within the size limit.
+func (c *restClient) exportAt(
+	ctx context.Context,
+	stack StackRef,
+	version int,
+) (*apitype.AppUntypedDeployment, error) {
 	if c.backendErr != nil {
 		return nil, c.backendErr
 	}
@@ -529,7 +565,10 @@ func (c *restClient) ExportIdentities(
 		}
 		return nil, mapError(err)
 	}
-	return identitiesFromDeployment(export.Deployment)
+	if export == nil {
+		return nil, errMissingDeployment
+	}
+	return export, nil
 }
 
 // probe checks that the credential is accepted. Only reachability and

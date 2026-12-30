@@ -3,6 +3,7 @@ package cloudhistory
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -18,6 +19,8 @@ import (
 const maxConcurrentSnapshots = 5
 
 const historyLockedReason = "history_locked"
+
+var errUpdateCache = errors.New("cloud update cache failed")
 
 // Deps supplies persistence and injectable network, clock, and logging boundaries.
 type Deps struct {
@@ -72,19 +75,10 @@ func Import(ctx context.Context, deps Deps, req Request) (Result, error) {
 	if req.From.After(now) || req.To.Before(req.From) {
 		return result, nil
 	}
-	detect := deps.Detect
-	if detect == nil {
-		detect = pulumicloud.Detect
+	client, reason := connect(ctx, deps, req)
+	if reason != "" {
+		return unavailable(deps, req, result, reason)
 	}
-	available := detect(ctx, req.Session, req.Stack)
-	if !available.Available {
-		return unavailable(deps, req, result, string(available.Reason))
-	}
-	factory := deps.NewClient
-	if factory == nil {
-		factory = func(s esc.Session) pulumicloud.Client { return pulumicloud.NewClient(s, nil) }
-	}
-	client := factory(req.Session)
 	list, err := loadUpdateList(ctx, deps.Cache, client, req, now)
 	if err != nil {
 		return unavailable(deps, req, result, serviceReason(err))
@@ -99,6 +93,23 @@ func Import(ctx context.Context, deps Deps, req Request) (Result, error) {
 	return result, nil
 }
 
+// connect returns a client for a reachable stack, or the reason there is none.
+func connect(ctx context.Context, deps Deps, req Request) (pulumicloud.Client, string) {
+	detect := deps.Detect
+	if detect == nil {
+		detect = pulumicloud.Detect
+	}
+	if available := detect(ctx, req.Session, req.Stack); !available.Available {
+		return nil, string(available.Reason)
+	}
+	if deps.NewClient != nil {
+		return deps.NewClient(req.Session), ""
+	}
+	return pulumicloud.NewClient(req.Session, nil), ""
+}
+
+// loadUpdateList reads the update list through the cache, or straight from
+// Pulumi Cloud when cache is nil.
 func loadUpdateList(
 	ctx context.Context,
 	cache history.CloudCache,
@@ -107,9 +118,13 @@ func loadUpdateList(
 	now time.Time,
 ) (history.UpdateListRecord, error) {
 	hash := cloudCacheNamespace(req)
-	cached, found, err := cache.GetUpdateList(hash)
-	if err != nil {
-		return cached, err
+	var cached history.UpdateListRecord
+	found := false
+	if cache != nil {
+		var err error
+		if cached, found, err = cache.GetUpdateList(hash); err != nil {
+			return cached, fmt.Errorf("%w: %w", errUpdateCache, err)
+		}
 	}
 	if cached.MetadataVersion < history.UpdateListMetadataVersion {
 		found = false
@@ -149,8 +164,10 @@ func loadUpdateList(
 	}
 	cached.FetchedAt = now.Unix()
 	cached.MetadataVersion = history.UpdateListMetadataVersion
-	if putErr := cache.PutUpdateList(hash, cached); putErr != nil {
-		return history.UpdateListRecord{}, putErr
+	if cache != nil {
+		if putErr := cache.PutUpdateList(hash, cached); putErr != nil {
+			return history.UpdateListRecord{}, fmt.Errorf("%w: %w", errUpdateCache, putErr)
+		}
 	}
 	return cached, nil
 }
