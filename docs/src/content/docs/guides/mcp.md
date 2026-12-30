@@ -317,6 +317,7 @@ Each tool is a FinFocus command. The tool name is the command path joined with
 | Tool                            | CLI equivalent                  |
 | ------------------------------- | ------------------------------- |
 | `finfocus-cost-projected`       | `finfocus cost projected`       |
+| `finfocus-policy-check`         | `finfocus policy check`         |
 | `finfocus-cost-estimate`        | `finfocus cost estimate`        |
 | `finfocus-cost-actual`          | `finfocus cost actual`          |
 | `finfocus-cost-recommendations` | `finfocus cost recommendations` |

@@ -180,9 +180,8 @@ decision.*
   - [x] `PolicySourceService` for policy source plugins
         ([finfocus-spec issue 707](https://github.com/rshade/finfocus-spec/issues/707)) [M]
         *Shipped in finfocus-spec v0.8.1*
-  - [ ] `finfocus policy check` with cost-weighted results
+  - [x] `finfocus policy check` with cost-weighted results
         ([#2501](https://github.com/rshade/finfocus/issues/2501)) [M]
-        *v0.5.20 milestone. Unblocked: finfocus-spec v0.8.1 shipped the service*
   - [ ] Policy results in `cost projected` and `overview`
         ([#2502](https://github.com/rshade/finfocus/issues/2502)) [M]
         *v0.5.20 milestone. Waits on #2501*

@@ -127,5 +127,7 @@ finfocus [flags]
   Unified stack cost dashboard
 - [`finfocus plugin`](./finfocus_plugin.md) -
   Plugin management commands
+- [`finfocus policy`](./finfocus_policy.md) -
+  Inspect plugin policy results
 - [`finfocus setup`](./finfocus_setup.md) -
   Bootstrap the FinFocus environment

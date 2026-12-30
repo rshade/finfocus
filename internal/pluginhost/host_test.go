@@ -342,12 +342,16 @@ func TestConvertCapabilities(t *testing.T) {
 			name: "SkipsServicesCoreDoesNotCall",
 			input: []pbc.PluginCapability{
 				pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS,
-				pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE,
 				pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY,
 				pbc.PluginCapability_PLUGIN_CAPABILITY_COST_EVENT_SOURCE,
 				pbc.PluginCapability_PLUGIN_CAPABILITY_PROJECTED_COSTS,
 			},
 			expected: []string{"projected_costs"},
+		},
+		{
+			name:     "NamesPolicySource",
+			input:    []pbc.PluginCapability{pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE},
+			expected: []string{"policy_source"},
 		},
 		{
 			name:     "NamesContractCommitments",

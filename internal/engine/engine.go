@@ -147,6 +147,7 @@ type Engine struct {
 	explainPricing        bool                   // --explain display; does not change the calculated cost
 	pricingSpecTimeout    time.Duration          // GetPricingSpec deadline; zero uses perResourceTimeout
 	supportsTimeout       time.Duration          // Supports deadline; zero uses perResourceTimeout
+	policyPricingTimeout  time.Duration          // policy check pricing deadline; zero uses defaultPolicyPricingTimeout
 	pricingDiscoveryMu    sync.Mutex             // Guards pricingDiscoveryCache
 	pricingDiscoveryCache map[string]PricingDiscovery
 	supportsCache         map[supportsCacheKey]supportsResult // Supports() cache, per client

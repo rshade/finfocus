@@ -1140,6 +1140,9 @@ Pricing and plugin calls:
 - `ResourceExhausted` is a rate limit, not a reason to switch plugins: retry
   the same plugin (`retryRateLimited`, three attempts), and retry a batch as a
   batch.
+- `GetProjectedCostWithErrors` (so also `GetProjectedCostDiff`) puts no
+  deadline on a plugin's projected call; `GetProjectedCost` does. A new caller
+  that must not hang bounds its context, as `CheckPolicies` does.
 - Pricing spec: only plugins listing `pricing_spec` are asked, through
   `pricingSpecMatches`; never reuse the projected matches. A `$0` rate is a
   price. Each call has a 5s deadline.
@@ -1534,8 +1537,8 @@ Specs 613-623 hold the details. Invariants:
   v0.7.13 adds `ActualCostResult.provenance` (`BILLED`, then `UNSPECIFIED`,
   then `ESTIMATED`), which actual-cost ranking reads (#2341).
 - finfocus-spec v0.8.1 is additive: `PolicySourceService`
-  (`PLUGIN_CAPABILITY_POLICY_SOURCE`, skipped in `capabilityUses` because core
-  has no caller yet; #2501), `RecommendationImpact` sustainability impact
+  (`PLUGIN_CAPABILITY_POLICY_SOURCE`, called by `policy check` for explicitly
+  advertising plugins), `RecommendationImpact` sustainability impact
   metrics (`current_impact_metrics`, `projected_impact_metrics`; #2565),
   negative `estimated_savings` on `ANOMALY` recommendations with
   `RecommendationSummary.total_anomaly_overspend` (#2562), and FOCUS 1.5 Cost
