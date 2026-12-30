@@ -114,7 +114,7 @@ func actualBatchGroups(resources []indexedResource, request ActualCostRequest) [
 		if len(request.Tags) > 0 && !MatchesTags(ir.resource, request.Tags) {
 			continue
 		}
-		start, ok := actualBatchStart(ir.resource, request.From, request.To)
+		start, ok := actualBatchStart(ir.resource, request)
 		if !ok {
 			continue
 		}
@@ -136,8 +136,9 @@ func actualBatchGroups(resources []indexedResource, request ActualCostRequest) [
 // at most an hour of window for a plugin that prices by elapsed time. ok is
 // false for a resource with no time in the window, which gets a local $0 on
 // the per-resource path.
-func actualBatchStart(resource ResourceDescriptor, from, to time.Time) (time.Time, bool) {
-	billedFrom, existed := resourceActualStart(resource, from, to)
+func actualBatchStart(resource ResourceDescriptor, request ActualCostRequest) (time.Time, bool) {
+	from := request.From
+	billedFrom, existed := request.startFor(resource)
 	if !existed {
 		return time.Time{}, false
 	}
@@ -196,7 +197,7 @@ func (e *Engine) priceActualBatch(
 		if br.err == nil && br.actualResult != nil && br.actualResult.Error == nil {
 			resource := request.Resources[br.index]
 			// The rate uses creation time, not the hour the batch was grouped on.
-			billedFrom, _ := resourceActualStart(resource, request.From, request.To)
+			billedFrom, _ := request.startFor(resource)
 			applyActualSettlement(br.actualResult, resource, request, billedFrom, request.To)
 		}
 		verdict, ok := actualVerdictFor(ctx, plugin, br, request)

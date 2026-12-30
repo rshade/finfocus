@@ -74,6 +74,9 @@ type ResourceChangeSummary struct {
 	BeforeMonthly *float64
 	AfterMonthly  *float64
 	ChangedInputs []string
+	// Undisclosed is true when an input changed that must not be named, because
+	// it is or holds a secret.
+	Undisclosed bool
 }
 
 // CostEvidence is what is known about one resource's cost. The zero value is no

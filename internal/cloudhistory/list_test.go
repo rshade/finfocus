@@ -101,3 +101,20 @@ func TestListUpdatesServiceFailure(t *testing.T) {
 	var required *RequiredError
 	require.ErrorAs(t, err, &required)
 }
+
+type fullCache struct{ history.CloudCache }
+
+func (fullCache) PutUpdateList(string, history.UpdateListRecord) error {
+	return errors.New("no space left")
+}
+
+func TestListUpdatesKeepsAListThatCannotBeCached(t *testing.T) {
+	t.Parallel()
+	deps, req, client, _ := importFixture(t)
+	deps.Cache = fullCache{deps.Cache}
+	listing, err := ListUpdates(context.Background(), deps, req)
+	require.NoError(t, err)
+	assert.Empty(t, listing.Reason)
+	assert.Len(t, listing.Updates, len(client.updates))
+	assert.Equal(t, 1, client.lists, "the list is not downloaded again")
+}

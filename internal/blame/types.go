@@ -210,6 +210,9 @@ func parseWindow(query *Query, raw RawQuery, now time.Time) error {
 	}
 	switch {
 	case query.To.After(query.From):
+		if days, ok := queryinput.RangeDays(query.From, query.To.Add(time.Second)); !ok {
+			return fmt.Errorf("date range too large: %d days (max %d days)", days, queryinput.MaxRangeDays)
+		}
 		return nil
 	case raw.To == "":
 		return fmt.Errorf(
@@ -296,7 +299,8 @@ type AttributionCause struct {
 	BaselineWindow *engine.DateRange `json:"baselineWindow,omitempty"`
 	PrimaryUpdate  *DeploymentEvent  `json:"primaryUpdate,omitempty"`
 	// CandidateUpdates lists earlier updates that changed the resource, failed
-	// updates in the window, and updates that could not be verified.
+	// updates in the window, and updates that could not be verified. For a direct
+	// cause, only unverified updates newer than PrimaryUpdate are listed.
 	CandidateUpdates []DeploymentEvent   `json:"candidateUpdates,omitempty"`
 	Operation        string              `json:"operation,omitempty"`
 	Transitions      []PricingTransition `json:"transitions,omitempty"`

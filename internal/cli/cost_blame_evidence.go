@@ -5,44 +5,51 @@ import (
 
 	"github.com/rshade/finfocus/internal/blame"
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/pluginhost"
 )
 
 // blameCostEvidence says which wiring resources cost nothing, so that a cause
 // can be traced across them. Rows that a filter left out are priced here, which
 // keeps the paths the same with and without a filter.
-func blameCostEvidence(ctx context.Context, deps costBlameDeps) map[string]blame.CostEvidence {
+func blameCostEvidence(ctx context.Context, deps costBlameDeps) (map[string]blame.CostEvidence, error) {
 	if deps.snapshot == nil {
-		return nil
+		return map[string]blame.CostEvidence{}, nil
 	}
 	unknown := make(map[string]bool)
 	for _, urn := range blame.ConnectorCandidates(deps.snapshot.Graph()) {
 		unknown[urn] = true
 	}
 	evidence := make(map[string]blame.CostEvidence, len(unknown))
-	record := func(row *engine.OverviewRow) {
-		if unknown[row.URN] {
-			evidence[row.URN] = blame.CostEvidence{ZeroCost: costsNothing(ctx, deps.engine, row)}
-			delete(unknown, row.URN)
+	if len(unknown) == 0 || deps.plugins == nil {
+		return evidence, nil
+	}
+	err := deps.plugins(ctx, func(eng *engine.Engine, _ []*pluginhost.Client) error {
+		record := func(row *engine.OverviewRow) {
+			if unknown[row.URN] {
+				evidence[row.URN] = blame.CostEvidence{ZeroCost: costsNothing(ctx, eng, row)}
+				delete(unknown, row.URN)
+			}
 		}
-	}
-	for i := range deps.rows {
-		record(&deps.rows[i])
-	}
-	if len(unknown) == 0 || deps.engine == nil {
-		return evidence
-	}
-	var unpriced []engine.OverviewRow
-	for _, row := range deps.snapshot.DeployedRows(ctx) {
-		if unknown[row.URN] {
-			unpriced = append(unpriced, row)
+		for i := range deps.rows {
+			record(&deps.rows[i])
 		}
-	}
-	progress := make(chan engine.OverviewRowUpdate, len(unpriced))
-	priced := engine.EnrichOverviewRows(ctx, unpriced, deps.engine, deps.dates, progress)
-	for i := range priced {
-		record(&priced[i])
-	}
-	return evidence
+		if len(unknown) == 0 || eng == nil {
+			return nil
+		}
+		var unpriced []engine.OverviewRow
+		for _, row := range deps.snapshot.DeployedRows(ctx) {
+			if unknown[row.URN] {
+				unpriced = append(unpriced, row)
+			}
+		}
+		progress := make(chan engine.OverviewRowUpdate, len(unpriced))
+		priced := engine.EnrichOverviewRows(ctx, unpriced, eng, deps.dates, progress)
+		for i := range priced {
+			record(&priced[i])
+		}
+		return nil
+	})
+	return evidence, err
 }
 
 // costsNothing needs a statement from a plugin: a $0 price, non-billable pricing

@@ -1,0 +1,220 @@
+package cli
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/rshade/finfocus/internal/blame"
+	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/history"
+	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/pulumicloud"
+)
+
+// addedDB is a stack that gained a database in update 6 on December 24.
+// Pulumi records the same thing for a new database and for an imported one.
+func addedDB(t *testing.T, created string) costBlameDeps {
+	t.Helper()
+	db := dbExport("db", "db-1", map[string]any{"instanceClass": "db.r6g.2xlarge"}, nil)
+	if created != "" {
+		db["created"] = created
+	}
+	after := stackExportJSON(t, bucketExport(), db)
+	client := &exportsClient{exports: map[int][]byte{5: stackExportJSON(t, bucketExport()), 6: after}}
+	return costBlameDeps{
+		snapshot: snapshotOf(t, after), now: blameNow(),
+		history: blameHistoryDeps{
+			stack: devStack(),
+			cloud: cloudListing(client, cloudUpdate(6, "update", "succeeded", december(24).Add(time.Hour))),
+		},
+	}
+}
+
+func priceAnswer(result engine.CostResult) blameDailyDeps {
+	return (&fakeDaily{priced: &engine.CostResultWithErrors{Results: []engine.CostResult{result}}}).deps()
+}
+
+func TestCostBlameImportIsNotNewSpend(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		result engine.CostResult
+		want   int
+	}{
+		"billed before the import":         {livePrice(13, 26, true), 0},
+		"created, no earlier bill":         {livePrice(24, 26, true), 1},
+		"created, plugin guesses backward": {livePrice(13, 28, false), 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			deps := addedDB(t, "2026-12-24T01:00:00Z")
+			deps.daily = priceAnswer(tc.result)
+			report, err := executeCostBlame(t.Context(), blameQuery(t, blame.RawQuery{}), deps)
+			require.NoError(t, err)
+			require.Len(t, report.Inflections, tc.want)
+			if tc.want > 0 {
+				cause := report.Inflections[0].Causes[0]
+				assert.Equal(t, "2026-12-24", report.Inflections[0].Date)
+				assert.Equal(t, blame.OperationCreate, cause.Operation)
+				assert.Zero(t, cause.BaselineDaily)
+			}
+		})
+	}
+}
+
+func TestCostBlameAsksForDaysBeforeTheCreationTime(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	deps := addedDB(t, "2026-12-26T01:00:00Z")
+	clients := []*pluginhost.Client{newResolverTestClient(false, steppedBillClient{})}
+	live := newCostBlameDeps(t.Context(), blameSource{
+		result: OverviewPipelineResult{
+			Snapshot: deps.snapshot, Engine: engine.New(clients, nil), Clients: clients, ProjectDir: t.TempDir(),
+		},
+		params: overviewParams{pulumiState: "state.json"}, now: blameNow(), historyDir: t.TempDir(),
+	})
+	daily, err := loadBlameDaily(t.Context(), live.daily, blameQuery(t, blame.RawQuery{}), blameNow(),
+		resourcesWithURN(deps.snapshot.ActualDescriptors(), blameURN(blameDBType, "db")))
+	require.NoError(t, err)
+	require.NotEmpty(t, daily.points)
+	assert.Equal(t, december(13), daily.points[0].Day, "core must not cut the request at the creation time")
+}
+
+func TestCostBlameFindsACreationWithoutATimestamp(t *testing.T) {
+	t.Parallel()
+	deps := addedDB(t, "")
+	deps.daily = priceAnswer(livePrice(24, 26, true))
+	report, err := executeCostBlame(t.Context(), blameQuery(t, blame.RawQuery{}), deps)
+	require.NoError(t, err)
+	require.Len(t, report.Inflections, 1)
+	assert.Equal(t, blame.Direct, report.Inflections[0].Causes[0].Classification)
+
+	deps.history = blameHistoryDeps{stack: devStack()}
+	report, err = executeCostBlame(t.Context(), blameQuery(t, blame.RawQuery{}), deps)
+	require.NoError(t, err)
+	assert.Empty(t, report.Inflections, "a first observed day proves nothing on its own")
+}
+
+func TestCostBlameComparesTheDayAfterAnArrival(t *testing.T) {
+	t.Parallel()
+	deps := addedDB(t, "")
+	arrival := livePrice(24, 26, true)
+	for i := range arrival.DailyObservations {
+		arrival.DailyObservations[i].Cost = 24
+	}
+	arrival.DailyObservations[0].Cost = 6
+	deps.daily = priceAnswer(arrival)
+	bucket := stackExportJSON(t, bucketExport())
+	after := stackExportJSON(t, bucketExport(),
+		dbExport("db", "db-1", map[string]any{"instanceClass": "db.r6g.2xlarge"}, nil))
+	deps.history.cloud = cloudListing(&exportsClient{exports: map[int][]byte{5: bucket, 6: after, 7: after}},
+		cloudUpdate(6, "update", "succeeded", december(24).Add(18*time.Hour)),
+		cloudUpdate(7, "update", "succeeded", december(25).Add(time.Hour)))
+	report, err := executeCostBlame(t.Context(), blameQuery(t, blame.RawQuery{CorrelationWindow: "24h"}), deps)
+	require.NoError(t, err)
+	require.Len(t, report.Inflections, 1, "update 7 changed something else, so the next day is no second shift")
+	assert.Equal(t, "2026-12-24", report.Inflections[0].Date)
+	assert.InDelta(t, 24, report.Inflections[0].Causes[0].ObservedDaily, 1e-9)
+}
+
+func TestCostBlameSecretChangeIsUnverified(t *testing.T) {
+	t.Parallel()
+	secret := func(value string) []byte {
+		return stackExportJSON(t, dbExport("db", "db-1", map[string]any{
+			"instanceClass": map[string]any{blameSecretKey: blameSecretMark, "plaintext": value},
+		}, nil))
+	}
+	after := secret("db.new")
+	client := &exportsClient{exports: map[int][]byte{5: secret("db.old"), 6: after}}
+	report, err := executeCostBlame(t.Context(), blameQuery(t, blame.RawQuery{}), costBlameDeps{
+		snapshot: snapshotOf(t, after), now: blameNow(),
+		daily: (&fakeDaily{stored: steppedDays(blameURN(blameDBType, "db"), 24, 28, 10, 40)}).deps(),
+		history: blameHistoryDeps{
+			stack: devStack(),
+			cloud: cloudListing(client, cloudUpdate(6, "update", "succeeded", december(24).Add(time.Hour))),
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, report.Inflections, 1)
+	cause := report.Inflections[0].Causes[0]
+	assert.Equal(t, blame.Unattributed, cause.Classification)
+	assert.Equal(t, blame.ReasonUnverifiedUpdate, cause.UnattributedReason)
+	require.Len(t, cause.CandidateUpdates, 1)
+	assert.Empty(t, cause.ChangedInputs)
+}
+
+func TestLoadBlameDailyAsksForBillsOfUnmarkedDays(t *testing.T) {
+	t.Parallel()
+	stored := append(
+		storedDays("db", 13, 22, blameNow(), history.DailyProvenanceUnknown),
+		storedDays("db", 23, 26, blameNow(), history.DailyProvenanceBilled)...)
+	fake := &fakeDaily{stored: stored, priced: &engine.CostResultWithErrors{
+		Results: []engine.CostResult{livePrice(13, 22, true)},
+	}}
+	daily := fake.load(t, dbResource("db"))
+	assert.Equal(t, december(13), fake.from)
+	assert.Equal(t, december(23), fake.to)
+	require.Len(t, daily.points, 14)
+	for _, point := range daily.points {
+		assert.Equal(t, history.DailyProvenanceBilled, point.Provenance, point.Day)
+	}
+	assert.Empty(t, daily.notes)
+
+	silent := &fakeDaily{stored: stored, priced: &engine.CostResultWithErrors{}}
+	assert.Contains(t, silent.load(t, dbResource("db")).notes,
+		"1 resource has both billed days and days not marked as billed. "+
+			"Only the billed days were compared, so an earlier change can be missing.")
+}
+
+// gateProbe reports whether the dashboard's query gate is free during a download.
+type gateProbe struct {
+	pulumicloud.Client
+
+	data *webData
+	free chan bool
+}
+
+func (p gateProbe) ExportVersion(context.Context, pulumicloud.StackRef, int) ([]byte, error) {
+	select {
+	case p.data.gate <- struct{}{}:
+		<-p.data.gate
+		p.free <- true
+	default:
+		p.free <- false
+	}
+	return nil, pulumicloud.ErrNotFound
+}
+
+func TestWebBlameFreesTheGateDuringDownloads(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	export, _ := resizedDB(t)
+	data := blameSession(t, t.TempDir(), overviewParams{pulumiState: "state.json"},
+		OverviewPipelineResult{Snapshot: snapshotOf(t, export)})
+	source, err := data.blameSource(t.Context(), nil)
+	require.NoError(t, err)
+	deps := newCostBlameDeps(t.Context(), source)
+	probe := gateProbe{data: data, free: make(chan bool, 2)}
+	deps.history = blameHistoryDeps{
+		stack: devStack(),
+		cloud: cloudListing(probe, cloudUpdate(6, "update", "succeeded", december(24).Add(time.Hour))),
+	}
+	deps.daily = (&fakeDaily{stored: steppedDays(blameURN(blameDBType, "db"), 24, 28, 10, 40)}).deps()
+	_, err = executeCostBlame(t.Context(), blameQuery(t, blame.RawQuery{}), deps)
+	require.NoError(t, err)
+	assert.True(t, <-probe.free)
+	assert.True(t, <-probe.free)
+
+	require.NoError(t, source.plugins(t.Context(), func(*engine.Engine, []*pluginhost.Client) error {
+		assert.Len(t, data.gate, 1, "a settings change must not close plugins in use")
+		return nil
+	}))
+	assert.Empty(t, data.gate)
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	data.gate <- struct{}{}
+	require.ErrorIs(t, source.plugins(canceled, nil), context.Canceled)
+}

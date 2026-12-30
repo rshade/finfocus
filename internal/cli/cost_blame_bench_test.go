@@ -19,10 +19,10 @@ import (
 	"github.com/rshade/finfocus/internal/stackload"
 )
 
-// dailyBillClient bills each day of the request, more from December 24 on.
-type dailyBillClient struct{ parserTestPrices }
+// steppedBillClient bills each day of the request, more from December 24 on.
+type steppedBillClient struct{ parserTestPrices }
 
-func (dailyBillClient) GetActualCost(
+func (steppedBillClient) GetActualCost(
 	_ context.Context, request *proto.GetActualCostRequest, _ ...grpc.CallOption,
 ) (*proto.GetActualCostResponse, error) {
 	result := &proto.ActualCostResult{Currency: "USD", Provenance: pbc.CostProvenance_COST_PROVENANCE_BILLED}
@@ -54,7 +54,7 @@ func BenchmarkCostBlame200Resources(b *testing.B) {
 	require.NoError(b, err)
 	query, err := blame.ParseQuery(blame.RawQuery{}, blameNow())
 	require.NoError(b, err)
-	clients := []*pluginhost.Client{newResolverTestClient(false, dailyBillClient{})}
+	clients := []*pluginhost.Client{newResolverTestClient(false, steppedBillClient{})}
 	for b.Loop() {
 		report, blameErr := executeCostBlame(b.Context(), query, newCostBlameDeps(b.Context(), blameSource{
 			result: OverviewPipelineResult{

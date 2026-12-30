@@ -36,7 +36,8 @@ const (
 // correlation window of day.
 type lifecycleProof func(day time.Time, kind lifecycleKind) bool
 
-// shift is one day whose cost left its baseline.
+// shift is one day whose cost left its baseline. When only part of that day was
+// billed at the new rate, observed is the cost of the day after.
 type shift struct {
 	day      time.Time
 	baseline float64
@@ -58,10 +59,18 @@ type dayCost struct {
 	amount float64
 }
 
+// seriesEvidence is what the deployment history says about one resource.
+type seriesEvidence struct {
+	proof lifecycleProof
+	// mayChangeOn reports whether an update on that UTC day changed the
+	// resource, or could have.
+	mayChangeOn func(day time.Time) bool
+}
+
 // scoreSeries finds the days on which one resource's cost shifted. It reads the
 // days before the window too, so a level that began earlier is not reported as
-// new, and it filters by direction only after a shift resets the baseline.
-func scoreSeries(query Query, now time.Time, points []history.DailyPoint, proof lifecycleProof) seriesScore {
+// new, and it filters by window and direction only after every day is scored.
+func scoreSeries(query Query, now time.Time, points []history.DailyPoint, evidence seriesEvidence) seriesScore {
 	provenance := scoredProvenance(points)
 	limit := scoreLimit(query, now, provenance)
 	days, currency := qualifyingDays(points, provenance, limit)
@@ -69,28 +78,26 @@ func scoreSeries(query Query, now time.Time, points []history.DailyPoint, proof 
 	if len(days) == 0 {
 		return result
 	}
-	tracker := baselineTracker{minDelta: query.MinDelta}
-	report := func(found *shift, day time.Time) {
-		inside := insideWindow(query, day, limit)
-		if found == nil || !inside || !matchesDirection(query.Direction, found.observed-found.baseline) {
-			return
-		}
-		found.currency = currency
-		result.shifts = append(result.shifts, *found)
-	}
+	tracker := baselineTracker{minDelta: query.MinDelta, mayChangeOn: evidence.mayChangeOn}
 	for i, current := range days {
-		if i == 0 && proof(current.day, lifecycleCreated) {
-			report(tracker.start(current), current.day)
-			result.scored = result.scored || insideWindow(query, current.day, limit)
-			continue
+		compared := true
+		if i == 0 && evidence.proof(current.day, lifecycleCreated) {
+			tracker.start(current)
+		} else {
+			compared = tracker.next(current)
 		}
-		compared, found := tracker.next(current)
 		result.scored = result.scored || compared && insideWindow(query, current.day, limit)
-		report(found, current.day)
 	}
 	gone := days[len(days)-1].day.AddDate(0, 0, 1)
-	if gone.Before(limit) && proof(gone, lifecycleDeleted) {
-		report(tracker.end(gone), gone)
+	if gone.Before(limit) && evidence.proof(gone, lifecycleDeleted) {
+		tracker.end(gone)
+		result.scored = result.scored || insideWindow(query, gone, limit)
+	}
+	for _, found := range tracker.shifts {
+		if insideWindow(query, found.day, limit) && matchesDirection(query.Direction, found.observed-found.baseline) {
+			found.currency = currency
+			result.shifts = append(result.shifts, *found)
+		}
 	}
 	return result
 }
@@ -159,48 +166,82 @@ func qualifyingDays(
 // starts over at the new level, and warming stays true until that level has
 // enough days for the rolling rule.
 type baselineTracker struct {
-	minDelta float64
-	days     []dayCost
-	warming  bool
+	minDelta    float64
+	mayChangeOn func(day time.Time) bool
+	days        []dayCost
+	warming     bool
+	shifts      []*shift
+	// partial is the last shift while the day after it can still show that its
+	// own day held only part of the change.
+	partial *shift
 }
 
 // start begins a resource proven new, whose cost before this day was $0.
-func (t *baselineTracker) start(current dayCost) *shift {
+func (t *baselineTracker) start(current dayCost) {
 	t.reset(current)
-	if math.Abs(current.amount) < t.minDelta || current.amount == 0 {
-		return nil
+	if math.Abs(current.amount) >= t.minDelta && current.amount != 0 {
+		t.record(&shift{day: current.day, observed: current.amount})
 	}
-	return &shift{day: current.day, observed: current.amount}
 }
 
 // end closes a resource proven deleted, whose cost on day is $0.
-func (t *baselineTracker) end(day time.Time) *shift {
+func (t *baselineTracker) end(day time.Time) {
+	if t.completes(dayCost{day: day}) {
+		t.partial.observed = 0
+		return
+	}
 	baseline := medianCost(t.days)
 	if len(t.days) == 0 || math.Abs(baseline) < t.minDelta || baseline == 0 {
-		return nil
+		return
 	}
-	return &shift{day: day, baseline: baseline, window: t.window()}
+	t.record(&shift{day: day, baseline: baseline, window: t.window()})
 }
 
-func (t *baselineTracker) next(current dayCost) (bool, *shift) {
-	if t.warming && len(t.days) >= minBaselinePoints {
+// next adds one day and reports whether it was compared with a baseline.
+func (t *baselineTracker) next(current dayCost) bool {
+	oldest := current.day.AddDate(0, 0, -maxBaselineDays)
+	if len(t.days) >= minBaselinePoints {
 		t.warming = false
 	}
-	if !t.warming {
-		oldest := current.day.AddDate(0, 0, -maxBaselineDays)
-		t.days = slices.DeleteFunc(t.days, func(d dayCost) bool { return d.day.Before(oldest) })
-		if len(t.days) < minBaselinePoints {
-			t.days = append(t.days, current)
-			return false, nil
-		}
+	t.days = slices.DeleteFunc(t.days, func(d dayCost) bool { return d.day.Before(oldest) })
+	if len(t.days) == 0 {
+		t.warming = false
+	}
+	if !t.warming && len(t.days) < minBaselinePoints {
+		t.days = append(t.days, current)
+		return false
 	}
 	if !t.shifted(current.amount) {
+		t.partial = nil
 		t.days = append(t.days, current)
-		return true, nil
+		return true
+	}
+	if t.completes(current) {
+		t.partial.observed = current.amount
+		t.partial = nil
+		t.reset(current)
+		return true
 	}
 	found := &shift{day: current.day, baseline: medianCost(t.days), observed: current.amount, window: t.window()}
 	t.reset(current)
-	return true, found
+	t.record(found)
+	return true
+}
+
+func (t *baselineTracker) record(found *shift) {
+	t.shifts = append(t.shifts, found)
+	t.partial = found
+}
+
+// completes reports whether current is the first full day of the last shift: the
+// cost moved further the same way on the next day, and no update on that day
+// could be a second cause. A change during a day bills part of it at each rate.
+func (t *baselineTracker) completes(current dayCost) bool {
+	if t.partial == nil || !current.day.Equal(t.partial.day.AddDate(0, 0, 1)) {
+		return false
+	}
+	first, second := t.partial.observed-t.partial.baseline, current.amount-t.partial.observed
+	return first*second > 0 && !t.mayChangeOn(current.day)
 }
 
 func (t *baselineTracker) shifted(amount float64) bool {
@@ -209,7 +250,7 @@ func (t *baselineTracker) shifted(amount float64) bool {
 	if delta < t.minDelta {
 		return false
 	}
-	relative := delta / math.Max(baseline, minimumLevel)
+	relative := delta / math.Max(math.Abs(baseline), minimumLevel)
 	if t.warming {
 		return relative >= warmUpShift
 	}

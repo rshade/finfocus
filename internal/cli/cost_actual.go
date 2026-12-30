@@ -25,9 +25,8 @@ import (
 )
 
 const (
-	filterKeyValueParts = 2   // For "key=value" pairs
-	maxDateRangeDays    = 366 // Maximum date range (1 year + 1 day for leap years)
-	hoursPerDay         = 24  // Hours in a day for date calculations
+	filterKeyValueParts = 2  // For "key=value" pairs
+	hoursPerDay         = 24 // Hours in a day for date calculations
 )
 
 // costActualParams holds the parameters for the actual cost command execution.
@@ -351,12 +350,11 @@ func ParseTime(str string) (time.Time, error) {
 }
 
 // ValidateDateRange validates that the date range is within acceptable limits.
-// Returns an error if the range exceeds maxDateRangeDays (approximately 1 year).
+// Returns an error if the range exceeds queryinput.MaxRangeDays (approximately 1 year).
 func ValidateDateRange(from, to time.Time) error {
-	days := int(to.Sub(from).Hours() / hoursPerDay)
-	if days > maxDateRangeDays {
+	if days, ok := queryinput.RangeDays(from, to); !ok {
 		return fmt.Errorf("date range too large: %d days (max %d days / ~1 year). "+
-			"Tip: Use --group-by monthly to analyze longer periods efficiently", days, maxDateRangeDays)
+			"Tip: Use --group-by monthly to analyze longer periods efficiently", days, queryinput.MaxRangeDays)
 	}
 	return nil
 }

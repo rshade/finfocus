@@ -75,6 +75,18 @@ func (c *correlator) near(day time.Time) []Deployment {
 	return found
 }
 
+func (c *correlator) evidence(target Target) seriesEvidence {
+	return seriesEvidence{proof: c.proof(target), mayChangeOn: func(day time.Time) bool {
+		return slices.ContainsFunc(c.deployments, func(deployment Deployment) bool {
+			if !utcDay(deployment.Timestamp).Equal(day) {
+				return false
+			}
+			_, altered := deployment.alters(target.URN)
+			return altered || deployment.mayHaveChanged(target.URN, shiftKind{})
+		})
+	}}
+}
+
 func (c *correlator) proof(target Target) lifecycleProof {
 	return func(day time.Time, kind lifecycleKind) bool {
 		if kind == lifecycleCreated && !target.Created.IsZero() && c.contains(day, target.Created) {
@@ -108,8 +120,12 @@ func (c *correlator) attribute(urn string, day time.Time, kind shiftKind) attrib
 			direct.primary, direct.change = &deployment.DeploymentEvent, change
 		case altered:
 			direct.candidates = append(direct.candidates, deployment.DeploymentEvent)
-		case deployment.mayHaveChanged(kind):
+		case deployment.mayHaveChanged(urn, kind):
 			unexplained = append(unexplained, deployment.DeploymentEvent)
+			if direct.primary == nil {
+				// It is newer than the primary update, so it may be the real cause.
+				direct.candidates = append(direct.candidates, deployment.DeploymentEvent)
+			}
 		}
 	}
 	if direct.primary != nil {
@@ -161,9 +177,13 @@ func (d Deployment) alters(urn string) (alteration, bool) {
 	return change, true
 }
 
-// mayHaveChanged reports whether an update that was not compared could explain
-// a shift, going by its operation counts.
-func (d Deployment) mayHaveChanged(kind shiftKind) bool {
+// mayHaveChanged reports whether an update could explain a shift of urn although
+// nothing it did there can be shown: it changed only something hidden, or it was
+// not compared and its operation counts allow it.
+func (d Deployment) mayHaveChanged(urn string, kind shiftKind) bool {
+	if d.Changes[urn].Undisclosed {
+		return true
+	}
 	if d.Verified {
 		return false
 	}

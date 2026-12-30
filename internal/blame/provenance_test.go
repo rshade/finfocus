@@ -21,19 +21,19 @@ func unknown(from int, amounts ...float64) []history.DailyPoint {
 func TestProvenanceIsNeverMixed(t *testing.T) {
 	t.Parallel()
 
-	backfill := append(estimated(13, 1, 1, 1, 1, 1, 1), billed(19, 30, 30, 30)...)
+	backfill := append(estimated(14, 1, 1, 1, 1, 1, 1), billed(20, 30, 30, 30)...)
 	assert.Empty(t, score(testQuery(nil), backfill, noProof), "estimates are not a baseline for a bill")
 
-	mixed := append(unknown(13, 1, 1, 1, 1, 1, 1), billed(19, 30, 30, 30)...)
+	mixed := append(unknown(14, 1, 1, 1, 1, 1, 1), billed(20, 30, 30, 30)...)
 	assert.Empty(t, score(testQuery(nil), mixed, noProof))
 
 	legacy := append(estimated(13, 1, 1), unknown(15, 5, 5, 5, 5, 5, 9)...)
-	result := scoreSeries(testQuery(nil), scoreNow(), legacy, noProof)
+	result := scoreSeries(testQuery(nil), scoreNow(), legacy, quiet(noProof))
 	require.Len(t, result.shifts, 1)
 	assert.Equal(t, history.DailyProvenanceUnknown, result.provenance)
 	assert.InDelta(t, 5, result.shifts[0].baseline, 0)
 
-	only := scoreSeries(testQuery(nil), scoreNow(), estimated(15, 5, 5, 5, 5, 5, 9), noProof)
+	only := scoreSeries(testQuery(nil), scoreNow(), estimated(15, 5, 5, 5, 5, 5, 9), quiet(noProof))
 	require.Len(t, only.shifts, 1)
 	assert.Equal(t, history.DailyProvenanceEstimated, only.provenance)
 }
@@ -52,7 +52,7 @@ func TestBilledAndUnknownStopAtTheSettledCutoff(t *testing.T) {
 func TestEstimatedRunsThroughTheLastCompleteDay(t *testing.T) {
 	t.Parallel()
 	points := estimated(20, 10, 10, 10, 10, 10, 10, 10, 10, 30, 90)
-	result := scoreSeries(testQuery(nil), scoreNow(), points, noProof)
+	result := scoreSeries(testQuery(nil), scoreNow(), points, quiet(noProof))
 	assert.Equal(t, []int{28}, shiftDays(result.shifts), "today is not complete")
 	assert.True(t, result.scored)
 

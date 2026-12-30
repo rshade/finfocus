@@ -41,7 +41,7 @@ func Analyze(in Input) Report {
 		if len(points) == 0 {
 			continue
 		}
-		scored := scoreSeries(in.Query, in.Now, points, work.correlator.proof(target))
+		scored := scoreSeries(in.Query, in.Now, points, work.correlator.evidence(target))
 		if scored.provenance != history.DailyProvenanceEstimated {
 			postsLate = true
 		} else if scored.scored && !in.Query.ToExplicit {
@@ -125,7 +125,7 @@ func (a *analysis) add(target Target, found shift, provenance history.DailyProve
 		BaselineWindow: found.window,
 	}
 	if found.baseline != 0 {
-		change := delta / found.baseline * percent
+		change := delta / math.Abs(found.baseline) * percent
 		cause.PercentChange = &change
 	}
 	a.explain(&cause, found)

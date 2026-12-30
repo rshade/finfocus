@@ -8,6 +8,7 @@ import (
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/history"
+	"github.com/rshade/finfocus/internal/pluginhost"
 	pulumidetect "github.com/rshade/finfocus/internal/pulumi"
 )
 
@@ -20,6 +21,8 @@ type blameSource struct {
 	stores *sharedStores
 	dates  engine.DateRange
 	now    time.Time
+	// plugins replaces the plugins of result when set.
+	plugins pluginUse
 	// historyDir replaces the configured cost history directory when set.
 	historyDir string
 }
@@ -28,14 +31,28 @@ type blameSource struct {
 func newCostBlameDeps(ctx context.Context, source blameSource) costBlameDeps {
 	result := source.result
 	deps := costBlameDeps{
-		engine: result.Engine, snapshot: result.Snapshot, input: result.TerraformResources,
+		plugins: source.plugins, snapshot: result.Snapshot, input: result.TerraformResources,
 		rows: result.Rows, dates: source.dates, store: source.stores.historyStore(),
 		stack: result.StackName, now: source.now,
+	}
+	if deps.plugins == nil {
+		deps.plugins = func(_ context.Context, use func(*engine.Engine, []*pluginhost.Client) error) error {
+			return use(result.Engine, result.Clients)
+		}
 	}
 	deps.daily.price = func(
 		ctx context.Context, resources []engine.ResourceDescriptor, from, to time.Time,
 	) (*engine.CostResultWithErrors, error) {
-		return priceDailyWithEngine(ctx, result.Engine, result.Clients, source.stores.cacheStore(), resources, from, to)
+		var priced *engine.CostResultWithErrors
+		err := deps.plugins(ctx, func(eng *engine.Engine, clients []*pluginhost.Client) error {
+			request := dailyActualRequest(
+				resolveResourceTypes(ctx, clients, source.stores.cacheStore(), resources), from, to)
+			request.BeforeCreation = true
+			var priceErr error
+			priced, priceErr = eng.GetActualCostWithOptionsAndErrors(ctx, request)
+			return priceErr
+		})
+		return priced, err
 	}
 	project, stack := snapshotIdentity(result.Snapshot)
 	deps.daily.stored = func(ctx context.Context) ([]history.DailyPoint, error) {

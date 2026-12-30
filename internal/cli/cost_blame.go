@@ -17,15 +17,22 @@ import (
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/history"
+	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/sourcepos"
 	"github.com/rshade/finfocus/internal/stackload"
 	"github.com/rshade/finfocus/internal/viewmodel"
 )
 
+// pluginUse runs use with the open plugins, which must not be kept after it
+// returns. The dashboard holds its query gate only that long, so no other page
+// waits for a history download.
+type pluginUse func(ctx context.Context, use func(*engine.Engine, []*pluginhost.Client) error) error
+
 // costBlameDeps is everything one report reads. The command and the dashboard
 // each fill it from what they already hold; executeCostBlame opens nothing.
 type costBlameDeps struct {
-	engine *engine.Engine
+	// plugins is nil when no plugin can be asked.
+	plugins pluginUse
 	// snapshot is nil for a Terraform or parser input, whose resources are in input.
 	snapshot *stackload.Snapshot
 	input    []engine.ResourceDescriptor
@@ -76,6 +83,9 @@ func executeCostBlame(ctx context.Context, query blame.Query, deps costBlameDeps
 	}
 	// Only updates near a shift are worth downloading, so the shifts come first.
 	days := inflectionDays(blame.Analyze(in))
+	if query.Direction != blame.DirectionDecrease {
+		days = append(days, arrivalDays(targets, daily.points, query.From)...)
+	}
 	if query.Direction != blame.DirectionIncrease {
 		days = append(days, departureDays(targets, daily.points)...)
 	}
@@ -84,7 +94,9 @@ func executeCostBlame(ctx context.Context, query blame.Query, deps costBlameDeps
 	}
 	in.Deployments = past.deployments
 	if len(days) > 0 {
-		in.Costs = blameCostEvidence(ctx, deps)
+		if in.Costs, err = blameCostEvidence(ctx, deps); err != nil {
+			return blame.Report{}, err
+		}
 	}
 	if err = ctx.Err(); err != nil {
 		return blame.Report{}, err
@@ -158,6 +170,26 @@ func inflectionDays(report blame.Report) []time.Time {
 	for _, inflection := range report.Inflections {
 		if day, err := time.Parse(time.DateOnly, inflection.Date); err == nil {
 			days = append(days, day)
+		}
+	}
+	return days
+}
+
+// arrivalDays returns the first day with a cost of each resource whose creation
+// time is not recorded, when that day is not before from, and the day after it,
+// whose updates decide whether both days are one shift. An arrival counts
+// as new spend only once an update proves the creation.
+func arrivalDays(resources []engine.ResourceDescriptor, points []history.DailyPoint, from time.Time) []time.Time {
+	first := make(map[string]time.Time)
+	for _, point := range points {
+		if known, ok := first[point.ResourceID]; !ok || point.Day.Before(known) {
+			first[point.ResourceID] = point.Day.UTC()
+		}
+	}
+	var days []time.Time
+	for _, resource := range resources {
+		if day, ok := first[resource.ID]; ok && !day.Before(from) && createdTime(resource).IsZero() {
+			days = append(days, day, day.AddDate(0, 0, 1))
 		}
 	}
 	return days

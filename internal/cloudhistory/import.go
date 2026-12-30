@@ -20,7 +20,11 @@ const maxConcurrentSnapshots = 5
 
 const historyLockedReason = "history_locked"
 
-var errUpdateCache = errors.New("cloud update cache failed")
+var (
+	errUpdateCache = errors.New("cloud update cache failed")
+	// errUpdatesNotCached comes with a complete list.
+	errUpdatesNotCached = errors.New("cloud updates were not cached")
+)
 
 // Deps supplies persistence and injectable network, clock, and logging boundaries.
 type Deps struct {
@@ -109,7 +113,8 @@ func connect(ctx context.Context, deps Deps, req Request) (pulumicloud.Client, s
 }
 
 // loadUpdateList reads the update list through the cache, or straight from
-// Pulumi Cloud when cache is nil.
+// Pulumi Cloud when cache is nil. A list that was read but could not be stored is
+// returned with errUpdatesNotCached.
 func loadUpdateList(
 	ctx context.Context,
 	cache history.CloudCache,
@@ -166,7 +171,7 @@ func loadUpdateList(
 	cached.MetadataVersion = history.UpdateListMetadataVersion
 	if cache != nil {
 		if putErr := cache.PutUpdateList(hash, cached); putErr != nil {
-			return history.UpdateListRecord{}, fmt.Errorf("%w: %w", errUpdateCache, putErr)
+			return cached, fmt.Errorf("%w: %w", errUpdatesNotCached, putErr)
 		}
 	}
 	return cached, nil

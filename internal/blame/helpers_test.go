@@ -47,8 +47,12 @@ func billed(from int, amounts ...float64) []history.DailyPoint {
 
 func noProof(time.Time, lifecycleKind) bool { return false }
 
+func quiet(proof lifecycleProof) seriesEvidence {
+	return seriesEvidence{proof: proof, mayChangeOn: func(time.Time) bool { return false }}
+}
+
 func score(query Query, points []history.DailyPoint, proof lifecycleProof) []shift {
-	return scoreSeries(query, scoreNow(), points, proof).shifts
+	return scoreSeries(query, scoreNow(), points, quiet(proof)).shifts
 }
 
 func shiftDays(shifts []shift) []int {

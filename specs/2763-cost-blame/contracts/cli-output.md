@@ -33,7 +33,7 @@ Mounted under `finfocus cost` (`newCostCmd` in `internal/cli/root.go` -> `NewCos
 | --- | --- |
 | `0` | Analysis completed (whether `0` or `>= 1` inflections were detected, including when some actual-cost calls failed, when no daily data exists, or when optional history sources are unavailable under `auto` or `false`) |
 | `1` | Unexpected internal or plugin runtime error (`ax.ExitInternal`), every live actual-cost call failing with no usable stored day, or Pulumi Cloud unreadable while `cost.history.pulumi_cloud.enabled` is `true` |
-| `2` | Validation error (`ax.ExitValidation` via `toValidationError`): malformed `--from`/`--to`, `--to` not after `--from`, unsupported `--direction` or `--output`, `--correlation-window <= 0` or `> 720h`, `--min-delta` negative or not finite, `--urn` over 1024 bytes, invalid `--filter`, or `cost.history.pulumi_cloud.enabled: true` with a backend that is not Pulumi Cloud |
+| `2` | Validation error (`ax.ExitValidation` via `toValidationError`): malformed `--from`/`--to`, `--to` not after `--from`, a window over 366 days, unsupported `--direction` or `--output`, `--correlation-window <= 0` or `> 720h`, `--min-delta` negative or not finite, `--urn` over 1024 bytes, invalid `--filter`, or `cost.history.pulumi_cloud.enabled: true` with a backend that is not Pulumi Cloud |
 
 ## Human Output (`--output table` / `--format human`)
 

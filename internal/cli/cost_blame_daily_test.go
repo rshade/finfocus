@@ -134,8 +134,9 @@ func TestLoadBlameDailyFetchesOnlyTheGap(t *testing.T) {
 		priced: &engine.CostResultWithErrors{Results: []engine.CostResult{livePrice(20, 28, true)}},
 	}
 	daily := fake.load(t, dbResource("db"), dbResource("full"), young)
-	assert.Equal(t, []string{blameURN(blameDBType, "db")}, fake.asked)
-	assert.Equal(t, december(21), fake.from)
+	assert.Equal(t, []string{blameURN(blameDBType, "db"), blameURN(blameDBType, "young")}, fake.asked,
+		"a creation time can be an import, so the days before it are asked for")
+	assert.Equal(t, december(13), fake.from)
 	assert.Equal(t, december(27), fake.to)
 	assert.Equal(t, blame.SourceMerged, daily.source)
 	for _, point := range daily.points {
@@ -160,10 +161,19 @@ func TestLoadBlameDailyDropsDaysCollectedTooEarly(t *testing.T) {
 			priced: &engine.CostResultWithErrors{Results: []engine.CostResult{livePrice(22, 23, true)}},
 		}
 		daily := answered.load(t, dbResource("db"))
-		assert.Equal(t, december(22), answered.from)
-		assert.Equal(t, december(24), answered.to)
+		first, last := december(22), december(24)
+		if provenance == history.DailyProvenanceUnknown {
+			first, last = december(13), december(27)
+		}
+		assert.Equal(t, first, answered.from, "bills are asked for on every day that has none")
+		assert.Equal(t, last, answered.to)
 		assert.Len(t, daily.points, 14)
-		assert.Empty(t, daily.notes)
+		if provenance == history.DailyProvenanceBilled {
+			assert.Empty(t, daily.notes)
+		} else {
+			require.Len(t, daily.notes, 1)
+			assert.Contains(t, daily.notes[0], "1 resource has both billed days and days not marked as billed")
+		}
 
 		silent := &fakeDaily{stored: stored, priced: &engine.CostResultWithErrors{}}
 		daily = silent.load(t, dbResource("db"))
@@ -194,7 +204,7 @@ func TestLoadBlameDailyBillReplacesAStoredEstimate(t *testing.T) {
 		priced: &engine.CostResultWithErrors{Results: []engine.CostResult{livePrice(25, 26, true)}},
 	}
 	daily := fake.load(t, dbResource("db"))
-	assert.Equal(t, december(26), fake.from)
+	assert.Equal(t, december(13), fake.from, "an estimate is no baseline for the bill of the missing day")
 	require.Len(t, daily.points, 14)
 	for _, point := range daily.points {
 		if point.Day.Equal(december(25)) {

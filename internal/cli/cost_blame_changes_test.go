@@ -146,7 +146,11 @@ func TestCompareExportsSecretSKUAndUnknownID(t *testing.T) {
 	changes := compared(t,
 		stackExportJSON(t, dbExport("db", "04da6b54-80e4-46f7-96ec-b56ff0331ba9", secret("db.old"), nil)),
 		stackExportJSON(t, dbExport("db", "db-1", secret("db.new"), nil)))
-	assert.Empty(t, changes, "an unknown id proves no replacement, and a secret is never compared")
+	change := changes[blameURN(blameDBType, "db")]
+	assert.True(t, change.Undisclosed, "the change is known, and what changed is not said")
+	assert.Equal(t, blame.OperationUpdate, change.Operation, "an unknown id proves no replacement")
+	assert.Empty(t, change.ChangedInputs)
+	assert.Empty(t, change.BeforeSKU+change.AfterSKU)
 }
 
 func TestCompareExportsKeepsTheLiveCopy(t *testing.T) {

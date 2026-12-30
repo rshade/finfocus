@@ -985,7 +985,14 @@ General:
   data", not a failed lookup. Exports are compared in memory in `internal/cli`
   and never stored; only names of changed inputs leave the comparison. Bump
   `history.UpdateListMetadataVersion` when a cached Cloud update gains a field.
-  `cost.history.pulumi_cloud.enabled` stays `false` by default.
+  `cost.history.pulumi_cloud.enabled` stays `false` by default. It writes no
+  history, so its pipeline leaves `billedDays` unset.
+  `pulumi:created` is the import time of an imported resource, and a real import
+  leaves `external` unset: ask for the days before it
+  (`ActualCostRequest.BeforeCreation`) before calling a resource new. A change
+  partway through a day is one shift (`baselineTracker.completes`). In the
+  dashboard, use plugins only inside `costBlameDeps.plugins`, which holds the
+  query gate; history downloads run without it.
 - `cost cluster` exit codes: gRPC `InvalidArgument` is the user's input (exit
   2) only when the request held nothing else (GetStats, the usage-free
   Allocate). The main Allocate stays exit 1. Keep new failures typed in

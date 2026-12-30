@@ -9,7 +9,7 @@
 | Parameter | Default | Validation |
 | --- | --- | --- |
 | `from` | `""` (`SettledCutoff - 7d`) | Date (`YYYY-MM-DD` / RFC3339); invalid answers `400 invalid_query` |
-| `to` | `""` (last settled UTC day; last complete day for estimated-only series) | Date (`YYYY-MM-DD`, including that whole UTC day, or RFC3339, `to > from`); invalid answers `400 invalid_query` |
+| `to` | `""` (last settled UTC day; last complete day for estimated-only series) | Date (`YYYY-MM-DD`, including that whole UTC day, or RFC3339, `to > from`, at most 366 days after it); invalid answers `400 invalid_query` |
 | `direction` | `"increase"` | `increase`, `decrease`, or `all`; invalid answers `400 invalid_query` |
 | `urn` | `""` | Optional exact resource URN filter; over 1024 bytes answers `400 invalid_query` |
 | `filter` | `nil` (repeatable) | Optional `key=value` filters (`type`, `status`, `provider`), combined with the session's startup `--filter` (`FR-008`) |
@@ -31,7 +31,8 @@ Per Constitution Principle VII, the HTTP handler is transport only and adds zero
 | Step | Package-Qualified Go Method |
 | --- | --- |
 | Parse & validate query parameters | `blame.ParseQuery` (`internal/blame`, the exact validator the `RunE` of `cli.NewCostBlameCmd` calls before `toValidationError`) |
-| Session lifecycle & query gate | `(*webui.Session).beginQuery` (`internal/webui`) |
+| Session lifecycle | `(*webui.Session).beginQuery` (`internal/webui`) |
+| Query gate (held only to read the session and around plugin calls) | `(*webData).lock` (`internal/cli`) |
 | Shared domain pipeline callback | `webui.SessionOptions.CostBlame`, wired to `(*cli.webData).costBlame` in `internal/cli/web_blame.go`, which merges the session's startup `params.filter` with `query.Filter`, uses the session's `mergedCfg.Cost.History.PulumiCloud.Enabled` (`false` default / `auto` / `true`) and stack ESC source, and calls `cli.executeCostBlame` |
 | Shared CLI/Web execution helper | `cli.executeCostBlame` (`internal/cli/cost_blame.go`, reading stored daily points via `cli.readDailyPoints`, falling back to `(*engine.Engine).GetActualCostWithOptionsAndErrors` for missing days, loading local snapshots + `cost.history.pulumi_cloud.enabled` cloud updates/transient export comparison in `internal/cli/cost_blame_changes.go`, calling `blame.Analyze`, and populating display fields via `viewmodel.PopulateBlameDisplay`) |
 | Core attribution & 6-hop graph analysis | `blame.Analyze` (`internal/blame`) |

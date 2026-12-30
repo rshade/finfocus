@@ -879,6 +879,10 @@ type ActualCostRequest struct {
 	// History collection and billed-rate lookups set it so a calculated amount
 	// is never stored or used as a bill.
 	ExactWindow bool
+	// BeforeCreation asks for the whole window even when Pulumi recorded a later
+	// creation time. That time is the import time of an imported resource, so
+	// only the plugin knows whether it cost anything before.
+	BeforeCreation bool
 	// SettledCutoff is the billed-through instant. Zero means the engine fills
 	// it from its clock unless ExactWindow is set. It is not stored in a cache
 	// body; the cache key hashes it only when the window runs past it.

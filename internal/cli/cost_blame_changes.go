@@ -53,10 +53,10 @@ func diffResources(older, newer map[string]deployedResource) map[string]blame.Re
 			continue
 		}
 		change := summarizeChange(urn, blame.OperationUpdate, &was, &now)
-		change.ChangedInputs = changedInputNames(was.inputs, now.inputs)
+		change.ChangedInputs, change.Undisclosed = changedInputNames(was.inputs, now.inputs)
 		if was.cloudID != "" && now.cloudID != "" && was.cloudID != now.cloudID {
 			change.Operation = blame.OperationReplace
-		} else if was.sku == now.sku && was.region == now.region && len(change.ChangedInputs) == 0 {
+		} else if was.sku == now.sku && was.region == now.region && len(change.ChangedInputs) == 0 && !change.Undisclosed {
 			continue
 		}
 		changes[urn] = change
@@ -132,15 +132,18 @@ func liveInputs(state []ingest.StackExportResource) map[string]map[string]any {
 }
 
 // changedInputNames lists the top-level inputs that differ. It names no
-// credential, Pulumi internal, or input that holds a secret.
-func changedInputNames(before, after map[string]any) []string {
+// credential, Pulumi internal, or input that holds a secret. The result is true
+// when a credential or a secret is among them.
+func changedInputNames(before, after map[string]any) ([]string, bool) {
 	var names []string
+	undisclosed := false
 	add := func(name string) {
-		if config.IsCredentialName(name) || engine.IsHiddenPropertyKey(name) ||
-			holdsSecret(before[name]) || holdsSecret(after[name]) {
-			return
+		switch {
+		case config.IsCredentialName(name) || holdsSecret(before[name]) || holdsSecret(after[name]):
+			undisclosed = true
+		case !engine.IsHiddenPropertyKey(name):
+			names = append(names, name)
 		}
-		names = append(names, name)
 	}
 	for name, value := range after {
 		if old, had := before[name]; !had || !reflect.DeepEqual(old, value) {
@@ -153,7 +156,7 @@ func changedInputNames(before, after map[string]any) []string {
 		}
 	}
 	slices.SortFunc(names, strings.Compare)
-	return names
+	return names, undisclosed
 }
 
 // holdsSecret reports whether value is, or contains at any depth, a Pulumi

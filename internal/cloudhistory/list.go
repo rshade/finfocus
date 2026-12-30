@@ -47,7 +47,7 @@ func ListUpdates(ctx context.Context, deps Deps, req Request) (UpdateListing, er
 	if errors.Is(err, errUpdateCache) {
 		list, err = loadUpdateList(ctx, nil, client, req, now)
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, errUpdatesNotCached) {
 		return unreadable(serviceReason(err))
 	}
 	return UpdateListing{Updates: list.Updates, Client: client}, nil

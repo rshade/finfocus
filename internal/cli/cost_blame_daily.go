@@ -111,8 +111,9 @@ func loadBlameDaily(
 			return blameDaily{}, errAllCostLookupsFailed
 		}
 	}
-	result.merge(stored, live)
+	result.merge(stored, dropGuessedDays(live, resources))
 	result.noteDropped(dropped, engine.SettledCutoff(now))
+	result.noteUnbilled()
 	return result, nil
 }
 
@@ -148,34 +149,22 @@ func trustedDays(
 }
 
 // missingDays returns the resources that lack a day in span, and the span that
-// covers what they lack. A day before a resource was created is not missing, and
-// neither is one after cutoff for a resource with a bill, whose later days are
-// never scored.
+// covers what they lack. A day before the creation time counts too: Pulumi records
+// the import time there for an imported resource. A day after cutoff is not
+// missing for a resource with a bill, whose later days are never scored. Bills are
+// compared only with bills, so once a resource has one, or is asked about at all,
+// each of its days without a bill is missing.
 func missingDays(
 	resources []engine.ResourceDescriptor, stored []history.DailyPoint, span daySpan, cutoff time.Time,
 ) ([]engine.ResourceDescriptor, daySpan) {
-	have := make(map[urnDay]struct{}, len(stored))
-	billed := make(map[string]bool)
-	for _, point := range stored {
-		have[dayOf(point)] = struct{}{}
-		if point.Provenance != history.DailyProvenanceEstimated {
-			billed[point.ResourceID] = true
-		}
-	}
+	known := newStoredCoverage(stored)
 	var missing []engine.ResourceDescriptor
 	var gap daySpan
 	for _, resource := range resources {
 		if engine.IsPulumiInternalType(resource.Type) {
 			continue
 		}
-		own := span
-		if created := utcDayFloor(createdTime(resource)); created.After(own.start) {
-			own.start = created
-		}
-		if billed[resource.ID] && cutoff.Before(own.end) {
-			own.end = cutoff
-		}
-		lacks := missingSpan(resource.ID, own, have)
+		lacks := known.lacks(resource.ID, span, cutoff)
 		if lacks.start.IsZero() {
 			continue
 		}
@@ -188,6 +177,41 @@ func missingDays(
 		}
 	}
 	return missing, gap
+}
+
+// storedCoverage says which days of which resources are stored.
+type storedCoverage struct {
+	have, bills     map[urnDay]struct{}
+	settles, billed map[string]bool
+}
+
+func newStoredCoverage(stored []history.DailyPoint) storedCoverage {
+	known := storedCoverage{
+		have: make(map[urnDay]struct{}, len(stored)), bills: make(map[urnDay]struct{}, len(stored)),
+		settles: make(map[string]bool), billed: make(map[string]bool),
+	}
+	for _, point := range stored {
+		known.have[dayOf(point)] = struct{}{}
+		if point.Provenance != history.DailyProvenanceEstimated {
+			known.settles[point.ResourceID] = true
+		}
+		if point.Provenance == history.DailyProvenanceBilled {
+			known.bills[dayOf(point)] = struct{}{}
+			known.billed[point.ResourceID] = true
+		}
+	}
+	return known
+}
+
+// lacks returns the days to ask for, zero when there are none.
+func (c storedCoverage) lacks(urn string, span daySpan, cutoff time.Time) daySpan {
+	if c.settles[urn] && cutoff.Before(span.end) {
+		span.end = cutoff
+	}
+	if !c.billed[urn] && missingSpan(urn, span, c.have).start.IsZero() {
+		return daySpan{}
+	}
+	return missingSpan(urn, span, c.bills)
 }
 
 // missingSpan runs from the first to the last day of span that have lacks for
@@ -288,8 +312,44 @@ func anyAnswered(priced *engine.CostResultWithErrors) bool {
 	return false
 }
 
-// merge keeps the stored value of a day over a live one, except an estimate that
-// has a bill now.
+// dropGuessedDays leaves out estimates of days before a resource's creation time.
+// Only a charge proves that an imported resource existed then.
+func dropGuessedDays(points []history.DailyPoint, resources []engine.ResourceDescriptor) []history.DailyPoint {
+	created := make(map[string]time.Time, len(resources))
+	for _, resource := range resources {
+		day := utcDayFloor(createdTime(resource))
+		if known, ok := created[resource.ID]; !ok || day.Before(known) {
+			created[resource.ID] = day
+		}
+	}
+	return slices.DeleteFunc(points, func(point history.DailyPoint) bool {
+		return point.Provenance == history.DailyProvenanceEstimated && point.Day.Before(created[point.ResourceID])
+	})
+}
+
+// noteUnbilled says that days without a bill are left out of a billed series.
+func (d *blameDaily) noteUnbilled() {
+	billed, mixed := make(map[string]bool), make(map[string]struct{})
+	for _, point := range d.points {
+		if point.Provenance == history.DailyProvenanceBilled {
+			billed[point.ResourceID] = true
+		}
+	}
+	for _, point := range d.points {
+		if billed[point.ResourceID] && point.Provenance != history.DailyProvenanceBilled {
+			mixed[point.ResourceID] = struct{}{}
+		}
+	}
+	if len(mixed) > 0 {
+		d.notes = append(d.notes, fmt.Sprintf(
+			"%s both billed days and days not marked as billed. Only the billed days were compared, "+
+				"so an earlier change can be missing.",
+			pluralize(len(mixed), "resource has", "resources have")))
+	}
+}
+
+// merge keeps the stored value of a day over a live one, except a day without a
+// bill that has one now.
 func (d *blameDaily) merge(stored, live []history.DailyPoint) {
 	billedNow := make(map[urnDay]struct{})
 	for _, point := range live {
@@ -299,7 +359,7 @@ func (d *blameDaily) merge(stored, live []history.DailyPoint) {
 	}
 	taken := make(map[urnDay]struct{}, len(stored))
 	for _, point := range stored {
-		if _, ok := billedNow[dayOf(point)]; ok && point.Provenance == history.DailyProvenanceEstimated {
+		if _, ok := billedNow[dayOf(point)]; ok && point.Provenance != history.DailyProvenanceBilled {
 			continue
 		}
 		taken[dayOf(point)] = struct{}{}

@@ -27,7 +27,7 @@ Validated inputs produced by `blame.ParseQuery`:
 | Field | Type | Validation / Default |
 | --- | --- | --- |
 | `From` | `time.Time` | Inclusive UTC day start (`00:00:00Z`); defaults to `SettledCutoff(now) - 7d` |
-| `To` | `time.Time` | Inclusive UTC window end (`From < To`); a date-only value means `23:59:59Z` of that UTC day; defaults to one second before `SettledCutoff(now)`, so `23:59:59Z` of the last settled day. A day is scored only when `00:00:00Z` through `23:59:59Z` fits in `[From, To]` (`billed`/`unknown` points past `SettledCutoff(now)` are clamped with a note) |
+| `To` | `time.Time` | Inclusive UTC window end (`From < To`, at most 366 days); a date-only value means `23:59:59Z` of that UTC day; defaults to one second before `SettledCutoff(now)`, so `23:59:59Z` of the last settled day. A day is scored only when `00:00:00Z` through `23:59:59Z` fits in `[From, To]` (`billed`/`unknown` points past `SettledCutoff(now)` are clamped with a note) |
 | `ToExplicit` | `bool` | `true` when the caller gave `to`. When `false`, 100%-`estimated` series run past `To` through the last complete UTC day. Not serialized |
 | `Direction` | `Direction` | Must be `increase`, `decrease`, or `all`; default `increase` |
 | `URN` | `string` | Optional exact URN filter (`<= 1024` bytes); empty analyzes all filtered stack resources |
@@ -88,15 +88,15 @@ One resource contributor inside a `SpendInflection` (`FR-004`–`FR-010`):
 | `ResourceType` | `resourceType` | `string` | Pulumi/resource type token |
 | `Classification` | `classification` | `Classification` | `"direct"`, `"indirect"`, or `"unattributed"` |
 | `Provenance` | `provenance` | `history.DailyProvenance` | `"billed"`, `"estimated"`, or `""` for unknown, as `history.DailyProvenanceUnknown` defines it; `display.provenance` prints `unknown` (`FR-002`) |
-| `BaselineDaily` | `baselineDaily` | `float64` | Rolling prior same-provenance median (`0` only with positive creation proof) |
-| `ObservedDaily` | `observedDaily` | `float64` | Inflection day observed cost (`0` only with positive deletion proof) |
+| `BaselineDaily` | `baselineDaily` | `float64` | Rolling prior same-provenance median (a missing day counts as `0` only with positive creation proof) |
+| `ObservedDaily` | `observedDaily` | `float64` | Inflection day observed cost (a missing day counts as `0` only with positive deletion proof). When the change happened partway through that day, the cost of the next, full day (`FR-002`) |
 | `DailyDelta` | `dailyDelta` | `float64` | `ObservedDaily - BaselineDaily` |
 | `MonthlyDelta` | `monthlyDelta` | `float64` | `DailyDelta * (engine.HoursPerMonth / 24.0)` |
-| `PercentChange` | `percentChange,omitempty` | `*float64` | `(DailyDelta / BaselineDaily) * 100`; `nil` when `BaselineDaily == 0` |
+| `PercentChange` | `percentChange,omitempty` | `*float64` | `(DailyDelta / abs(BaselineDaily)) * 100`; `nil` when `BaselineDaily == 0` |
 | `SharePercent` | `sharePercent,omitempty` | `*float64` | Share (`0..100`) of same-polarity delta on `Date` (`nil` if mixed signs net to 0) |
 | `BaselineWindow` | `baselineWindow,omitempty` | `*engine.DateRange` | First and last day in prior median (`nil` for verified `$0 → +X` onset) |
 | `PrimaryUpdate` | `primaryUpdate,omitempty` | `*DeploymentEvent` | Most recent matching update in `(dayEnd - CorrelationWindow, dayEnd]` (`FR-007`) |
-| `CandidateUpdates` | `candidateUpdates,omitempty` | `[]DeploymentEvent` | Earlier updates touching the resource, failed updates in the window (any classification), and unverified updates in the window (`FR-006`, `FR-007`) |
+| `CandidateUpdates` | `candidateUpdates,omitempty` | `[]DeploymentEvent` | Earlier updates touching the resource, failed updates in the window (any classification), and unverified updates in the window; for a `direct` cause, only unverified updates newer than `PrimaryUpdate`; for an `indirect` cause, only failed updates (`FR-006`, `FR-007`) |
 | `Operation` | `operation,omitempty` | `string` | `"create"`, `"update"`, `"replace"`, or `"delete"` (`direct` causes) |
 | `Transitions` | `transitions,omitempty` | `[]PricingTransition` | Redacted `SKU`, `Region`, `Type`, `CloudID`, or `MonthlyCost` shifts (`FR-004`) |
 | `ChangedInputs` | `changedInputs,omitempty` | `[]string` | Safe changed top-level input property names (names only, no values, never persisted; `FR-004`) |
@@ -205,3 +205,4 @@ is omitted when its source value is absent.
 | `BeforeSKU` / `AfterSKU` | `string` | `proto.DeclaredSKU` after secret filtering |
 | `BeforeRegion` / `AfterRegion` | `string` | `proto.DeclaredRegion` after secret filtering |
 | `ChangedInputs` | `[]string` | Sorted top-level `inputs` keys where `!reflect.DeepEqual(before, after)` and `!config.IsCredentialName(k) && !engine.IsHiddenPropertyKey(k)`; an input whose before or after value holds a Pulumi secret envelope at any depth is dropped (`history.IsPulumiSecret`) |
+| `Undisclosed` | `bool` | `true` when a dropped name was a credential or held a secret. When nothing else the update changed can be shown, it is an unverified candidate, and nothing says which input changed (`FR-006`) |

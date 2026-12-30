@@ -68,9 +68,10 @@ Each cause has one of three classes.
     increase may come from outside the stack. The JSON reason is
     `no_correlated_deployment`.
   - `updates in the window could not be verified`: an update ran in the window,
-    but the stored data can't show whether it changed this resource. The
-    updates are listed as candidates. A failed update is marked `failed`. The
-    JSON reason is `unverified_update_in_window`.
+    but the stored data can't show whether it changed this resource. A change to
+    only a secret input also reads this way, because secrets are never named. The
+    updates are listed as candidates. A failed update is marked `failed`. The JSON reason is
+    `unverified_update_in_window`.
   - `deployment history is unavailable`: no deployment history could be read.
     The output adds a `Note:` that names `finfocus cost history collect` and
     `cost.history.pulumi_cloud.enabled`. The JSON reason is
@@ -103,7 +104,7 @@ The defaults are:
 A date-only `--to` includes that whole UTC day. An RFC3339 value is used as
 given. If `--to` is past `SettledCutoff` for billed data, the command moves it
 back to the cutoff and adds a note. `availability.settledThrough` in JSON
-shows the last day that was scored.
+shows the last day whose bill has settled.
 
 Each resource is scored against earlier days of the same provenance. A baseline
 needs at least five prior days, and by default up to seven are loaded. So the
@@ -115,11 +116,21 @@ Other rules that affect the result:
 - A missing day is a gap. It's never read as `$0`. A resource whose earlier
   days weren't collected doesn't show a false jump from `$0`. The exception is a
   create or replace recorded in the window, or a `pulumi:created` time in it.
+- An imported resource isn't new spend when a plugin returns its earlier bills.
+  Pulumi records the import time as the creation time. The bill request
+  includes the days before it. Without earlier bills, the resource looks
+  new.
 - Days with different provenance (`billed`, `estimated`, or `unknown`) are never
   compared. A resource with any billed day uses only its billed days. A resource
   whose days are all estimated is scored on those days and marked `estimated`.
+  When a resource has both, the plugins are asked for the missing bills. A
+  `Note:` says so when days without a bill were left out.
 - A sustained shift is reported once, on the day it starts. Later days at the
   new rate aren't reported again.
+- A change made partway through a day bills part of that day at each rate. It's
+  reported once, on the day of the change, with the cost of the next, full day as
+  the new rate, as long as both days pass the thresholds. If another update that may have changed the resource ran on the
+  next day, both days are reported.
 - A resource that appears from `$0` is reported when a create is recorded in the
   window. A drop to `$0` (a deletion) is reported only with `--direction decrease`
   or `all`.
@@ -194,7 +205,7 @@ reported as unattributed instead of as an indirect candidate.
 | --- | --- |
 | `0` | The analysis finished. This includes runs that find nothing, some failed calls, no daily data, or unavailable optional history. |
 | `1` | An internal or plugin error, every live call failed with no usable stored day, or Pulumi Cloud couldn't be read while `cost.history.pulumi_cloud.enabled` is `true`. |
-| `2` | Invalid input. This covers a malformed date, `--to` not after `--from`, an unknown `--direction` or `--output`, a `--correlation-window` outside `0` to `720h`, a negative or non-finite `--min-delta`, a `--urn` over 1024 bytes, a bad `--filter`, and `pulumi_cloud.enabled: true` with a backend that isn't Pulumi Cloud. |
+| `2` | Invalid input. This covers a malformed date, `--to` not after `--from`, a window over 366 days, an unknown `--direction` or `--output`, a `--correlation-window` outside `0` to `720h`, a negative or non-finite `--min-delta`, a `--urn` over 1024 bytes, a bad `--filter`, and `pulumi_cloud.enabled: true` with a backend that isn't Pulumi Cloud. |
 
 ## Output formats
 

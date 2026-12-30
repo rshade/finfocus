@@ -43,7 +43,7 @@ func gatewayStack(t *testing.T) costBlameDeps {
 		dbExport("db", "db-1", map[string]any{"instanceClass": "large"}, nil), wired(serviceType, "worker", subnet))...)
 	free := &engine.ProjectedCostData{Currency: "USD"}
 	return costBlameDeps{
-		snapshot: snapshotOf(t, after), now: blameNow(), engine: engine.New(nil, nil),
+		snapshot: snapshotOf(t, after), now: blameNow(), plugins: usePlugins(engine.New(nil, nil)),
 		rows: []engine.OverviewRow{
 			{URN: blameURN(rtaType, "priv"), Type: rtaType, ProjectedCost: free},
 			{URN: blameURN(routeType, "out"), Type: routeType, ProjectedCost: free},
@@ -127,12 +127,15 @@ func TestCostBlameEvidencePricesOnlyFilteredOutConnectors(t *testing.T) {
 	t.Parallel()
 	deps := gatewayStack(t)
 	deps.rows = deps.rows[:1]
-	evidence := blameCostEvidence(t.Context(), deps)
+	evidence, err := blameCostEvidence(t.Context(), deps)
+	require.NoError(t, err)
 	assert.Len(t, evidence, 2, "the route is priced, and nothing but the two connectors is")
 	assert.True(t, evidence[blameURN(rtaType, "priv")].ZeroCost)
 	assert.False(t, evidence[blameURN(routeType, "out")].ZeroCost, "no plugin answered for it")
 
-	assert.Nil(t, blameCostEvidence(t.Context(), costBlameDeps{}))
+	none, err := blameCostEvidence(t.Context(), costBlameDeps{})
+	require.NoError(t, err)
+	assert.Empty(t, none)
 }
 
 func TestDepartureDays(t *testing.T) {

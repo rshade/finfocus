@@ -28,6 +28,12 @@ import (
 
 const blameBucketType = "aws:s3/bucket:Bucket"
 
+func usePlugins(eng *engine.Engine) pluginUse {
+	return func(_ context.Context, use func(*engine.Engine, []*pluginhost.Client) error) error {
+		return use(eng, nil)
+	}
+}
+
 // steppedDays costs before a day from December 13 until day, and after from then on.
 func steppedDays(urn string, day, to int, before, after float64) []history.DailyPoint {
 	var points []history.DailyPoint
@@ -327,7 +333,7 @@ func TestExecuteCostBlameStopsDuringAComparison(t *testing.T) {
 	defer cancel()
 	past.cloud = cloudListing(cancelingClient{cancel: cancel},
 		cloudUpdate(6, "update", "succeeded", december(24).Add(time.Hour)))
-	deps := costBlameDeps{snapshot: snapshotOf(t, export), now: blameNow(), engine: engine.New(nil, nil)}
+	deps := costBlameDeps{snapshot: snapshotOf(t, export), now: blameNow(), plugins: usePlugins(engine.New(nil, nil))}
 	resizedReaders(past)(&deps)
 	_, err := executeCostBlame(ctx, blameQuery(t, blame.RawQuery{}), deps)
 	require.ErrorIs(t, err, context.Canceled)

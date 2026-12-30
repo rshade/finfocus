@@ -13,6 +13,8 @@ import (
 const (
 	// MaxPastYears is how far back a query date may reach.
 	MaxPastYears = 5
+	// MaxRangeDays is the longest period one query may cover.
+	MaxRangeDays = 366
 
 	// FilterKeyType filters by the whole resource type token.
 	FilterKeyType = "type"
@@ -41,6 +43,13 @@ func ParseEndDate(value string, now time.Time) (time.Time, error) {
 		return parsed.AddDate(0, 0, 1).Add(-time.Second), nil
 	}
 	return parsed, nil
+}
+
+// RangeDays returns the whole days from from to to, and whether a query may cover
+// them.
+func RangeDays(from, to time.Time) (int, bool) {
+	days := int(to.Sub(from) / (24 * time.Hour)) //nolint:mnd // hours in a day
+	return days, days <= MaxRangeDays
 }
 
 func parseDate(value string, now time.Time) (time.Time, bool, error) {
