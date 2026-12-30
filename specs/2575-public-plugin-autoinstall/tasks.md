@@ -84,7 +84,7 @@ and live next to the code they cover.
 
 ## Phase 10: Polish
 
-- [ ] T022 Run `make validate`, `make test`, `make test-race`, `make lint`, `make docs-lint`, and `make docs-vale-branch`
+- [x] T022 Run `make validate`, `make test`, `make test-race`, `make lint`, `make docs-lint`, and `make docs-vale-branch`
 
 ## Dependencies
 
