@@ -170,15 +170,17 @@ func TestCostSkillsDocumentLiveJSONFields(t *testing.T) {
 			Before:    &engine.CostResult{Error: &engine.StructuredError{Code: engine.ErrCodeNoCostData}},
 			After:     &engine.CostResult{Monthly: 99},
 		}},
-		IncludeStack: true,
-		Errors:       []engine.ErrorDetail{failure},
-		StackErrors:  []engine.ErrorDetail{failure},
+		IncludeStack:        true,
+		Errors:              []engine.ErrorDetail{failure},
+		PluginStartupErrors: []engine.PluginStartupError{{Name: "aws-public", Message: "launch failed"}},
+		StackErrors:         []engine.ErrorDetail{failure},
 	}, false))
 	var projected struct {
 		FinFocus struct {
-			Resources []map[string]json.RawMessage `json:"resources"`
-			Errors    []json.RawMessage            `json:"errors"`
-			Stack     struct {
+			Resources           []map[string]json.RawMessage `json:"resources"`
+			Errors              []json.RawMessage            `json:"errors"`
+			PluginStartupErrors []json.RawMessage            `json:"pluginStartupErrors"`
+			Stack               struct {
 				Errors []json.RawMessage `json:"errors"`
 			} `json:"stack"`
 		} `json:"finfocus"`
@@ -187,12 +189,14 @@ func TestCostSkillsDocumentLiveJSONFields(t *testing.T) {
 	require.Len(t, projected.FinFocus.Resources, 1)
 	assert.Contains(t, projected.FinFocus.Resources[0], "beforeError")
 	assert.Len(t, projected.FinFocus.Errors, 1)
+	assert.Len(t, projected.FinFocus.PluginStartupErrors, 1)
 	assert.Len(t, projected.FinFocus.Stack.Errors, 1)
 	for _, file := range []string{"SKILL.md", "references/cli-contract.md", "references/failure-modes.md"} {
 		body, err := os.ReadFile(filepath.Join(costSkillDir(t, "cost-check"), file))
 		require.NoError(t, err)
 		assert.Containsf(t, string(body), "`finfocus.errors[]`", "%s names the plan pricing failures", file)
 		assert.Containsf(t, string(body), "`finfocus.stack.errors[]`", "%s names the stack pricing failures", file)
+		assert.Containsf(t, string(body), "`finfocus.pluginStartupErrors[]`", "%s names plugin startup failures", file)
 		assert.Containsf(t, string(body), "beforeError`", "%s names the missing old price", file)
 	}
 	var unknown bytes.Buffer

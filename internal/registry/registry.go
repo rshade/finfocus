@@ -264,6 +264,14 @@ func (r *Registry) Open(
 	ctx context.Context,
 	onlyName string,
 ) ([]*pluginhost.Client, func(), error) {
+	return r.OpenWithReporter(ctx, onlyName, nil)
+}
+
+// OpenWithReporter behaves like Open and reports each failed launch by install
+// name in discovery order. Successful clients remain available to the caller.
+func (r *Registry) OpenWithReporter(
+	ctx context.Context, onlyName string, report func(string, error),
+) ([]*pluginhost.Client, func(), error) {
 	log := logging.FromContext(ctx)
 	log.Debug().
 		Ctx(ctx).
@@ -308,7 +316,7 @@ func (r *Registry) Open(
 		Int("discovered_plugins", len(filteredPlugins)).
 		Msg("latest plugins discovered after filtering")
 
-	clients := r.openPlugins(ctx, filteredPlugins)
+	clients := r.openPlugins(ctx, filteredPlugins, report)
 	if matchReported {
 		clients = keepReportedMatches(clients, onlyName)
 	}
@@ -329,20 +337,26 @@ func (r *Registry) Open(
 
 // openPlugins launches plugins concurrently, at most maxConcurrentPluginOpens at a
 // time, and returns the clients that connected in the order of plugins.
-func (r *Registry) openPlugins(ctx context.Context, plugins []PluginInfo) []*pluginhost.Client {
+func (r *Registry) openPlugins(
+	ctx context.Context, plugins []PluginInfo, report func(string, error),
+) []*pluginhost.Client {
 	opened := make([]*pluginhost.Client, len(plugins))
+	failures := make([]error, len(plugins))
 	var g errgroup.Group
 	g.SetLimit(maxConcurrentPluginOpens)
 	for i, plugin := range plugins {
 		g.Go(func() error {
-			opened[i] = r.openPlugin(ctx, plugin)
+			opened[i], failures[i] = r.openPlugin(ctx, plugin)
 			return nil
 		})
 	}
 	_ = g.Wait()
 
 	var clients []*pluginhost.Client
-	for _, client := range opened {
+	for i, client := range opened {
+		if failures[i] != nil && report != nil {
+			report(plugins[i].Name, failures[i])
+		}
 		if client != nil {
 			clients = append(clients, client)
 		}
@@ -353,7 +367,7 @@ func (r *Registry) openPlugins(ctx context.Context, plugins []PluginInfo) []*plu
 // openPlugin connects to a single plugin, returning nil if it fails to start.
 // Under a context that carries a pluginhost.Pool, the process is shared with
 // every other open that resolves the same binary and environment.
-func (r *Registry) openPlugin(ctx context.Context, plugin PluginInfo) *pluginhost.Client {
+func (r *Registry) openPlugin(ctx context.Context, plugin PluginInfo) (*pluginhost.Client, error) {
 	log := logging.FromContext(ctx)
 	log.Debug().
 		Ctx(ctx).
@@ -376,7 +390,7 @@ func (r *Registry) openPlugin(ctx context.Context, plugin PluginInfo) *pluginhos
 			Str("plugin_path", plugin.Path).
 			Err(err).
 			Msg("failed to connect to plugin")
-		return nil
+		return nil, err
 	}
 
 	client.Aliases = CatalogAliases(plugin.Name)
@@ -396,7 +410,7 @@ func (r *Registry) openPlugin(ctx context.Context, plugin PluginInfo) *pluginhos
 		Str("region", plugin.Region()).
 		Msg("plugin connected successfully")
 
-	return client
+	return client, nil
 }
 
 // nameMismatchWarned records the install|reported pairs already warned about,

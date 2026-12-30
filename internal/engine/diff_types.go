@@ -82,6 +82,7 @@ type DiffSummary struct {
 
 // DiffResult is the projected cost diff for a set of resources.
 type DiffResult struct {
+	PluginStartupErrors []PluginStartupError
 	// IncludeStack enables the Pulumi stack metadata object in projected output.
 	IncludeStack bool
 	// StackUnchanged holds state-origin entries excluded from plan totals.
@@ -242,4 +243,10 @@ func (s DiffSummary) MarshalJSON() ([]byte, error) {
 		Before *float64 `json:"totalBefore"`
 		Delta  *float64 `json:"totalDelta"`
 	}{summary: summary(s)})
+}
+
+// PluginStartupError describes a failed launch independent of any resource.
+type PluginStartupError struct {
+	Name    string `json:"name"`
+	Message string `json:"message"`
 }

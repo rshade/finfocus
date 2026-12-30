@@ -32,7 +32,10 @@ func RenderProjectedDiff(
 	}
 	switch format {
 	case OutputTable:
-		return renderDiffTable(w, diff, showBreakdown)
+		if err := renderDiffTable(w, diff, showBreakdown); err != nil {
+			return err
+		}
+		return writePluginStartupErrors(w, diff.PluginStartupErrors)
 	case OutputJSON:
 		return renderDiffJSON(w, diff)
 	case OutputNDJSON:
@@ -390,10 +393,11 @@ type projectedDiffDocument struct {
 	Basis     string `json:"basis"`
 	BasisNote string `json:"basisNote,omitempty"`
 	// BeforeBasisNote is BasisNote for the before total (diff.totalBefore).
-	BeforeBasisNote string           `json:"beforeBasisNote,omitempty"`
-	Errors          []diffErrorJSON  `json:"errors,omitempty"`
-	BasisErrors     []diffErrorJSON  `json:"basisErrors,omitempty"`
-	Lifetime        *LifetimeSummary `json:"lifetime,omitempty"`
+	BeforeBasisNote     string               `json:"beforeBasisNote,omitempty"`
+	Errors              []diffErrorJSON      `json:"errors,omitempty"`
+	PluginStartupErrors []PluginStartupError `json:"pluginStartupErrors,omitempty"`
+	BasisErrors         []diffErrorJSON      `json:"basisErrors,omitempty"`
+	Lifetime            *LifetimeSummary     `json:"lifetime,omitempty"`
 }
 
 type diffErrorJSON struct {
@@ -408,18 +412,19 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 	aggregated := AggregateResults(after)
 	aggregated.Summary.TotalMonthly = diff.Summary.TotalAfter
 	doc := projectedDiffDocument{
-		Summary:         aggregated.Summary,
-		Resources:       make([]projectedDiffResource, 0, len(diff.Entries)),
-		Diff:            diff.Summary,
-		SpotDiff:        ComputeSpotExposureChange(diff),
-		EmptyPlan:       diff.EmptyPlan,
-		Profile:         displayedProfile(diff.Profile),
-		Basis:           displayedBasis(diff.Basis),
-		BasisNote:       BasisMixNote(after),
-		BeforeBasisNote: BeforeBasisMixNote(diff.BeforeCosts()),
-		Errors:          diffErrorsJSON(diff.Errors),
-		BasisErrors:     diffErrorsJSON(diff.BasisErrors),
-		Lifetime:        diff.Lifetime,
+		Summary:             aggregated.Summary,
+		Resources:           make([]projectedDiffResource, 0, len(diff.Entries)),
+		Diff:                diff.Summary,
+		SpotDiff:            ComputeSpotExposureChange(diff),
+		EmptyPlan:           diff.EmptyPlan,
+		Profile:             displayedProfile(diff.Profile),
+		Basis:               displayedBasis(diff.Basis),
+		BasisNote:           BasisMixNote(after),
+		BeforeBasisNote:     BeforeBasisMixNote(diff.BeforeCosts()),
+		Errors:              diffErrorsJSON(diff.Errors),
+		PluginStartupErrors: diff.PluginStartupErrors,
+		BasisErrors:         diffErrorsJSON(diff.BasisErrors),
+		Lifetime:            diff.Lifetime,
 	}
 	if diff.IncludeStack {
 		doc.Stack = &projectedStackDocument{
@@ -547,4 +552,19 @@ func formatExplainRate(rate float64, unit string) string {
 		return text
 	}
 	return text + "/" + unit
+}
+
+func writePluginStartupErrors(w io.Writer, failures []PluginStartupError) error {
+	if len(failures) == 0 {
+		return nil
+	}
+	if _, err := fmt.Fprintln(w, "\nPLUGIN STARTUP ERRORS"); err != nil {
+		return err
+	}
+	for _, failure := range failures {
+		if _, err := fmt.Fprintf(w, "  - %s: %s\n", failure.Name, failure.Message); err != nil {
+			return err
+		}
+	}
+	return nil
 }
