@@ -35,6 +35,21 @@ export PATH="$PWD/bin:$PATH"
 finfocus --version
 ```
 
+## Pricing plugins
+
+FinFocus prices a plan through a plugin. With the switch off, install one
+with `finfocus plugin install aws-public`.
+
+The switch stays off until it's turned on. A projected, actual, estimate, or
+overview command then installs the public pricing plugins that plan needs.
+`finfocus setup` still installs its fixed list and doesn't read a plan. One
+command turns the switch on with `finfocus cost projected --auto-install`.
+
+The same switch is `plugin_host.auto_install` in the config file and
+`FINFOCUS_AUTO_INSTALL` in the environment. `1` or `true` turns it on. `0` or
+`false` turns it off. Install lines go to stderr, and a failed download leaves
+those resources unpriced. The Pulumi analyzer never installs a plugin.
+
 ## Step 2: Launch the Overview (1 minute)
 
 Navigate into any Pulumi project directory and run `finfocus` with no arguments:

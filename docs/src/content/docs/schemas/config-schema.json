@@ -153,6 +153,10 @@
         "strict_compatibility": {
           "type": "boolean",
           "description": "Refuse plugins whose spec version does not match."
+        },
+        "auto_install": {
+          "type": "boolean",
+          "description": "Install the public pricing plugins a plan needs. Off unless set. FINFOCUS_AUTO_INSTALL and --auto-install override this."
         }
       }
     },

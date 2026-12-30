@@ -52,6 +52,7 @@ finfocus config routes test <resource-type> [region] [flags]
 ## Options inherited from parent commands
 
 ```text
+      --auto-install[=true|false]         install public pricing plugins
       --cache-ttl int                     cache TTL in seconds; when set, overrides FINFOCUS_CACHE_TTL and config (0 disables the cache)
       --debug[=true|false]                enable debug logging
       --dry-run[=true|false]              emit the envelope without side effects

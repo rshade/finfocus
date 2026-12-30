@@ -41,6 +41,10 @@ type RegistryEntry struct {
 	// release reported). Routing entries and --adapter values written with
 	// one keep matching the plugin after it is renamed.
 	Aliases []string `json:"aliases,omitempty"`
+	// AutoInstall marks a public pricing plugin that an opted-in command may
+	// install when a plan needs one of its providers. Credentialed plugins
+	// leave this false.
+	AutoInstall bool `json:"auto_install,omitempty"`
 }
 
 // DeprecationNotice is empty when the entry is current. A deprecated entry

@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/rshade/ax-go"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1576,4 +1578,192 @@ func closedChannel() <-chan struct{} {
 	done := make(chan struct{})
 	close(done)
 	return done
+}
+
+func TestOverviewPipeline_AutoInstallWaitsForPlan(t *testing.T) {
+	t.Parallel()
+
+	on := true
+	var mu sync.Mutex
+	var order []string
+	record := func(step string) {
+		mu.Lock()
+		order = append(order, step)
+		mu.Unlock()
+	}
+	var opened atomic.Bool
+	pipe := newOverviewPipeline(overviewPipelineConfig{
+		params:      overviewParams{cfg: &config.Config{}},
+		autoInstall: &on,
+		loader: func(context.Context, *OverviewPipeline) (*OverviewPipelineData, error) {
+			require.False(t, opened.Load(), "plugins stay closed until the plan is known")
+			record("load")
+			return &OverviewPipelineData{
+				Rows: fakePipelineRows(), StackName: "dev", ProjectDir: ".",
+			}, nil
+		},
+		installPublic: func(_ context.Context, _ string, providers []string) (bool, error) {
+			require.Contains(t, providers, "aws")
+			record("install")
+			return true, nil
+		},
+		openPlugins: func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
+			opened.Store(true)
+			record("open")
+			return nil, func() {}, nil
+		},
+		newEngine:  fakeNewEngine,
+		enrichRows: passThroughEnrichment,
+	})
+
+	require.NoError(t, pipe.Run(context.Background()))
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, []string{"load", "install", "open"}, order)
+}
+
+func TestOverviewPipeline_AutoInstallLoadErrorSkipsPlugins(t *testing.T) {
+	t.Parallel()
+
+	on := true
+	loadErr := errors.New("schema mismatch")
+	var opened atomic.Bool
+	var installed atomic.Bool
+	pipe := newOverviewPipeline(overviewPipelineConfig{
+		params:      overviewParams{cfg: &config.Config{}},
+		autoInstall: &on,
+		loader: func(context.Context, *OverviewPipeline) (*OverviewPipelineData, error) {
+			return nil, &PhaseError{Phase: OverviewPhaseMergeResources, Err: loadErr}
+		},
+		installPublic: func(context.Context, string, []string) (bool, error) {
+			installed.Store(true)
+			return false, nil
+		},
+		openPlugins: func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
+			opened.Store(true)
+			return nil, func() {}, nil
+		},
+		newEngine:  fakeNewEngine,
+		enrichRows: passThroughEnrichment,
+	})
+
+	err := pipe.Run(context.Background())
+	require.ErrorIs(t, err, loadErr)
+	assert.False(t, opened.Load(), "a failed load does not open plugins")
+	assert.False(t, installed.Load(), "a failed load does not install plugins")
+}
+
+func TestOverviewPipeline_AutoInstallErrorSkipsOpen(t *testing.T) {
+	t.Parallel()
+
+	on := true
+	installErr := errors.New("install refused")
+	var opened atomic.Bool
+	pipe := newOverviewPipeline(overviewPipelineConfig{
+		params:      overviewParams{cfg: &config.Config{}},
+		autoInstall: &on,
+		loader:      fakePipelineLoader(fakePipelineRows()),
+		installPublic: func(context.Context, string, []string) (bool, error) {
+			return false, installErr
+		},
+		openPlugins: func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
+			opened.Store(true)
+			return nil, func() {}, nil
+		},
+		newEngine:  fakeNewEngine,
+		enrichRows: passThroughEnrichment,
+	})
+
+	err := pipe.Run(context.Background())
+	require.ErrorIs(t, err, installErr)
+	assert.False(t, opened.Load(), "a failed install does not open plugins")
+}
+
+// The bad value is process-wide, so this test stays sequential.
+func TestOverviewPipeline_AutoInstallBadEnv(t *testing.T) {
+	t.Setenv(config.EnvAutoInstall, "yes")
+
+	var opened atomic.Bool
+	pipe := newOverviewPipeline(overviewPipelineConfig{
+		params:               overviewParams{cfg: &config.Config{}},
+		installPublicPlugins: true,
+		loader:               fakePipelineLoader(fakePipelineRows()),
+		openPlugins: func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
+			opened.Store(true)
+			return nil, func() {}, nil
+		},
+		newEngine:  fakeNewEngine,
+		enrichRows: passThroughEnrichment,
+	})
+
+	err := pipe.Run(context.Background())
+	require.Error(t, err)
+	assert.Equal(t, ax.ExitValidation, ax.ErrorExitCode(err))
+	require.ErrorContains(t, err, config.EnvAutoInstall)
+	assert.False(t, opened.Load(), "a bad auto-install value does not open plugins")
+}
+
+func TestOverviewPipeline_SharedRunLeavesAutoInstallAlone(t *testing.T) {
+	t.Run("enabled", func(t *testing.T) {
+		t.Setenv(config.EnvAutoInstall, "true")
+		assertSharedRunSkipsInstall(t)
+	})
+	t.Run("bad", func(t *testing.T) {
+		t.Setenv(config.EnvAutoInstall, "yes")
+		assertSharedRunSkipsInstall(t)
+	})
+}
+
+func assertSharedRunSkipsInstall(t *testing.T) {
+	t.Helper()
+	var installed atomic.Bool
+	pipe := newOverviewPipeline(overviewPipelineConfig{
+		params: overviewParams{cfg: &config.Config{}},
+		loader: fakePipelineLoader(fakePipelineRows()),
+		installPublic: func(context.Context, string, []string) (bool, error) {
+			installed.Store(true)
+			return true, nil
+		},
+		openPlugins: fakeOpenPlugins,
+		newEngine:   fakeNewEngine,
+		enrichRows:  passThroughEnrichment,
+	})
+
+	require.NoError(t, pipe.Run(context.Background()))
+	assert.False(t, installed.Load(), "a pipeline that did not opt in does not install")
+}
+
+func TestOverviewPipeline_ReopenIfInstalled(t *testing.T) {
+	t.Parallel()
+
+	var opens atomic.Int32
+	pipe := newOverviewPipeline(overviewPipelineConfig{
+		openPlugins: func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
+			opens.Add(1)
+			return nil, func() {}, nil
+		},
+	})
+
+	var oldRan atomic.Bool
+	oldCleanup := func() { oldRan.Store(true) }
+	_, cleanup, err := pipe.reopenIfInstalled(context.Background(), nil, oldCleanup, false)
+	require.NoError(t, err)
+	assert.Equal(t, int32(0), opens.Load())
+	assert.False(t, oldRan.Load())
+	require.NotNil(t, cleanup)
+	cleanup()
+	assert.True(t, oldRan.Load())
+
+	oldRan.Store(false)
+	_, _, err = pipe.reopenIfInstalled(context.Background(), nil, oldCleanup, true)
+	require.NoError(t, err)
+	assert.True(t, oldRan.Load(), "the previous clients are closed before the reopen")
+	assert.Equal(t, int32(1), opens.Load())
+
+	boom := errors.New("reopen failed")
+	pipe.cfg.openPlugins = func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
+		return nil, nil, boom
+	}
+	_, _, err = pipe.reopenIfInstalled(context.Background(), nil, func() {}, true)
+	require.ErrorIs(t, err, boom)
 }

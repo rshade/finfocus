@@ -175,6 +175,9 @@ func runWebSession(cmd *cobra.Command, flags *webFlagValues) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := rejectBadAutoInstall(ctx, cmd); err != nil {
+		return err
+	}
 	audit := newAuditContext(ctx, "web", map[string]string{
 		auditKeyPulumiState: flags.pulumiState,
 		auditKeyPulumiJSON:  flags.pulumiJSON,

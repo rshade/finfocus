@@ -54,7 +54,7 @@ func newWebStack(
 		cmd:    cmd, params: data.params, dateRange: dateRange, audit: audit, loader: autoDetectOverviewLoader,
 		passphrases: passphrases, wantBudget: true, budgetLive: true, budgetFallback: true, dismissalRows: true,
 		retryPassphrase: true, transientPassphrase: true, newEngine: data.newEngine, openPlugins: data.openPlugins,
-		stores: stores, billedDays: data.billedDays,
+		stores: stores, installPublicPlugins: true, billedDays: data.billedDays,
 	})
 	pipeDone := make(chan struct{})
 	options := webSessionOptions(pipeCtx, data, pipe, pipeDone, passphrases)
