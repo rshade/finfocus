@@ -28,6 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: main
           persist-credentials: false
 
       - name: Compare the pinned and generated versions
@@ -38,6 +39,7 @@ jobs:
           pinned="$(sed -n 's/^"pipx:specify-cli" = "\(.*\)"$/\1/p' mise.toml)"
           generated="$(jq -r .speckit_version .specify/init-options.json)"
           [[ "$pinned" =~ ^[0-9]+(\.[0-9]+)+$ ]]
+          # A closed pull request counts too: closing it is how to skip a version.
           needed=false
           if [[ "$pinned" != "$generated" ]]; then
             count="$(gh pr list --head "chore/speckit-$pinned" --state all --json number --jq length)"
@@ -79,6 +81,8 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
 
       - uses: actions/download-artifact@v8
         with:

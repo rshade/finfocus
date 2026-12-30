@@ -284,9 +284,12 @@ where appropriate. For a new feature, run specification creation **inside the
 worktree**. Spec Kit creates the spec folder but no branch, so stay on
 `issue-$N`. Give it the folder, named after the issue:
 `SPECIFY_FEATURE_DIRECTORY=specs/$N-<short-name>`.
-When you resume a feature in a new worktree, set the variable to its existing
-folder on the first Spec Kit script call. The scripts no longer find it from
-the branch name; that call records it in the ignored `.specify/feature.json`.
+When you resume a feature in a new worktree, record its existing folder first,
+because the scripts no longer find it from the branch name:
+
+```bash
+echo '{"feature_directory": "specs/<folder>"}' > .specify/feature.json
+```
 
 1. [speckit-specify](../skills/speckit-specify/SKILL.md): create `spec.md`, including the
    `Web UI Fit` section.

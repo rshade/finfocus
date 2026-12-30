@@ -36,10 +36,11 @@ Run `.specify/scripts/bash/check-prerequisites.sh --json --paths-only` from repo
 
 For single quotes in args like "I'm Groot", use escape syntax: e.g 'I'\''m Groot' (or double-quote if possible: "I'm Groot").
 
-**If the script fails** (not on a feature branch), report:
+**If the script fails** (no feature is selected), report:
 
 ```text
-Not on a feature branch. Current branch: <branch>
+No feature is selected.
+To resume one, set "feature_directory" in .specify/feature.json to its specs/ folder.
 Run /speckit-specify to start a new feature.
 ```
 
@@ -242,8 +243,8 @@ skipped.
 
 If the user passes arguments:
 
-- `all` or `--all`: Also list all feature branches found in `specs/` with their artifact counts
-- A specific branch name or number: Show status for that feature instead of the current branch
+- `all` or `--all`: Also list all feature folders found in `specs/` with their artifact counts
+- A specific spec folder name or number: Run the script with `SPECIFY_FEATURE_DIRECTORY` set to that `specs/` folder
 - `--tasks`: Show detailed task-by-task status (full task list with checkboxes)
 - `--checklists`: Show detailed checklist item status
 

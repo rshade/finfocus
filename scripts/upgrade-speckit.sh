@@ -7,10 +7,9 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 specify="$(mise which specify)"
-default="$(jq -r '.default_integration' .specify/integration.json)"
-mapfile -t others < <(jq -r '.default_integration as $d | .installed_integrations[] | select(. != $d)' .specify/integration.json)
+keys="$(jq -r '.default_integration as $d | $d, (.installed_integrations[] | select(. != $d))' .specify/integration.json)"
 
-for key in "$default" "${others[@]}"; do
+for key in $keys; do
   "$specify" integration upgrade "$key" </dev/null
 done
 
