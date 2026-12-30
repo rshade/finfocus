@@ -86,3 +86,8 @@ make test
 make test-race
 make test-integration
 ```
+
+## 7. Recorded Results (2026-12-30)
+
+- **SC-001**: `BenchmarkCostBlame200Resources` took 15 ms per report with an in-process plugin, against the 5-second goal. `BenchmarkAnalyze200Resources` took 1.8 ms. A real run on `../finfocus-demo` (30 resources, live Cost Explorer and Pulumi Cloud) took about 12 seconds, nearly all of it waiting for the state and the plugins.
+- **AWS comparison**: for the RDS instance `demo-db`, `aws ce get-cost-and-usage-with-resources` gave $0 on 2026-12-20 and $0.454417689 on 2026-12-21, for both unblended and net amortized cost. `finfocus cost blame --min-delta 0 --direction all` reported a baseline of 0 and an observed cost of 0.454417689 for 2026-12-21, caused by Pulumi Update #10, which created the instance.

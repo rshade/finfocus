@@ -21,8 +21,10 @@ An MCP client calls it as `finfocus-cost-blame`. See the [MCP guide](../guides/m
 finfocus cost blame
 finfocus cost blame --stack prod --output json
 finfocus cost blame --from 2026-12-20 --to 2026-12-26 --direction all
-finfocus cost blame --urn "urn:pulumi:prod::myapp::aws:rds/instance:Instance::analytics-db"
-finfocus cost blame --pulumi-state state.json --filter provider=aws --output ndjson
+finfocus cost blame \
+  --urn "urn:pulumi:prod::myapp::aws:rds/instance:Instance::analytics-db"
+finfocus cost blame --pulumi-state state.json \
+  --filter provider=aws --output ndjson
 ```
 
 The command takes no positional arguments.
@@ -55,8 +57,8 @@ Each cause has one of three classes.
   Only the input names are shown.
 - **Indirect candidate**: the resource's own settings didn't change, but a
   resource wired to it did. The command walks the dependency graph up to six hops
-  and prints the shortest path. The path can change direction only at a resource
-  that costs nothing and connects others, such as a route table association or a
+  and prints the shortest path. The path can change direction only at a `$0`
+  resource that connects others, such as a route table association or a
   route. A candidate is a wiring
   link in the dependency graph. The graph records how resources are connected,
   not which traffic flows. A candidate isn't proof of traffic.
@@ -76,8 +78,8 @@ Each cause has one of three classes.
 
 When a declaration is shared, the line says how many stack resources share it,
 such as `(shared by 4 resources)`. Editing that line changes all of them. A
-YAML program or a resource that is no longer in the program has no `location`. Its URN, update, and configuration change are
-still reported.
+YAML program or a resource that has left the program has no `location`. Its URN,
+update, and configuration change are still reported.
 
 When no jump matches, the output reads:
 
@@ -155,7 +157,7 @@ Only completed updates of kind `update` or `destroy` count.
 
 The setting `cost.history.pulumi_cloud.enabled` decides how Pulumi Cloud is read. It takes one of three values.
 
-- `false` (default): Pulumi Cloud isn't read. Updates still come from
+- `false` (default): the command doesn't read Pulumi Cloud. Updates still come from
   `pulumi stack history`, but a change is confirmed only where collected
   checkpoints surround the update.
 - `auto`: reads Pulumi Cloud when it can be reached, and compares the stack
@@ -176,8 +178,8 @@ A failed pricing call is never read as a day without data.
   exits `0`. `availability.failedResources` counts those resources, and a note
   says so. The plugin's error text isn't included in the note.
 - If every call fails and no stored day can be used, the command exits `1`.
-- A plugin that has no cost for a resource, or doesn't price its type, hasn't
-  failed. A note counts those resources, such as a VPC or a subnet.
+- Having no cost for a resource, or not pricing its type, isn't a plugin
+  failure. A note counts those resources, such as a VPC or a subnet.
 - When no source has daily costs, `availability.dailySource` is `unavailable`.
 
 Connector nodes only count as zero cost when their price is `$0` or no plugin

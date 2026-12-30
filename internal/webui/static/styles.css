@@ -1008,6 +1008,10 @@ dd.declared-at-note {
   max-width: min(64rem, 92vw);
 }
 
+.passphrase-dialog.detail-panel {
+  overflow-wrap: anywhere;
+}
+
 .passphrase-dialog:has(.blame-table) {
   max-width: min(64rem, 92vw);
 }
@@ -1016,6 +1020,10 @@ dd.declared-at-note {
   white-space: normal;
   overflow-wrap: anywhere;
   vertical-align: top;
+}
+
+.blame-table .col-date {
+  white-space: nowrap;
 }
 
 .blame-table .col-num {

@@ -16,13 +16,18 @@ function lines(values) {
   return values.filter(Boolean).map((value) => el('div', {}, ...identifierNodes(value)));
 }
 
+// amounts keeps each value whole: a <wbr> breaks a line even under nowrap.
+function amounts(values) {
+  return values.filter(Boolean).map((text) => el('div', { text }));
+}
+
 function causeRow(date, cause) {
   const display = cause.display ?? {};
   const locations = new Set([display.location, ...(cause.indirectDrivers ?? []).map((driver) => driver.location?.display)]);
   const classification = display.share ? `${display.classification} (${display.share})` : display.classification;
   return el('tr', {},
-    el('td', { text: date ?? '' }),
-    el('td', { class: 'col-num' }, ...lines([display.dailyDelta, display.monthlyDelta])),
+    el('td', { class: 'col-date', text: date ?? '' }),
+    el('td', { class: 'col-num' }, ...amounts([display.dailyDelta, display.monthlyDelta])),
     el('td', {}, ...lines([classification, cause.provenance === 'estimated' ? `[${display.provenance}]` : ''])),
     el('td', { text: display.update ?? '' }),
     el('td', {}, ...lines([display.change, ...(display.drivers ?? []), display.unattributedReason])),

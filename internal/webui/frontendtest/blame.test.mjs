@@ -188,6 +188,7 @@ test('blame shows the server display strings in a captioned table', async () => 
   assert.ok(rows[2].textContent.includes('CANDIDATE-46'));
   assert.ok(t.container.textContent.includes('SERVER-STATUS'));
   assert.ok(!/29\.3|RAW-UPDATE|ignored\.ts/.test(t.container.textContent));
+  assert.equal(t.container.querySelectorAll('.blame-table .col-num wbr').length, 0, 'an amount never breaks');
   assert.ok(t.container.querySelectorAll('wbr').length > 0, 'long names get wrap points');
 });
 

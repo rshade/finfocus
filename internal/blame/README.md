@@ -17,8 +17,8 @@ or `internal/cloudhistory`. `boundary_test.go` checks it.
 | `types.go` | `Report` and its parts, `Query`, `ParseQuery` |
 | `input.go` | `Input`, the evidence `Analyze` reads |
 | `inflection.go` | Scoring one resource's daily costs |
-| `correlate.go` | Matching a shift to the deployments in its window |
-| `graph.go` | The bounded dependency search |
+| `correlate.go` | Matching a shift to the deployments in its window, and `InWindow` |
+| `graph.go` | The bounded dependency search, and `ConnectorCandidates` |
 | `analyze.go` | `Analyze`, which joins them |
 
 ## Usage

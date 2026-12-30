@@ -130,7 +130,11 @@ A team exploring costs visually in `finfocus --web` or delegating root-cause ana
 - **Render evidence**: Verified against two complementary targets before completion:
   1. Live stack render check with Playwright against `../finfocus-demo` (stack `dev`, YAML runtime) verifying the seven-slot Anomalies and Cost dialog layout, responsive wrapping, and clean omission of `location` on YAML stacks.
   2. Compiled-runtime Playwright render check against a Node.js Pulumi project fixture (`testdata/sourcepos/nodejs` with seeded daily actuals and snapshot history) verifying end-to-end `file:line` declaration rendering in both the Anomalies and Cost detail dialogs.
-- **Follow-up issue scope**: UX only (interactive click-on-spike blame trigger directly from the Cost history series SVG chart, visual polish, copy refinement, and accessibility enhancements). No engine, API, redaction, or data-shape work.
+- **Render results (2026-12-30)**:
+  1. `../finfocus-demo` stack `dev` (YAML, real AWS bills): both dialogs opened from the keyboard, showed the server's strings, and gave focus back to the row's button. Declared at stayed empty, as expected for YAML. The page and the dialog do not scroll sideways at 390 px; the table scrolls inside its frame.
+  2. `testdata/sourcepos/nodejs` (deployed to a local file backend, 16 seeded days): `lib/box.js:14 (shared by 6 resources)` was the same in `GET /api/cost/blame`, both dialogs, and `finfocus cost blame --output json`.
+  3. The render found three faults, now fixed: amounts broke in the middle because they carried wrap points, a long URN made the dialog scroll sideways, and a note recommended Pulumi Cloud to a stack in a local backend.
+- **Follow-up issue scope**: UX only (interactive click-on-spike blame trigger directly from the Cost history series SVG chart, visual polish, copy refinement, and accessibility enhancements). No engine, API, redaction, or data-shape work. Filed as [#2775](https://github.com/rshade/finfocus/issues/2775). The VS Code extension is a separate follow-up, [#2776](https://github.com/rshade/finfocus/issues/2776), blocked on the first release with this command.
 
 ## Success Criteria *(mandatory)*
 

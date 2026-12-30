@@ -428,7 +428,8 @@ func (h *blameHistory) compareUpdates(
 	if h.client == nil {
 		if len(wanted) > 0 && deps.cloud == nil {
 			h.notes = append(h.notes, "What the updates near these shifts changed is not fully verified. "+
-				"Set cost.history.pulumi_cloud.enabled to auto to compare the stack before and after each one.")
+				"For a stack in Pulumi Cloud, set cost.history.pulumi_cloud.enabled to auto to compare it before and "+
+				"after each update.")
 		}
 		return nil
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/history"
 	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/pulumicloud"
 	"github.com/rshade/finfocus/internal/stackload"
 )
 
@@ -305,6 +306,39 @@ func TestExecuteCostBlameStopsWhenCanceled(t *testing.T) {
 	resizedReaders(past)(&deps)
 	_, err := executeCostBlame(ctx, blameQuery(t, blame.RawQuery{}), deps)
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+// cancelingClient ends the caller's context while an export downloads.
+type cancelingClient struct {
+	*exportsClient
+
+	cancel context.CancelFunc
+}
+
+func (c cancelingClient) ExportVersion(ctx context.Context, _ pulumicloud.StackRef, _ int) ([]byte, error) {
+	c.cancel()
+	return nil, ctx.Err()
+}
+
+func TestExecuteCostBlameStopsDuringAComparison(t *testing.T) {
+	t.Parallel()
+	export, past := resizedDB(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	past.cloud = cloudListing(cancelingClient{cancel: cancel},
+		cloudUpdate(6, "update", "succeeded", december(24).Add(time.Hour)))
+	deps := costBlameDeps{snapshot: snapshotOf(t, export), now: blameNow(), engine: engine.New(nil, nil)}
+	resizedReaders(past)(&deps)
+	_, err := executeCostBlame(ctx, blameQuery(t, blame.RawQuery{}), deps)
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestExecuteCostBlameRejectsAnUnparsedFilter(t *testing.T) {
+	t.Parallel()
+	query := blameQuery(t, blame.RawQuery{})
+	query.Filter = []string{"nonsense"}
+	_, err := executeCostBlame(t.Context(), query, costBlameDeps{now: blameNow()})
+	require.Error(t, err)
 }
 
 // departedStore knows one database that is no longer in the state.
