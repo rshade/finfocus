@@ -27,6 +27,7 @@ import (
 	"github.com/rshade/finfocus/internal/ingest"
 	"github.com/rshade/finfocus/internal/logging"
 	pulumidetect "github.com/rshade/finfocus/internal/pulumi"
+	"github.com/rshade/finfocus/internal/queryinput"
 	"github.com/rshade/finfocus/internal/resourcetype"
 	"github.com/rshade/finfocus/internal/stackload"
 	"github.com/rshade/finfocus/internal/tui"
@@ -839,9 +840,9 @@ func extractStackName(statePath string) string {
 
 // Overview filter keys accepted in --filter expressions.
 const (
-	filterKeyType     = "type"
-	filterKeyStatus   = "status"
-	filterKeyProvider = "provider"
+	filterKeyType     = queryinput.FilterKeyType
+	filterKeyStatus   = queryinput.FilterKeyStatus
+	filterKeyProvider = queryinput.FilterKeyProvider
 )
 
 // validateAndApplyOverviewFilters validates filter keys and applies filters.
@@ -853,29 +854,8 @@ func validateAndApplyOverviewFilters(
 	if len(filters) == 0 {
 		return rows, nil
 	}
-	allowedKeys := map[string]bool{
-		filterKeyType: true, filterKeyStatus: true, filterKeyProvider: true,
-	}
-	for _, f := range filters {
-		parts := splitFilter(f)
-		if len(parts) != filterKeyValueParts {
-			return nil, fmt.Errorf(
-				"invalid filter %q: expected key=value format (allowed keys: type, status, provider)",
-				f,
-			)
-		}
-		if strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
-			return nil, fmt.Errorf(
-				"invalid filter %q: key and value must be non-empty",
-				f,
-			)
-		}
-		if !allowedKeys[parts[0]] {
-			return nil, fmt.Errorf(
-				"unknown filter key %q (allowed: type, status, provider)",
-				parts[0],
-			)
-		}
+	if err := queryinput.ValidateFilters(filters); err != nil {
+		return nil, err
 	}
 	return applyOverviewFilters(rows, filters), nil
 }

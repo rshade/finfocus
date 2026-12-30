@@ -34,12 +34,19 @@ type CostAnnotation struct {
 
 // StackUpdate is one row from `pulumi stack history --json`.
 type StackUpdate struct {
-	Version         int
-	Kind            string
-	Start           time.Time
+	Version int
+	Kind    string
+	Start   time.Time
+	// End is the completion time, and zero when Pulumi recorded none.
+	End             time.Time
 	Message         string
 	Result          string
 	ResourceChanges map[string]int
+	// Commit, Branch, and PullRequest are empty when the update ran without git
+	// or CI metadata.
+	Commit      string
+	Branch      string
+	PullRequest string
 }
 
 // CostDBStats describes one per-stack cost history database.

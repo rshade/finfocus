@@ -170,6 +170,38 @@ func TestClientNestedAndConditional(t *testing.T) {
 	assert.True(t, list.NotModified)
 }
 
+func TestClientListDecodesDeploymentMetadata(t *testing.T) {
+	t.Parallel()
+	const metadata = `"environment":{"git.head":" a91f3c2 ","git.headName":"main\u0007","ci.pr.number":"312",` +
+		`"git.author.email":"person@example.com"},"resourceChanges":{"update":1,"same":9}`
+	const secret = `"environment":{"git.head":{"4dabf18193072939515e22adb298388d":"x"}}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") != "1" {
+			_, _ = w.Write([]byte(`{"updates":[]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"updates":[` +
+			`{"version":4,"kind":"update","result":"succeeded",` + metadata + `},` +
+			`{"version":3,"info":{"kind":"update","result":"succeeded",` + metadata + `}},` +
+			`{"version":2,"info":{"kind":"update","result":"succeeded"}},` +
+			`{"version":1,"info":{"kind":"update","result":"failed",` + secret + `}}]}`))
+	}))
+	t.Cleanup(server.Close)
+	client := NewClient(esc.Session{Backend: server.URL, Token: "secret"}, server.Client())
+	list, err := client.ListUpdates(context.Background(), StackRef{"o", "p", "s"}, "")
+	require.NoError(t, err)
+	require.Len(t, list.Updates, 4)
+	for _, update := range list.Updates[:2] {
+		assert.Equal(t, "a91f3c2", update.Commit)
+		assert.Equal(t, "main", update.Branch)
+		assert.Equal(t, "312", update.PullRequest)
+		assert.Equal(t, map[string]int{"update": 1, "same": 9}, update.ResourceChanges)
+	}
+	assert.Empty(t, list.Updates[2].Commit)
+	assert.Empty(t, list.Updates[2].ResourceChanges)
+	assert.Empty(t, list.Updates[3].Commit)
+}
+
 func TestClientRetriesTransientFailures(t *testing.T) {
 	t.Parallel()
 	for _, code := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {

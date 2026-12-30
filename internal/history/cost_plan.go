@@ -70,13 +70,22 @@ func ParseStackHistory(data []byte) ([]StackUpdate, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parsing stack history version %d time: %w", entry.Version, err)
 		}
+		end, err := parseHistoryTime(entry.EndTime)
+		if err != nil {
+			return nil, fmt.Errorf("parsing stack history version %d end time: %w", entry.Version, err)
+		}
+		git := GitMetadataFromEnvironment(entry.Environment)
 		updates = append(updates, StackUpdate{
 			Version:         entry.Version,
 			Kind:            entry.Kind,
 			Start:           start,
+			End:             end,
 			Message:         entry.Message,
 			Result:          entry.Result,
 			ResourceChanges: cloneChanges(entry.ResourceChanges),
+			Commit:          git.Commit,
+			Branch:          git.Branch,
+			PullRequest:     git.PullRequest,
 		})
 	}
 	return updates, nil
@@ -86,6 +95,8 @@ type stackHistoryEntry struct {
 	Version         int            `json:"version"`
 	Kind            string         `json:"kind"`
 	StartTime       string         `json:"startTime"`
+	EndTime         string         `json:"endTime"`
+	Environment     map[string]any `json:"environment"`
 	Message         string         `json:"message"`
 	Result          string         `json:"result"`
 	ResourceChanges map[string]int `json:"resourceChanges"`

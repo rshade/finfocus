@@ -22,8 +22,9 @@ To maintain its role as a lightweight orchestrator, the following are explicitly
     *   **Resource history** (`~/.finfocus/history/history.db`): Tracks resource identity across billing periods for accurate month-long actual cost queries. Safe to delete; accuracy degrades for past periods but current queries still function.
     *   **Pulumi Cloud import cache** (buckets `pulumi_cloud_updates` and
         `pulumi_cloud_snapshots` inside `history.db`): Caches update metadata
-        and extracted resource identity only; never raw exports or resource
-        properties. Safe to delete; an enabled import rebuilds the cache.
+        (kind, result, times, git commit, branch, pull request number, and
+        resource change counts) and extracted resource identity only; never raw
+        exports or resource properties. Safe to delete; an enabled import rebuilds the cache.
     *   **Daily actuals** (`<project>@<stack>.daily.db` in the history directory): One actual-cost amount per URN, cloud resource (its cloud ID, else its ARN), UTC day, and currency, written by `cost history collect-daily`. `overview`, `cost actual`, and each open dashboard stack also save the settled billed days they fetch, unless `cost.history.enabled` or `FINFOCUS_HISTORY_ENABLED` is false. A day stored before v0.5.20 has no recorded cloud resource and is never shown as a resource's bill. Every command works without it, but a deleted bill that is older than the provider's window (14 days for AWS) can't be fetched again, so a file found to be damaged is left unchanged and nothing is saved to it. The next collect rebuilds only the days it can still price as bills. A stored bill, and a day with no provenance, stays when a later collect has only an estimate for that day. It is not the projected timeline.
     *   **Recommendation dismissals** (`dismissed.json`): Persists user dismissal decisions.
     *   **Configuration files** (`config.hujson`, legacy `config.yaml`): Optional user settings. Editing them does not modify cloud infrastructure.

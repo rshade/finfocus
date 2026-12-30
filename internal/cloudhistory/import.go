@@ -111,6 +111,9 @@ func loadUpdateList(
 	if err != nil {
 		return cached, err
 	}
+	if cached.MetadataVersion < history.UpdateListMetadataVersion {
+		found = false
+	}
 	age := now.Unix() - cached.FetchedAt
 	if found && age >= 0 && age < 3600 {
 		return cached, nil
@@ -132,15 +135,20 @@ func loadUpdateList(
 		cached.Updates = make([]history.CloudUpdate, 0, len(list.Updates))
 		for _, u := range list.Updates {
 			cached.Updates = append(cached.Updates, history.CloudUpdate{
-				Version: u.Version,
-				Kind:    u.Kind,
-				Result:  u.Result,
-				Start:   u.Start,
-				End:     u.End,
+				Version:         u.Version,
+				Kind:            u.Kind,
+				Result:          u.Result,
+				Start:           u.Start,
+				End:             u.End,
+				Commit:          u.Commit,
+				Branch:          u.Branch,
+				PullRequest:     u.PullRequest,
+				ResourceChanges: u.ResourceChanges,
 			})
 		}
 	}
 	cached.FetchedAt = now.Unix()
+	cached.MetadataVersion = history.UpdateListMetadataVersion
 	if putErr := cache.PutUpdateList(hash, cached); putErr != nil {
 		return history.UpdateListRecord{}, putErr
 	}

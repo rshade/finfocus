@@ -1,6 +1,7 @@
 package history
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +24,46 @@ func TestParseStackHistory(t *testing.T) {
 	assert.Equal(t, "upgrade", updates[0].Message)
 	assert.Equal(t, 1, updates[0].ResourceChanges["update"])
 	assert.True(t, updates[1].Start.Equal(time.Date(2025, 1, 15, 12, 0, 0, 0, time.UTC)))
+}
+
+func TestParseStackHistory_DeploymentMetadata(t *testing.T) {
+	t.Parallel()
+	raw := []byte(`[
+		{"version": 4, "kind": "update", "startTime": "2025-03-01T00:00:00Z", "endTime": "2025-03-01T00:07:30Z",
+			"result": "succeeded", "environment": {
+				"git.head": "  a91f3c2d\n ", "git.headName": "refs/heads/ma\u001b[31min", "ci.pr.number": "312",
+				"git.author.email": "person@example.com"}},
+		{"version": 3, "kind": "update", "startTime": "2025-02-01T00:00:00Z", "result": "succeeded"},
+		{"version": 2, "kind": "update", "startTime": "2025-01-20T00:00:00Z", "result": "succeeded",
+			"environment": {
+				"git.head": {"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270", "ciphertext": "x"},
+				"git.headName": "4dabf18193072939515e22adb298388d", "ci.pr.number": 7}}
+	]`)
+	updates, err := ParseStackHistory(raw)
+	require.NoError(t, err)
+	require.Len(t, updates, 3)
+
+	assert.Equal(t, time.Date(2025, 3, 1, 0, 7, 30, 0, time.UTC), updates[0].End)
+	assert.Equal(t, "a91f3c2d", updates[0].Commit)
+	assert.Equal(t, "refs/heads/ma[31min", updates[0].Branch, "control characters are stripped")
+	assert.Equal(t, "312", updates[0].PullRequest)
+
+	assert.True(t, updates[1].End.IsZero())
+	assert.Empty(t, updates[1].Commit)
+	assert.Empty(t, updates[1].Branch)
+	assert.Empty(t, updates[1].PullRequest)
+
+	assert.Empty(t, updates[2].Commit, "a secret envelope is dropped")
+	assert.Empty(t, updates[2].Branch, "text that carries the secret marker is dropped")
+	assert.Equal(t, "7", updates[2].PullRequest)
+}
+
+func TestSanitizeUpdateMetadataCapsLength(t *testing.T) {
+	t.Parallel()
+	got := SanitizeUpdateMetadata(strings.Repeat("é", maxUpdateMetadataRunes+50))
+	assert.Equal(t, strings.Repeat("é", maxUpdateMetadataRunes), got)
+	assert.Empty(t, SanitizeUpdateMetadata(true))
+	assert.Empty(t, SanitizeUpdateMetadata(nil))
 }
 
 func TestParseStackHistory_Invalid(t *testing.T) {

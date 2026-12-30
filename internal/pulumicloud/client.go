@@ -19,6 +19,7 @@ import (
 	"github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 
 	"github.com/rshade/finfocus/internal/esc"
+	"github.com/rshade/finfocus/internal/history"
 )
 
 // Service errors intentionally omit response bodies and credential-bearing URLs.
@@ -52,13 +53,20 @@ type StackRef struct{ Org, Project, Stack string }
 // Path returns the stack's "<org>/<project>/<stack>" identifier.
 func (r StackRef) Path() string { return r.Org + "/" + r.Project + "/" + r.Stack }
 
-// UpdateRecord contains only the metadata needed to select snapshot observations.
+// UpdateRecord is one stack update without its configuration, message, or author.
 type UpdateRecord struct {
 	Version int    `json:"version"`
 	Kind    string `json:"kind"`
 	Result  string `json:"result"`
 	Start   int64  `json:"start"`
 	End     int64  `json:"end"`
+	// Commit, Branch, and PullRequest are empty when the update ran without git
+	// or CI metadata.
+	Commit      string `json:"commit,omitempty"`
+	Branch      string `json:"branch,omitempty"`
+	PullRequest string `json:"pullRequest,omitempty"`
+	// ResourceChanges counts the update's resources by operation.
+	ResourceChanges map[string]int `json:"resourceChanges,omitempty"`
 }
 
 // UpdateList holds all pages, or a conditional-request cache validation.
@@ -440,10 +448,12 @@ func decodeUpdateResult(value any) ([]UpdateRecord, error) {
 }
 
 type wireUpdateInfo struct {
-	Kind   string `json:"kind"`
-	Result string `json:"result"`
-	Start  int64  `json:"startTime"`
-	End    int64  `json:"endTime"`
+	Kind            string         `json:"kind"`
+	Result          string         `json:"result"`
+	Start           int64          `json:"startTime"`
+	End             int64          `json:"endTime"`
+	Environment     map[string]any `json:"environment"`
+	ResourceChanges map[string]int `json:"resourceChanges"`
 }
 
 func decodeUpdatePage(body io.Reader) ([]UpdateRecord, error) {
@@ -479,14 +489,19 @@ func decodeUpdatePage(body io.Reader) ([]UpdateRecord, error) {
 		if end == 0 {
 			end = info.Start
 		}
+		git := history.GitMetadataFromEnvironment(info.Environment)
 		result = append(
 			result,
 			UpdateRecord{
-				Version: update.Version,
-				Kind:    info.Kind,
-				Result:  info.Result,
-				Start:   info.Start,
-				End:     end,
+				Version:         update.Version,
+				Kind:            info.Kind,
+				Result:          info.Result,
+				Start:           info.Start,
+				End:             end,
+				Commit:          git.Commit,
+				Branch:          git.Branch,
+				PullRequest:     git.PullRequest,
+				ResourceChanges: info.ResourceChanges,
 			},
 		)
 	}
