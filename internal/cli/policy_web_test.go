@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -150,4 +151,38 @@ func TestPolicyWebMissingSourceNamesStartupFailure(t *testing.T) {
 
 	_, err = data.policyCheck(t.Context())
 	require.ErrorContains(t, err, "failed to start: broken")
+}
+
+type specCountingAPI struct {
+	noPriceAPI
+
+	calls atomic.Int32
+}
+
+func (a *specCountingAPI) GetPricingSpec(
+	context.Context, *pbc.GetPricingSpecRequest, ...grpc.CallOption,
+) (*pbc.GetPricingSpecResponse, error) {
+	a.calls.Add(1)
+	return &pbc.GetPricingSpecResponse{}, nil
+}
+
+// The command prices with the project-merged config, which params.cfg is not.
+//
+//nolint:paralleltest // isolatePolicyHome sets the environment and global config
+func TestPolicyWebUsesProjectPricingSettings(t *testing.T) {
+	isolatePolicyHome(t)
+	data := policyWebData(t)
+	merged := config.New()
+	merged.Cost.PricingSpecFallback = true
+	config.SetGlobalConfig(merged)
+	api := &specCountingAPI{}
+	data.clients = append(data.clients, &pluginhost.Client{
+		Name:     "specs",
+		API:      api,
+		Metadata: &proto.PluginMetadata{Capabilities: []string{"pricing_spec"}},
+	})
+
+	_, err := data.policyCheck(t.Context())
+	require.NoError(t, err)
+	assert.Positive(t, api.calls.Load())
 }

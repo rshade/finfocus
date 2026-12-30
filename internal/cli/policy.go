@@ -179,9 +179,9 @@ func (d *webData) policyCheck(ctx context.Context) (engine.PolicyReport, error) 
 		return engine.PolicyReport{}, err
 	}
 	resources = resolveResourceTypes(ctx, d.clients, d.cache, resources)
-	// Price with the local specs, as the command does.
-	_, specDir := projectedPricingConfig("")
-	eng, err := d.buildQueryEngine(ctx, d.clients, spec.NewLoader(specDir))
+	// Price with the project's settings and local specs, as the command does.
+	cfg, specDir := projectedPricingConfig("")
+	eng, err := d.buildQueryEngine(ctx, cfg, d.clients, spec.NewLoader(specDir))
 	if err != nil {
 		return engine.PolicyReport{}, err
 	}

@@ -366,7 +366,7 @@ func (d *webData) reloadPlugins(ctx context.Context) error {
 	// a second Bolt file fails while that process keeps the lock, and the new
 	// engine would then answer cost queries with neither store.
 	cfg := d.params.cfg
-	eng, err := d.buildQueryEngine(ctx, clients, nil)
+	eng, err := d.buildQueryEngine(ctx, cfg, clients, nil)
 	if err != nil {
 		pluginCleanup()
 		return err
@@ -775,13 +775,13 @@ func (d *webData) pluginStartupFailures() []engine.PluginStartupError {
 	return slices.Clone(d.startupFailures)
 }
 
-// buildQueryEngine builds an engine over clients with the session's settings
-// and cache, the way a reloaded plugin set is priced.
+// buildQueryEngine builds an engine over clients with cfg's routing and pricing
+// settings and the session's cache.
 func (d *webData) buildQueryEngine(
-	ctx context.Context, clients []*pluginhost.Client, loader engine.SpecLoader,
+	ctx context.Context, cfg *config.Config, clients []*pluginhost.Client, loader engine.SpecLoader,
 ) (*engine.Engine, error) {
-	eng := buildEngine(ctx, clients, loader, d.params.cfg)
-	if err := applyProjectionSettings(d.cmd, eng, usageProfileSource(d.params.cfg)); err != nil {
+	eng := buildEngine(ctx, clients, loader, cfg)
+	if err := applyProjectionSettings(d.cmd, eng, usageProfileSource(cfg)); err != nil {
 		return nil, err
 	}
 	if d.cache != nil {
