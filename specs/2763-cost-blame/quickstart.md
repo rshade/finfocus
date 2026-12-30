@@ -46,7 +46,7 @@ rm -rf "$TEMP_HOME"
 Expected behavior:
 
 - Exits `0` with zero missing-store errors.
-- `availability.dailySource` is `"unavailable"` with a note. The recorder advertises only the `test` provider, so it is not asked about this AWS state. The `"live_plugin"` path is covered by `internal/cli/cost_blame_daily_test.go` and `internal/cli/mcp_blame_test.go`.
+- `availability.dailySource` is `"unavailable"` with a note. The recorder advertises only the `test` provider, so it is not asked about this AWS state. The `"live_plugin"` path is covered by `internal/cli/cost_blame_daily_test.go` and `test/integration/mcp_blame_test.go`.
 
 ## 4. MCP Tool Schema Verification (`finfocus-cost-blame`)
 

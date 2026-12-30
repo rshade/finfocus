@@ -2,6 +2,7 @@ import { el } from '../app.js';
 import { spotBadge } from '../spot.js';
 import { appendResourceHistory, mountCostHistoryPanel } from '../history.js';
 import { identifierNodes } from '../text-breaks.js';
+import { appendResourceBlame } from '../blame.js';
 
 // All totals, grouping, filtering, sorting, and sparkline coordinates come from Go.
 export function mount(container, { api, stream }) {
@@ -86,6 +87,15 @@ export function mount(container, { api, stream }) {
         signal: detailAbort.signal,
         current: () => alive && current === detailVersion && dialog.open,
       });
+      // Only a resource row's id is a URN.
+      if (context.groupBy === '' || context.groupBy === 'resource') {
+        appendResourceBlame(detailContent, {
+          get: (path, options) => api.get(path, options),
+          id: row.id,
+          signal: detailAbort.signal,
+          current: () => alive && current === detailVersion && dialog.open,
+        });
+      }
     } catch (err) {
       if (alive && current === detailVersion && err.name !== 'AbortError') detailContent.replaceChildren(el('p', { role: 'alert', text: err.message }));
     }

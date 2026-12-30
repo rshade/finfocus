@@ -191,6 +191,10 @@ function reject(call, message, status, code, extra = {}) {
   call.reject(Object.assign(new Error(message), { status, code, ...extra }));
 }
 
+function resourceHistoryCall(t) {
+  return t.calls.findLast((call) => call.path.startsWith('/api/history/resource'));
+}
+
 function formOf(node) {
   let form = node;
   while (form && form.tagName !== 'form') form = form.parent;
@@ -437,7 +441,7 @@ test('cost detail renders resource history display strings and an empty series',
   assert.match(detail.path, /\/api\/cost\/actual\/resource\?id=urn%3Ares/);
   detail.resolve({ result: { resourceId: 'urn:res' }, notesDisplay: 'Provider note' });
   await flush();
-  const history = t.calls.at(-1);
+  const history = resourceHistoryCall(t);
   assert.equal(history.path, '/api/history/resource?id=urn%3Ares');
   history.resolve({ status: 'ok', points: [{ amount: 8 }], display: { points: [] } });
   await flush();
@@ -445,7 +449,7 @@ test('cost detail renders resource history display strings and an empty series',
   assert.match(dialog.textContent, /Provider note/);
   assert.match(dialog.textContent, /No cost history points are stored for this resource/);
   assert.equal(dialog.querySelector('.history-points'), undefined);
-  assert.equal(dialog.querySelectorAll('h4').at(-1).textContent, 'Cost history');
+  assert.equal(dialog.querySelectorAll('h4').map((h) => h.textContent).join(), 'Notes,Cost history,Cost blame');
   t.mounted.unmount();
 });
 
@@ -456,7 +460,7 @@ test('resource history uses the section alert and never a raw error object', asy
   t.container.querySelector('.detail-button').dispatch('click');
   t.calls.at(-1).resolve({ result: { resourceId: 'urn:res' } });
   await flush();
-  const history = t.calls.at(-1);
+  const history = resourceHistoryCall(t);
   history.resolve({ status: 'no_history' });
   await flush();
   let dialog = t.container.querySelector('dialog');
@@ -465,7 +469,7 @@ test('resource history uses the section alert and never a raw error object', asy
   t.container.querySelector('.detail-button').dispatch('click');
   t.calls.at(-1).resolve({ result: { resourceId: 'urn:res' } });
   await flush();
-  reject(t.calls.at(-1), '[object Object]', 502, 'history_unavailable', { data: { error: { path: '/secret' } } });
+  reject(resourceHistoryCall(t), '[object Object]', 502, 'history_unavailable', { data: { error: { path: '/secret' } } });
   await flush();
   dialog = t.container.querySelector('dialog');
   assert.equal(dialog.querySelector('.error-banner').textContent, 'Cost history is unavailable.');

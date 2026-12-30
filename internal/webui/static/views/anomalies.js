@@ -1,4 +1,6 @@
 import { el } from '../app.js';
+import { appendResourceBlame } from '../blame.js';
+import { identifierNodes } from '../text-breaks.js';
 
 // Every amount, percentage, period, method, and scope shown here is display
 // text from the server (internal/viewmodel). This view only fetches the list
@@ -9,6 +11,18 @@ const ALSO_VENDOR_TEXT = 'A vendor anomaly also flagged this resource.';
 const ONGOING_SUFFIX = ' – ongoing';
 const ONGOING_WORD = 'ongoing';
 const shown = text => text || ABSENT;
+const utcDate = date => date.toISOString().slice(0, 10);
+
+// blameWindow returns the UTC dates of an anomaly's period, or nothing for a
+// missing or zero one, so the server's default window applies. A period still
+// open ends today: the server rejects a future date.
+function blameWindow(period) {
+  const unset = value => !value || value.startsWith('0001-01-01');
+  if (unset(period?.start) || unset(period?.end)) return {};
+  const end = utcDate(new Date(period.end));
+  const today = utcDate(new Date());
+  return { from: utcDate(new Date(period.start)), to: end > today ? today : end };
+}
 
 const headerRow = columns => el('tr', {}, ...columns.map(([text, cls]) =>
   el('th', { scope: 'col', class: cls === 'col-num' ? cls : '', text })));
@@ -20,6 +34,7 @@ export function mount(container, { api, stream }) {
   let activeBtn = null, activeTip = null, activeWrap = null, pinnedTip = null, tipSeq = 0;
   let quietFocus = false;
   const tipParts = new WeakMap();
+  let detailVersion = 0, detailAbort, launcher, launcherID;
 
   function closeTip(tip) {
     if (!tip) return;
@@ -150,6 +165,13 @@ export function mount(container, { api, stream }) {
     return el('td', { class: 'col-resource col-scope' }, el('span', attrs));
   }
 
+  function resourceCell(item) {
+    const button = el('button', { type: 'button', class: 'detail-button', dataset: { id: item.resource } },
+      ...identifierNodes(item.resource));
+    button.addEventListener('click', () => showBlame(item, button));
+    return el('td', { class: 'col-resource' }, button);
+  }
+
   const AMOUNT_COLUMNS = [
     ['Period', '', periodCell],
     ['Baseline', 'col-num', numCell('baseline')],
@@ -162,7 +184,7 @@ export function mount(container, { api, stream }) {
   // The method column follows Type only when the server sets showMethod: a
   // list without vendor anomalies keeps the columns it always had.
   const stackColumns = showMethod => [
-    ['Resource', 'col-resource', item => el('td', { class: 'col-resource', text: item.resource })],
+    ['Resource', 'col-resource', resourceCell],
     ['Type', '', item => el('td', { class: 'col-type', text: item.type })],
     ...(showMethod ? [METHOD_COLUMN] : []),
     ...AMOUNT_COLUMNS,
@@ -256,7 +278,49 @@ export function mount(container, { api, stream }) {
   }, outsideHeading, outsideNote, outsideWrap);
   outsideSection.hidden = true;
 
-  container.append(heading, intro, error, statusGroup, wrap, outsideSection);
+  const detailContent = el('div');
+  const close = el('button', { type: 'button', text: 'Close details' });
+  const dialog = el('dialog', { class: 'detail-panel passphrase-dialog', 'aria-labelledby': 'anomalies-detail-title' },
+    el('h3', { id: 'anomalies-detail-title', text: 'Anomaly blame details' }), close, detailContent);
+
+  container.append(heading, intro, error, statusGroup, wrap, outsideSection, dialog);
+
+  function closeDetails() {
+    detailVersion += 1;
+    detailAbort?.abort();
+    if (!alive) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    if (launcher?.isConnected && !wrap.hidden) {
+      launcher.focus();
+      return;
+    }
+    const replacement = !wrap.hidden &&
+      [...body.querySelectorAll('.detail-button')].find(button => button.dataset.id === launcherID);
+    (replacement || heading).focus();
+  }
+  dialog.addEventListener('close', closeDetails);
+  close.addEventListener('click', () => dialog.close());
+
+  function showBlame(item, button) {
+    launcher = button;
+    launcherID = item.resource;
+    detailAbort?.abort();
+    detailAbort = new AbortController();
+    const current = ++detailVersion;
+    closeActiveTip();
+    detailContent.replaceChildren(el('p', {}, ...identifierNodes(item.resource)));
+    appendResourceBlame(detailContent, {
+      get: (path, options) => api.get(path, options),
+      id: item.resource,
+      signal: detailAbort.signal,
+      current: () => alive && current === detailVersion && dialog.open,
+      loading: 'Loading blame details…',
+      ...blameWindow(item.period),
+      minDelta: 0,
+    });
+    dialog.showModal();
+  }
 
   function renderOutside(items) {
     const empty = items.length === 0;
@@ -351,6 +415,9 @@ export function mount(container, { api, stream }) {
         window.removeEventListener('resize', syncActiveTip);
       }
       queryAbort?.abort();
+      detailVersion += 1;
+      detailAbort?.abort();
+      if (dialog.open) dialog.close();
       for (const off of unsubs) off();
     },
   };

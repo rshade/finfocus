@@ -118,6 +118,13 @@ an explicit totals-unavailable message instead of a sum.
 
 Results are paged at 250 rows.
 
+The detail dialog for a resource row ends with a **Cost blame** section. It
+loads `GET /api/cost/blame` for that URN with `direction=all`, so decreases
+appear as well as increases. The section shows a captioned table of the
+inflections in the window, or a plain sentence when there are none, followed
+by any availability notes. Type, provider, and time rows have no Cost blame
+section. See [Cost blame API](#cost-blame-api).
+
 ### Recommendations controls
 
 Recommendations use the same live inventory as `finfocus cost recommendations`:
@@ -186,6 +193,16 @@ column names the plugin's resource id or the anomaly's dimensions. Notes
 explaining unavailable or skipped vendor anomalies appear in a polite status
 list below the count rather than as an error alert. Without vendor anomalies
 the view is unchanged.
+
+Each resource in the primary table is a button. Opening it shows an **Anomaly
+blame details** dialog with the Cost blame section for that resource. The
+dialog requests `GET /api/cost/blame` for the URN with `direction=all`, over
+the UTC dates of the row's period, and with `minDelta=0`, so a flagged day
+under $1.00 a day still shows. When the row has no period, the default window
+applies. A flagged day that hasn't settled yet gets a note from the server
+instead of an error. **Close details** or `Escape` closes the dialog and returns
+focus to the button that opened it. Rows in the outside-stack section have no
+button.
 
 ### Forecast controls
 
@@ -259,6 +276,32 @@ The Overview's cluster rows show the same live allocation: expand a cluster to
 list its namespaces and idle capacity.
 
 ![Overview with an EKS cluster expanded into live namespace allocation rows, with idle capacity first](./screenshots/web-overview-cluster.png)
+
+### Cost blame API
+
+`GET /api/cost/blame` runs the analysis behind `finfocus cost blame` for the
+session stack. The body is the same JSON document that `finfocus cost blame
+--output json` prints for the same stack, configuration, and filters, with
+`display` strings already filled in. The parameters use the query names below.
+The session's startup `--filter` applies together with any `filter` query value.
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `from` | Seven days before the last settled cutoff | `YYYY-MM-DD` or RFC 3339 |
+| `to` | The last settled UTC day | `YYYY-MM-DD`, which includes that whole UTC day, or RFC 3339. Must be after `from` |
+| `direction` | `increase` | `increase`, `decrease`, or `all` |
+| `urn` | None | One exact resource URN, at most 1024 bytes |
+| `filter` | None | `key=value` with `type`, `status`, or `provider`. Repeatable |
+| `correlationWindow` | `48h` | A positive duration, at most `720h` |
+| `minDelta` | `1.00` | A non-negative, finite number in the stack currency |
+
+Unavailable deployment history isn't an HTTP error under `auto` or `false`. The
+answer is still 200, with `availability.deploymentHistory` set to
+`unavailable` and a note that explains why. A session without a Pulumi
+snapshot, such as a Terraform or parser project, also gets 200, with
+`availability.dependencyGraph` set to `false`. See
+[`finfocus cost blame`](../commands/cost-blame.md) for the window, the classes,
+and the reasons.
 
 ### Estimate controls
 
@@ -481,6 +524,10 @@ called with the wrong method, gets `404` / `not_found` (`unknown path`).
 | `GET /api/assets/export` that can't build the register | 502 | `assets_unavailable` | `asset register unavailable` |
 | `GET /api/overview/resource?urn=<urn>` | 200 | - | Row details, `display.declaredAt` (`file:line`, omitted when unknown), `display.declaredAtNote` (the server sentence when `declaredAt` is omitted: `No recorded location.` or `Not available for this run. There is no project directory, so declaration locations are not resolved.`), and `row.location` (`file`, `line`, optional `column`), plus `blastRadius`: `available`, `dependents` (each with `depth`, `via`, `status`, `monthlyCost`, `priced`, `component`), `count`, `monthlyTotal` (omitted when `mixedCurrency`), `currency` and `leftOut` (`deleting`, `unpriced`, `unresolved`). Check `available` first. |
 | `GET /api/overview/anomalies` | 200 | - | The same list as `finfocus cost anomalies --output json`, read from the session's overview rows and the session stack's stored daily actual costs with no new pricing run: `considered` and `anomalies` (`resource`, `type`, `period`, `baseline`, `observed`, `deviation`, `percentDrift`, `severity`, `method`, `currency`, and `baselineWindow` on `method: robust-median` rows). An `anomalies` item's `method` is `drift` (run-rate divergence), `robust-median` (the most recent complete day against the median of the resource's own 14-or-more earlier days), or `vendor` (an anomaly a plugin reports, described below). An empty `anomalies` array with a nonzero `considered` means nothing qualified. Until enrichment finishes the answer is 503 `not_ready`. Each item also has a `display` object (`baseline`, `observed`, `deviation`, `drift`, `period`) and the body a `summary` count line. The page shows those strings. Each request also fetches the plugins' recommendations through the recommendation cache, without the scorer, and prices nothing. A `vendor` row (`method: vendor`, with `source` and a `vendor` object) is a plugin-reported anomaly. Its `baseline` and `observed` are the vendor's totals over its own window (`period`, which ends at the time of the request while `vendor.ongoing` is true). One resource lists `robust-median` first, then `vendor`, then `drift`. `alsoFlagged` holds the vendor anomalies behind a listed row. `outsideStack` lists vendor anomalies without a resource in the stack (`scope: outside-stack`). The body's `vendor` object reports `unavailable`, `skippedNoDetail`, and `skippedMissingCost`. A failed recommendations call isn't an HTTP error: the body sets `vendor.unavailable`. With a vendor row listed, `showMethod` is true and every `display` gains `method`. An outside row's `display` has `scope`. `notes` holds the status-line sentences, and `status` holds the whole status line when notes exist. The vendor fields are omitted when no vendor anomaly applies. |
+| `GET /api/cost/blame` | 200 | - | The `cost blame --output json` document for the session stack, with `display` strings. Parameters are in [Cost blame API](#cost-blame-api). Unavailable deployment history under `auto` or `false` is still 200, with `availability.deploymentHistory` set to `unavailable`. When only some actual-cost calls fail, the answer is 200 with `availability.failedResources` and a note. |
+| `GET /api/cost/blame` with a malformed parameter | 400 | `invalid_query` | The same validation as `finfocus cost blame` for the same flags, such as a date that doesn't parse, a `to` that isn't after `from`, or a `correlationWindow` over `720h`. |
+| `GET /api/cost/blame` when every actual-cost call failed and no stored day is usable, the two-minute query deadline passed, or Pulumi Cloud can't be read with `cost.history.pulumi_cloud.enabled` set to `true` | 502 | `blame_unavailable` | After the deadline, the message names `finfocus cost blame`, which has no two-minute limit. |
+| `GET /api/cost/blame` before the session has loaded | 503 | `not_ready` | The overview is still loading. |
 | `GET /api/overview/unpriced` | 200 | - | The list behind `finfocus overview --show-unpriced`: `summary` and `resources` (`urn`, `name`, `type`, `reasons`), one for each resource the projected total leaves out. Until enrichment finishes the answer is 503 `not_ready`. |
 | `GET /api/stacks` | 200 | - | The registered stacks in order, `{"stacks":[{"name","state"}]}`. `state` is `idle`, `loading`, `locked`, `ready`, or `failed`. An empty list with no stacks registered. Root only: it doesn't exist under `/s/<stack>/`. |
 | `POST /api/stacks/{name}/activate` | 202 | - | Starts that stack the first time and answers `{"name","state"}`. Repeating it changes nothing. Root only. |

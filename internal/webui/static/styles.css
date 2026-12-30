@@ -1008,6 +1008,27 @@ dd.declared-at-note {
   max-width: min(64rem, 92vw);
 }
 
+.passphrase-dialog:has(.blame-table) {
+  max-width: min(64rem, 92vw);
+}
+
+.blame-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.blame-table .col-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.blame-table caption {
+  padding: 0.4rem 0.75rem;
+  text-align: left;
+  font-weight: 700;
+}
+
 .lifecycle-table {
   min-width: 0;
 }
@@ -1694,6 +1715,12 @@ dd.declared-at-note {
   white-space: normal;
   overflow-wrap: anywhere;
   text-overflow: clip;
+}
+
+.anomalies-table .detail-button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .anomalies-table .col-type {

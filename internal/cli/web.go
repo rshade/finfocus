@@ -540,6 +540,7 @@ func webSessionOptions(
 		Recommendations:        data.recommendations,
 		RecommendationHistory:  data.recommendationHistory,
 		Trends:                 data.tableTrends,
+		CostBlame:              data.costBlame,
 		Forecast:               data.forecast,
 		Cluster:                data.cluster,
 		PolicyCheck:            data.policyCheck,
