@@ -43,7 +43,10 @@ func TestPolicyCheck(t *testing.T) {
 		result := axtest.Run(context.Background(), t, cli.NewRootCmd("test"), args)
 		return result.ExitCode
 	}
-	assert.Equal(t, 2, run(args...))
+	missing := axtest.Run(t.Context(), t, cli.NewRootCmd("test"), args)
+	assert.Equal(t, 2, missing.ExitCode)
+	assert.Contains(t, string(missing.Stderr), "no policy source installed")
+	assert.Contains(t, string(missing.Stderr), "finfocus plugin install")
 	dir := filepath.Join(home, "plugins", "policysource", "0.1.0")
 	require.NoError(t, os.MkdirAll(dir, 0o750))
 	require.NoError(t, os.Rename(binary, filepath.Join(dir, name)))

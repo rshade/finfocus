@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "op": "create",
+      "urn": "urn:pulumi:dev::proj::aws:autoscaling/group:Group::asg",
+      "type": "aws:autoscaling/group:Group",
+      "inputs": {"region": "us-east-1"},
+      "propertyDependencies": {
+        "launchTemplate": ["urn:pulumi:dev::proj::aws:ec2/launchTemplate:LaunchTemplate::lt"]
+      }
+    },
+    {
+      "op": "delete",
+      "urn": "urn:pulumi:dev::proj::aws:ec2/launchTemplate:LaunchTemplate::lt",
+      "oldState": {
+        "urn": "urn:pulumi:dev::proj::aws:ec2/launchTemplate:LaunchTemplate::lt",
+        "type": "aws:ec2/launchTemplate:LaunchTemplate",
+        "inputs": {"instanceType": "m5.large"}
+      }
+    }
+  ]
+}

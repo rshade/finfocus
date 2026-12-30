@@ -65,6 +65,8 @@ func (e *Engine) CheckPolicies(
 	}
 	descriptors := make([]*pbc.ResourceDescriptor, len(resources))
 	for i, r := range resources {
+		// BuildAttributes redacts its inputs and needs the typed reference
+		// values that RedactedProperties strips from the tag map.
 		props := RedactedProperties(ctx, r.Properties)
 		descriptors[i] = adapter.PrepareProjectedDescriptor(
 			ctx,
@@ -72,7 +74,7 @@ func (e *Engine) CheckPolicies(
 			r.Provider,
 			r.Type,
 			ConvertToProto(props),
-			BuildAttributes(ctx, props),
+			BuildAttributes(ctx, r.Properties),
 		)
 	}
 	for _, source := range sources {

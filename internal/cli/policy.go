@@ -105,6 +105,7 @@ func runPolicyCheck(cmd *cobra.Command, params costProjectedParams) (engine.Poli
 	}
 	eng = eng.WithPricingSpecFallback(pricingSpecFallbackForCmd(cmd, false, cfg))
 	resources = resolveResourceTypes(ctx, clients, store, resources)
+	engine.ResolveInventoryRefs(ctx, resources)
 	return buildPolicyReport(ctx, eng, sources, liveDescriptors(resources))
 }
 
@@ -126,11 +127,14 @@ func (d *webData) policyCheck(ctx context.Context) (engine.PolicyReport, error) 
 		return engine.PolicyReport{}, err
 	}
 	defer release()
-	resources, err := d.liveResources()
+	inventory, err := d.plannedResources()
 	if err != nil {
 		return engine.PolicyReport{}, err
 	}
-	resources, err = d.filterResources(resources)
+	// Match Overview filters against original types while retaining the
+	// resolved target properties for both sides of billed pricing.
+	carryInventoryRefs(ctx, d.clients, d.cache, inventory, inventory)
+	resources, err := d.filterResources(liveDescriptors(inventory))
 	if err != nil {
 		return engine.PolicyReport{}, err
 	}

@@ -443,13 +443,22 @@ func (d *webData) loadResources(_ context.Context) ([]engine.ResourceDescriptor,
 }
 
 func (d *webData) liveResources() ([]engine.ResourceDescriptor, error) {
+	planned, err := d.plannedResources()
+	if err != nil {
+		return nil, err
+	}
+	return liveDescriptors(planned), nil
+}
+
+// plannedResources retains deleted targets until references have been resolved.
+func (d *webData) plannedResources() ([]engine.ResourceDescriptor, error) {
 	if d.hasInput {
-		return liveDescriptors(cloneWebResources(d.inputPlanned)), nil
+		return cloneWebResources(d.inputPlanned), nil
 	}
 	if d.snapshot == nil {
 		return nil, errors.New("stack source unavailable")
 	}
-	return liveDescriptors(d.snapshot.Descriptors()), nil
+	return d.snapshot.Descriptors(), nil
 }
 
 // liveDescriptors is what exists once the plan is applied.
