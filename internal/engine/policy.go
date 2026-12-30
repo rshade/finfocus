@@ -188,6 +188,10 @@ func policyBatch(
 // policyAnswer checks one result alone, so that a malformed answer for one
 // resource does not discard the failures reported for the others.
 func policyAnswer(result *pbc.PolicyResult) (*pbc.PolicyEvaluation, error) {
+	// A result with nothing set is the source's defined "unknown", not a fault.
+	if result != nil && result.GetResult() == nil {
+		return nil, nil //nolint:nilnil // no evaluation and no error is that answer
+	}
 	if reported := result.GetError(); reported != nil {
 		return nil, fmt.Errorf("source error: %s", reported.GetMessage())
 	}

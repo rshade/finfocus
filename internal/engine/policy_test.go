@@ -270,3 +270,18 @@ func TestPolicyUnknownCausesAreLogged(t *testing.T) {
 		assert.Contains(t, logs.String(), want)
 	}
 }
+
+func TestPolicyUnsetResultIsNotLogged(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	ctx := zerolog.New(&logs).WithContext(t.Context())
+	conn := policyFuncConn{invoke: func(_ *pbc.EvaluatePoliciesRequest, resp *pbc.EvaluatePoliciesResponse) error {
+		resp.Results = []*pbc.PolicyResult{{}}
+		return nil
+	}}
+	answers := policyAnswers(ctx, &pluginhost.Client{Name: "guard", Conn: conn},
+		[]*pbc.ResourceDescriptor{{Provider: "aws", ResourceType: "instance"}})
+	require.Len(t, answers, 1)
+	assert.Nil(t, answers[0])
+	assert.Empty(t, logs.String())
+}
