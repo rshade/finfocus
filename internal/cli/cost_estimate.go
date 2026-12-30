@@ -369,6 +369,9 @@ func executeCostEstimate(cmd *cobra.Command, params CostEstimateParams) error {
 	if err := validateInfrastructureInputs(cmd); err != nil {
 		return toValidationError(ctx, err)
 	}
+	if err := rejectBadAutoInstall(ctx, cmd); err != nil {
+		return err
+	}
 	if params.Provider == "" && params.ResourceType == "" && len(params.Properties) == 0 &&
 		params.PulumiJSONPath == "" && params.TerraformPlan == "" &&
 		params.PulumiState == "" && params.TerraformState == "" && !params.Interactive {
@@ -458,6 +461,11 @@ func executeSingleResourceEstimate(
 	if region.Value != "" {
 		resource.Properties["region"] = region.Value
 	}
+	if _, installErr := installPlanPlugins(
+		ctx, cmd, params.Adapter, providersFromDescriptors([]engine.ResourceDescriptor{*resource}), nil,
+	); installErr != nil {
+		return installErr
+	}
 
 	// Open plugins
 	clients, cleanup, err := params.openEstimatePlugins(ctx)
@@ -541,6 +549,11 @@ func executePlanBasedEstimate(
 	}
 	if missing := unmatchedModifySelectors(resources, modifications); len(missing) > 0 {
 		return toValidationError(ctx, unmatchedModifyError(missing, resources))
+	}
+	if _, installErr := installPlanPlugins(
+		ctx, cmd, params.Adapter, providersFromDescriptors(resources), nil,
+	); installErr != nil {
+		return installErr
 	}
 
 	// Open plugins
@@ -1063,6 +1076,15 @@ func executeInteractiveEstimate(
 		return errors.New(
 			"interactive mode requires --provider and --resource-type, or --pulumi-json",
 		)
+	}
+	targets := planResources
+	if resource != nil {
+		targets = []engine.ResourceDescriptor{*resource}
+	}
+	if _, installErr := installPlanPlugins(
+		ctx, cmd, params.Adapter, providersFromDescriptors(targets), nil,
+	); installErr != nil {
+		return installErr
 	}
 
 	// Create engine

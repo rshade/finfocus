@@ -164,6 +164,11 @@
         "deprecation_message": {
           "type": "string",
           "description": "Message explaining deprecation and migration path"
+        },
+        "auto_install": {
+          "type": "boolean",
+          "description": "Optional mark copied from the published catalog. Custom registries are not installed automatically.",
+          "default": false
         }
       },
       "dependentRequired": {

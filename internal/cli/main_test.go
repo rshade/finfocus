@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rshade/finfocus/internal/cli"
+	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/pluginskill"
 )
 
@@ -28,6 +29,12 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	if err := os.Unsetenv("FINFOCUS_SECURE_PLUGINS"); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	// A developer shell that exports the switch must not make command tests
+	// download plugins. Tests of the switch set it themselves.
+	if err := os.Unsetenv(config.EnvAutoInstall); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

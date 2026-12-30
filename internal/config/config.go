@@ -134,6 +134,9 @@ type PluginHostConfig struct {
 	// When true, plugins with incompatible spec versions will fail to load.
 	// When false (default), a warning is logged but initialization continues.
 	StrictCompatibility bool `yaml:"strict_compatibility" json:"strict_compatibility"`
+	// AutoInstall installs the public pricing plugins a plan needs.
+	// Off unless the user sets it. --auto-install and FINFOCUS_AUTO_INSTALL win.
+	AutoInstall bool `yaml:"auto_install" json:"auto_install"`
 }
 
 // OutputConfig defines output formatting preferences.
@@ -1297,6 +1300,12 @@ func (c *Config) setPluginHostValue(parts []string, value string) error {
 			return fmt.Errorf("strict_compatibility must be a boolean: %w", err)
 		}
 		c.PluginHostConfig.StrictCompatibility = boolVal
+	case "auto_install":
+		boolVal, err := strconv.ParseBool(value)
+		if err != nil {
+			return fmt.Errorf("auto_install must be a boolean: %w", err)
+		}
+		c.PluginHostConfig.AutoInstall = boolVal
 	default:
 		return fmt.Errorf("unknown plugin_host setting: %s", parts[0])
 	}
@@ -1312,6 +1321,8 @@ func (c *Config) getPluginHostValue(parts []string) (any, error) {
 	switch parts[0] {
 	case "strict_compatibility":
 		return c.PluginHostConfig.StrictCompatibility, nil
+	case "auto_install":
+		return c.PluginHostConfig.AutoInstall, nil
 	default:
 		return nil, fmt.Errorf("unknown plugin_host setting: %s", parts[0])
 	}

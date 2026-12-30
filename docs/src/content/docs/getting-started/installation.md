@@ -113,5 +113,6 @@ finfocus cost projected --pulumi-json examples/plans/aws-simple-plan.json
 ## Next Steps
 
 - [Quick Start Guide](quickstart.md)
+- [Pricing plugins](quickstart.md#pricing-plugins)
 - [User Guide](../guides/user-guide.md)
 - [Plugin Setup](../plugins/vantage/setup.md)

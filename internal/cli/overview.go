@@ -183,9 +183,17 @@ for existing state without running a plan.`,
 	return cmd
 }
 
-// checkOverviewInputs rejects an unsupported output format, a bad filter and,
-// when the run opted in to budget notifications, an invalid configuration.
+// checkOverviewInputs rejects an unsupported output format, a bad filter, a bad
+// auto-install value, and, when the run opted in to budget notifications, an
+// invalid configuration. The auto-install check runs before the text interface.
 func checkOverviewInputs(cmd *cobra.Command, params overviewParams) error {
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := rejectBadAutoInstall(ctx, cmd); err != nil {
+		return err
+	}
 	switch params.output {
 	case outputFormatTable, outputFormatJSON, outputFormatNDJSON:
 	default:
@@ -245,9 +253,9 @@ func executeOverview(cmd *cobra.Command, params overviewParams) error {
 
 	// 2. Determine if we should use interactive TUI or plain text (early, before data load).
 	// Styled mode shares the plain path until a styled renderer exists.
-	if overviewInteractive(cmd.OutOrStdout(), params) {
+	if overviewIsInteractive(cmd.OutOrStdout(), params) {
 		// Launch TUI immediately, load data in background
-		return runInteractiveOverviewWithInit(ctx, cmd, params, dateRange, audit, totalStart)
+		return runInteractiveOverview(ctx, cmd, params, dateRange, audit, totalStart)
 	}
 
 	// --- Plain text / non-interactive path ---
@@ -309,6 +317,28 @@ func executeOverview(cmd *cobra.Command, params overviewParams) error {
 	return nil
 }
 
+// tuiOverviewPipelineConfig configures the interactive overview pipeline.
+func tuiOverviewPipelineConfig(
+	cmd *cobra.Command,
+	params overviewParams,
+	dateRange engine.DateRange,
+	audit *auditContext,
+	passphrases <-chan string,
+) overviewPipelineConfig {
+	return overviewPipelineConfig{
+		cmd:                  cmd,
+		params:               params,
+		dateRange:            dateRange,
+		audit:                audit,
+		loader:               tuiOverviewLoader,
+		passphrases:          passphrases,
+		wantBudget:           true,
+		budgetLive:           true,
+		budgetFallback:       true,
+		installPublicPlugins: true,
+	}
+}
+
 // newPlainOverviewPipelineConfig configures the non-interactive pipeline.
 // Budget data is only needed for JSON output; the plain path fetches it
 // synchronously after expansion. JSON output also applies the config budget
@@ -321,14 +351,15 @@ func newPlainOverviewPipelineConfig(
 ) overviewPipelineConfig {
 	wantJSON := params.output == outputFormatJSON
 	return overviewPipelineConfig{
-		cmd:            cmd,
-		params:         params,
-		dateRange:      dateRange,
-		audit:          audit,
-		loader:         plainOverviewLoader,
-		wantBudget:     wantJSON,
-		budgetFallback: wantJSON,
-		dismissalRows:  true,
+		cmd:                  cmd,
+		params:               params,
+		dateRange:            dateRange,
+		audit:                audit,
+		loader:               plainOverviewLoader,
+		wantBudget:           wantJSON,
+		budgetFallback:       wantJSON,
+		dismissalRows:        true,
+		installPublicPlugins: true,
 	}
 }
 
@@ -959,6 +990,16 @@ func overviewInteractive(w io.Writer, params overviewParams) bool {
 	return tui.DetectResolvedOutputMode(w, access) == tui.OutputModeInteractive
 }
 
+// overviewIsInteractive reports whether this run should open the text interface.
+//
+//nolint:gochecknoglobals // Test seam so a bad auto-install value is rejected before the TUI.
+var overviewIsInteractive = overviewInteractive
+
+// runInteractiveOverview launches the text interface. Tests replace it.
+//
+//nolint:gochecknoglobals // Test seam for the interactive overview path.
+var runInteractiveOverview = runInteractiveOverviewWithInit
+
 // runInteractiveOverviewWithInit launches the TUI immediately (before data
 // loading) and loads data in a background goroutine, sending phase progress
 // messages to keep the user informed. This eliminates the blank-terminal wait.
@@ -1117,17 +1158,7 @@ func overviewInitAndEnrich(
 	rowCount *atomic.Int64,
 	passphraseChan chan string,
 ) {
-	pipe := newOverviewPipeline(overviewPipelineConfig{
-		cmd:            cmd,
-		params:         params,
-		dateRange:      dateRange,
-		audit:          audit,
-		loader:         tuiOverviewLoader,
-		passphrases:    passphraseChan,
-		wantBudget:     true,
-		budgetLive:     true,
-		budgetFallback: true,
-	})
+	pipe := newOverviewPipeline(tuiOverviewPipelineConfig(cmd, params, dateRange, audit, passphraseChan))
 	pipe.OnPhase = func(phase int, name string) {
 		p.Send(tui.OverviewPhaseMsg{Index: phase - 1, Phase: name})
 	}

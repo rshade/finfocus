@@ -25,6 +25,12 @@
       "usage": "tailnet login admitted by --trusted-proxy; repeatable (only valid with --web)"
     },
     {
+      "name": "auto-install",
+      "type": "bool",
+      "default": "false",
+      "usage": "install public pricing plugins"
+    },
+    {
       "name": "basis",
       "type": "string",
       "usage": "Projected basis: list (default) prices from list price; billed projects an existing, unchanged resource from its complete billed days (only valid with --web)"
