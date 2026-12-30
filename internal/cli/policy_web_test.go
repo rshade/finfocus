@@ -17,6 +17,7 @@ import (
 
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/engine/cache"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/proto"
 )
@@ -185,4 +186,27 @@ func TestPolicyWebUsesProjectPricingSettings(t *testing.T) {
 	_, err := data.policyCheck(t.Context())
 	require.NoError(t, err)
 	assert.Positive(t, api.calls.Load())
+}
+
+// The session engine shares its cache with every page and prices with other
+// settings and no specs, and the cache key records neither.
+//
+//nolint:paralleltest // isolatePolicyHome sets the environment and global config
+func TestPolicyWebStaysOffTheSessionCache(t *testing.T) {
+	home := isolatePolicyHome(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, "specs"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(home, "specs", "aws-ec2-default.yaml"), []byte(
+		"provider: aws\nservice: ec2\nsku: default\ncurrency: USD\npricing:\n  monthlyEstimate: 12.5\n"), 0o600))
+	store, err := cache.NewBoltStore(t.Context(), t.TempDir(), true, 3600, 10)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	data := policyWebData(t)
+	data.cache = store
+	data.eng = engine.New(nil, nil).WithCache(store)
+
+	_, err = data.policyCheck(t.Context())
+	require.NoError(t, err)
+	priced, err := data.eng.GetProjectedCost(t.Context(), data.inputPlanned)
+	require.NoError(t, err)
+	assert.Zero(t, priced[0].Monthly)
 }

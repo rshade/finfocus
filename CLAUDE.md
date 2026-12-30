@@ -1007,8 +1007,9 @@ Web session:
   waits `wslBrowserOpenDelay` (1.5s).
 - Dashboard engines have no spec loader, as `overview` has none. The policy
   check builds its own (`buildQueryEngine`, with the project-merged config and
-  a spec loader) so it prices as `policy check` does. Open web plugins through `webData.openPlugins`, which records the
-  startup failures.
+  a spec loader) so it prices as `policy check` does. That engine stays off the
+  shared cache, whose key records neither the routing nor the loader. Open web
+  plugins through `webData.openPlugins`, which records the startup failures.
 - The session holds one `*stackload.Snapshot`. Estimate and Recommendations
   read `Descriptors()`; Cost reads `ActualDescriptors()`. Overview appends
   plan-only creates with `engine.AppendPlanOnlyRows` and prices only those.
@@ -1156,8 +1157,6 @@ Cache:
 
 - Anything stored in cached `[]CostResult` JSON or that changes what a key
   holds needs a key suffix bump (`/pricing-v3`, `/recs-v8`, `/actual-v8`).
-- A `local-spec` result is never stored: the key does not say whether the
-  engine had a spec loader, and the dashboard's engines share one cache.
 - Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
   price depends on its own environment must send `expires_at` = now.
 - Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and

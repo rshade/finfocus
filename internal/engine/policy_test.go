@@ -346,3 +346,14 @@ func TestPolicyInvalidOutcomeKeepsTheRest(t *testing.T) {
 		})
 	}
 }
+
+func TestPolicyRepeatedRuleIgnoresOrder(t *testing.T) {
+	t.Parallel()
+	pass := &pbc.PolicyRuleOutcome{RuleId: "tags", Outcome: pbc.PolicyOutcome_POLICY_OUTCOME_PASS}
+	skipped := &pbc.PolicyRuleOutcome{RuleId: "tags", Outcome: pbc.PolicyOutcome_POLICY_OUTCOME_NOT_APPLICABLE}
+	for _, outcomes := range [][]*pbc.PolicyRuleOutcome{{pass, skipped}, {skipped, pass}} {
+		kept := usableOutcomes(&pbc.PolicyEvaluation{Outcomes: outcomes})
+		require.Len(t, kept.GetOutcomes(), 1)
+		assert.Equal(t, pbc.PolicyOutcome_POLICY_OUTCOME_PASS, kept.GetOutcomes()[0].GetOutcome())
+	}
+}

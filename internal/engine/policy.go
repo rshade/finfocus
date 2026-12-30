@@ -208,7 +208,7 @@ func policyAnswer(result *pbc.PolicyResult) (*pbc.PolicyEvaluation, error) {
 
 // usableOutcomes keeps the outcomes of an invalid evaluation that are valid on
 // their own, so that one bad rule does not hide a reported failure. A rule
-// answered twice keeps its most severe failure, and a rule that also has an
+// answered twice keeps its most severe failure, else its pass, and a rule that also has an
 // invalid outcome keeps only a failure. It is nil when nothing is left.
 func usableOutcomes(evaluation *pbc.PolicyEvaluation) *pbc.PolicyEvaluation {
 	var kept []*pbc.PolicyRuleOutcome
@@ -224,7 +224,7 @@ func usableOutcomes(evaluation *pbc.PolicyEvaluation) *pbc.PolicyEvaluation {
 		if !seen {
 			index[outcome.GetRuleId()] = len(kept)
 			kept = append(kept, outcome)
-		} else if failureRank(outcome) > failureRank(kept[i]) {
+		} else if outcomeRank(outcome) > outcomeRank(kept[i]) {
 			kept[i] = outcome
 		}
 	}
@@ -237,11 +237,18 @@ func usableOutcomes(evaluation *pbc.PolicyEvaluation) *pbc.PolicyEvaluation {
 	return &pbc.PolicyEvaluation{Outcomes: kept}
 }
 
-func failureRank(outcome *pbc.PolicyRuleOutcome) int {
-	if outcome.GetOutcome() != pbc.PolicyOutcome_POLICY_OUTCOME_FAIL {
+// outcomeRank orders a repeated rule's answers: a failure by severity, then a
+// pass, then not applicable.
+func outcomeRank(outcome *pbc.PolicyRuleOutcome) int {
+	switch outcome.GetOutcome() {
+	case pbc.PolicyOutcome_POLICY_OUTCOME_FAIL:
+		return 1 + int(outcome.GetSeverity())
+	case pbc.PolicyOutcome_POLICY_OUTCOME_PASS:
+		return 1
+	case pbc.PolicyOutcome_POLICY_OUTCOME_NOT_APPLICABLE, pbc.PolicyOutcome_POLICY_OUTCOME_UNSPECIFIED:
 		return 0
 	}
-	return int(outcome.GetSeverity())
+	return 0
 }
 
 func (report *PolicyReport) addPolicySource(

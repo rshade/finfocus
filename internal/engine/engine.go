@@ -107,8 +107,6 @@ var (
 	ErrInvalidDateRange = errors.New("invalid date range: end date must be after start date")
 )
 
-const localSpecAdapter = "local-spec"
-
 // SpecLoader is an interface for loading pricing specifications from local YAML files.
 type SpecLoader interface {
 	LoadSpec(provider, service, sku string) (any, error)
@@ -2295,7 +2293,7 @@ func (e *Engine) createSpecBasedResult(
 	return &CostResult{
 		ResourceType: resource.Type,
 		ResourceID:   resource.ID,
-		Adapter:      localSpecAdapter,
+		Adapter:      "local-spec",
 		Currency:     spec.Currency,
 		Monthly:      monthly,
 		Hourly:       hourly,
@@ -4941,11 +4939,6 @@ func (e *Engine) tryProjectedCostCache(ctx context.Context, resource ResourceDes
 // storeProjectedCostCache stores projected cost results in the cache.
 func (e *Engine) storeProjectedCostCache(ctx context.Context, resource ResourceDescriptor, results []CostResult) {
 	if e.cache == nil || !e.cache.IsEnabled() {
-		return
-	}
-	// A spec price comes from a local file. The key does not say whether an
-	// engine has a spec loader, and reading the file again is cheap.
-	if slices.ContainsFunc(results, func(r CostResult) bool { return r.Adapter == localSpecAdapter }) {
 		return
 	}
 

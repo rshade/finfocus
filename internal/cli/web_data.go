@@ -371,6 +371,9 @@ func (d *webData) reloadPlugins(ctx context.Context) error {
 		pluginCleanup()
 		return err
 	}
+	if d.cache != nil {
+		eng = eng.WithCache(d.cache)
+	}
 	scorerCleanup := func() {}
 	nextClients := append([]*pluginhost.Client(nil), clients...)
 	if resolved := cfg.Scoring.Resolve(); resolved.Enabled {
@@ -776,16 +779,14 @@ func (d *webData) pluginStartupFailures() []engine.PluginStartupError {
 }
 
 // buildQueryEngine builds an engine over clients with cfg's routing and pricing
-// settings and the session's cache.
+// settings. It has no cache: the caller attaches one only when it prices the way
+// the session engine does.
 func (d *webData) buildQueryEngine(
 	ctx context.Context, cfg *config.Config, clients []*pluginhost.Client, loader engine.SpecLoader,
 ) (*engine.Engine, error) {
 	eng := buildEngine(ctx, clients, loader, cfg)
 	if err := applyProjectionSettings(d.cmd, eng, usageProfileSource(cfg)); err != nil {
 		return nil, err
-	}
-	if d.cache != nil {
-		eng = eng.WithCache(d.cache)
 	}
 	return eng, nil
 }
