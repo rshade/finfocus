@@ -80,7 +80,7 @@ and live next to the code they cover.
 - [x] T018 Name `(*OverviewPipeline).Run`, `installPublicPricingPlugins`, and `(*webui.Server).handlePluginCatalog` in `specs/2575-public-plugin-autoinstall/contracts/http-api.md` (no new route; `internal/webui` does not import `registry`)
 - [x] T019 Render Overview and Config against a populated stack without starting a download, and confirm Config lists `plugin_host.auto_install`
 - [x] T020 Record the opt-in download in `CONTEXT.md` and the coverage rule in `CLAUDE.md`
-- [ ] T021 File one UX-only `web-ui` follow-up for the dashboard status-line sentence
+- [x] T021 File one UX-only `web-ui` follow-up for the dashboard status-line sentence
 
 ## Phase 10: Polish
 
