@@ -54,7 +54,7 @@ func newWebStack(
 		cmd:    cmd, params: data.params, dateRange: dateRange, audit: audit, loader: autoDetectOverviewLoader,
 		passphrases: passphrases, wantBudget: true, budgetLive: true, budgetFallback: true, dismissalRows: true,
 		retryPassphrase: true, transientPassphrase: true, newEngine: data.newEngine, openPlugins: data.openPlugins,
-		stores: stores, installPublicPlugins: true,
+		stores: stores, installPublicPlugins: true, billedDays: data.billedDays,
 	})
 	pipeDone := make(chan struct{})
 	options := webSessionOptions(pipeCtx, data, pipe, pipeDone, passphrases)
@@ -98,6 +98,7 @@ func (s *webStack) stop() {
 		if s.started.Load() {
 			<-s.pipeDone
 		}
+		s.data.billedDays.wait()
 		s.data.closeReloaded()
 		if cleanup := s.pipe.Cleanup(); cleanup != nil {
 			cleanup()

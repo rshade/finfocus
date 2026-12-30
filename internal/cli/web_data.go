@@ -80,6 +80,8 @@ type webData struct {
 	// stores is the process-wide cache and history. When set, newEngine opens
 	// nothing and never closes them; the owner of the stores does.
 	stores *sharedStores
+	// billedDays keeps the billed days this stack's queries fetch.
+	billedDays *billedDaySaver
 
 	// push is the dashboard's Pulumi Cloud push; nil unless --allow-push.
 	push *webPush
@@ -94,6 +96,7 @@ func newWebData(cmd *cobra.Command, params overviewParams, dates engine.DateRang
 		resolveScorer: resolveScorerClient, fetchRecommendations: fetchRecommendationsWithProgress,
 		scoreRecommendations: runScoringStep, mergeDismissed: mergeDismissedRecommendations,
 		loadDismissals: loadDismissalRecordsForOverview, readHistory: readForecastHistory,
+		billedDays: overviewBilledDays(cmd, params),
 	}
 	data.priceForecast = data.sessionForecastCosts
 	if cmd != nil {
@@ -514,10 +517,12 @@ func (d *webData) actualCosts(
 	)
 	request.Tags = tags
 	request.BilledOnly = billedOnly
-	result, err := d.eng.GetActualCostWithOptionsAndErrors(ctx, request)
+	recording, fetches := collectActualFetches(ctx)
+	result, err := d.eng.GetActualCostWithOptionsAndErrors(recording, request)
 	if err != nil {
 		return nil, err
 	}
+	d.billedDays.saveInBackground(ctx, fetches)
 	fetchAndMergeRecommendations(ctx, d.eng, resources, result.Results)
 	return result, nil
 }

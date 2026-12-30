@@ -32,8 +32,10 @@ finfocus cost history collect-daily --stack dev --from "$FROM" --to "$TO"
 point per resource per UTC day. It doesn't read checkpoints and it doesn't
 modify the projected database. The default window is the last 30 complete
 UTC days. Days outside the response are left in the database.
-FinFocus v0.5.20 and later upgrade the daily file on the first run, and earlier
-versions can't open it afterward. Pin the same FinFocus version in every job
+In a job that keeps the history directory, `overview` and `cost actual` also save
+the [billed days they fetch](./user-guide.md#billed-days-saved-automatically).
+FinFocus v0.5.20 and later upgrade the daily file the first time they save to it,
+and earlier versions can't open it afterward. Pin the same FinFocus version in every job
 that shares the file. `--output json` prints how
 many resources were stored, how many had no daily series, and which ones
 failed.

@@ -342,6 +342,10 @@ is priced or written. The command isn't an MCP tool. With `cost.history.retentio
 points older than that many days are deleted.
 `max_snapshots` doesn't apply to this file.
 
+`overview`, `cost actual`, and the web dashboard also save the billed days they
+fetch to this file. See
+[billed days saved automatically](../guides/user-guide.md#billed-days-saved-automatically).
+
 ### cost history export
 
 `--format` is the root `--format` flag. `export` also accepts `csv` and

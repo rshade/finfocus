@@ -708,7 +708,7 @@ func TestOverviewInitAndEnrich_StateOnlyFile(t *testing.T) {
 		},
 		engine.DateRange{Start: time.Now().Add(-72 * time.Hour), End: time.Now()},
 		newAuditContext(ctx, "overview", nil),
-		cleanupChan, &rowCount, make(chan string, 1),
+		cleanupChan, &rowCount, make(chan string, 1), nil,
 	)
 	select {
 	case cleanup := <-cleanupChan:

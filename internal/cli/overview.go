@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -360,7 +361,21 @@ func newPlainOverviewPipelineConfig(
 		budgetFallback:       wantJSON,
 		dismissalRows:        true,
 		installPublicPlugins: true,
+		billedDays:           overviewBilledDays(cmd, params),
 	}
+}
+
+// overviewBilledDays saves the billed days of the overview's own stack.
+func overviewBilledDays(cmd *cobra.Command, params overviewParams) *billedDaySaver {
+	return newBilledDaySaver(cmd, params.stack, cmp.Or(params.terraformPlan, params.terraformState))
+}
+
+// heldBilledDays is overviewBilledDays for the TUI, which owns the terminal until
+// release.
+func heldBilledDays(cmd *cobra.Command, params overviewParams) *billedDaySaver {
+	saver := overviewBilledDays(cmd, params)
+	saver.hold()
+	return saver
 }
 
 // finalizeOverviewOutput builds the stack context from the pipeline result,
@@ -1020,9 +1035,10 @@ func runInteractiveOverviewWithInit(
 	model, _ := tui.NewOverviewModel(ctx, nil, 0, passphraseChan, nil)
 	model.SetHistoryLoader(overviewHistoryLoader())
 
-	// Create Bubble Tea program. ESC warnings wait until the program exits
-	// so they do not write over the screen.
+	// Create Bubble Tea program. ESC warnings and messages about saving billed
+	// days wait until the program exits so they do not write over the screen.
 	HoldESCWarnings(ctx)
+	billedDays := heldBilledDays(cmd, params)
 	p := tea.NewProgram(model)
 
 	// Derived context so the background goroutine stops when the TUI exits.
@@ -1046,12 +1062,15 @@ func runInteractiveOverviewWithInit(
 	// Start data loading and enrichment in background
 	go func() {
 		defer close(enrichDone)
-		overviewInitAndEnrich(enrichCtx, cmd, p, params, dateRange, audit, cleanupChan, &rowCount, passphraseChan)
+		overviewInitAndEnrich(
+			enrichCtx, cmd, p, params, dateRange, audit, cleanupChan, &rowCount, passphraseChan, billedDays,
+		)
 	}()
 
 	// Run the TUI (blocks until user quits or error)
 	finalModel, err := p.Run()
 	ReleaseESCWarnings(ctx)
+	billedDays.release()
 	enrichCancel()
 
 	return completeInteractiveOverview(
@@ -1157,8 +1176,11 @@ func overviewInitAndEnrich(
 	cleanupChan chan<- func(),
 	rowCount *atomic.Int64,
 	passphraseChan chan string,
+	billedDays *billedDaySaver,
 ) {
-	pipe := newOverviewPipeline(tuiOverviewPipelineConfig(cmd, params, dateRange, audit, passphraseChan))
+	cfg := tuiOverviewPipelineConfig(cmd, params, dateRange, audit, passphraseChan)
+	cfg.billedDays = billedDays
+	pipe := newOverviewPipeline(cfg)
 	pipe.OnPhase = func(phase int, name string) {
 		p.Send(tui.OverviewPhaseMsg{Index: phase - 1, Phase: name})
 	}

@@ -1868,15 +1868,11 @@ func totalActualCost(pbcResults []*pbc.ActualCostResult) (float64, map[string]fl
 func actualCostObservations(pbcResults []*pbc.ActualCostResult) []ActualCostPoint {
 	points := make([]ActualCostPoint, 0, len(pbcResults))
 	for _, result := range pbcResults {
-		if result.GetTimestamp() == nil || !fitsOneUTCDay(result.GetFocusRecord()) {
-			continue
-		}
-		timestamp := result.GetTimestamp().AsTime().UTC()
-		if !stampedOnPeriodDay(timestamp, result.GetFocusRecord()) {
+		if !isDayBucket(result) {
 			continue
 		}
 		points = append(points, ActualCostPoint{
-			Timestamp:     timestamp,
+			Timestamp:     result.GetTimestamp().AsTime().UTC(),
 			Cost:          result.GetCost(),
 			Currency:      pointCurrency(result),
 			Provenance:    pluginsdk.ActualCostProvenance(result),
@@ -1888,6 +1884,11 @@ func actualCostObservations(pbcResults []*pbc.ActualCostResult) []ActualCostPoin
 		return nil
 	}
 	return points
+}
+
+func isDayBucket(result *pbc.ActualCostResult) bool {
+	return result.GetTimestamp() != nil && fitsOneUTCDay(result.GetFocusRecord()) &&
+		stampedOnPeriodDay(result.GetTimestamp().AsTime().UTC(), result.GetFocusRecord())
 }
 
 // pointCurrency is the bucket's own billing or pricing currency. A bucket that

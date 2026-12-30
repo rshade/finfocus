@@ -1416,9 +1416,30 @@ Diff, forecast, and history:
   estimate in another currency. A later bill still replaces a stored bill.
   `keptDays` counts resource-days (a URN and a UTC day), not cloud resources. A blank or whitespace
   currency is stored as USD on the daily key.
-  `FINFOCUS_HISTORY_ENABLED=false` disables only the resource-observation
-  store. `pulumi stack history` is read in pages of 100 until a page adds
+  `FINFOCUS_HISTORY_ENABLED=false` disables the resource-observation store and
+  what commands store on their own (`automaticHistoryEnabled`: projections and
+  billed days), not an explicit `collect` or `collect-daily`. `pulumi stack history` is read in pages of 100 until a page adds
   nothing new.
+- Billed days saved by ordinary commands (#2688,
+  `specs/2574-save-billed-days/`): `engine.WithActualCostRecorder` puts a
+  recorder on the context, and `GetActualCostWithOptionsAndErrors` hands it each
+  uncached fetch before `dropDailyObservations`. `engine.SettledBilledDays` is
+  the one rule for which days are kept. `billedDaySaver`
+  (`internal/cli/billed_days.go`) writes them after the output through
+  `writeDailyActuals`, which `collect-daily` shares. A new command on
+  `OverviewPipeline` saves nothing unless its config sets `billedDays`: decide
+  that on purpose. The saver never fails a command: a problem is one stderr line
+  for each message, held while the TUI runs. Resources name their own stack (the
+  URN), and a mismatch with `--stack` saves nothing. In Web, a query's context
+  ends with its answer, so a background save must check it before it starts,
+  not after; `webStack.stop` waits for the save.
+- A damaged daily store is never deleted or changed (constitution v1.10.0):
+  its bills can be older than the provider returns. `OpenDailyDB` reads every
+  page and record first and returns `ErrDailyDamaged`. bbolt panics on many
+  damaged files, so every use goes through `guardDamage`, and the file is
+  unlocked by hand, because on Linux bbolt's leftover mapping keeps the `flock`.
+  Never use `tx.Check` there: it starts its own goroutine, where a fault can't be
+  recovered. A changed bit that leaves a record readable isn't noticed.
 - Daily store identity (#2687, `specs/1924-daily-actuals/contracts/store.md`):
   schema version 2 keys a point by URN, `CloudIdentity` (cloud id, else ARN,
   `engine.cloudIdentity`, the one rule billed basis uses too), day, and
@@ -1637,7 +1658,7 @@ Specs 613-623 hold the details. Invariants:
   four capabilities are skipped in `capabilityUses`.
 - finfocus-spec v0.8.9 is additive: `BilledCoverage` on `GetActualCostResponse`
   and `ActualCostData` says which UTC days a bill covers and which have finished
-  posting (#2688, core does not read it yet).
+  posting (#2757, core does not read it yet).
 - `plugin conformance --level` and `plugin certify --level` run the spec's own
   suite (`internal/conformance/spec_suite.go`, `specs/632-spec-conformance-runner/`).
   A new `PluginCapability` needs an `optionalServiceSuites` entry or a place in

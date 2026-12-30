@@ -411,6 +411,11 @@ These commands are never exposed as tools:
 | `help` and command groups | `help`, `cost`, `plugin`, `config`, and other groups only print usage |
 | Positional-arg commands | For example `plugin install <name>`, `config set <key> <value>`, and `cost recommendations dismiss <id>`. MCP tool calls can pass flags only |
 
+The `finfocus-overview` and `finfocus-cost-actual` tools save the
+[billed days they fetch](./user-guide.md#billed-days-saved-automatically), as the
+commands do. Messages about saving go to the server's stderr, never to the tool
+result.
+
 Calling an excluded command's tool name fails the same way as any unknown
 tool. The excluded commands still appear in `finfocus --help`.
 

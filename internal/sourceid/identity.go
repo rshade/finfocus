@@ -6,11 +6,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/url"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Unscoped is the stack name of an identity with no workspace.
@@ -83,15 +85,30 @@ func resolveSymlinks(path string) string {
 	return resolved
 }
 
+// Output runs cmd, which was built with ctx, and returns its standard output. A
+// wrapper script's child can hold the output open after the wrapper is killed, so
+// a context with a deadline also ends that wait. Its output may then be cut
+// short, so Output returns only once ctx has ended: a caller that checks ctx.Err
+// never takes that failure for a missing repository. Without a deadline nothing
+// changes.
+func Output(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {
+	if _, bounded := ctx.Deadline(); bounded {
+		cmd.WaitDelay = time.Second
+	}
+	out, err := cmd.Output()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		<-ctx.Done()
+	}
+	return out, err
+}
+
 func originRemote(ctx context.Context, dir string) (string, string, bool) {
-	rootBytes, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--show-toplevel").
-		Output()
+	rootBytes, err := Output(ctx, exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--show-toplevel"))
 	if err != nil {
 		return "", "", false
 	}
 	root := strings.TrimSpace(string(rootBytes))
-	remoteBytes, err := exec.CommandContext(ctx, "git", "-C", root, "remote", "get-url", "origin").
-		Output()
+	remoteBytes, err := Output(ctx, exec.CommandContext(ctx, "git", "-C", root, "remote", "get-url", "origin"))
 	if err != nil {
 		return root, "", false
 	}

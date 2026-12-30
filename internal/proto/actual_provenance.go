@@ -58,11 +58,17 @@ type MarkedCosts struct {
 	Billed       float64
 	Estimated    float64
 	HasEstimated bool
+	// HasUndated reports a cost that is in the total and in no observation, so
+	// the observations are not the whole cost of their days.
+	HasUndated bool
 }
 
 func markedCosts(results []*pbc.ActualCostResult) MarkedCosts {
 	var marked MarkedCosts
 	for _, result := range results {
+		if result.GetCost() != 0 && !isDayBucket(result) {
+			marked.HasUndated = true
+		}
 		switch pluginsdk.ActualCostProvenance(result) {
 		case pbc.CostProvenance_COST_PROVENANCE_BILLED:
 			marked.Billed += result.GetCost()

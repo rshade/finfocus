@@ -253,6 +253,8 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 	if err != nil {
 		return err
 	}
+	ctx, fetches := collectActualFetches(ctx)
+	defer newBilledDaySaver(cmd, stackFlagName(cmd), params.terraformState).save(ctx, fetches)
 	start := time.Now()
 	resultWithErrors, err := eng.GetActualCostWithOptionsAndErrors(ctx, request)
 	if err != nil {
