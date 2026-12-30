@@ -672,17 +672,6 @@ func TestOverviewWebHint_ErrorRowStillShowsHint(t *testing.T) {
 	})
 }
 
-func TestLicenseDetail(t *testing.T) {
-	t.Parallel()
-	saved := 13.
-	row := engine.OverviewRow{URN: "urn::vm", ProjectedCost: &engine.ProjectedCostData{Currency: "USD", MonthlyCost: 45,
-		License: &proto.IncludedLicense{Publisher: "Vendor", Product: "DB", Edition: "Pro", MonthlySavings: &saved}}}
-	var content strings.Builder
-	renderDetailProjectedCost(&content, engine.ComputeOverviewRowResult(row))
-	assert.Contains(t, content.String(), "Vendor / DB / Pro")
-	assert.Contains(t, content.String(), "could save up to USD 13.00/month")
-}
-
 func TestLicenseRefreshKeepsDelta(t *testing.T) {
 	t.Parallel()
 	delta := 12.

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -219,6 +220,13 @@ func TestBilledLicenseComparison(t *testing.T) {
 	require.Len(t, result.Licenses, 1)
 	assert.Contains(t, FormatLicenses(result.Licenses), "list price")
 	assert.InDelta(t, 73, result.Summary.TotalProjected, 0.001)
+
+	row.listProjected.Breakdown = nil
+	groups := ComputeOverviewResult([]OverviewRow{row}, 1).Licenses
+	require.Len(t, groups, 1)
+	require.Len(t, groups[0].Resources, 1)
+	assert.Empty(t, groups[0].Resources[0].Display)
+	assert.NotContains(t, row.LicenseDisplay(), "list price")
 }
 
 func TestPreviewLicenseIdentity(t *testing.T) {
@@ -240,4 +248,60 @@ func TestPreviewLicenseIdentity(t *testing.T) {
 	New(nil, nil).LoadPreviewLicenses(t.Context(), rows, prior)
 	assert.Empty(t, rows[0].AvailableLicenses)
 	assert.Equal(t, prior[0].AvailableLicenses, rows[1].AvailableLicenses)
+}
+
+// licenseDeadlineConn stalls the first product on one source in virtual time.
+type licenseDeadlineConn struct {
+	grpc.ClientConnInterface
+
+	slow bool
+}
+
+func (c licenseDeadlineConn) Invoke(ctx context.Context, _ string, args, reply any, _ ...grpc.CallOption) error {
+	req := args.(*pbc.GetLicenseEntitlementsRequest)
+	if c.slow && req.GetProduct() == "DB" {
+		<-ctx.Done()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	units := 4.
+	resp := reply.(*pbc.GetLicenseEntitlementsResponse)
+	resp.TotalCount = 1
+	resp.Entitlements = []*pbc.LicenseEntitlement{
+		{
+			Publisher: req.GetPublisher(),
+			Product:   req.GetProduct(),
+			Metric:    pbc.LicenseMetric_LICENSE_METRIC_CORE,
+			Owned:     units,
+			Available: &units,
+		},
+	}
+	return nil
+}
+
+func TestLicenseDeadlinesPerProductAndSource(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		client := func(name string, slow bool) *pluginhost.Client {
+			return &pluginhost.Client{
+				Name:     name,
+				Conn:     licenseDeadlineConn{slow: slow},
+				Metadata: &proto.PluginMetadata{Capabilities: []string{pluginhost.CapabilityLicenseEntitlements}},
+			}
+		}
+		eng := New([]*pluginhost.Client{client("slow", true), client("healthy", false)}, nil)
+		row := func(product string) OverviewRow {
+			return OverviewRow{
+				ProjectedCost: &ProjectedCostData{
+					License: &proto.IncludedLicense{Publisher: "Vendor", Product: product},
+				},
+			}
+		}
+		rows := []OverviewRow{row("DB"), row("OS")}
+		eng.LoadLicenseAvailability(t.Context(), rows)
+		assert.Len(t, rows[1].AvailableLicenses, 2)
+		require.Len(t, rows[0].AvailableLicenses, 1)
+		assert.Equal(t, "healthy", rows[0].AvailableLicenses[0].Source)
+	})
 }

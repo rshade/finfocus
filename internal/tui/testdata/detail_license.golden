@@ -1,0 +1,21 @@
+╭────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ RESOURCE DETAIL                                                                                │
+│                                                                                                │
+│ URN:    urn:pulumi:prod::myapp::aws:ec2/instance:Instance::vm                                  │
+│ Type:   aws:ec2/instance:Instance                                                              │
+│ Status: active                                                                                 │
+│                                                                                                │
+│ PROJECTED COST (Monthly)                                                                       │
+│   Total: $45.00                                                                                │
+│                                                                                                │
+│ Licenses                                                                                       │
+│   Vendor / DB / Pro                                                                            │
+│     urn:pulumi:prod::myapp::aws:ec2/instance:Instance::vm  license USD 15.00/month  could save │
+│ up to USD 13.00/month                                                                          │
+│     inventory reports 4 available (core)                                                       │
+│   Breakdown:                                                                                   │
+│                 license: $15.00                                                                │
+│                                                                                                │
+│                                                                                                │
+│ Press ESC to return                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────╯

@@ -67,8 +67,6 @@ func (e *Engine) LoadLicenseAvailability(ctx context.Context, rows []OverviewRow
 
 // LoadPreviewLicenses reuses the initial inventory for the same products in this preview.
 func (e *Engine) LoadPreviewLicenses(ctx context.Context, rows, prior []OverviewRow) {
-	ctx, cancel := context.WithTimeout(ctx, perResourceTimeout)
-	defer cancel()
 	seen := make(map[licenseKey][]LicenseAvailability)
 	for i := range prior {
 		if l := rowLicense(&prior[i]); l != nil {
@@ -124,6 +122,9 @@ func readAvailability(
 	client *pluginhost.Client,
 	l *proto.IncludedLicense,
 ) ([]LicenseAvailability, error) {
+	// Bound all pages for this product and source without consuming the next lookup’s budget.
+	ctx, cancel := context.WithTimeout(ctx, perResourceTimeout)
+	defer cancel()
 	rpc := pbc.NewLicenseEntitlementSourceServiceClient(client.Conn)
 	req := &pbc.GetLicenseEntitlementsRequest{Publisher: l.Publisher, Product: l.Product, Edition: l.Edition}
 	tokens := map[string]bool{}
@@ -237,8 +238,8 @@ func licenseGroups(rows []OverviewRow) []LicenseGroup {
 			r.MonthlyCharge = &charge
 		}
 		r.Display = r.display()
-		if list != row.ProjectedCost {
-			r.Display = strings.TrimSpace("list price " + r.Display)
+		if list != row.ProjectedCost && r.Display != "" {
+			r.Display = "list price " + r.Display
 		}
 		groups[idx].Resources = append(groups[idx].Resources, r)
 	}
