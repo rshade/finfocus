@@ -306,6 +306,9 @@ func TestPolicyInvalidOutcomeKeepsTheRest(t *testing.T) {
 		{"pass then fail", []*pbc.PolicyRuleOutcome{outcome("owner", pass, unset), outcome("owner", fail, mandatory)}},
 		{"fail then pass", []*pbc.PolicyRuleOutcome{outcome("owner", fail, mandatory), outcome("owner", pass, unset)}},
 		{"severity", []*pbc.PolicyRuleOutcome{outcome("owner", fail, advisory), outcome("owner", fail, mandatory)}},
+		{"pass beside invalid fail", []*pbc.PolicyRuleOutcome{
+			outcome("tags", pass, unset), outcome("tags", fail, unset), outcome("owner", fail, mandatory),
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

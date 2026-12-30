@@ -1156,6 +1156,8 @@ Cache:
 
 - Anything stored in cached `[]CostResult` JSON or that changes what a key
   holds needs a key suffix bump (`/pricing-v3`, `/recs-v8`, `/actual-v8`).
+- A `local-spec` result is never stored: the key does not say whether the
+  engine had a spec loader, and the dashboard's engines share one cache.
 - Plugin `expires_at` sets a per-entry TTL (capped at 7 days). A plugin whose
   price depends on its own environment must send `expires_at` = now.
 - Cache hits append " (cached)" to the adapter. A corrupt cache is deleted and

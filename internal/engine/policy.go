@@ -208,13 +208,16 @@ func policyAnswer(result *pbc.PolicyResult) (*pbc.PolicyEvaluation, error) {
 
 // usableOutcomes keeps the outcomes of an invalid evaluation that are valid on
 // their own, so that one bad rule does not hide a reported failure. A rule
-// answered twice keeps its most severe failure. It is nil when nothing is left.
+// answered twice keeps its most severe failure, and a rule that also has an
+// invalid outcome keeps only a failure. It is nil when nothing is left.
 func usableOutcomes(evaluation *pbc.PolicyEvaluation) *pbc.PolicyEvaluation {
 	var kept []*pbc.PolicyRuleOutcome
 	index := make(map[string]int)
+	invalid := make(map[string]bool)
 	for _, outcome := range evaluation.GetOutcomes() {
 		alone := &pbc.PolicyEvaluation{Outcomes: []*pbc.PolicyRuleOutcome{outcome}}
 		if pluginsdk.ValidatePolicyEvaluation(alone) != nil {
+			invalid[outcome.GetRuleId()] = true
 			continue
 		}
 		i, seen := index[outcome.GetRuleId()]
@@ -225,6 +228,9 @@ func usableOutcomes(evaluation *pbc.PolicyEvaluation) *pbc.PolicyEvaluation {
 			kept[i] = outcome
 		}
 	}
+	kept = slices.DeleteFunc(kept, func(outcome *pbc.PolicyRuleOutcome) bool {
+		return invalid[outcome.GetRuleId()] && outcome.GetOutcome() != pbc.PolicyOutcome_POLICY_OUTCOME_FAIL
+	})
 	if len(kept) == 0 {
 		return nil
 	}

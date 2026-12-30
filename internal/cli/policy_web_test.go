@@ -76,9 +76,8 @@ func isolatePolicyHome(t *testing.T) string {
 	return home
 }
 
-//nolint:paralleltest // isolatePolicyHome sets the environment and global config
-func TestPolicyWebListsStartupFailures(t *testing.T) {
-	home := isolatePolicyHome(t)
+func installBrokenPlugin(t *testing.T, home string) {
+	t.Helper()
 	name := "finfocus-plugin-broken"
 	if runtime.GOOS == "windows" {
 		name += ".exe"
@@ -86,6 +85,12 @@ func TestPolicyWebListsStartupFailures(t *testing.T) {
 	dir := filepath.Join(home, "plugins", "broken", "0.1.0")
 	require.NoError(t, os.MkdirAll(dir, 0o750))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("not a program"), 0o750))
+}
+
+//nolint:paralleltest // isolatePolicyHome sets the environment and global config
+func TestPolicyWebListsStartupFailures(t *testing.T) {
+	home := isolatePolicyHome(t)
+	installBrokenPlugin(t, home)
 
 	data := policyWebData(t)
 	_, cleanup, err := data.openPlugins(t.Context(), "", nil)
@@ -102,6 +107,22 @@ func TestPolicyWebListsStartupFailures(t *testing.T) {
 	report, err = data.policyCheck(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, report.Errors, "a later plugin set replaces the failures")
+}
+
+// The pipeline opens the session's first plugin set, so it must record failures.
+//
+//nolint:paralleltest // isolatePolicyHome sets the environment and global config
+func TestPolicyWebStackPipelineRecordsStartupFailures(t *testing.T) {
+	installBrokenPlugin(t, isolatePolicyHome(t))
+	stack := newWebStack(t.Context(), &cobra.Command{}, overviewParams{}, engine.DateRange{}, nil, nil, false)
+	t.Cleanup(stack.stop)
+
+	_, cleanup, err := stack.pipe.openPlugins(t.Context())
+	require.NoError(t, err)
+	defer cleanup()
+	failures := stack.data.pluginStartupFailures()
+	require.Len(t, failures, 1)
+	assert.Equal(t, "broken", failures[0].Name)
 }
 
 //nolint:paralleltest // isolatePolicyHome sets the environment and global config

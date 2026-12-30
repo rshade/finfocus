@@ -41,7 +41,8 @@ Without a policy source the command returns 2. A source that can't answer
 adds unknown results to `errors`, and a warning in the log gives the resource
 ID and the cause. The array also lists any plugin that failed to start. When
 one rule in an answer is invalid, the other rules still count, and a repeated
-rule keeps its most severe failure.
+rule keeps its most severe failure. A rule that also has an invalid outcome
+keeps a failure, but not a pass.
 Check `errors` in CI if your deployment requires
 complete coverage. An unavailable source alone leaves the exit status at 0.
 
