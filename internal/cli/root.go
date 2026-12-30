@@ -123,6 +123,7 @@ Projection commands accept --terraform-plan for saved show -json output and
 		return toValidationError(ctx, err)
 	})
 
+	cmd.PersistentFlags().Bool(autoInstallFlag, false, "install public pricing plugins")
 	cmd.PersistentFlags().Bool("debug", false, "enable debug logging")
 	cmd.PersistentFlags().
 		Bool("skip-version-check", false, "skip plugin spec version compatibility check")
@@ -249,7 +250,17 @@ func runOverviewDelegation(cmd *cobra.Command, args []string) error {
 	// Suppress root command usage on error: when overview fails the
 	// user should see the overview error message, not root help.
 	cmd.SilenceUsage = true
-	return overviewCmd.RunE(overviewCmd, args)
+	if err := copyAutoInstallFlag(cmd, overviewCmd); err != nil {
+		return err
+	}
+	return runDelegatedOverview(overviewCmd, args)
+}
+
+// runDelegatedOverview runs the overview command built for bare finfocus.
+//
+//nolint:gochecknoglobals // Test seam so delegation can be observed without a stack.
+var runDelegatedOverview = func(cmd *cobra.Command, args []string) error {
+	return cmd.RunE(cmd, args)
 }
 
 const rootCmdExample = `  # Calculate projected costs from a Pulumi plan

@@ -160,7 +160,16 @@ type overviewPipelineConfig struct {
 	// single-run behavior: the pipeline opens and closes history per call.
 	stores *sharedStores
 
-	openPlugins    func(ctx context.Context, adapter string, audit *auditContext) ([]*pluginhost.Client, func(), error)
+	openPlugins func(ctx context.Context, adapter string, audit *auditContext) ([]*pluginhost.Client, func(), error)
+	// autoInstall, when non-nil, replaces the flag, environment, and config.
+	autoInstall *bool
+	// installPublicPlugins opts this run into public pricing plugin
+	// auto-install. Overview and the web dashboard set it. A pipeline reused
+	// by anomalies, compare, or push leaves it false, so those commands
+	// neither install nor reject a bad FINFOCUS_AUTO_INSTALL.
+	installPublicPlugins bool
+	// installPublic, when non-nil, replaces the production public-plugin installer.
+	installPublic  publicInstaller
 	newEngine      func(ctx context.Context, cmd *cobra.Command, clients []*pluginhost.Client) (*engine.Engine, func())
 	enrichRows     func(ctx context.Context, rows []engine.OverviewRow, eng *engine.Engine, dateRange engine.DateRange, progressChan chan<- engine.OverviewRowUpdate) []engine.OverviewRow
 	expandClusters func(ctx context.Context, rows []engine.OverviewRow, clients []*pluginhost.Client, pricer engine.ResourcePricer, cfg *config.Config) ([]engine.OverviewRow, []string)
@@ -172,8 +181,11 @@ type overviewPipelineConfig struct {
 // resources, start plugins, prepare the engine, enrich resources (with cluster
 // expansion and budget fetch) — and reports every step through the callback
 // fields below. Plugin processes start before stack loading so startup
-// overlaps that work. Phase events stay in order: phase 5 is reported when the
-// open is joined.
+// overlaps that work, unless public-plugin auto-install is on for a Pulumi or
+// Terraform project. That open waits until the plan's providers are known. A
+// parser project still opens first, then reopens when a public plugin was
+// installed. Phase events stay in order: phase 5 is reported when the open is
+// joined.
 // All callbacks are optional; nil callbacks are skipped. Callbacks run on the
 // goroutine that called [OverviewPipeline.Run] and must not block.
 type OverviewPipeline struct {
@@ -312,15 +324,33 @@ func (p *OverviewPipeline) emitError(err error) {
 // themselves, as engine.EnrichOverviewRows records them.
 //
 // Plugin opening starts immediately and overlaps passphrase resolution and
-// stack loading. The two sides do not share writes. A plugin failure cancels
-// the load, and a load failure cancels plugin startup. Clients are released
-// before Run returns unless both succeeded.
+// stack loading, except when public-plugin auto-install is on and the input
+// is not a parser project. Then the open waits until the load succeeds. The
+// two sides do not share writes. A plugin failure cancels the load, and a
+// load failure cancels plugin startup when an open is already in flight.
+// Clients are released before Run returns unless both succeeded.
 func (p *OverviewPipeline) Run(ctx context.Context) error {
 	// runCtx cancels only the load. Plugin processes keep a child of ctx so
 	// joining the load cannot kill them; see startPluginOpen.
 	runCtx, cancelRun := context.WithCancel(ctx)
 	defer cancelRun()
-	opened := p.startPluginOpen(ctx, cancelRun)
+
+	enabled := false
+	if p.cfg.installPublicPlugins || p.cfg.autoInstall != nil {
+		var resolveErr error
+		enabled, resolveErr = p.autoInstallOn()
+		if resolveErr != nil {
+			return toValidationError(ctx, resolveErr)
+		}
+	}
+	// Providers are unknown until the plan loads. A parser project still needs
+	// the plugins that are already installed in order to parse.
+	delayOpen := enabled && p.cfg.parser == nil
+
+	var opened *pluginOpen
+	if !delayOpen {
+		opened = p.startPluginOpen(ctx, cancelRun)
+	}
 
 	if target := p.cfg.parser; target != nil {
 		p.emitPhase(OverviewPhaseLoadStackState, "Loading parser input...")
@@ -328,10 +358,14 @@ func (p *OverviewPipeline) Run(ctx context.Context) error {
 			ctx,
 			opened,
 			&OverviewPipelineData{StackName: filepath.Base(target.inputPath), ProjectDir: target.inputPath},
+			enabled,
 		)
 	}
 	pw, passphraseErr := p.resolvePassphrase(runCtx)
 	if passphraseErr != nil {
+		if delayOpen {
+			return p.failLoad(passphraseErr, OverviewPhaseLoadStackState)
+		}
 		return p.finishEarly(opened, passphraseErr, OverviewPhaseLoadStackState)
 	}
 	p.mu.Lock()
@@ -343,15 +377,24 @@ func (p *OverviewPipeline) Run(ctx context.Context) error {
 		p.clearPassphrase()
 	}
 	if loadErr != nil {
+		if delayOpen {
+			return p.failLoad(loadErr, 0)
+		}
 		return p.finishEarly(opened, loadErr, 0)
 	}
-	return p.finishLoaded(ctx, opened, data)
+	if delayOpen {
+		if _, installErr := p.installPlanProviders(ctx, p.planProviders(data)); installErr != nil {
+			return installErr
+		}
+		opened = p.startPluginOpen(ctx, cancelRun)
+	}
+	return p.finishLoaded(ctx, opened, data, enabled)
 }
 
 // finishLoaded joins a successful stack load with plugin startup and runs
 // engine preparation, enrichment, and the ready event.
 func (p *OverviewPipeline) finishLoaded(
-	ctx context.Context, opened *pluginOpen, data *OverviewPipelineData,
+	ctx context.Context, opened *pluginOpen, data *OverviewPipelineData, autoInstall bool,
 ) error {
 	clients, pluginCleanup, pluginErr := opened.wait()
 	if pluginErr != nil {
@@ -359,15 +402,9 @@ func (p *OverviewPipeline) finishLoaded(
 		p.emitError(&PhaseError{Phase: OverviewPhaseStartPlugins, Err: pluginErr})
 		return pluginErr
 	}
-
-	if target := p.cfg.parser; target != nil {
-		rows, resources, err := p.loadParserRows(ctx, *target, clients)
-		if err != nil {
-			pluginCleanup()
-			p.emitError(&PhaseError{Phase: OverviewPhaseLoadStackState, Err: err})
-			return err
-		}
-		data.Rows, data.ParsedResources = rows, resources
+	clients, pluginCleanup, parserErr := p.loadParserAndInstall(ctx, data, clients, pluginCleanup, autoInstall)
+	if parserErr != nil {
+		return parserErr
 	}
 
 	// Capture the stack identity early so RunPreview works while enrichment
@@ -494,6 +531,106 @@ func (op *pluginOpen) wait() ([]*pluginhost.Client, func(), error) {
 		op.cancel()
 	}
 	return res.clients, cleanup, res.err
+}
+
+// loadParserAndInstall parses a parser project, then installs any missing
+// public pricing plugin and reopens clients when that install changed the set.
+// A non-parser run returns the clients it was given.
+func (p *OverviewPipeline) loadParserAndInstall(
+	ctx context.Context,
+	data *OverviewPipelineData,
+	clients []*pluginhost.Client,
+	pluginCleanup func(),
+	autoInstall bool,
+) ([]*pluginhost.Client, func(), error) {
+	target := p.cfg.parser
+	if target == nil {
+		return clients, pluginCleanup, nil
+	}
+	rows, resources, err := p.loadParserRows(ctx, *target, clients)
+	if err != nil {
+		if pluginCleanup != nil {
+			pluginCleanup()
+		}
+		p.emitError(&PhaseError{Phase: OverviewPhaseLoadStackState, Err: err})
+		return nil, nil, err
+	}
+	data.Rows, data.ParsedResources = rows, resources
+	if !autoInstall {
+		return clients, pluginCleanup, nil
+	}
+	installed, installErr := p.installPlanProviders(ctx, p.planProviders(data))
+	if installErr != nil {
+		if pluginCleanup != nil {
+			pluginCleanup()
+		}
+		return nil, nil, installErr
+	}
+	clients, pluginCleanup, reopenErr := p.reopenIfInstalled(ctx, clients, pluginCleanup, installed)
+	if reopenErr != nil {
+		if pluginCleanup != nil {
+			pluginCleanup()
+		}
+		p.emitError(&PhaseError{Phase: OverviewPhaseStartPlugins, Err: reopenErr})
+		return nil, nil, reopenErr
+	}
+	return clients, pluginCleanup, nil
+}
+
+// failLoad reports a load failure when plugin startup has not begun.
+func (p *OverviewPipeline) failLoad(primary error, fallbackPhase int) error {
+	if fallbackPhase != 0 {
+		if _, ok := errors.AsType[*PhaseError](primary); !ok {
+			p.emitError(&PhaseError{Phase: fallbackPhase, Err: primary})
+			return primary
+		}
+	}
+	p.emitError(primary)
+	return primary
+}
+
+// autoInstallOn reports the resolved public-plugin switch.
+func (p *OverviewPipeline) autoInstallOn() (bool, error) {
+	if p.cfg.autoInstall != nil {
+		return *p.cfg.autoInstall, nil
+	}
+	return autoInstallEnabled(p.cfg.cmd)
+}
+
+// installPlanProviders installs missing public pricing plugins for providers.
+func (p *OverviewPipeline) installPlanProviders(ctx context.Context, providers []string) (bool, error) {
+	if p.cfg.installPublic != nil {
+		return p.cfg.installPublic(ctx, p.cfg.params.adapter, providers)
+	}
+	return installPublicPricingPlugins(ctx, p.cfg.cmd, p.cfg.params.adapter, providers)
+}
+
+// planProviders collects provider names from the loaded plan.
+func (p *OverviewPipeline) planProviders(data *OverviewPipelineData) []string {
+	if data == nil {
+		return nil
+	}
+	providers := providersFromRows(data.Rows)
+	providers = append(providers, providersFromDescriptors(data.TerraformResources)...)
+	providers = append(providers, providersFromDescriptors(data.ParsedResources)...)
+	return providers
+}
+
+// reopenIfInstalled closes the current clients and opens plugins again after
+// a public pricing plugin was installed.
+func (p *OverviewPipeline) reopenIfInstalled(
+	ctx context.Context,
+	clients []*pluginhost.Client,
+	cleanup func(),
+	installed bool,
+) ([]*pluginhost.Client, func(), error) {
+	if !installed {
+		return clients, cleanup, nil
+	}
+	if cleanup != nil {
+		cleanup()
+	}
+	return p.openPlugins(ctx)
 }
 
 // finishEarly stops plugin startup and reports the originating failure.

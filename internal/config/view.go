@@ -437,7 +437,7 @@ func defaultValue(key string) any {
 		return filepath.Join(ResolveConfigDir(), "logs", "finfocus.log")
 	case "updates.check":
 		return true
-	case "plugin_host.strict_compatibility":
+	case "plugin_host.strict_compatibility", "plugin_host.auto_install":
 		return false
 	case keyBudgetGlobalAmount:
 		return float64(0)
@@ -576,6 +576,11 @@ func collectEnv(environ []string, pluginNames pluginEnvNames) map[string]any {
 	if raw := env[EnvWebLogs]; raw != "" {
 		if enabled, err := ResolveWebLogs(func(string) string { return raw }, nil); err == nil {
 			out["web.logs.enabled"] = enabled
+		}
+	}
+	if raw := env[EnvAutoInstall]; raw != "" {
+		if enabled, err := ResolveAutoInstall(func(string) string { return raw }, false, false, false); err == nil {
+			out["plugin_host.auto_install"] = enabled
 		}
 	}
 	scanPluginEnv(environ, pluginNames, PluginEnvPrefix, out)

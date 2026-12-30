@@ -47,6 +47,7 @@ func displayErrorSummary(
 // costProjectedParams holds the parameters for the projected cost command execution.
 type costProjectedParams struct {
 	openPlugins         projectedPluginOpener
+	publicInstall       publicInstaller
 	reportParser        func(webui.ParserSource)
 	pulumiJSONPath      string
 	terraformPlan       string
@@ -444,14 +445,60 @@ func projectedLoadError(
 	return err
 }
 
+func validateProjectedRun(ctx context.Context, cmd *cobra.Command, params costProjectedParams) error {
+	if err := validateCostProjectedParams(params); err != nil {
+		return toValidationError(ctx, err)
+	}
+	return rejectBadAutoInstall(ctx, cmd)
+}
+
+// reopenProjectedPlugins installs missing public pricing plugins, then opens
+// plugins. An install that follows an earlier open closes those clients first.
+func reopenProjectedPlugins(
+	ctx context.Context,
+	cmd *cobra.Command,
+	params costProjectedParams,
+	audit *auditContext,
+	clients []*pluginhost.Client,
+	cleanup func(),
+	resources []engine.ResourceDescriptor,
+) ([]*pluginhost.Client, func(), error) {
+	installed, installErr := installPlanPlugins(
+		ctx, cmd, params.adapter, providersFromDescriptors(resources), params.publicInstall,
+	)
+	if installErr != nil {
+		return clients, cleanup, installErr
+	}
+	if installed && clients != nil {
+		if cleanup != nil {
+			cleanup()
+		}
+		cleanup = func() {}
+		clients = nil
+	}
+	opened, openedCleanup, err := ensurePlugins(ctx, cmd, params, audit, clients, resources)
+	if err != nil {
+		return clients, cleanup, err
+	}
+	previous := cleanup
+	return opened, func() {
+		if openedCleanup != nil {
+			openedCleanup()
+		}
+		if previous != nil {
+			previous()
+		}
+	}, nil
+}
+
 // executeCostProjected runs the projected cost calculation pipeline and renders output.
 // It returns an error if any step (validation, loading, calculation, rendering) fails.
 func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error {
 	ctx := cmd.Context()
 	params.output = resolveOutputFormatWithConfig(cmd, params.output)
 
-	if err := validateCostProjectedParams(params); err != nil {
-		return toValidationError(ctx, err)
+	if err := validateProjectedRun(ctx, cmd, params); err != nil {
+		return err
 	}
 	ctx = context.WithValue(ctx, engine.ContextKeyUtilization, params.utilization)
 
@@ -469,7 +516,11 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 	if err != nil {
 		return err
 	}
-	defer cleanup()
+	defer func() {
+		if cleanup != nil {
+			cleanup()
+		}
+	}()
 	if unchanged {
 		return renderUnchangedProjected(ctx, cmd, audit, params)
 	}
@@ -481,13 +532,12 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 		return err
 	}
 
-	cfg, specDir := projectedPricingConfig(params.specDir)
-
-	clients, cleanup, err = ensurePlugins(ctx, cmd, params, audit, clients, resources)
+	clients, cleanup, err = reopenProjectedPlugins(ctx, cmd, params, audit, clients, cleanup, resources)
 	if err != nil {
 		return err
 	}
-	defer cleanup()
+
+	cfg, specDir := projectedPricingConfig(params.specDir)
 
 	eng, cacheStore, cacheCleanup := newEngineWithCache(
 		ctx,

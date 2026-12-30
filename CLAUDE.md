@@ -713,6 +713,28 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
 
 ## Plugins
 
+- **Public plugin auto-install** (`specs/2575-public-plugin-autoinstall/`):
+  off by default. The key is `plugin_host.auto_install`, not
+  `plugins.auto_install` (`plugins` is a map of plugin settings).
+  `FINFOCUS_AUTO_INSTALL` and the root flag `--auto-install` override it; an
+  explicit flag wins, including false. Bare `finfocus` copies that flag onto
+  the overview command it delegates to, because that command is not in the
+  parsed tree. A bad environment value exits 2 before the text interface
+  starts and before `finfocus --web` listens.
+  Candidates come only from embedded catalog entries marked `auto_install`
+  (`aws-public` and `azure-public`). An installed plugin covers a provider
+  only when the catalog lists that provider by name (not `*`) and the plugin
+  advertises `cost_projection` or `cost_retrieval`. An uncatalogued
+  `plugin.manifest.json` `Providers` list counts. `*` and carbon do not cover
+  a provider. Credentialed plugins are never installed. The hook runs for
+  projected, actual, estimate, and overview, including `--web`. Anomalies,
+  compare, and push reuse the overview pipeline and do not opt in, so they
+  neither install nor reject a bad environment value. The analyzer never
+  installs. When the switch is on, overview waits for the plan before
+  opening plugins; a parser project still opens first, then reopens after an
+  install. The off path still opens plugins in parallel with the load. Two
+  marked plugins for one provider install nothing and name both. Install
+  lines go to stderr through `escWarnFrom.writeLine`.
 - **Recorder** (reference/contract plugin): `FINFOCUS_RECORDER_OUTPUT_DIR`
   (default `./recorded_data`), `FINFOCUS_RECORDER_MOCK_RESPONSE`. It
   advertises only the `test` provider, so the engine fallback does not

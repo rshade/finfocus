@@ -32,7 +32,8 @@
         "asset_prefix": "finfocus-plugin-aws-public",
         "version_prefix": false
       },
-      "aliases": ["finfocus-plugin-aws-public"]
+      "aliases": ["finfocus-plugin-aws-public"],
+      "auto_install": true
     },
     "aws-ce": {
       "name": "aws-ce",
@@ -64,7 +65,8 @@
       "asset_hints": {
         "asset_prefix": "finfocus-plugin-azure-public",
         "version_prefix": false
-      }
+      },
+      "auto_install": true
     },
     "flexera": {
       "name": "flexera",

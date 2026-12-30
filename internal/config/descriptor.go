@@ -76,6 +76,12 @@ func KnownSettings() []Setting {
 			Help: "Refuse plugins whose spec version does not match",
 		},
 		{
+			Key:  "plugin_host.auto_install",
+			Kind: KindBool,
+			Help: "Install the public pricing plugins a plan needs. Off unless set. " +
+				"FINFOCUS_AUTO_INSTALL and --auto-install override this.",
+		},
+		{
 			Key:  keyBudgetGlobalAmount,
 			Kind: KindNumber,
 			Help: "Global budget amount. Zero disables the budget.",

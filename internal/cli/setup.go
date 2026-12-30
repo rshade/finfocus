@@ -233,6 +233,10 @@ func NewSetupCmdWithRunner(runner *SetupRunner) *cobra.Command {
 		Long: `Sets up the FinFocus environment by creating directories, initializing
 configuration, installing the Pulumi analyzer, and installing default plugins.
 
+This command installs a fixed plugin list and does not read a plan. To install
+the public pricing plugins a plan needs, pass --auto-install, set
+FINFOCUS_AUTO_INSTALL, or set auto_install under plugin_host.
+
 This command is idempotent — it is safe to run multiple times. Existing
 configuration files are preserved, and already-installed components are
 detected without modification.`,

@@ -202,6 +202,9 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 	if err := validateActualParams(params); err != nil {
 		return toValidationError(ctx, err)
 	}
+	if err := rejectBadAutoInstall(ctx, cmd); err != nil {
+		return err
+	}
 	billedOnly, basisErr := actualBilledOnly(cmd)
 	if basisErr != nil {
 		return toValidationError(ctx, basisErr)
@@ -218,6 +221,9 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 	resources, err := loadActualResources(ctx, cmd, params, audit)
 	if err != nil {
 		return wrapActualLoadError(ctx, params, err)
+	}
+	if installErr := installActualPlan(ctx, cmd, params.adapter, resources); installErr != nil {
+		return installErr
 	}
 
 	clients, cleanup, err := openPlugins(ctx, params.adapter, audit)
@@ -270,8 +276,28 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 	log.Info().Ctx(ctx).Str("operation", "cost_actual").Int("result_count", len(resultWithErrors.Results)).
 		Dur("duration_ms", time.Since(audit.start)).Msg("actual cost calculation complete")
 
+	return finishActualBudget(ctx, cmd, params, audit, eng, window, request, resultWithErrors)
+}
+
+func installActualPlan(
+	ctx context.Context, cmd *cobra.Command, adapter string, resources []engine.ResourceDescriptor,
+) error {
+	_, err := installPlanPlugins(ctx, cmd, adapter, providersFromDescriptors(resources), nil)
+	return err
+}
+
+func finishActualBudget(
+	ctx context.Context,
+	cmd *cobra.Command,
+	params costActualParams,
+	audit *auditContext,
+	eng *engine.Engine,
+	window actualWindow,
+	request engine.ActualCostRequest,
+	result *engine.CostResultWithErrors,
+) error {
 	spend, spendErr := actualBudgetSpend(
-		ctx, cmd, eng, window, request, resultWithErrors.Results, len(resultWithErrors.Errors),
+		ctx, cmd, eng, window, request, result.Results, len(result.Errors),
 	)
 	if spendErr != nil {
 		audit.logFailure(ctx, spendErr)
@@ -283,8 +309,7 @@ func executeCostActual(cmd *cobra.Command, params costActualParams) error {
 		audit.logFailure(ctx, budgetErr)
 		return toAxExitError(ctx, budgetErr)
 	}
-
-	audit.logSuccess(ctx, len(resultWithErrors.Results), sumTotalCosts(resultWithErrors.Results))
+	audit.logSuccess(ctx, len(result.Results), sumTotalCosts(result.Results))
 	return nil
 }
 
