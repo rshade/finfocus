@@ -63,3 +63,23 @@ prune.
 ## Phase 7: Web parity
 
 Not applicable. No `internal/webui` task. No follow-up issue.
+
+## Phase 8: Cloud identity (#2687)
+
+- [x] T011 Tests, then `CostResult.CloudIdentity` and `CloudARN` in `internal/engine`: set on
+  the unary, batch, and cached paths, cleared with the day buckets, absent
+  from `cost actual` JSON.
+- [x] T012 Tests, then the version 2 key, migration, and both-version read in
+  `internal/history`: every value kept, second open unchanged, failed
+  migration unchanged, version 3 refused, wrong owner not migrated.
+- [x] T013 Tests, then the keep rule per identity, with a migrated record
+  compared with the whole day of its URN.
+- [x] T014 Tests, then `SeriesByResource` (shared ARN, older estimates, migrated
+  records), used by `readDailySeries` for the
+  command and the web view.
+- [x] T015 Tests, then `collectDailyPoints` keeps an instance and its
+  replacement apart and reports a billed row with no id.
+- [x] T016 Check with the released v0.5.19 binary: migrate its file, refuse a
+  migrated file, compare `cost anomalies`, and kill a migration.
+- [x] T017 Update the user guide, CI guide, CLI reference, command help,
+  `CONTEXT.md`, and `CLAUDE.md`.

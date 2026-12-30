@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/binary"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -8,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	bolt "go.etcd.io/bbolt"
 
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/history"
@@ -139,10 +142,10 @@ func TestDailySeriesTarget(t *testing.T) {
 // onePoint is a shorthand stored day.
 func onePoint(offset int, amount float64) history.DailyPoint {
 	return history.DailyPoint{
-		ResourceID: "urn:one",
-		Day:        time.Date(2026, 10, 1+offset, 0, 0, 0, 0, time.UTC),
-		Currency:   "USD",
-		Amount:     amount,
+		CloudIdentity: "i-1", ResourceID: "urn:one",
+		Day:      time.Date(2026, 10, 1+offset, 0, 0, 0, 0, time.UTC),
+		Currency: "USD",
+		Amount:   amount,
 	}
 }
 
@@ -250,4 +253,48 @@ func TestLoadDailyAnomalySeries_TrimmedEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, points, 1)
 	assert.Equal(t, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), points[0].Day)
+}
+
+// writeVersion1Store writes points the way FinFocus v0.5.19 stored them, with no
+// cloud identity in the key.
+func writeVersion1Store(t *testing.T, path string, points []history.DailyPoint) {
+	t.Helper()
+	db, err := bolt.Open(path, 0o600, nil)
+	require.NoError(t, err)
+	require.NoError(t, db.Update(func(tx *bolt.Tx) error {
+		meta, bucketErr := tx.CreateBucket([]byte("meta"))
+		require.NoError(t, bucketErr)
+		require.NoError(t, meta.Put([]byte("daily_schema"), binary.BigEndian.AppendUint64(nil, 1)))
+		require.NoError(t, meta.Put([]byte("project"), []byte("myproj")))
+		require.NoError(t, meta.Put([]byte("stack"), []byte("dev")))
+		records, bucketErr := tx.CreateBucket([]byte("daily_points"))
+		require.NoError(t, bucketErr)
+		for _, point := range points {
+			value, jsonErr := json.Marshal(map[string]any{"amount": point.Amount, "written_at": point.Day})
+			require.NoError(t, jsonErr)
+			key := point.ResourceID + "\x00" + point.Day.Format(time.DateOnly) + "\x00" + point.Currency
+			require.NoError(t, records.Put([]byte(key), value))
+		}
+		return nil
+	}))
+	require.NoError(t, db.Close())
+}
+
+func TestReadDailySeries_AnomaliesAreTheSameAfterTheUpgrade(t *testing.T) {
+	t.Parallel()
+
+	target := historyTarget{Path: filepath.Join(t.TempDir(), "myproj@dev.daily.db"), Project: "myproj", Stack: "dev"}
+	writeVersion1Store(t, target.Path, dailySpikeAmounts())
+	anomalies := func() engine.AnomalyReport {
+		series, err := readDailySeries(target)
+		require.NoError(t, err)
+		return engine.SelectAnomalies(dailySpikeRow(), series, nil)
+	}
+
+	before := anomalies()
+	require.Len(t, before.Anomalies, 1)
+	db, err := history.OpenDailyDB(target.Path, target.Project, target.Stack)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	assert.Equal(t, before, anomalies())
 }

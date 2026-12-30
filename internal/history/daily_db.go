@@ -2,6 +2,7 @@ package history
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 type DailyDB struct {
 	db        *bolt.DB
 	path      string
+	version   uint64
 	closeOnce sync.Once
 	closeErr  error
 }
@@ -28,12 +30,13 @@ type dailyRecord struct {
 	Amount     float64         `json:"amount"`
 	WrittenAt  time.Time       `json:"written_at"`
 	Provenance DailyProvenance `json:"provenance,omitempty"`
+	ARN        string          `json:"arn,omitempty"`
 }
 
 // OpenDailyDB creates or opens the daily actuals file for stack of project.
 // An existing symlink or other non-regular file is rejected. A projected
 // timeline is rejected. A database that already belongs to another project or
-// stack is an error.
+// stack is an error. A store written by an older version is migrated.
 func OpenDailyDB(path, project, stack string) (*DailyDB, error) {
 	if path == "" {
 		return nil, errors.New("daily actuals path is required")
@@ -59,7 +62,8 @@ func OpenDailyDB(path, project, stack string) (*DailyDB, error) {
 // OpenDailyDBRead opens an existing daily actuals file read-only. Nothing is
 // created and nothing is initialized: the store kind, the schema version, and
 // the recorded owner are checked as they stand, so a reader can never adopt
-// somebody else's file or seed a stray one with meta. A missing, unformatted,
+// somebody else's file or seed a stray one with meta. An older schema version is
+// read as it is, because this open cannot migrate it. A missing, unformatted,
 // or other-store-kind file is an error, unlike OpenDailyDB, which initializes.
 func OpenDailyDBRead(path, project, stack string) (*DailyDB, error) {
 	if path == "" {
@@ -83,7 +87,7 @@ func OpenDailyDBRead(path, project, stack string) (*DailyDB, error) {
 }
 
 // validate checks an existing store in a read transaction: a projected
-// timeline is refused, the schema version must be the one the writer puts, the
+// timeline is refused, the schema version must be one this build reads, the
 // recorded owner must match, and the points bucket must exist. No bucket is
 // created and no meta is written.
 func (d *DailyDB) validate(project, stack string) error {
@@ -96,11 +100,11 @@ func (d *DailyDB) validate(project, stack string) error {
 			return errors.New("daily actuals meta bucket is missing")
 		}
 		version := getUint64(meta, metaKeyDailySchema)
-		switch {
-		case version == 0:
+		if version == 0 {
 			return errors.New("daily actuals schema version is missing")
-		case version != dailySchemaVersion:
-			return fmt.Errorf("unsupported daily actuals schema version %d", version)
+		}
+		if err := checkDailySchema(version); err != nil {
+			return err
 		}
 		if err := checkDailyOwner(meta, project, stack); err != nil {
 			return err
@@ -108,6 +112,7 @@ func (d *DailyDB) validate(project, stack string) error {
 		if tx.Bucket([]byte(dailyBucketPoints)) == nil {
 			return errors.New("daily points bucket is missing")
 		}
+		d.version = version
 		return nil
 	})
 }
@@ -182,7 +187,7 @@ func (d *DailyDB) Path() string {
 }
 
 func (d *DailyDB) init(project, stack string) error {
-	return d.db.Update(func(tx *bolt.Tx) error {
+	err := d.db.Update(func(tx *bolt.Tx) error {
 		if err := rejectTimelineFile(tx); err != nil {
 			return err
 		}
@@ -193,17 +198,22 @@ func (d *DailyDB) init(project, stack string) error {
 		if _, pointErr := tx.CreateBucketIfNotExists([]byte(dailyBucketPoints)); pointErr != nil {
 			return fmt.Errorf("creating daily points bucket: %w", pointErr)
 		}
-		version := getUint64(meta, metaKeyDailySchema)
-		switch {
-		case version == 0:
-			if err = putUint64(meta, metaKeyDailySchema, dailySchemaVersion); err != nil {
-				return err
-			}
-		case version != dailySchemaVersion:
-			return fmt.Errorf("unsupported daily actuals schema version %d", version)
+		if err = checkDailySchema(getUint64(meta, metaKeyDailySchema)); err != nil {
+			return err
 		}
-		return writeDailyOwner(meta, project, stack)
+		if err = writeDailyOwner(meta, project, stack); err != nil {
+			return err
+		}
+		if err = migrateDailySchema(tx, meta); err != nil {
+			return fmt.Errorf("migrating daily actuals %s: %w", d.path, err)
+		}
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	d.version = dailySchemaVersion
+	return nil
 }
 
 func rejectTimelineFile(tx *bolt.Tx) error {
@@ -232,8 +242,8 @@ func writeDailyOwner(meta *bolt.Bucket, project, stack string) error {
 	return initProject(meta, project)
 }
 
-// Replace writes each resource's UTC day when the stored day allows it.
-// A day is one resource across every currency.
+// Replace writes each cloud resource's UTC day when the stored day allows it.
+// A day is one resource id and cloud identity across every currency.
 //
 // The incoming day is estimated when any point is estimated, billed when
 // every point is billed, and unknown otherwise. The stored day is billed
@@ -245,7 +255,13 @@ func writeDailyOwner(meta *bolt.Bucket, project, stack string) error {
 // record from before provenance may be a bill. An estimate replaces only an
 // estimate. Currencies absent from an allowed write stay stored.
 //
-// The count is the number of resource-days left unchanged. points is not modified.
+// A migrated record has no identity and can cover several resources under its id,
+// so it is compared with all of the id's incoming points for that day together.
+// When it is kept, none of them is written. A point with no identity is refused:
+// only a migration makes such a record.
+//
+// The count is the number of resource-days left unchanged, in whole or in part.
+// points is not modified, and holds each key once.
 func (d *DailyDB) Replace(points []DailyPoint) (int, error) {
 	if d == nil || d.db == nil {
 		return 0, errors.New("daily actuals are not open")
@@ -276,86 +292,86 @@ func validateDailyPoints(points []DailyPoint) error {
 		if _, err := dailyPointKey(points[i]); err != nil {
 			return err
 		}
+		if points[i].CloudIdentity == "" {
+			return fmt.Errorf("daily point for %s has no cloud identity", points[i].ResourceID)
+		}
 	}
 	return nil
 }
 
 func replaceDailyDays(bucket *bolt.Bucket, incoming []DailyPoint) (int, error) {
-	kept := 0
-	seen := make(map[string]struct{}, len(incoming))
+	type resourceDay struct{ resourceID, day string }
+	days := make(map[resourceDay][]DailyPoint, len(incoming))
 	for _, point := range incoming {
-		id := dailyDayKey(point)
-		if _, done := seen[id]; done {
-			continue
-		}
-		seen[id] = struct{}{}
-		stored, present, err := storedDailyClass(bucket, point.ResourceID, point.Day)
+		id := resourceDay{resourceID: point.ResourceID, day: point.Day.UTC().Format(time.DateOnly)}
+		days[id] = append(days[id], point)
+	}
+	kept := 0
+	for _, points := range days {
+		allowed, err := allowedDailyPoints(bucket, points)
 		if err != nil {
 			return 0, err
 		}
-		if keepDailyDay(stored, present, point.Provenance) {
+		if len(allowed) < len(points) {
 			kept++
-			continue
 		}
-		if err = putDailyDay(bucket, incoming, point.ResourceID, point.Day); err != nil {
-			return 0, err
+		for _, point := range allowed {
+			if err = putDailyPoint(bucket, point); err != nil {
+				return 0, err
+			}
 		}
 	}
 	return kept, nil
 }
 
-func putDailyDay(bucket *bolt.Bucket, points []DailyPoint, resourceID string, day time.Time) error {
-	want := day.UTC().Format(time.DateOnly)
-	for _, point := range points {
-		if point.ResourceID != resourceID || point.Day.UTC().Format(time.DateOnly) != want {
+// allowedDailyPoints returns the points of one resource id and UTC day that the
+// keep rule lets Replace write. One that names no ARN keeps the stored one: the
+// resource is the same, and its bill may be shared with another id.
+func allowedDailyPoints(bucket *bolt.Bucket, incoming []DailyPoint) ([]DailyPoint, error) {
+	first := incoming[0]
+	migrated, err := storedDailyDay(bucket, dailyDayPrefix(first.ResourceID, "", first.Day))
+	if err != nil {
+		return nil, err
+	}
+	if keepDailyDay(provenances(migrated), FoldDailyProvenance(provenances(incoming))) {
+		return nil, nil
+	}
+	allowed := make([]DailyPoint, 0, len(incoming))
+	for _, point := range incoming {
+		stored, storedErr := storedDailyDay(bucket, dailyDayKey(point))
+		if storedErr != nil {
+			return nil, storedErr
+		}
+		if keepDailyDay(provenances(stored), point.Provenance) {
 			continue
 		}
-		if err := putDailyPoint(bucket, point); err != nil {
-			return err
+		for _, known := range stored {
+			point.ARN = cmp.Or(point.ARN, known.ARN)
 		}
+		allowed = append(allowed, point)
 	}
-	return nil
+	return allowed, nil
 }
 
-func storedDailyClass(bucket *bolt.Bucket, resourceID string, day time.Time) (DailyProvenance, bool, error) {
-	prefix := []byte(resourceID + "\x00" + day.UTC().Format(time.DateOnly) + "\x00")
-	var billed, unknown, found bool
+func storedDailyDay(bucket *bolt.Bucket, dayPrefix string) ([]DailyPoint, error) {
+	prefix := []byte(dayPrefix)
+	var stored []DailyPoint
 	cursor := bucket.Cursor()
 	for key, value := cursor.Seek(prefix); key != nil && bytes.HasPrefix(key, prefix); key, value = cursor.Next() {
-		found = true
-		var record dailyRecord
-		if err := json.Unmarshal(value, &record); err != nil {
-			return "", false, fmt.Errorf("decoding daily point: %w", err)
+		point, err := decodeDailyPoint(dailySchemaVersion, key, value)
+		if err != nil {
+			return nil, err
 		}
-		switch NormalizeDailyProvenance(record.Provenance) {
-		case DailyProvenanceBilled:
-			billed = true
-		case DailyProvenanceEstimated:
-			continue
-		case DailyProvenanceUnknown:
-			unknown = true
-		default:
-			unknown = true
-		}
+		stored = append(stored, point)
 	}
-	if !found {
-		return "", false, nil
-	}
-	switch {
-	case billed:
-		return DailyProvenanceBilled, true, nil
-	case unknown:
-		return DailyProvenanceUnknown, true, nil
-	default:
-		return DailyProvenanceEstimated, true, nil
-	}
+	return stored, nil
 }
 
-func keepDailyDay(stored DailyProvenance, present bool, incoming DailyProvenance) bool {
-	if !present {
+func keepDailyDay(stored []DailyProvenance, incoming DailyProvenance) bool {
+	if len(stored) == 0 {
 		return false
 	}
-	switch stored {
+	switch storedDailyProvenance(stored) {
 	case DailyProvenanceBilled:
 		return incoming != DailyProvenanceBilled
 	case DailyProvenanceEstimated:
@@ -376,6 +392,7 @@ func putDailyPoint(bucket *bolt.Bucket, point DailyPoint) error {
 		Amount:     point.Amount,
 		WrittenAt:  point.WrittenAt.UTC(),
 		Provenance: NormalizeDailyProvenance(point.Provenance),
+		ARN:        point.ARN,
 	})
 	if err != nil {
 		return fmt.Errorf("encoding daily point: %w", err)
@@ -386,7 +403,8 @@ func putDailyPoint(bucket *bolt.Bucket, point DailyPoint) error {
 	return nil
 }
 
-// Points returns every stored point, ordered by resource, day, then currency.
+// Points returns every stored point, ordered by resource, cloud identity,
+// day, then currency.
 func (d *DailyDB) Points() ([]DailyPoint, error) {
 	if d == nil || d.db == nil {
 		return nil, errors.New("daily actuals are not open")
@@ -398,9 +416,9 @@ func (d *DailyDB) Points() ([]DailyPoint, error) {
 			return errors.New("daily points bucket is missing")
 		}
 		return bucket.ForEach(func(key, value []byte) error {
-			point, decodeErr := decodeDailyPoint(key, value)
+			point, decodeErr := decodeDailyPoint(d.version, key, value)
 			if decodeErr != nil {
-				return decodeErr
+				return fmt.Errorf("reading daily actuals %s: %w", d.path, decodeErr)
 			}
 			points = append(points, point)
 			return nil
@@ -413,12 +431,12 @@ func (d *DailyDB) Points() ([]DailyPoint, error) {
 	return points, nil
 }
 
-func decodeDailyPoint(key, value []byte) (DailyPoint, error) {
-	parts := strings.SplitN(string(key), "\x00", dailyKeyParts)
-	if len(parts) != dailyKeyParts {
-		return DailyPoint{}, errors.New("daily point key is malformed")
+func decodeDailyPoint(version uint64, key, value []byte) (DailyPoint, error) {
+	parsed, err := parseDailyKey(version, key)
+	if err != nil {
+		return DailyPoint{}, err
 	}
-	day, err := time.Parse(time.DateOnly, parts[1])
+	day, err := time.Parse(time.DateOnly, parsed.day)
 	if err != nil {
 		return DailyPoint{}, fmt.Errorf("parsing daily point day: %w", err)
 	}
@@ -427,35 +445,24 @@ func decodeDailyPoint(key, value []byte) (DailyPoint, error) {
 		return DailyPoint{}, fmt.Errorf("decoding daily point: %w", err)
 	}
 	return DailyPoint{
-		ResourceID: parts[0],
-		Day:        day.UTC(),
-		Currency:   parts[2],
-		Amount:     record.Amount,
-		WrittenAt:  record.WrittenAt.UTC(),
-		Provenance: NormalizeDailyProvenance(record.Provenance),
+		ResourceID:    parsed.resourceID,
+		CloudIdentity: parsed.cloudIdentity,
+		ARN:           record.ARN,
+		Day:           day.UTC(),
+		Currency:      parsed.currency,
+		Amount:        record.Amount,
+		WrittenAt:     record.WrittenAt.UTC(),
+		Provenance:    NormalizeDailyProvenance(record.Provenance),
 	}, nil
 }
 
 func compareDailyPoints(a, b DailyPoint) int {
-	if a.ResourceID != b.ResourceID {
-		if a.ResourceID < b.ResourceID {
-			return -1
-		}
-		return 1
-	}
-	if !a.Day.Equal(b.Day) {
-		if a.Day.Before(b.Day) {
-			return -1
-		}
-		return 1
-	}
-	if a.Currency != b.Currency {
-		if a.Currency < b.Currency {
-			return -1
-		}
-		return 1
-	}
-	return 0
+	return cmp.Or(
+		strings.Compare(a.ResourceID, b.ResourceID),
+		strings.Compare(a.CloudIdentity, b.CloudIdentity),
+		a.Day.Compare(b.Day),
+		strings.Compare(a.Currency, b.Currency),
+	)
 }
 
 // PruneBefore deletes points whose UTC day is strictly before day.
@@ -477,11 +484,11 @@ func (d *DailyDB) PruneBefore(day time.Time, keep []string) (int, error) {
 		}
 		var drop [][]byte
 		scanErr := bucket.ForEach(func(key, _ []byte) error {
-			parts := strings.SplitN(string(key), "\x00", dailyKeyParts)
-			if len(parts) != dailyKeyParts || parts[1] >= cutoff {
-				return nil
+			parsed, parseErr := parseDailyKey(d.version, key)
+			if parseErr != nil || parsed.day >= cutoff {
+				return nil //nolint:nilerr // a key this build cannot read has no known age: it stays
 			}
-			if _, skip := kept[parts[0]]; skip {
+			if _, skip := kept[parsed.resourceID]; skip {
 				return nil
 			}
 			drop = append(drop, append([]byte(nil), key...))

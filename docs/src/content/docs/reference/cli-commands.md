@@ -335,9 +335,9 @@ USD. A named currency is its own series. With `--dry-run` the command prices the
 stack and reports what it would store, but writes and prunes nothing. A bucket
 whose stated charge period spans more than one UTC day, or starts on another day
 than its timestamp, isn't a daily amount and is left out. Resources sharing a
-URN are summed per day. An input whose URNs name another stack or project than
-the target exits 2 before anything is priced or written. The command isn't an
-MCP tool. With `cost.history.retention.auto_prune` and `max_age_days` set,
+URN are stored apart by cloud ID, or by ARN when there is no cloud ID. An input
+whose URNs name another stack or project than the target exits 2 before anything
+is priced or written. The command isn't an MCP tool. With `cost.history.retention.auto_prune` and `max_age_days` set,
 points older than that many days are deleted.
 `max_snapshots` doesn't apply to this file.
 

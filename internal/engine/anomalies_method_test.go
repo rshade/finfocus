@@ -33,10 +33,10 @@ func dailyAmounts(urn, currency string, amounts map[int]float64) []history.Daily
 	points := make([]history.DailyPoint, 0, len(amounts))
 	for offset, amount := range amounts {
 		points = append(points, history.DailyPoint{
-			ResourceID: urn,
-			Day:        day(offset),
-			Currency:   currency,
-			Amount:     amount,
+			CloudIdentity: "i-1", ResourceID: urn,
+			Day:      day(offset),
+			Currency: currency,
+			Amount:   amount,
 		})
 	}
 	return points

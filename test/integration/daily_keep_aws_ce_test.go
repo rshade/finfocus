@@ -149,12 +149,13 @@ func seedBilledDay(t *testing.T, historyDir string, day time.Time) {
 	require.NoError(t, err)
 	defer db.Close()
 	_, err = db.Replace([]history.DailyPoint{{
-		ResourceID: awsCEResourceURN,
-		Day:        day,
-		Currency:   "USD",
-		Amount:     awsCEBilledCost,
-		WrittenAt:  day,
-		Provenance: history.DailyProvenanceBilled,
+		ResourceID:    awsCEResourceURN,
+		CloudIdentity: awsCEInstanceID,
+		Day:           day,
+		Currency:      "USD",
+		Amount:        awsCEBilledCost,
+		WrittenAt:     day,
+		Provenance:    history.DailyProvenanceBilled,
 	}})
 	require.NoError(t, err)
 }

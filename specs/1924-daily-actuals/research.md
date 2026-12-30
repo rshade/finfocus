@@ -62,6 +62,49 @@ dispatcher lock.
 
 Not applicable. No `internal/webui` handler. No follow-up issue.
 
+## Decision: Cloud identity in the key (#2687)
+
+Two resources can share a URN, so the key needs something the provider
+assigns. The identity comes before the day, so one resource's days are together, which is
+what a reader of one resource's bill scans. The keep rule needs two short scans
+for each incoming row: the row's own key, and the URN's migrated record.
+
+The cloud id comes before the ARN, the order the billed basis already uses. The
+issue asked for the ARN first. With that order, a resource whose ARN appears or
+disappears between two collects, as a provider upgrade can cause, is stored
+under two identities, and its days count twice. Every cloud has an id, and only
+AWS has ARNs.
+
+The id has one problem that the ARN doesn't. An AWS bill can be looked up by
+ARN, and a database replaced under the same name gets a new id and keeps the
+ARN. Both ids then get the whole bill. So the ARN is stored beside the amount,
+and the series counts records with the same ARN once. For the other clouds
+nothing depends on it: an Azure id contains the name, so a replacement with the
+same name has the same id and is one record.
+
+`CostResult.CloudIdentity` and `CloudARN` carry them from the descriptor. They
+have the lifetime of `DailyObservations`: `dropDailyObservations` clears all three, so no JSON output
+gains a field. The cached list has no index back to the request, and two rows
+can share a URN, so the identity is stored in the cache entry. The
+`daily_observations` filter is `v3`, because a `v2` entry has no identity.
+
+Rejected:
+
+- Storing a row with no cloud id and no ARN, which the issue allowed. An empty
+  identity would then mean two things. Such a row doesn't occur in practice: the
+  only one in a real stack was Pulumi's own stack resource, which has no cost.
+  Collect reports an error if a plugin ever bills one.
+- Keeping an earlier estimate in the sum. A replaced instance's estimates have
+  no bill to replace them after it leaves the state, so every such day would
+  count both instances.
+- Adding identified and migrated records together. The first collect after the
+  upgrade writes the same bill again under its owner, so each overlapping day
+  would count twice.
+- Deleting the migrated record when an identified one arrives. It can be the
+  replaced instance's only bill.
+- A backup copy before the migration. The rewrite is one Bolt transaction, and
+  a second file with costs would need its own retention and jail rules.
+
 ## Alternatives considered
 
 - A bucket inside `*.history.db`: rejected. It bumps or overloads schema

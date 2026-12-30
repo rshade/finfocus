@@ -32,7 +32,9 @@ finfocus cost history collect-daily --stack dev --from "$FROM" --to "$TO"
 point per resource per UTC day. It doesn't read checkpoints and it doesn't
 modify the projected database. The default window is the last 30 complete
 UTC days. Days outside the response are left in the database.
-`--output json` prints how
+FinFocus v0.5.20 and later upgrade the daily file on the first run, and earlier
+versions can't open it afterward. Pin the same FinFocus version in every job
+that shares the file. `--output json` prints how
 many resources were stored, how many had no daily series, and which ones
 failed.
 
@@ -73,7 +75,8 @@ continues the same timeline only when it restores the history directory. A
 job that starts from an empty directory still records that run, and it has
 no older snapshots or days to chart.
 
-The history files hold costs and resource IDs. Don't cache that directory,
+The history files hold costs and resource IDs, including ARNs, which contain
+the AWS account ID. Don't cache that directory,
 and don't upload it as a job artifact, in a public repository.
 
 A cache isn't a backup. The next section states how long GitHub and GitLab

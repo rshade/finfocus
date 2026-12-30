@@ -10,12 +10,16 @@ import (
 
 const (
 	dailyDBSuffix      = ".daily.db"
-	dailySchemaVersion = uint64(1)
-	metaKeyDailySchema = "daily_schema"
-	dailyBucketPoints  = "daily_points"
-	dailyHoursPerDay   = 24
-	dailyKeyParts      = 3
-	blankDailyCurrency = "USD"
+	dailySchemaVersion = uint64(2)
+	// dailySchemaVersion1 keyed a record by resource id, day, and currency.
+	dailySchemaVersion1 = uint64(1)
+	metaKeyDailySchema  = "daily_schema"
+	dailyBucketPoints   = "daily_points"
+	dailyHoursPerDay    = 24
+	dailyKeySeparator   = "\x00"
+	dailyKeyPartsV1     = 3
+	dailyKeyParts       = 4
+	blankDailyCurrency  = "USD"
 )
 
 // ErrDailyFileAsTimeline is returned when a projected-timeline open is pointed
@@ -76,7 +80,24 @@ func FoldDailyProvenance(values []DailyProvenance) DailyProvenance {
 	return DailyProvenanceUnknown
 }
 
-// StampDailyProvenance sets every point of a resource and UTC day to that
+// storedDailyProvenance classifies the records already stored for one day: billed
+// when any is billed, unknown when any other is unknown, and estimated only when
+// all of them are. A bill among them must not be lost to an estimate.
+func storedDailyProvenance(values []DailyProvenance) DailyProvenance {
+	stored := DailyProvenanceEstimated
+	for _, value := range values {
+		switch NormalizeDailyProvenance(value) {
+		case DailyProvenanceBilled:
+			return DailyProvenanceBilled
+		case DailyProvenanceUnknown:
+			stored = DailyProvenanceUnknown
+		case DailyProvenanceEstimated:
+		}
+	}
+	return stored
+}
+
+// StampDailyProvenance sets every point of a cloud resource and UTC day to that
 // day's fold, across currencies. It updates points in place.
 func StampDailyProvenance(points []DailyPoint) {
 	rows := make(map[string][]DailyProvenance, len(points))
@@ -94,12 +115,22 @@ func StampDailyProvenance(points []DailyPoint) {
 }
 
 func dailyDayKey(point DailyPoint) string {
-	return point.ResourceID + "\x00" + point.Day.UTC().Format(time.DateOnly)
+	return dailyDayPrefix(point.ResourceID, point.CloudIdentity, point.Day)
 }
 
 // DailyPoint is one resource's actual cost for one UTC day and one currency.
 type DailyPoint struct {
+	// ResourceID is the actual-cost result id. For Pulumi it is the URN, which a
+	// replacement shares with the resource it replaced.
 	ResourceID string
+	// CloudIdentity is the cloud id of the resource that was billed, or its ARN
+	// when it has no cloud id. It is empty only for a record migrated from schema
+	// version 1, whose owner is not known. Such a point must never be shown as a
+	// resource's bill.
+	CloudIdentity string
+	// ARN is the billed resource's ARN, and empty for one that has none, which
+	// is normal outside AWS. Two cloud ids with one ARN share one bill.
+	ARN        string
 	Day        time.Time
 	Currency   string
 	Amount     float64
@@ -143,12 +174,21 @@ type ObservedCost struct {
 	Provenance DailyProvenance
 }
 
+// DailyOwner says what a plugin's day buckets were priced for.
+type DailyOwner struct {
+	ResourceID    string
+	CloudIdentity string
+	ARN           string
+}
+
 // PointsFromObservations folds timestamped buckets into one point per UTC day
 // and currency. Buckets on the same day and currency are summed. A bucket with
 // no timestamp is ignored. An empty result is a skip: the caller must not
 // invent a zero for a missing day. A non-finite amount, or a day's sum that overflows, rejects the resource.
-func PointsFromObservations(resourceID string, observed []ObservedCost, written time.Time) ([]DailyPoint, error) {
-	if err := validateDailyIdentity(resourceID, ""); err != nil {
+func PointsFromObservations(
+	owner DailyOwner, observed []ObservedCost, written time.Time,
+) ([]DailyPoint, error) {
+	if err := validateDailyIdentity(owner.ResourceID, owner.CloudIdentity, ""); err != nil {
 		return nil, err
 	}
 	type dayKey struct {
@@ -163,7 +203,7 @@ func PointsFromObservations(resourceID string, observed []ObservedCost, written 
 			continue
 		}
 		if math.IsNaN(item.Amount) || math.IsInf(item.Amount, 0) {
-			return nil, fmt.Errorf("resource %s: daily cost is not a finite amount", resourceID)
+			return nil, fmt.Errorf("resource %s: daily cost is not a finite amount", owner.ResourceID)
 		}
 		if strings.Contains(item.Currency, "\x00") {
 			return nil, errors.New("daily point currency contains NUL")
@@ -185,27 +225,36 @@ func PointsFromObservations(resourceID string, observed []ObservedCost, written 
 	points := make([]DailyPoint, 0, len(order))
 	for _, key := range order {
 		if math.IsInf(sums[key], 0) {
-			return nil, fmt.Errorf("resource %s: the daily cost on %s is not a finite amount", resourceID, key.day)
+			return nil, fmt.Errorf(
+				"resource %s: the daily cost on %s is not a finite amount",
+				owner.ResourceID,
+				key.day,
+			)
 		}
 		day, err := time.Parse(time.DateOnly, key.day)
 		if err != nil {
 			return nil, fmt.Errorf("parsing daily point day: %w", err)
 		}
 		points = append(points, DailyPoint{
-			ResourceID: resourceID,
-			Day:        day.UTC(),
-			Currency:   key.currency,
-			Amount:     sums[key],
-			WrittenAt:  written.UTC(),
-			Provenance: FoldDailyProvenance(dayRows[key.day]),
+			ResourceID:    owner.ResourceID,
+			CloudIdentity: owner.CloudIdentity,
+			ARN:           owner.ARN,
+			Day:           day.UTC(),
+			Currency:      key.currency,
+			Amount:        sums[key],
+			WrittenAt:     written.UTC(),
+			Provenance:    FoldDailyProvenance(dayRows[key.day]),
 		})
 	}
 	return points, nil
 }
 
-func validateDailyIdentity(resourceID, currency string) error {
+func validateDailyIdentity(resourceID, cloudIdentity, currency string) error {
 	if resourceID == "" || strings.Contains(resourceID, "\x00") {
 		return errors.New("daily point resource id is empty or contains NUL")
+	}
+	if strings.Contains(cloudIdentity, "\x00") {
+		return errors.New("daily point cloud identity contains NUL")
 	}
 	if strings.Contains(currency, "\x00") {
 		return errors.New("daily point currency contains NUL")
@@ -221,15 +270,47 @@ func normalizeDailyCurrency(currency string) string {
 	return currency
 }
 
+// dailyDayPrefix starts the key of every record for one cloud resource and UTC day.
+func dailyDayPrefix(resourceID, cloudIdentity string, day time.Time) string {
+	return strings.Join([]string{resourceID, cloudIdentity, day.UTC().Format(time.DateOnly), ""}, dailyKeySeparator)
+}
+
 func dailyPointKey(point DailyPoint) ([]byte, error) {
 	currency := normalizeDailyCurrency(point.Currency)
-	if err := validateDailyIdentity(point.ResourceID, currency); err != nil {
+	if err := validateDailyIdentity(point.ResourceID, point.CloudIdentity, currency); err != nil {
 		return nil, err
 	}
-	day := point.Day.UTC()
-	if day.IsZero() {
+	if point.Day.IsZero() {
 		return nil, errors.New("daily point day is required")
 	}
-	encoded := point.ResourceID + "\x00" + day.Format(time.DateOnly) + "\x00" + currency
-	return []byte(encoded), nil
+	return dailyKey{
+		resourceID:    point.ResourceID,
+		cloudIdentity: point.CloudIdentity,
+		day:           point.Day.UTC().Format(time.DateOnly),
+		currency:      currency,
+	}.encode(), nil
+}
+
+// dailyKey is a record key. A version 1 key has no cloud identity.
+type dailyKey struct {
+	resourceID    string
+	cloudIdentity string
+	day           string
+	currency      string
+}
+
+func (k dailyKey) encode() []byte {
+	return []byte(strings.Join([]string{k.resourceID, k.cloudIdentity, k.day, k.currency}, dailyKeySeparator))
+}
+
+func parseDailyKey(version uint64, key []byte) (dailyKey, error) {
+	parts := strings.Split(string(key), dailyKeySeparator)
+	switch {
+	case version == dailySchemaVersion1 && len(parts) == dailyKeyPartsV1:
+		return dailyKey{resourceID: parts[0], day: parts[1], currency: parts[2]}, nil
+	case version == dailySchemaVersion && len(parts) == dailyKeyParts:
+		return dailyKey{resourceID: parts[0], cloudIdentity: parts[1], day: parts[2], currency: parts[3]}, nil
+	default:
+		return dailyKey{}, fmt.Errorf("daily point key %q is malformed", key)
+	}
 }

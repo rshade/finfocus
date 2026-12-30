@@ -80,7 +80,7 @@ func withExternalMark(properties map[string]any) map[string]any {
 
 // overviewRowBillable applies the billed rule to an Overview row.
 func overviewRowBillable(row OverviewRow, identity ResourceDescriptor) bool {
-	if row.ProjectedError != nil || row.ProjectedPricingFailed || billedIdentity(identity.Properties) == "" {
+	if row.ProjectedError != nil || row.ProjectedPricingFailed || cloudIdentity(identity.Properties) == "" {
 		return false
 	}
 	return overviewStatusBillable(row.Status, row.BaselineProjectedCost, row.ProjectedCost)

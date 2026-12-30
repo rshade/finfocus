@@ -104,3 +104,14 @@ CLAUDE.md
 The design adds one optional Bolt file and no web route. Gates above still
 hold. `costSchemaVersion` is not bumped. Plugin requests stay the actual-cost
 request `cost actual` already sends.
+
+## Addendum: Cloud identity (#2687)
+
+**Files**: `internal/history/daily.go`, `daily_db.go`, `daily_migrate.go`,
+`daily_series.go`; `internal/engine/state_cost.go`, `engine.go`, `types.go`;
+`internal/cli/cost_history_collect_daily.go`, `daily_series.go`.
+
+**Constitution re-check**: `internal/history` still imports neither `engine`
+nor `ingest`. The store stays optional and safe to delete. No protocol change.
+Web Parity stays Not applicable, for the reason in the spec's Web UI Fit
+addendum.

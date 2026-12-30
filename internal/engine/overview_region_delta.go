@@ -23,7 +23,7 @@ func baselineRegionUnestablished(row OverviewRow) bool {
 	if regionSourceChanged(row.PropertyDiffs) || establishedAWSRegion(row.Properties) {
 		return false
 	}
-	after := usableRegionText(row.ProjectedProperties[proto.ProviderRegionProperty])
+	after := usablePropertyText(row.ProjectedProperties[proto.ProviderRegionProperty])
 	return after != "" && after != awsProcessRegion()
 }
 
@@ -38,18 +38,20 @@ func regionSourceChanged(diffs []PropertyDiff) bool {
 }
 
 func establishedAWSRegion(props map[string]any) bool {
-	if usableRegionText(props["region"]) != "" || usableRegionText(props["availabilityZone"]) != "" {
+	if usablePropertyText(props["region"]) != "" || usablePropertyText(props["availabilityZone"]) != "" {
 		return true
 	}
 	for _, key := range []string{"arn", PropertyPulumiARN, propertyTerraformARN} {
-		if awsutil.RegionFromARN(usableRegionText(props[key])) != "" {
+		if awsutil.RegionFromARN(usablePropertyText(props[key])) != "" {
 			return true
 		}
 	}
-	return usableRegionText(props[proto.ProviderRegionProperty]) != ""
+	return usablePropertyText(props[proto.ProviderRegionProperty]) != ""
 }
 
-func usableRegionText(value any) string {
+// usablePropertyText is value as trimmed text, or empty when it is not a string
+// or is one of Pulumi's secret and unknown placeholders.
+func usablePropertyText(value any) string {
 	if history.IsPulumiSecret(value) {
 		return ""
 	}

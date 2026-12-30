@@ -128,7 +128,58 @@ other store fails.
    **Then** `cost history collect-daily` is absent, and `cost history
    collect` stays absent too.
 
+---
+
+### User Story 5 - A replacement never carries the old resource's days (Priority: P1)
+
+*Added by #2687.* When Pulumi replaces an instance, the new instance keeps the
+URN. Each stored day also names the cloud resource it belongs to, so the two
+instances have separate records.
+
+**Why this priority**: #2688 and #2689 show stored days as a resource's bill.
+Without an owner, a new instance could show the old instance's cost.
+
+**Independent Test**: Collect an instance and its replacement under one URN and
+read both records back. Open a file written by v0.5.19 and compare its records
+before and after.
+
+**Acceptance Scenarios**:
+
+1. **Given** two cloud resources under one URN, **When** both report the same
+   UTC day, **Then** the store has one record for each.
+2. **Given** a version 1 file, **When** a command opens it to write, **Then**
+   every record is kept with no owner, and a second open changes no record.
+3. **Given** a version 1 file, **When** a migration fails or is interrupted,
+   **Then** the version 1 records are still readable.
+4. **Given** a version 1 file, **When** a command opens it read-only, **Then**
+   its records are returned and the file isn't written.
+5. **Given** a billed row with no cloud id and no ARN, **When** it is collected,
+   **Then** it isn't stored, the command reports an error for it, and other
+   resources under its URN are stored.
+6. **Given** the same stored data, **When** `finfocus cost anomalies` reads it
+   before and after the migration, **Then** the rows are the same.
+7. **Given** a migrated bill with no owner, **When** a later collect estimates
+   that day for an identified resource, **Then** the bill stays and the day
+   counts as kept.
+
 ### Edge Cases
+
+- A day has a migrated record with no owner and a record for an identified
+  resource. `finfocus cost anomalies` counts one of them, never both.
+- Two different cloud resources under one URN bill the same day.
+  `finfocus cost anomalies` adds them, because that is what the URN cost.
+- Two cloud ids under one URN have the same ARN, such as a database recreated
+  under the same name. They share one bill, so the series counts it once.
+- One resource has an ARN in one collect and none in the next. Its cloud id is
+  the same, so it has one record for each day.
+- A resource outside AWS has no ARN. A replacement with a new id is stored
+  apart. One that keeps its id, such as an Azure resource with the same name, is
+  the same cloud resource to the store.
+- A replaced resource left estimated days in the store, and a later collect
+  stores the same days for the replacement. The series leaves the older
+  estimates out. It still adds a bill stored for the replaced resource.
+- FinFocus v0.5.19 and earlier refuse a version 2 file with `unsupported daily
+  actuals schema version 2` and don't change it.
 
 - A plugin sends a total and no timestamps: that resource is skipped and
   nothing is stored for it.
@@ -162,8 +213,8 @@ other store fails.
 - **FR-003**: With `--from` and `--to` omitted, the window MUST be the last
   30 complete UTC days, ending at the start of the current UTC day.
 - **FR-004**: The system MUST store one point as one resource id (the same
-  id `finfocus cost actual` uses), one UTC day, one currency, and one
-  amount, plus the time it was written.
+  id `finfocus cost actual` uses), one cloud identity (FR-015), one UTC day,
+  one currency, and one amount, plus the time it was written.
 - **FR-005**: Stored days MUST come from the plugin's timestamped cost
   buckets. Buckets that share a UTC day and a currency MUST be summed. A
   bucket with no timestamp MUST NOT become a day. The even split of a window
@@ -200,12 +251,32 @@ other store fails.
 - **FR-014**: The command MUST NOT record resource-observation history, MUST
   NOT import Pulumi Cloud history, and MUST NOT start collection from the
   web dashboard.
+- **FR-015**: *(#2687)* Each point MUST record the cloud identity of the
+  resource that produced it: the cloud id when there is one, otherwise the ARN,
+  for Pulumi and Terraform resources. The identity MUST be part of the key. The
+  ARN MUST be stored as an optional value, and an empty one is not an error. A
+  row with neither MUST NOT be stored, and MUST be reported as an error when it
+  was billed. *Departs from #2687, which asked for the ARN first and for a row
+  with neither to be collected; research.md has the reasons.*
+- **FR-016**: *(#2687)* A writing open MUST migrate a version 1 file in one
+  transaction, keeping every record's amount, time, and provenance, with an
+  empty identity. A failed migration MUST leave the version 1 records in
+  place. A read-only open MUST accept versions 1 and 2 and MUST NOT write.
+- **FR-017**: *(#2687)* The keep rule applies per URN, UTC day, and cloud
+  identity. A migrated record can cover several resources under
+  its URN, so it is compared with all of their incoming rows for the day
+  together, and the day is written or kept as a whole.
+- **FR-018**: *(#2687)* `finfocus cost anomalies` MUST keep reading one series
+  per URN. It MUST count records with the same non-empty ARN once, and MUST leave
+  out an estimate that a later collect of that day no longer has. A record with
+  an empty identity MUST NOT be shown as a resource's bill, because its owner
+  isn't known.
 
 ### Key Entities
 
-- **Daily point**: One resource, one UTC day, one currency, one amount, the
-  time the point was written, and an optional provenance of billed,
-  estimated, or unknown.
+- **Daily point**: One URN, one cloud identity (empty when unknown), one UTC
+  day, one currency, one amount, an optional ARN, the time the point was written, and an
+  optional provenance of billed, estimated, or unknown.
 - **Daily series file**: The per-stack file that holds daily points. It is
   not the projected checkpoint timeline.
 - **Collect summary**: Counts of stored resources, stored points, skipped
@@ -225,6 +296,11 @@ other store fails.
   and is unchanged.
 - **Follow-up issue scope**: No `web-ui` issue. A browser button that starts
   collection is out of scope, and there is no UX-only remainder.
+
+*#2687 addendum*: still Not applicable. The Anomalies view and `finfocus cost
+anomalies` read the series through the same function
+(`cli.loadDailyAnomalySeries`), which returns one point per URN, UTC day, and
+currency, so neither shows anything new. The identity isn't in any JSON output.
 
 ## Assumptions
 

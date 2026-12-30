@@ -124,17 +124,17 @@ func dailyAnomalyFixture() []history.DailyPoint {
 	points := make([]history.DailyPoint, 0, 15)
 	for offset := 0; offset < 14; offset++ {
 		points = append(points, history.DailyPoint{
-			ResourceID: "urn::spiking",
-			Day:        time.Date(2026, 10, 1+offset, 0, 0, 0, 0, time.UTC),
-			Currency:   "USD",
-			Amount:     80 + 5*float64(offset),
+			CloudIdentity: "i-1", ResourceID: "urn::spiking",
+			Day:      time.Date(2026, 10, 1+offset, 0, 0, 0, 0, time.UTC),
+			Currency: "USD",
+			Amount:   80 + 5*float64(offset),
 		})
 	}
 	points = append(points, history.DailyPoint{
-		ResourceID: "urn::spiking",
-		Day:        time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC),
-		Currency:   "USD",
-		Amount:     250,
+		CloudIdentity: "i-1", ResourceID: "urn::spiking",
+		Day:      time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC),
+		Currency: "USD",
+		Amount:   250,
 	})
 	return points
 }
