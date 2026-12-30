@@ -124,12 +124,15 @@ names, exit codes, and the optional `cost forecast` call are in
    row has no `error` kept its price, for example when only the carbon lookup
    failed. Neither changes the plan total or the plan flags.
 
-   Also read `finfocus.pluginStartupErrors[]`, the installed plugins that
-   failed to start. A nonempty list makes the result `partial`: name each
-   plugin and say the estimate may be incomplete, even when no row has an
-   `error`.
-4. Every resource unpriced: stop. This is the zero-cost case. Point to the
-   `finfocus-diagnose` skill ("Zero cost").
+4. Check `finfocus.pluginStartupErrors[]` before deciding whether to stop.
+   If the list has entries, classify the result as `partial`. Report each
+   plugin's `name` and `message` and say the estimate may be incomplete,
+   even when every row has a price. If every row is unpriced, keep the
+   `partial` classification and say no estimate is available. Do not
+   report `$0` or evaluate thresholds in that case.
+
+   If the list is absent or empty and every resource is unpriced, stop
+   with `zero-cost` and point to the `finfocus-diagnose` skill ("Zero cost").
 5. A resource with no `error` and `monthly` of `0` is a real result. Report it.
 
 ## 6. Flag
