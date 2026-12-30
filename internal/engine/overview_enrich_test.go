@@ -1234,6 +1234,9 @@ func TestEnrichOverviewRow_SendsRefTags(t *testing.T) {
 		Status:     StatusActive,
 		Properties: map[string]any{"desiredCapacity": 2},
 		RefTags:    map[string]any{"ref.launchTemplate.sku": "p5.48xlarge"},
+		BaselineRefTags: map[string]any{
+			"ref.launchTemplate.sku": "p5.48xlarge",
+		},
 	}
 	eng := &recordingEnricher{}
 	enrichOverviewRow(context.Background(), &row, eng, DateRange{})

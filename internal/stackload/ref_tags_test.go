@@ -215,3 +215,64 @@ func TestOverviewOutputPricesTargetsThePreviewOmits(t *testing.T) {
 	require.NoError(t, json.Unmarshal(document.Bytes(), &output))
 	assert.InDelta(t, 100, output.Summary.ProjectedDelta, 1e-9)
 }
+
+// TestOverviewOutputShowsReferencedChange resizes only the launch template, so
+// the group is unchanged and the preview may omit it. The rendered overview
+// shows the group's new price and its change, whether the preview was loaded up
+// front or run on demand.
+func TestOverviewOutputShowsReferencedChange(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	state := refState()
+	state[1].Inputs = map[string]any{"instanceType": "t3.micro", "region": "us-east-1"}
+	template := func(size string) *ingest.PulumiState {
+		return &ingest.PulumiState{Inputs: map[string]any{"instanceType": size, "region": "us-east-1"}}
+	}
+	group := &ingest.PulumiState{
+		Inputs: state[0].Inputs, PropertyDependencies: state[0].PropertyDependencies,
+	}
+	resize := ingest.PulumiStep{
+		URN: refTemplateURN, Type: state[1].Type, Op: "update",
+		OldState: template("t3.micro"), NewState: template("p5.48xlarge"),
+	}
+	same := ingest.PulumiStep{URN: refGroupURN, Type: state[0].Type, Op: "same", OldState: group, NewState: group}
+	eng := engine.New([]*pluginhost.Client{{Name: "aws", API: refSKUClient{}}}, nil)
+	now := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
+	window := engine.DateRange{Start: now.AddDate(0, 0, -14), End: now}
+	base := &Snapshot{RawState: state, State: convertStateResources(state, nil), StateStatus: Status{Loaded: true}}
+
+	for name, steps := range map[string][]ingest.PulumiStep{"listed": {resize, same}, "omitted": {resize}} {
+		previewed := base.WithPlan(&ingest.PulumiPlan{Steps: steps})
+		loaded, err := previewed.Rows(ctx)
+		require.NoError(t, err)
+		onDemand := base.DeployedRows(ctx)
+		for _, rows := range [][]engine.OverviewRow{loaded, onDemand} {
+			for i := range rows {
+				engine.EnrichOverviewRow(ctx, &rows[i], eng, window)
+			}
+		}
+		engine.ApplyChangesToRows(onDemand, engine.BuildStatusByURN(previewed.Steps))
+		engine.ApplyProjectedPropertiesToRows(onDemand, engine.BuildProjectedPropertiesByURN(previewed.Steps))
+		previewed.ApplyRefTags(ctx, onDemand)
+		engine.RepricePreviewChanges(ctx, onDemand, eng, window)
+
+		for path, rows := range map[string][]engine.OverviewRow{"loaded": loaded, "on demand": onDemand} {
+			label := name + ", " + path
+			result := engine.ComputeOverviewResult(rows, now.Day())
+			stack := engine.StackContext{
+				StackName: "dev", TimeWindow: window, HasChanges: true, PendingChanges: 1, TotalResources: len(rows),
+			}
+			var table, document bytes.Buffer
+			require.NoError(t, engine.RenderOverviewAsTable(&table, result, stack), label)
+			assert.Regexp(t, `(?m)autoscaling/group.* active.*\$200\.00.*\+\$198\.00`, table.String(), label)
+			require.NoError(t, engine.RenderOverviewAsJSON(ctx, &document, result, stack, nil), label)
+			var output struct {
+				Summary struct {
+					ProjectedDelta float64 `json:"projectedDelta"`
+				} `json:"summary"`
+			}
+			require.NoError(t, json.Unmarshal(document.Bytes(), &output), label)
+			assert.InDelta(t, 198, output.Summary.ProjectedDelta, 1e-9, label)
+		}
+	}
+}

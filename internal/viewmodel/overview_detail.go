@@ -115,12 +115,12 @@ func BuildOverviewDetailDisplay(
 
 // OverviewImpactDisplay projects status-dependent cost impact using shared engine calculations.
 func OverviewImpactDisplay(row engine.OverviewRowResult, dayOfMonth int) []DisplayField {
-	if row.Status == engine.StatusActive || row.Delta == nil {
+	if (row.Status == engine.StatusActive && !row.Source.PriceMovedByReference()) || row.Delta == nil {
 		return nil
 	}
 	fields := []DisplayField{}
-	switch row.Status { //nolint:exhaustive // Active already returned; unknown statuses retain the delta.
-	case engine.StatusUpdating, engine.StatusReplacing:
+	switch row.Status {
+	case engine.StatusUpdating, engine.StatusReplacing, engine.StatusActive:
 		current := engine.ForceExtrapolateActual(row.Source, dayOfMonth)
 		if baseline, ok := engine.GetBaselineProjectedMonthlyCost(row.Source); ok {
 			current = baseline

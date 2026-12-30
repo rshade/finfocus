@@ -87,12 +87,13 @@ func overviewRowBillable(row OverviewRow, identity ResourceDescriptor) bool {
 }
 
 // overviewStatusBillable is the status part of the billed rule: an unchanged
-// row, or an update whose list price holds. baseline and projected are the
+// row or an update, when its list price holds. baseline and projected are the
 // row's list-price amounts.
 func overviewStatusBillable(status ResourceStatus, baseline, projected *ProjectedCostData) bool {
 	switch status {
 	case StatusActive:
-		return true
+		// It has a baseline only when a resource it references moves its price.
+		return baseline == nil || overviewListPriceHolds(baseline, projected)
 	case StatusUpdating:
 		return overviewListPriceHolds(baseline, projected)
 	case StatusCreating, StatusDeleting, StatusReplacing:

@@ -9,8 +9,8 @@ import (
 )
 
 // RepricePreviewChanges prices again each row that an on-demand preview turned
-// into an update or a replacement, the way EnrichOverviewRows prices such a
-// row: the projected cost from ProjectedProperties, the baseline from the
+// into an update or a replacement, and each unchanged row that references a
+// resource the preview changes, the way EnrichOverviewRows prices such a row: the projected cost from ProjectedProperties, the baseline from the
 // deployed properties, then the basis, drift, errors, and warnings. The rows
 // were priced from deployed state, so the actual cost and recommendations they
 // already carry are kept, and so is a failed actual lookup. Callers apply the
@@ -26,7 +26,7 @@ func RepricePreviewChanges(ctx context.Context, rows []OverviewRow, eng *Engine,
 func repricePreviewChanges(ctx context.Context, rows []OverviewRow, eng overviewEnricher, dateRange DateRange) []int {
 	var changed []int
 	for i := range rows {
-		if rows[i].Status == StatusUpdating || rows[i].Status == StatusReplacing {
+		if rows[i].pricedBeforeChange() {
 			changed = append(changed, i)
 		}
 	}

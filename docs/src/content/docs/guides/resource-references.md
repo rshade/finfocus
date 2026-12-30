@@ -87,6 +87,10 @@ references changes. If the referenced resource is new, or the
 preview doesn't show its old inputs, both prices use the planned inputs. The
 `ref.*` tags are always the planned ones.
 
+The overview shows the same change. An `active` resource gets its new projected
+cost and a `Delta` when only the resource it references changes its price. It
+keeps the list price in that case, even when projections use billed rates.
+
 ## Where references resolve
 
 References resolve against the whole plan, plus the deployed stack when one is
