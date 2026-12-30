@@ -42,17 +42,14 @@ decision.*
       daily data after 14 days. Collected bills are no longer replaced by estimates since
       #2686 in v0.5.19. Moving them between machines, #2691 and #2692, is
       under Future Vision)*
-  - [ ] Save billed days whenever actual costs are fetched
-        ([#2688](https://github.com/rshade/finfocus/issues/2688)) [M]
-        *v0.5.20 milestone. Unblocked: #2687 closed*
   - [ ] Use stored bills for days a plugin can only estimate
         ([#2689](https://github.com/rshade/finfocus/issues/2689)) [L]
-        *v0.5.20 milestone. Waits on #2688. Works best with
+        *v0.5.32 milestone. Unblocked: #2688 closed. Works best with
         [aws-ce issue 155](https://github.com/rshade/finfocus-plugin-aws-ce/issues/155)*
 - [ ] **Overview Accuracy**
   - [ ] Mark actual cost that a plugin estimated
         ([#2608](https://github.com/rshade/finfocus/issues/2608)) [M]
-        *v0.5.20 milestone. The mark shipped in v0.5.18; the check on the
+        *v0.5.22 milestone. The mark shipped in v0.5.18; the check on the
         deployed demo stack while the billing plugin refuses is left*
   - [ ] Fail `policy check` when policy results are missing
         ([#2761](https://github.com/rshade/finfocus/issues/2761)) [S]
@@ -61,7 +58,7 @@ decision.*
       3 and 7 in Future Vision; #2175 shipped 2026-11-16)*
   - [ ] Compare the cost of two stacks of one project
         ([#2174](https://github.com/rshade/finfocus/issues/2174)) [L]
-        *v0.5.20 milestone. `cost compare` and its web endpoint shipped in
+        *v0.5.32 milestone. `cost compare` and its web endpoint shipped in
         v0.5.18 and the dashboard page (#2647) in v0.5.19; the Spec Kit folder
         is left*
 - [ ] **Editor & Web Follow-ups**
@@ -114,7 +111,7 @@ decision.*
 
 - [ ] Per-policy enforcement config, so `cost-threshold` can block a deploy
       ([#2191](https://github.com/rshade/finfocus/issues/2191)) [M]
-      *v0.5.20 milestone*
+      *Future Enhancements milestone*
 - [ ] Opt-in performance telemetry for plugin calls: document the existing
       OTLP path, add a local summary
       ([#2448](https://github.com/rshade/finfocus/issues/2448)) [L]
@@ -185,7 +182,7 @@ decision.*
         *Shipped in finfocus-spec v0.8.1*
   - [ ] Policy results in `cost projected` and `overview`
         ([#2502](https://github.com/rshade/finfocus/issues/2502)) [M]
-        *v0.5.20 milestone. Unblocked: #2501 closed*
+        *v0.5.20 milestone. After #2761. Do together with #2754*
   - *Cross-Repo, shipped:* opt-in support lifecycle rules as policy sources in
     [aws-public issue 538](https://github.com/rshade/finfocus-plugin-aws-public/issues/538) and
     [azure-public issue 126](https://github.com/rshade/finfocus-plugin-azure-public/issues/126)
@@ -196,16 +193,16 @@ decision.*
   - [ ] Send the cluster allocation window and selector, and show allocation
         provenance, cost components, and GPU usage
         ([#2569](https://github.com/rshade/finfocus/issues/2569)) [L]
-        *v0.5.20 milestone*
+        *Future Enhancements milestone*
   - [ ] Show commitment and regional prices in What-If
         ([#2570](https://github.com/rshade/finfocus/issues/2570)) [M]
-        *v0.5.20 milestone*
+        *Future Enhancements milestone*
   - [ ] Scope actual cost to billing accounts and reconcile with FOCUS
         invoices ([#2571](https://github.com/rshade/finfocus/issues/2571)) [L]
-        *v0.5.20 milestone*
+        *Future Enhancements milestone*
   - [ ] Show and notify on plugin cost events (`CostEventSourceService`)
         ([#2573](https://github.com/rshade/finfocus/issues/2573)) [L]
-        *v0.5.20 milestone*
+        *Future Enhancements milestone*
   - [ ] Show and group cost by owners and virtual tags from ownership-source
         plugins ([#2575](https://github.com/rshade/finfocus/issues/2575)) [L]
         *v0.5.22 milestone. Unblocked: finfocus-spec v0.8.8 shipped
@@ -244,7 +241,7 @@ decision.*
         *v0.5.24 milestone. Waits on #2691*
   - [ ] Choose the billed days to save from the plugin's `BilledCoverage`
         ([#2757](https://github.com/rshade/finfocus/issues/2757)) [M]
-        *v0.5.24 milestone. Waits on #2688*
+        *v0.5.24 milestone. Unblocked: #2688 closed*
   - [ ] Keep resource history in one file per stack
         ([#2766](https://github.com/rshade/finfocus/issues/2766)) [L]
         *v0.5.24 milestone. After #2765*
@@ -514,7 +511,7 @@ decision.*
         *v0.5.30 milestone. Web follow-up to #2568*
   - [ ] Show cost-weighted policy results in Overview
         ([#2754](https://github.com/rshade/finfocus/issues/2754)) [M]
-        *v0.5.30 milestone. Web follow-up to #2501*
+        *v0.5.20 milestone. Web follow-up to #2501. Do together with #2502*
   - [ ] Say when public pricing plugins were installed
         ([#2771](https://github.com/rshade/finfocus/issues/2771)) [S]
         *v0.5.30 milestone. Web follow-up to #2473*
@@ -536,6 +533,8 @@ decision.*
 
 ### 2026-Q4
 
+- [x] #2688 `history`: save billed days when actual costs are fetched.
+      Closed 2026-12-30. [M]
 - [x] #2503 `tag-policy`: add the required-tags reference policy plugin.
       Closed 2026-12-30. [M]
 - [x] #2745 `cli`: report a plugin that fails to start in `cost projected`.
