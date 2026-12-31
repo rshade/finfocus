@@ -477,7 +477,10 @@ no value, so a repository you clone can't delete history outside itself.
 A project that sets retention and keeps history in the global directory, which
 is common in CI, no longer gets that cleanup. Move the setting to the global
 configuration, or set `cost.history.directory` to a directory inside the
-project.
+project. With a project directory, also set `cost.history.retention_days` in
+the project file if you need more than 90 days, because the global value no
+longer applies there. Existing history stays in the old directory. See
+[Resource History](resource-history.md) before you copy it.
 
 To turn automatic saving off, set `cost.history.enabled` to `false` or
 `FINFOCUS_HISTORY_ENABLED=false`. FinFocus then doesn't create a file.

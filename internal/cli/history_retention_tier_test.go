@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -119,6 +120,9 @@ func TestHistoryRetentionFollowsTheDirectoryTier(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.symlink && runtime.GOOS == goosWindows {
+				t.Skip("creating symlinks needs elevated privileges on Windows")
+			}
 			home, root := t.TempDir(), t.TempDir()
 			t.Setenv("FINFOCUS_HOME", home)
 			t.Setenv("PULUMI_HOME", "")
@@ -273,6 +277,9 @@ func TestHistoryRetentionWhenTheProjectDirectoryCannotBeCreated(t *testing.T) {
 
 // Not parallel: sets the environment, the working directory, and the config.
 func TestHistoryRetentionWhenTheProjectDirectoryIsADanglingSymlink(t *testing.T) {
+	if runtime.GOOS == goosWindows {
+		t.Skip("creating symlinks needs elevated privileges on Windows")
+	}
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	t.Setenv("PULUMI_HOME", "")
 	t.Setenv("FINFOCUS_PROJECT_DIR", "")
@@ -365,6 +372,9 @@ func TestHistoryRetentionForAMissingProjectDirectory(t *testing.T) {
 
 // Not parallel: sets the environment, the working directory, and the config.
 func TestHistoryRetentionWhenTheProjectDirectorySymlinkNamesADirectory(t *testing.T) {
+	if runtime.GOOS == goosWindows {
+		t.Skip("creating symlinks needs elevated privileges on Windows")
+	}
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	t.Setenv("PULUMI_HOME", "")
 	t.Setenv("FINFOCUS_PROJECT_DIR", "")

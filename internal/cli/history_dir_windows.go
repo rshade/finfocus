@@ -2,15 +2,30 @@
 
 package cli
 
-import "os"
+import "golang.org/x/sys/windows"
 
-// dirWritable reports whether the directory mode includes owner write.
-// Windows ACLs are not visible on the mode bits; a refusal still shows up
-// when the store open tries to create the directory.
+// dirWritable reports whether this process can create a child directory of dir.
+// Opening a handle with only that right makes Windows evaluate the ACL, which
+// the mode bits do not show, and creates nothing. On a directory,
+// FILE_APPEND_DATA is the right to add a subdirectory, and
+// FILE_FLAG_BACKUP_SEMANTICS is what lets CreateFile open one.
 func dirWritable(dir string) bool {
-	info, err := os.Stat(dir)
-	if err != nil || !info.IsDir() {
+	name, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
 		return false
 	}
-	return info.Mode().Perm()&0o200 != 0
+	handle, err := windows.CreateFile(
+		name,
+		windows.FILE_APPEND_DATA,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		nil,
+		windows.OPEN_EXISTING,
+		windows.FILE_FLAG_BACKUP_SEMANTICS,
+		0,
+	)
+	if err != nil {
+		return false
+	}
+	_ = windows.CloseHandle(handle)
+	return true
 }

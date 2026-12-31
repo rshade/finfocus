@@ -272,7 +272,9 @@ and age pruning of daily actuals, including `collect-daily`. `cost history
 prune` uses the limits on the command. A project that sets retention while
 history stays in the global directory, which is common in CI, no longer
 prunes that directory. Move the setting to the global file, or set
-`cost.history.directory` inside the project.
+`cost.history.directory` inside the project. A project directory starts empty:
+FinFocus doesn't move existing history into it. An unset `retention_days` is
+then 90, not the global value.
 
 `cost.history.pulumi_cloud.enabled` accepts YAML/JSON booleans `false` and
 `true`, or strings `"false"`, `"auto"`, and `"true"`. Other values are rejected.

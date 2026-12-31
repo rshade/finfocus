@@ -167,6 +167,17 @@ the key without the value. When history stays in the global directory, a
 project retention setting no longer deletes older entries there. Move the
 setting to the global file, or set the directory inside the project.
 
+Before you set a project directory, note two things:
+
+- FinFocus doesn't move existing history. It opens a new `history.db` in the
+  project directory, and the old file stays where it was. To keep earlier
+  resource identities, copy that file into the new directory. Don't move it,
+  because the global file also holds records for your other projects.
+- The project's `cost` section replaces the global one, so an unset
+  `retention_days` becomes 90 there, whatever the global file says. To keep
+  more, set `cost.history.retention_days` in the project file before the first
+  run. Opening the store deletes older entries, including ones you copied in.
+
 ---
 
 ## Data Sources

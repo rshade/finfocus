@@ -598,6 +598,7 @@ func warnIgnoredCostHistoryRetention(ctx context.Context, projectDir string, glo
 	}
 	logging.FromContext(ctx).Warn().Ctx(ctx).
 		Str("component", "history").
+		Str("operation", "resolve_retention").
 		Strs("keys", keys).
 		Msg(ignoredProjectRetentionMsg)
 }
@@ -618,6 +619,7 @@ func warnIgnoredRetentionDays(ctx context.Context, cfg *config.Config, projectDi
 	}
 	logging.FromContext(ctx).Warn().Ctx(ctx).
 		Str("component", "history").
+		Str("operation", "resolve_retention").
 		Strs("keys", []string{"cost.history.retention_days"}).
 		Msg(ignoredProjectRetentionMsg)
 }
