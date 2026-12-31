@@ -142,6 +142,9 @@ go test -race -shuffle=on -count=3 ./internal/<pkg>/...   # Parallel-safety chec
   when it is no older than its parent: Windows reuses pids and keeps a dead
   parent's pid, so boot processes (`csrss.exe`, `wininit.exe`) looked like
   finfocus's children.
+  The first Windows listing blocks for seconds, longer than a whole
+  preview can take, so the real-CLI test holds the Pulumi program open with
+  `test/fixtures/real/hold-preview.mjs` (through `NODE_OPTIONS`). Keep that hold.
 - VS Code extension content rules (`packages/vscode-finfocus`): resource text
   from `finfocus overview --format json` is untrusted. The hover takes it only
   through `MarkdownString.appendText` (never trusted, no HTML), the tree uses
