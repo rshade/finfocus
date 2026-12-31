@@ -8,8 +8,8 @@ layout: "docs"
 
 The tag-policy plugin is a policy source. It checks planned resources for
 required tag keys and, when a rule lists them, allowed values. Results show up
-in `finfocus policy check`, weighted by each resource's projected monthly cost.
-The dashboard Policy page runs that same check.
+in `finfocus policy check`, weighted by each resource's projected monthly cost,
+and in `finfocus cost projected`. The dashboard API runs that same check.
 
 FinFocus doesn't choose the tags. The
 [FinOps Foundation](https://www.finops.org/wg/cloud-cost-allocation/) uses Cost
@@ -37,7 +37,7 @@ it from the catalog. Set `policy_file` to your HuJSON file:
 ```
 
 The same setting is `FINFOCUS_PLUGIN_TAG_POLICY_POLICY_FILE`. Leave it unset
-and the plugin doesn't load rules, so those commands are unchanged. A missing
+and the plugin doesn't load rules, so both commands report none. A missing
 or invalid file stops the plugin at startup. The error includes the file and,
 for a schema problem, the field.
 

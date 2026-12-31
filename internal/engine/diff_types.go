@@ -34,6 +34,8 @@ type DiffEntry struct {
 	Currency            string                `json:"currency,omitempty"`
 	PricingSpec         *PricingSpecView      `json:"pricing_spec,omitempty"`
 	Lifetime            *support.LifetimeCost `json:"lifetime,omitempty"`
+	// Policy is nil for a delete and when no policy source was asked.
+	Policy *ResourcePolicy `json:"policy,omitempty"`
 	// stackAfter is After repriced against the full inventory, set only when a
 	// plan resource's references resolve differently there. After stays
 	// plan-scoped for the plan totals and budgets.
@@ -108,6 +110,8 @@ type DiffResult struct {
 	// Lifetime holds the aggregated lifetime cost across non-deleted entries
 	// when requested via --lifetime. Nil leaves output unchanged.
 	Lifetime *LifetimeSummary
+	// Policy summarizes the policy sources' answers. Nil leaves output unchanged.
+	Policy *PolicyReport
 }
 
 // AfterCosts returns the after-change cost of every entry.

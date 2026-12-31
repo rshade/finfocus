@@ -774,6 +774,19 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   treats as a credential, such as one containing `secret`, is removed before
   the plugin sees it and cannot pass. The same name inside a tag list is a
   string, and the host does not remove it.
+- **Policy in cost reports** (#2502, `specs/2502-policy-in-reports/`):
+  `(*PolicyReport).evaluate` is the one evaluation, for `policy check` and every
+  report. `cost projected` runs it inside `GetProjectedCostDiff`
+  (`attachPolicies`) with the prices the diff holds, before `splitDiffOrigins`,
+  while indexes still line up. It runs whenever a source is installed, never
+  changes a cost or an exit code, and has 60 seconds in total. A missing result
+  is `unknown`, never a pass. Causes are logged at debug level there, because
+  one warning per resource would bury the costs. A Terraform plan with only
+  `no-op` actions returns early, so `addUnchangedPolicy` opens the plugins and
+  runs the same diff for its policy report alone.
+- `make install-<plugin>` always writes to the real `~/.finfocus/plugins` and
+  ignores `FINFOCUS_HOME`. For a scratch home, run `make build-<plugin>` and copy
+  the binary and manifest.
 - **Terraform names** (#2659): Pulumi HCL's default provider path records
   `<pkg>:index/...` tokens. Each plugin owns its Terraform-to-Pulumi names and
   serves them from `ResolveResourceTypes`; a plugin with an explicit

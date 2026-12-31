@@ -83,30 +83,27 @@ func renderDiffTableAt(w io.Writer, diff *DiffResult, showBreakdown bool, at tim
 		if _, err := io.WriteString(w, summary); err != nil {
 			return err
 		}
-		if err := writeDiffErrors(w, displayedDiffErrors(diff)); err != nil {
+		if err := writeUnchangedPolicy(w, diff.Policy); err != nil {
 			return err
 		}
-		return writeBasisErrors(w, diff.BasisErrors)
+		return writeDiffNotes(w, diff)
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, defaultTabPadding, ' ', 0)
 	writeDiffSummary(tw, diff)
-	header := "OP\tRESOURCE\tBEFORE\tAFTER\tCHANGE\tCURRENCY"
-	if supportCells.present {
-		header += "\tSUPPORT"
+	if err := writePolicySummary(tw, diff.Policy); err != nil {
+		return err
 	}
-	if diff.Lifetime != nil {
-		header += "\tLIFETIME"
-	}
+	header := diffTableHeader(diff, supportCells.present)
 	fmt.Fprintln(tw, header)
 	for i := range diff.Entries {
-		writeDiffRow(tw, &diff.Entries[i], showBreakdown, &supportCells, diff.Lifetime != nil)
+		writeDiffRow(tw, &diff.Entries[i], showBreakdown, &supportCells, diff)
 	}
 	if diff.IncludeStack && diff.Summary.StackComplete {
 		if len(diff.StackUnchanged) > 0 {
 			fmt.Fprintln(tw, "\nUNCHANGED RESOURCES (not in the plan total)")
 			fmt.Fprintln(tw, header)
 			for i := range diff.StackUnchanged {
-				writeDiffRow(tw, &diff.StackUnchanged[i], showBreakdown, &supportCells, diff.Lifetime != nil)
+				writeDiffRow(tw, &diff.StackUnchanged[i], showBreakdown, &supportCells, diff)
 			}
 		}
 		fmt.Fprintf(
@@ -127,6 +124,31 @@ func renderDiffTableAt(w io.Writer, diff *DiffResult, showBreakdown bool, at tim
 	if err := tw.Flush(); err != nil {
 		return err
 	}
+	if err := writePolicyFailures(w, diff.Policy); err != nil {
+		return err
+	}
+	return writeDiffNotes(w, diff)
+}
+
+// diffTableHeader names the columns. The optional ones appear only when the
+// diff has data for them.
+func diffTableHeader(diff *DiffResult, support bool) string {
+	header := "OP\tRESOURCE\tBEFORE\tAFTER\tCHANGE\tCURRENCY"
+	if support {
+		header += "\tSUPPORT"
+	}
+	if diff.Lifetime != nil {
+		header += "\tLIFETIME"
+	}
+	if diff.Policy != nil {
+		header += "\tPOLICY"
+	}
+	return header
+}
+
+// writeDiffNotes writes the pricing errors and billed-rate notes that end the
+// report.
+func writeDiffNotes(w io.Writer, diff *DiffResult) error {
 	if err := writeDiffErrors(w, displayedDiffErrors(diff)); err != nil {
 		return err
 	}
@@ -229,13 +251,18 @@ func formatDiffMonthly(amount float64, currency string) string {
 	return fmt.Sprintf("%.2f %s/mo", amount, currency)
 }
 
-func writeDiffRow(w io.Writer, entry *DiffEntry, showBreakdown bool, supportCells *supportTable, showLifetime bool) {
+func writeDiffRow(
+	w io.Writer, entry *DiffEntry, showBreakdown bool, supportCells *supportTable, diff *DiffResult,
+) {
 	suffix := ""
 	if supportCells.present {
 		suffix = "\t" + supportCells.cell(entry.After, entry.supportCurrency())
 	}
-	if showLifetime {
+	if diff.Lifetime != nil {
 		suffix += "\t" + cmp.Or(entry.Lifetime.Display(""), "-")
+	}
+	if diff.Policy != nil {
+		suffix += "\t" + entry.Policy.Display()
 	}
 	before, delta := fmt.Sprintf("%.2f", monthlyOf(entry.Before)), fmt.Sprintf("%+.2f", entry.DeltaMonthly)
 	if entry.BaselineUnavailable {
@@ -362,12 +389,14 @@ type projectedDiffResource struct {
 	BeforeBasis        string             `json:"beforeBasis,omitempty"`
 	BeforeBilledWindow *BilledWindow      `json:"beforeBilledWindow,omitempty"`
 	BeforeCommitments  []BilledCommitment `json:"beforeCommitments,omitempty"`
+	Policy             *ResourcePolicy    `json:"policy,omitempty"`
 }
 
 type projectedStackResource struct {
 	CostResult
 
 	Lifetime *support.LifetimeCost `json:"lifetime,omitempty"`
+	Policy   *ResourcePolicy       `json:"policy,omitempty"`
 }
 
 type projectedStackDocument struct {
@@ -398,6 +427,7 @@ type projectedDiffDocument struct {
 	PluginStartupErrors []PluginStartupError `json:"pluginStartupErrors,omitempty"`
 	BasisErrors         []diffErrorJSON      `json:"basisErrors,omitempty"`
 	Lifetime            *LifetimeSummary     `json:"lifetime,omitempty"`
+	Policy              *PolicyReport        `json:"policy,omitempty"`
 }
 
 type diffErrorJSON struct {
@@ -425,6 +455,7 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 		PluginStartupErrors: diff.PluginStartupErrors,
 		BasisErrors:         diffErrorsJSON(diff.BasisErrors),
 		Lifetime:            diff.Lifetime,
+		Policy:              diff.Policy,
 	}
 	if diff.IncludeStack {
 		doc.Stack = &projectedStackDocument{
@@ -440,7 +471,9 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 				if entry.After != nil {
 					doc.Stack.Unchanged = append(
 						doc.Stack.Unchanged,
-						projectedStackResource{CostResult: *entry.After, Lifetime: entry.Lifetime},
+						projectedStackResource{
+							CostResult: *entry.After, Lifetime: entry.Lifetime, Policy: entry.Policy,
+						},
 					)
 				}
 			}
@@ -469,6 +502,7 @@ func renderDiffJSON(w io.Writer, diff *DiffResult) error {
 		}
 		resource.PricingSpec = entry.PricingSpec
 		resource.Lifetime = entry.Lifetime
+		resource.Policy = entry.Policy
 		doc.Resources = append(doc.Resources, resource)
 	}
 	payload := map[string]any{"finfocus": doc}

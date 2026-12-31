@@ -148,6 +148,8 @@ type Engine struct {
 	pricingSpecTimeout    time.Duration          // GetPricingSpec deadline; zero uses perResourceTimeout
 	supportsTimeout       time.Duration          // Supports deadline; zero uses perResourceTimeout
 	policyPricingTimeout  time.Duration          // policy check pricing deadline; zero uses defaultPolicyPricingTimeout
+	policySources         []*pluginhost.Client   // sources a projected diff asks; empty means no policy results
+	policyReportTimeout   time.Duration          // limit for policy results in a report; zero uses defaultQueryTimeout
 	pricingDiscoveryMu    sync.Mutex             // Guards pricingDiscoveryCache
 	pricingDiscoveryCache map[string]PricingDiscovery
 	supportsCache         map[supportsCacheKey]supportsResult // Supports() cache, per client

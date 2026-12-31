@@ -73,7 +73,7 @@ func policyGate(ctx context.Context, report engine.PolicyReport, code int, allow
 	}
 	details := make([]string, 0, len(report.Errors))
 	for _, e := range report.Errors {
-		details = append(details, formatPolicyError(e))
+		details = append(details, e.Display())
 	}
 	return ax.NewError(
 		ctx,
@@ -81,14 +81,6 @@ func policyGate(ctx context.Context, report engine.PolicyReport, code int, allow
 		"policy check incomplete: "+strings.Join(details, ", "),
 		ax.WithErrorExitCode(code),
 	)
-}
-
-func formatPolicyError(e engine.PolicyError) string {
-	detail := fmt.Sprintf("%q: %s", e.Source, e.Error)
-	if e.Unknown > 0 {
-		detail += fmt.Sprintf(" (%d unknown)", e.Unknown)
-	}
-	return detail
 }
 
 func policySources(clients []*pluginhost.Client) []*pluginhost.Client {
@@ -213,31 +205,14 @@ func writePolicyReport(w io.Writer, format string, report engine.PolicyReport) e
 	}
 	var b strings.Builder
 	tw := tabwriter.NewWriter(&b, 0, 0, tabPadding, ' ', 0)
-	fmt.Fprintln(
-		tw,
-		"SOURCE\tRULE\tPASS\tFAIL\tN/A\tUNKNOWN\tUNPRICED\tFAILING / APPLICABLE PER MONTH\tFAIL %\tMANDATORY FAILURE\tFAILED RESOURCES",
-	)
-	for _, r := range report.Rules {
-		display := r.Display()
-		fmt.Fprintf(
-			tw,
-			"%q\t%q\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%t\t%q\n",
-			r.Source,
-			r.RuleID,
-			r.Pass,
-			r.Fail,
-			r.NotApplicable,
-			r.Unknown,
-			r.Unpriced,
-			display.Monthly, display.Percent, r.MandatoryFailure,
-			r.FailedResources,
-		)
+	if err := engine.WritePolicyRules(tw, report.Rules, true); err != nil {
+		return err
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
 	for _, e := range report.Errors {
-		fmt.Fprintln(&b, formatPolicyError(e))
+		fmt.Fprintln(&b, e.Display())
 	}
 	if len(report.BasisErrors) > 0 {
 		b.WriteString("\nBILLED RATE NOTES\n")

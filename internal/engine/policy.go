@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -48,6 +49,14 @@ type PolicyReport struct {
 	// BasisErrors are failed billed-rate lookups. Each resource kept its list
 	// price, so they are not unknown policy results.
 	BasisErrors []PolicyBasisError `json:"basisErrors,omitempty"`
+	// outcomes holds each resource's results, in inventory order. failures lists
+	// the failed ones. The policy check report has never carried either.
+	outcomes [][]PolicyOutcome
+	failures []policyFailure
+}
+
+func newPolicyReport() PolicyReport {
+	return PolicyReport{Rules: []PolicyRule{}, Errors: []PolicyError{}}
 }
 
 // PolicyBasisError has the shape of an entry in cost projected's basisErrors.
@@ -89,7 +98,7 @@ func (e *Engine) CheckPolicies(
 	resources []ResourceDescriptor,
 	sources []*pluginhost.Client,
 ) (PolicyReport, error) {
-	report := PolicyReport{Rules: []PolicyRule{}, Errors: []PolicyError{}}
+	report := newPolicyReport()
 	if len(resources) == 0 {
 		return report, nil
 	}
@@ -100,6 +109,21 @@ func (e *Engine) CheckPolicies(
 		return report, fmt.Errorf("pricing resources for policy check: %w", err)
 	}
 	report.BasisErrors = diffErrorsJSON(basisErrs)
+	report.evaluate(ctx, resources, sources, prices)
+	return report, ctx.Err()
+}
+
+// evaluate sends the redacted inventory to every source and adds the answers,
+// weighted by prices, which line up with resources. It is the one evaluation
+// behind the policy check and every cost report. The sources are asked at the
+// same time, so one that hangs does not use up the time of the others. A source
+// that ctx cuts off leaves unknown results.
+func (report *PolicyReport) evaluate(
+	ctx context.Context,
+	resources []ResourceDescriptor,
+	sources []*pluginhost.Client,
+	prices []*CostResult,
+) {
 	descriptors := make([]*pbc.ResourceDescriptor, len(resources))
 	for i, r := range resources {
 		// The redaction pass drops every "__" internal, including a dynamic
@@ -120,14 +144,16 @@ func (e *Engine) CheckPolicies(
 			BuildAttributes(ctx, r.Properties),
 		)
 	}
-	for _, source := range sources {
-		answers, partial := policyAnswers(ctx, source, descriptors)
-		if err = ctx.Err(); err != nil {
-			return report, err
-		}
-		report.addPolicySource(source.Name, descriptors, answers, partial, prices)
+	answers := make([][]*pbc.PolicyEvaluation, len(sources))
+	partial := make([][]bool, len(sources))
+	var asking sync.WaitGroup
+	for i, source := range sources {
+		asking.Go(func() { answers[i], partial[i] = policyAnswers(ctx, source, descriptors) })
 	}
-	return report, nil
+	asking.Wait()
+	for i, source := range sources {
+		report.addPolicySource(source.Name, descriptors, answers[i], partial[i], prices)
+	}
 }
 
 func policyAnswers(
@@ -277,6 +303,7 @@ func (report *PolicyReport) addPolicySource(
 	rules := make(map[string]*PolicyRule)
 	unknown, incomplete := 0, 0
 	for i, answer := range answers {
+		report.recordResource(i, resources[i], policyOutcomes(source, answer, partial[i]))
 		if answer == nil {
 			unknown++
 			continue
@@ -318,6 +345,20 @@ func (report *PolicyReport) addPolicySource(
 	}
 	added := report.Rules[first:]
 	sort.Slice(added, func(i, j int) bool { return added[i].RuleID < added[j].RuleID })
+}
+
+// recordResource keeps one source's outcomes for the resource at index i.
+func (report *PolicyReport) recordResource(i int, resource *pbc.ResourceDescriptor, outcomes []PolicyOutcome) {
+	for len(report.outcomes) <= i {
+		report.outcomes = append(report.outcomes, nil)
+	}
+	report.outcomes[i] = append(report.outcomes[i], outcomes...)
+	for _, outcome := range outcomes {
+		if outcome.Outcome == policyFail {
+			report.failures = append(report.failures,
+				policyFailure{resource.GetResourceType(), resource.GetId(), outcome})
+		}
+	}
 }
 
 func (r *PolicyRule) recordOutcome(outcome *pbc.PolicyRuleOutcome, id string, cost *CostResult) {

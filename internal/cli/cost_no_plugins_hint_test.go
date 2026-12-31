@@ -77,12 +77,24 @@ func TestCostProjected_InstalledButFailingPluginSkipsHint(t *testing.T) {
 		require.NoError(t, os.WriteFile(stub, []byte(script), 0o755))
 	}
 
-	for _, format := range []string{"table", "json"} {
+	// A Terraform plan without changes opens the plugins on its own path.
+	unchanged := filepath.Join(t.TempDir(), "plan.json")
+	require.NoError(t, os.WriteFile(unchanged, []byte(`{"format_version":"1.2","resource_changes":[{
+		"address":"aws_instance.web","mode":"managed","type":"aws_instance","name":"web",
+		"provider_name":"registry.terraform.io/hashicorp/aws",
+		"change":{"actions":["no-op"],"before":{},"after":{},"after_unknown":{}}}]}`), 0o600))
+
+	for _, run := range []struct{ input, path, format string }{
+		{"--pulumi-json", planPath, "table"},
+		{"--pulumi-json", planPath, "json"},
+		{"--terraform-plan", unchanged, "table"},
+		{"--terraform-plan", unchanged, "json"},
+	} {
 		result := axtest.Run(t.Context(), t, cli.NewRootCmd("test"),
-			[]string{"cost", "projected", "--pulumi-json", planPath, "--output", format})
+			[]string{"cost", "projected", run.input, run.path, "--output", run.format})
 		require.Equal(t, 0, result.ExitCode, "stderr: %s", result.Stderr)
 		assert.NotContains(t, string(result.Stderr), noPluginsHintFragment)
-		if format == "table" {
+		if run.format == "table" {
 			assert.Contains(t, string(result.Stdout), "PLUGIN STARTUP ERRORS")
 			for _, name := range names {
 				assert.Contains(t, string(result.Stdout), name+": plugin exited before binding to port")
