@@ -193,3 +193,15 @@ test('an older answer or failure never replaces a newer one', async () => {
   assert.deepEqual(t.texts('h3'), ['Vendor / Database / Pro']);
   assert.equal(t.container.querySelector('.error-banner').hidden, true);
 });
+
+test('a snapshot refreshes the page only once the stack is ready', async () => {
+  const t = await setup({ snapshot: ready });
+  await t.answer([group()]);
+  const sent = t.calls.length;
+  t.stream.emit('snapshot', { ready: false });
+  assert.equal(t.calls.length, sent, 'an unready snapshot sends no query');
+  t.stream.emit('snapshot', { ready: true });
+  assert.equal(t.calls.length, sent + 1, 'a ready snapshot sends exactly one query');
+  await t.answer([group({ publisher: 'Other', product: 'Server', edition: 'Standard' })]);
+  assert.deepEqual(t.texts('h3'), ['Other / Server / Standard'], 'the new groups replace the old');
+});

@@ -1764,6 +1764,36 @@ test('updating totals preserves the unpriced link element and keyboard focus on 
   view.mounted.unmount();
 });
 
+test('hiding the focused unpriced link moves focus to the heading and leaves other focus alone', async () => {
+  const text = '1 of 2 resources priced, see unpriced';
+  // The totals bar stays for its amounts in the first case and hides with the link in the second.
+  for (const rest of [{ totalProjectedDisplay: '$1.00' }, {}]) {
+    const view = await setup();
+    const heading = view.container.querySelector('h2');
+    const link = view.container.querySelector('.unpriced-link');
+    const anchor = link.querySelector('a');
+    view.stream.emit('ready', { totals: { ...rest, unpricedLink: text } });
+    anchor.focus();
+    assert.ok(view.document.activeElement === anchor, 'focus starts on the unpriced link');
+
+    view.stream.emit('ready', { totals: rest });
+    assert.equal(link.hidden, true);
+    assert.equal(view.container.querySelector('.totals-bar').hidden, !rest.totalProjectedDisplay);
+    assert.ok(view.document.activeElement === heading, 'focus goes to the heading when the link leaves');
+
+    view.stream.emit('ready', { totals: { ...rest, unpricedLink: text } });
+    assert.equal(link.hidden, false);
+    assert.ok(view.document.activeElement === heading, 'focus does not jump back when the link returns');
+
+    const filter = view.container.querySelector('.filter-input');
+    filter.focus();
+    view.stream.emit('ready', { totals: rest });
+    assert.equal(link.hidden, true);
+    assert.ok(view.document.activeElement === filter, 'focus elsewhere is left alone');
+    view.mounted.unmount();
+  }
+});
+
 test('returning from unpriced focuses the unpriced link when ready or once totals arrive, without stealing moved focus', async () => {
   const plain = await setup();
   plain.calls[0].resolve(page([row('alpha')], { totals: { unpricedLink: '40 of 52 resources priced, see unpriced' } })); await flush();
