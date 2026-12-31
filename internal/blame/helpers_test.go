@@ -45,7 +45,7 @@ func billed(from int, amounts ...float64) []history.DailyPoint {
 	return series(from, history.DailyProvenanceBilled, amounts...)
 }
 
-func noProof(time.Time, lifecycleKind) bool { return false }
+func noProof(_, _ time.Time, _ lifecycleKind) bool { return false }
 
 func quiet(proof lifecycleProof) seriesEvidence {
 	return seriesEvidence{proof: proof, mayChangeOn: func(time.Time) bool { return false }}

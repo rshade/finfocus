@@ -104,7 +104,8 @@ The defaults are:
 
 - `--from` is seven days before `SettledCutoff`.
 - `--to` is the last settled UTC day. A series with only estimated days runs to
-  the last complete UTC day instead.
+  the last complete UTC day instead. If the report also covers billed days, a note
+  says where they stop.
 
 A date-only `--to` includes that whole UTC day. An RFC3339 value is used as
 given. Only whole UTC days inside the window are compared. A window with no
@@ -127,7 +128,7 @@ Other rules that affect the result:
   create or replace recorded in the window, or a `pulumi:created` time in it.
 - Between two days with a cost, a missing day counts as `$0` only when an update
   is shown to have deleted the resource. If the resource was created again, the
-  drop and the rise are both reported.
+  drop and the rise are both reported. One deletion explains only one drop.
 - An imported resource isn't new spend when a plugin returns its earlier bills.
   Pulumi records the import time as the creation time. The bill request
   includes the days before it. Without earlier bills, the resource looks
@@ -143,9 +144,9 @@ Other rules that affect the result:
   reported once, on the day of the change, with the cost of the next, full day as
   the new rate, as long as both days pass the thresholds. If another update that
   may have changed the resource ran on the next day, both days are reported.
-- A new resource is judged by its first full day, so a small first day doesn't
-  hide it. A resource deleted partway through a day is reported as one drop to
-  `$0`.
+- A new resource is judged by its first full day, so a small or `$0` first
+  day doesn't hide it. A resource deleted partway through a day is reported as
+  one drop to `$0`.
 - A resource that appears from `$0` is reported when a create is recorded in the
   window. A drop to `$0` (a deletion) is reported only with `--direction decrease`
   or `all`. A failed update that created or deleted the resource also proves it,

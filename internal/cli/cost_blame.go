@@ -66,7 +66,7 @@ func executeCostBlame(ctx context.Context, query blame.Query, deps costBlameDeps
 		return blame.Report{}, err
 	}
 	scored := blame.ScoredSpans(query, deps.now, daily.points)
-	lifecycle := arrivalDays(targets, scored, span.start)
+	lifecycle := arrivalDays(targets, scored, span.start, query.CorrelationWindow)
 	gaps := gapDays(targets, scored)
 	earliest := slices.MinFunc(slices.Concat([]time.Time{query.From}, lifecycle, gaps), time.Time.Compare)
 	if query.Direction != blame.DirectionIncrease {
@@ -207,11 +207,12 @@ func inflectionDays(report blame.Report) []time.Time {
 // arrivalDays returns the first scored day of each resource whose creation time
 // is not recorded or belongs to a later creation, and the day after it, whose
 // updates decide whether both days are one shift. Only an update proves that such
-// a resource is new. Every arrival counts, whatever the window and direction of
+// a resource is new. When its creation time proves that, only the day after is
+// returned. Every arrival counts, whatever the window and direction of
 // the report, because a proven one resets the baseline of the days after it. A
 // resource that already had a cost on loaded, the first day read, did not arrive.
 func arrivalDays(
-	resources []engine.ResourceDescriptor, scored map[string]blame.DaySpan, loaded time.Time,
+	resources []engine.ResourceDescriptor, scored map[string]blame.DaySpan, loaded time.Time, window time.Duration,
 ) []time.Time {
 	var days []time.Time
 	for _, resource := range resources {
@@ -219,8 +220,12 @@ func arrivalDays(
 		if !ok || !span.First.After(loaded) {
 			continue
 		}
-		if second := span.First.AddDate(0, 0, 1); !createdBefore(resource, second) {
+		second := span.First.AddDate(0, 0, 1)
+		switch {
+		case !createdBefore(resource, second):
 			days = append(days, span.First, second)
+		case blame.InWindow(span.First, createdTime(resource), window):
+			days = append(days, second)
 		}
 	}
 	return days

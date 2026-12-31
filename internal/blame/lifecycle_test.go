@@ -30,7 +30,7 @@ func isDay(day int) func(time.Time) bool {
 
 // proven is proof of a creation or a deletion for exactly the given days.
 func proven(days map[int]lifecycleKind) lifecycleProof {
-	return func(at time.Time, asked lifecycleKind) bool {
+	return func(_, at time.Time, asked lifecycleKind) bool {
 		kind, known := days[at.Day()]
 		return known && kind == asked
 	}
@@ -52,6 +52,9 @@ func TestCreationPartwayThroughADay(t *testing.T) {
 		"no bill on the second day":         {[]float64{.4, -1, 24, 24}, 0, []move{{23, .4, 24}}},
 		"an update on the second day":       {[]float64{.4, 24, 24}, 22, []move{{22, .4, 24}}},
 		"small step, update the second day": {[]float64{.54, 1.08, 1.08}, 22, []move{}},
+		"nothing on the first day":          {[]float64{0, 10, 10}, 0, []move{{21, 0, 10}}},
+		"nothing, then under the minimum":   {[]float64{0, .4, .4}, 0, []move{}},
+		"nothing, update the second day":    {[]float64{0, 10, 10}, 22, []move{{22, 0, 10}}},
 		"completed once":                    {[]float64{.4, 24, 48}, 0, []move{{21, 0, 24}, {23, 24, 48}}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -59,7 +62,7 @@ func TestCreationPartwayThroughADay(t *testing.T) {
 			evidence := seriesEvidence{proof: provenOn(dec(21), lifecycleCreated), mayChangeOn: isDay(tc.busy)}
 			got := scoreSeries(testQuery(nil), scoreNow(), billed(21, tc.amounts...), evidence).shifts
 			assert.Equal(t, tc.want, moves(got))
-			if len(got) > 0 && got[0].baseline == 0 {
+			if len(got) > 0 && got[0].day.Equal(dec(21)) {
 				assert.Nil(t, got[0].window, "a new resource has no baseline days")
 			}
 		})
@@ -124,6 +127,36 @@ func TestPartialLastDayIsOneDrop(t *testing.T) {
 	}
 }
 
+func TestOneDeletionEndsOneRun(t *testing.T) {
+	t.Parallel()
+	deletion := func(version, day int) Deployment {
+		return update(version, dec(day).Add(time.Hour), changes{testURN: {Operation: OperationDelete}})
+	}
+	points := billed(10, 10, 10, 10, 10, 10, -1, -1, -1, 10, -1, -1, 10, 10, -1)
+	for name, tc := range map[string]struct {
+		deployments []Deployment
+		want        []move
+	}{
+		"one deletion":  {[]Deployment{deletion(5, 15)}, []move{{15, 10, 0}}},
+		"two deletions": {[]Deployment{deletion(5, 15), deletion(6, 19)}, []move{{15, 10, 0}, {19, 10, 0}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			evidence := newCorrelator(720*time.Hour, SourcePulumiCloud, tc.deployments).evidence(Target{URN: testURN})
+			assert.Equal(t, tc.want, moves(scoreSeries(early(), scoreNow(), points, evidence).shifts))
+		})
+	}
+}
+
+func TestEarlierDeletionLeavesALaterDropAsItIs(t *testing.T) {
+	t.Parallel()
+	deletion := update(5, dec(6).Add(time.Hour), changes{testURN: {Operation: OperationDelete}})
+	evidence := newCorrelator(720*time.Hour, SourcePulumiCloud, []Deployment{deletion}).evidence(Target{URN: testURN})
+	points := billed(1, 10, 10, 10, 10, 10, -1, -1, 10, 10, 10, 10, 10, 5)
+	got := scoreSeries(early(), scoreNow(), points, evidence)
+	assert.Equal(t, []move{{6, 10, 0}, {13, 10, 5}}, moves(got.shifts))
+}
+
 func TestDeletionForgetsOldDays(t *testing.T) {
 	t.Parallel()
 	points := billed(3, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10)
@@ -167,7 +200,7 @@ func TestLaterEventsUndoAProof(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			past := newCorrelator(month, SourcePulumiCloud, tc.deployments)
-			assert.Equal(t, tc.want, past.proof(tc.target)(dec(tc.day), tc.kind))
+			assert.Equal(t, tc.want, past.proof(tc.target)(time.Time{}, dec(tc.day), tc.kind))
 		})
 	}
 }

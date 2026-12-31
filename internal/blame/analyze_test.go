@@ -156,6 +156,20 @@ func TestAnalyzeNotesTheSettledCutoff(t *testing.T) {
 	assert.Len(t, past(estimated(20, 5, 5, 5, 5, 5, 5, 5, 5)).Availability.Notes, 1, "an estimate does not post late")
 }
 
+func TestAnalyzeNotesBillsThatEndBeforeTheWindow(t *testing.T) {
+	t.Parallel()
+	estimates := estimated(20, 5, 5, 5, 5, 5, 5)
+	for i := range estimates {
+		estimates[i].ResourceID = "estimated"
+	}
+	mixed := Analyze(input(append(billed(15, 5, 5, 5, 5, 5, 5), estimates...), testURN, "estimated"))
+	assert.Equal(t, dec(29).Add(-time.Second), mixed.Window.End)
+	require.Len(t, mixed.Availability.Notes, 1)
+	assert.Contains(t, mixed.Availability.Notes[0], "Bills after 2026-12-26 are still posting")
+	assert.Empty(t, Analyze(input(estimates, "estimated")).Availability.Notes)
+	assert.Empty(t, Analyze(input(billed(15, 5, 5, 5, 5, 5, 5), testURN)).Availability.Notes)
+}
+
 func TestAnalyzeDirectCauseAndSharedLocation(t *testing.T) {
 	t.Parallel()
 	in := input(step("a", 10, 20), "a")

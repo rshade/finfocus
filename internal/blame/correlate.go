@@ -95,10 +95,10 @@ type lifecycleEvent struct {
 
 func (c *correlator) proof(target Target) lifecycleProof {
 	events := c.lifecycle(target)
-	return func(day time.Time, kind lifecycleKind) bool {
+	return func(since, day time.Time, kind lifecycleKind) bool {
 		for _, event := range events {
 			switch {
-			case !c.contains(day, event.at):
+			case event.at.Before(since) || !c.contains(day, event.at):
 			case event.kind == kind:
 				return true
 			case kind == lifecycleDeleted || event.at.Before(day):

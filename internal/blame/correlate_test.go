@@ -221,16 +221,16 @@ func TestLifecycleProofSources(t *testing.T) {
 		})
 	}
 	target := Target{URN: testURN}
-	assert.True(t, change(OperationCreate).proof(target)(dec(20), lifecycleCreated))
-	assert.True(t, change(OperationReplace).proof(target)(dec(20), lifecycleCreated))
-	assert.False(t, change(OperationUpdate).proof(target)(dec(20), lifecycleCreated))
-	assert.False(t, change(OperationCreate).proof(target)(dec(23), lifecycleCreated), "outside the window")
-	assert.True(t, change(OperationDelete).proof(target)(dec(20), lifecycleDeleted))
-	assert.False(t, change(OperationReplace).proof(target)(dec(20), lifecycleDeleted))
+	assert.True(t, change(OperationCreate).proof(target)(time.Time{}, dec(20), lifecycleCreated))
+	assert.True(t, change(OperationReplace).proof(target)(time.Time{}, dec(20), lifecycleCreated))
+	assert.False(t, change(OperationUpdate).proof(target)(time.Time{}, dec(20), lifecycleCreated))
+	assert.False(t, change(OperationCreate).proof(target)(time.Time{}, dec(23), lifecycleCreated), "outside the window")
+	assert.True(t, change(OperationDelete).proof(target)(time.Time{}, dec(20), lifecycleDeleted))
+	assert.False(t, change(OperationReplace).proof(target)(time.Time{}, dec(20), lifecycleDeleted))
 
 	none := newCorrelator(DefaultCorrelationWindow, SourceUnavailable, nil)
 	target.Created = dec(20).Add(time.Hour)
-	assert.True(t, none.proof(target)(dec(20), lifecycleCreated))
-	assert.False(t, none.proof(target)(dec(25), lifecycleCreated))
-	assert.False(t, none.proof(target)(dec(20), lifecycleDeleted))
+	assert.True(t, none.proof(target)(time.Time{}, dec(20), lifecycleCreated))
+	assert.False(t, none.proof(target)(time.Time{}, dec(25), lifecycleCreated))
+	assert.False(t, none.proof(target)(time.Time{}, dec(20), lifecycleDeleted))
 }

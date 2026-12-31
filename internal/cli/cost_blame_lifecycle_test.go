@@ -125,6 +125,7 @@ func TestLaterCreationHidesNoLifecycleDay(t *testing.T) {
 	db.Properties = map[string]any{engine.PropertyPulumiCreated: "2026-12-28T01:00:00Z"}
 	resources := []engine.ResourceDescriptor{db}
 	scored := map[string]blame.DaySpan{db.ID: {First: december(15), Last: december(20)}}
-	assert.Equal(t, []time.Time{december(15), december(16)}, arrivalDays(resources, scored, december(13)))
+	assert.Equal(t, []time.Time{december(15), december(16)},
+		arrivalDays(resources, scored, december(13), blame.DefaultCorrelationWindow))
 	assert.Equal(t, []time.Time{december(21)}, departureDays(resources, scored))
 }

@@ -33,6 +33,7 @@ func Analyze(in Input) Report {
 	targets := reportedTargets(in)
 	report.Considered = len(targets)
 	postsLate := len(work.daily) == 0
+	pastCutoff := in.Query.ToExplicit && !in.Query.To.Before(cutoff)
 	for _, target := range targets {
 		points := work.daily[target.URN]
 		if len(points) == 0 {
@@ -43,14 +44,17 @@ func Analyze(in Input) Report {
 			postsLate = true
 		} else if scored.scored && !in.Query.ToExplicit {
 			report.Window.End = utcDay(in.Now).Add(-time.Second)
+			pastCutoff = true
 		}
 		for _, found := range scored.shifts {
 			work.add(target, found, scored.provenance)
 		}
 	}
-	if in.Query.ToExplicit && postsLate && !in.Query.To.Before(cutoff) {
+	if postsLate && pastCutoff {
 		report.Availability.Notes = append(report.Availability.Notes, fmt.Sprintf(
-			"Bills after %s are still posting, so later days were not compared.", report.Availability.SettledThrough))
+			"Bills after %s are still posting, so later billed days were not compared.",
+			report.Availability.SettledThrough,
+		))
 	}
 	report.Inflections = append(report.Inflections, work.inflections()...)
 	if len(report.Inflections) > 0 {

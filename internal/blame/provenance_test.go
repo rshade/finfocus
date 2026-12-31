@@ -62,10 +62,10 @@ func TestEstimatedRunsThroughTheLastCompleteDay(t *testing.T) {
 
 func TestLifecycleNeedsProof(t *testing.T) {
 	t.Parallel()
-	created := func(day time.Time, kind lifecycleKind) bool {
+	created := func(_, day time.Time, kind lifecycleKind) bool {
 		return kind == lifecycleCreated && day.Equal(dec(22))
 	}
-	deleted := func(day time.Time, kind lifecycleKind) bool {
+	deleted := func(_, day time.Time, kind lifecycleKind) bool {
 		return kind == lifecycleDeleted && day.Equal(dec(25))
 	}
 

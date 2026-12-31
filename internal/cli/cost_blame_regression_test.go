@@ -100,24 +100,35 @@ func TestCostBlameFindsACreationWithoutATimestamp(t *testing.T) {
 
 func TestCostBlameComparesTheDayAfterAnArrival(t *testing.T) {
 	t.Parallel()
-	deps := addedDB(t, "")
-	arrival := livePrice(24, 26, true)
-	for i := range arrival.DailyObservations {
-		arrival.DailyObservations[i].Cost = 24
+	for name, tc := range map[string]struct {
+		created     string
+		first, full float64
+	}{
+		"creation time unknown":                {"", 6, 24},
+		"creation time known, small first day": {"2026-12-24T18:00:00Z", .54, 1.08},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			deps := addedDB(t, tc.created)
+			arrival := livePrice(24, 26, true)
+			for i := range arrival.DailyObservations {
+				arrival.DailyObservations[i].Cost = tc.full
+			}
+			arrival.DailyObservations[0].Cost = tc.first
+			deps.daily = priceAnswer(arrival)
+			bucket := stackExportJSON(t, bucketExport())
+			after := stackExportJSON(t, bucketExport(),
+				dbExport("db", "db-1", map[string]any{"instanceClass": "db.r6g.2xlarge"}, nil))
+			deps.history.cloud = cloudListing(&exportsClient{exports: map[int][]byte{5: bucket, 6: after, 7: after}},
+				cloudUpdate(6, "update", "succeeded", december(24).Add(18*time.Hour)),
+				cloudUpdate(7, "update", "succeeded", december(25).Add(time.Hour)))
+			report, err := executeCostBlame(t.Context(), blameQuery(t, blame.RawQuery{CorrelationWindow: "24h"}), deps)
+			require.NoError(t, err)
+			require.Len(t, report.Inflections, 1, "update 7 changed something else, so the next day is no second shift")
+			assert.Equal(t, "2026-12-24", report.Inflections[0].Date)
+			assert.InDelta(t, tc.full, report.Inflections[0].Causes[0].ObservedDaily, 1e-9)
+		})
 	}
-	arrival.DailyObservations[0].Cost = 6
-	deps.daily = priceAnswer(arrival)
-	bucket := stackExportJSON(t, bucketExport())
-	after := stackExportJSON(t, bucketExport(),
-		dbExport("db", "db-1", map[string]any{"instanceClass": "db.r6g.2xlarge"}, nil))
-	deps.history.cloud = cloudListing(&exportsClient{exports: map[int][]byte{5: bucket, 6: after, 7: after}},
-		cloudUpdate(6, "update", "succeeded", december(24).Add(18*time.Hour)),
-		cloudUpdate(7, "update", "succeeded", december(25).Add(time.Hour)))
-	report, err := executeCostBlame(t.Context(), blameQuery(t, blame.RawQuery{CorrelationWindow: "24h"}), deps)
-	require.NoError(t, err)
-	require.Len(t, report.Inflections, 1, "update 7 changed something else, so the next day is no second shift")
-	assert.Equal(t, "2026-12-24", report.Inflections[0].Date)
-	assert.InDelta(t, 24, report.Inflections[0].Causes[0].ObservedDaily, 1e-9)
 }
 
 func TestCostBlameSecretChangeIsUnverified(t *testing.T) {
@@ -347,14 +358,20 @@ func TestArrivalDays(t *testing.T) {
 		dbResource("present").ID: {First: december(13), Last: december(20)},
 		dbResource("arrived").ID: {First: december(14), Last: december(20)},
 		dbResource("dated").ID:   {First: december(15), Last: december(20)},
+		dbResource("older").ID:   {First: december(17), Last: december(20)},
 	}
 	dated := dbResource("dated")
 	dated.Properties = map[string]any{engine.PropertyPulumiCreated: "2026-12-15T00:00:00Z"}
+	older := dbResource("older")
+	older.Properties = map[string]any{engine.PropertyPulumiCreated: "2026-12-01T00:00:00Z"}
 	resources := []engine.ResourceDescriptor{
 		dbResource("present"),
 		dbResource("arrived"),
 		dated,
+		older,
 		dbResource("unbilled"),
 	}
-	assert.Equal(t, []time.Time{december(14), december(15)}, arrivalDays(resources, scored, december(13)))
+	days := arrivalDays(resources, scored, december(13), blame.DefaultCorrelationWindow)
+	assert.Equal(t, []time.Time{december(14), december(15), december(16)}, days,
+		"a known creation time leaves only the day after to check, and an old one nothing")
 }

@@ -11,7 +11,7 @@ import (
 )
 
 func provenOn(day time.Time, kind lifecycleKind) lifecycleProof {
-	return func(at time.Time, asked lifecycleKind) bool { return asked == kind && at.Equal(day) }
+	return func(_, at time.Time, asked lifecycleKind) bool { return asked == kind && at.Equal(day) }
 }
 
 func TestChangeDuringADayIsOneShift(t *testing.T) {

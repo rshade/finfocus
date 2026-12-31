@@ -42,7 +42,7 @@ Top-level attribution document returned by `blame.Analyze`, enriched by `viewmod
 | Field | JSON Key | Type | Notes |
 | --- | --- | --- | --- |
 | `Stack` | `stack,omitempty` | `string` | Resolved stack identifier |
-| `Window` | `window` | `engine.DateRange` | `[From, To]` as requested. When `ToExplicit` is `false` and an estimated-only resource was scored, `end` is `23:59:59Z` of the last complete UTC day; `availability.settledThrough` still gives the billed bound |
+| `Window` | `window` | `engine.DateRange` | `[From, To]` as requested. When `ToExplicit` is `false` and an estimated-only resource was scored, `end` is `23:59:59Z` of the last complete UTC day; `availability.settledThrough` still gives the billed bound, and a note names it when billed days were compared too |
 | `Direction` | `direction` | `Direction` | Applied polarity filter |
 | `CorrelationWindowSeconds` | `correlationWindowSeconds` | `int64` | Correlation window width in seconds (`172800` for `48h`) |
 | `MinDelta` | `minDelta` | `float64` | Applied minimum daily currency delta threshold |

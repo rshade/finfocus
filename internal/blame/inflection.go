@@ -33,8 +33,9 @@ const (
 )
 
 // lifecycleProof reports whether the resource was created or deleted inside the
-// correlation window of day, and nothing later in that window undid it.
-type lifecycleProof func(day time.Time, kind lifecycleKind) bool
+// correlation window of day, and nothing later in that window undid it. An event
+// before since belongs to an earlier life of the resource and proves nothing.
+type lifecycleProof func(since, day time.Time, kind lifecycleKind) bool
 
 // shift is one day whose cost left its baseline. When only part of that day was
 // billed at the new rate, observed is the cost of the day after.
@@ -229,6 +230,8 @@ type baselineTracker struct {
 	// exists is false before the first day and after a proven deletion. Only
 	// then does a proven creation mean that the cost before it was $0.
 	exists bool
+	// began is the first day with cost since then.
+	began time.Time
 }
 
 // start begins a resource proven new, whose cost before this day was $0.
@@ -259,8 +262,8 @@ func (t *baselineTracker) completeStart(current dayCost) bool {
 // resource is proven deleted, and reports whether it is. Without that proof the
 // missing days are a gap, and the baseline stays.
 func (t *baselineTracker) end(gone time.Time) bool {
-	deletedBefore := t.proof(gone.AddDate(0, 0, -1), lifecycleDeleted)
-	deleted := t.proof(gone, lifecycleDeleted)
+	deletedBefore := t.proof(t.began, gone.AddDate(0, 0, -1), lifecycleDeleted)
+	deleted := t.proof(t.began, gone, lifecycleDeleted)
 	if !deletedBefore && !deleted {
 		return false
 	}
@@ -297,8 +300,8 @@ func (t *baselineTracker) reportable(amount float64) bool {
 // next adds one day and reports whether it was compared with a baseline.
 func (t *baselineTracker) next(current dayCost) bool {
 	if !t.exists {
-		t.exists = true
-		if t.proof(current.day, lifecycleCreated) {
+		t.exists, t.began = true, current.day
+		if t.proof(time.Time{}, current.day, lifecycleCreated) {
 			t.start(current)
 			return true
 		}
@@ -352,13 +355,13 @@ func (t *baselineTracker) completes(current dayCost) bool {
 }
 
 // continues reports whether current directly follows the last shift and moves
-// further the same way.
+// further the same way. Any cost continues a creation whose own day cost nothing.
 func (t *baselineTracker) continues(current dayCost) bool {
 	if t.partial == nil || !current.day.Equal(nextDay(t.partial.day)) {
 		return false
 	}
 	first, second := t.partial.observed-t.partial.baseline, current.amount-t.partial.observed
-	return first*second > 0
+	return first*second > 0 || first == 0 && second != 0
 }
 
 func (t *baselineTracker) shifted(amount float64) bool {
