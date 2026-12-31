@@ -20,6 +20,7 @@ import (
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/pluginhost"
 	"github.com/rshade/finfocus/internal/proto"
+	"github.com/rshade/finfocus/internal/queryinput"
 )
 
 // isolateClusterTestConfig mirrors the cli_test package's isolateConfig for
@@ -229,7 +230,7 @@ func TestCostCluster_Window(t *testing.T) {
 	day := today.AddDate(0, 0, -14).Format(time.DateOnly)
 	later := today.AddDate(0, 0, -7).Format(time.DateOnly)
 	future := today.AddDate(0, 0, 30).Format(time.DateOnly)
-	tooOld := today.AddDate(-maxPastYears-1, 0, 0)
+	tooOld := today.AddDate(-queryinput.MaxPastYears-1, 0, 0)
 	reachedPlugins := "usage_stats"
 
 	tests := []struct {

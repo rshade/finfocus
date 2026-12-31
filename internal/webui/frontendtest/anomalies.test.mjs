@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { linkView } from './view_linker.mjs';
 
 class Node {
   constructor(tag, doc) {
@@ -70,7 +71,7 @@ async function setup({ window, layout } = {}) {
   }, { context });
   await app.link(() => {}); await app.evaluate();
   const mod = new vm.SourceTextModule(await readFile(viewURL, 'utf8'), { context });
-  await mod.link(() => app); await mod.evaluate();
+  await linkView(mod, app, context, 'anomalies'); await mod.evaluate();
   const calls = [];
   const api = { get(path, options) { return new Promise((resolve, reject) => calls.push({ path, options, resolve, reject })); } };
   const handlers = new Map();

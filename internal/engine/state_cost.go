@@ -231,6 +231,14 @@ func resourceActualStart(resource ResourceDescriptor, from, to time.Time) (time.
 	return from, true
 }
 
+// startFor is resourceActualStart for this request.
+func (r ActualCostRequest) startFor(resource ResourceDescriptor) (time.Time, bool) {
+	if r.BeforeCreation {
+		return r.From, true
+	}
+	return resourceActualStart(resource, r.From, r.To)
+}
+
 // windowDailyCosts spreads total evenly over the days of [from, to] from the
 // day billing started, leaving earlier days at zero. Index 0 is the day of
 // from, as distributeDailyCosts and AggregateResultsInternal expect.

@@ -1,0 +1,307 @@
+{
+  "version": 3,
+  "deployment": {
+    "manifest": {
+      "time": "2026-12-26T00:00:00Z"
+    },
+    "resources": [
+      {
+        "urn": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "custom": false,
+        "type": "pulumi:pulumi:Stack"
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc",
+        "custom": true,
+        "type": "aws:ec2/vpc:Vpc",
+        "id": "id-01",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id"
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/eip:Eip::eip",
+        "custom": true,
+        "type": "aws:ec2/eip:Eip",
+        "id": "id-02",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id"
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/routeTable:RouteTable::priv-rt",
+        "custom": true,
+        "type": "aws:ec2/routeTable:RouteTable",
+        "id": "id-03",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+        ],
+        "propertyDependencies": {
+          "vpcId": [
+            "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/routeTable:RouteTable::pub-rt",
+        "custom": true,
+        "type": "aws:ec2/routeTable:RouteTable",
+        "id": "id-04",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+        ],
+        "propertyDependencies": {
+          "vpcId": [
+            "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::pub-subnet",
+        "custom": true,
+        "type": "aws:ec2/subnet:Subnet",
+        "id": "id-05",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+        ],
+        "propertyDependencies": {
+          "vpcId": [
+            "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::priv-subnet",
+        "custom": true,
+        "type": "aws:ec2/subnet:Subnet",
+        "id": "id-06",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+        ],
+        "propertyDependencies": {
+          "vpcId": [
+            "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/internetGateway:InternetGateway::igw",
+        "custom": true,
+        "type": "aws:ec2/internetGateway:InternetGateway",
+        "id": "id-07",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+        ],
+        "propertyDependencies": {
+          "vpcId": [
+            "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/instance:Instance::public-web",
+        "custom": true,
+        "type": "aws:ec2/instance:Instance",
+        "id": "id-08",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::pub-subnet"
+        ],
+        "propertyDependencies": {
+          "subnetId": [
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::pub-subnet"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/instance:Instance::public-db",
+        "custom": true,
+        "type": "aws:ec2/instance:Instance",
+        "id": "id-09",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::pub-subnet"
+        ],
+        "propertyDependencies": {
+          "subnetId": [
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::pub-subnet"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/natGateway:NatGateway::nat-main",
+        "custom": true,
+        "type": "aws:ec2/natGateway:NatGateway",
+        "id": "id-10",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/eip:Eip::eip",
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::pub-subnet"
+        ],
+        "propertyDependencies": {
+          "allocationId": [
+            "urn:pulumi:dev::demo::aws:ec2/eip:Eip::eip"
+          ],
+          "subnetId": [
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::pub-subnet"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/routeTableAssociation:RouteTableAssociation::pub-rta",
+        "custom": true,
+        "type": "aws:ec2/routeTableAssociation:RouteTableAssociation",
+        "id": "id-11",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/routeTable:RouteTable::pub-rt",
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::pub-subnet"
+        ],
+        "propertyDependencies": {
+          "routeTableId": [
+            "urn:pulumi:dev::demo::aws:ec2/routeTable:RouteTable::pub-rt"
+          ],
+          "subnetId": [
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::pub-subnet"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ecs/service:Service::report-svc",
+        "custom": true,
+        "type": "aws:ecs/service:Service",
+        "id": "id-12",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::priv-subnet"
+        ],
+        "propertyDependencies": {
+          "networkConfiguration": [
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::priv-subnet"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ecs/service:Service::sync-svc",
+        "custom": true,
+        "type": "aws:ecs/service:Service",
+        "id": "id-13",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::priv-subnet"
+        ],
+        "propertyDependencies": {
+          "networkConfiguration": [
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::priv-subnet"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/routeTableAssociation:RouteTableAssociation::priv-rta",
+        "custom": true,
+        "type": "aws:ec2/routeTableAssociation:RouteTableAssociation",
+        "id": "id-14",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/routeTable:RouteTable::priv-rt",
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::priv-subnet"
+        ],
+        "propertyDependencies": {
+          "routeTableId": [
+            "urn:pulumi:dev::demo::aws:ec2/routeTable:RouteTable::priv-rt"
+          ],
+          "subnetId": [
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::priv-subnet"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ecs/service:Service::worker-svc",
+        "custom": true,
+        "type": "aws:ecs/service:Service",
+        "id": "id-15",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::priv-subnet"
+        ],
+        "propertyDependencies": {
+          "networkConfiguration": [
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::priv-subnet"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ecs/service:Service::mailer-svc",
+        "custom": true,
+        "type": "aws:ecs/service:Service",
+        "id": "id-16",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::priv-subnet"
+        ],
+        "propertyDependencies": {
+          "networkConfiguration": [
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::priv-subnet"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/route:Route::pub-route",
+        "custom": true,
+        "type": "aws:ec2/route:Route",
+        "id": "id-17",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/internetGateway:InternetGateway::igw",
+          "urn:pulumi:dev::demo::aws:ec2/routeTable:RouteTable::pub-rt"
+        ],
+        "propertyDependencies": {
+          "gatewayId": [
+            "urn:pulumi:dev::demo::aws:ec2/internetGateway:InternetGateway::igw"
+          ],
+          "routeTableId": [
+            "urn:pulumi:dev::demo::aws:ec2/routeTable:RouteTable::pub-rt"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/route:Route::priv-route",
+        "custom": true,
+        "type": "aws:ec2/route:Route",
+        "id": "id-18",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/natGateway:NatGateway::nat-main",
+          "urn:pulumi:dev::demo::aws:ec2/routeTable:RouteTable::priv-rt"
+        ],
+        "propertyDependencies": {
+          "natGatewayId": [
+            "urn:pulumi:dev::demo::aws:ec2/natGateway:NatGateway::nat-main"
+          ],
+          "routeTableId": [
+            "urn:pulumi:dev::demo::aws:ec2/routeTable:RouteTable::priv-rt"
+          ]
+        }
+      }
+    ]
+  }
+}

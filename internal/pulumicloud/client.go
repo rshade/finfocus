@@ -19,6 +19,7 @@ import (
 	"github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 
 	"github.com/rshade/finfocus/internal/esc"
+	"github.com/rshade/finfocus/internal/history"
 )
 
 // Service errors intentionally omit response bodies and credential-bearing URLs.
@@ -52,13 +53,20 @@ type StackRef struct{ Org, Project, Stack string }
 // Path returns the stack's "<org>/<project>/<stack>" identifier.
 func (r StackRef) Path() string { return r.Org + "/" + r.Project + "/" + r.Stack }
 
-// UpdateRecord contains only the metadata needed to select snapshot observations.
+// UpdateRecord is one stack update without its configuration, message, or author.
 type UpdateRecord struct {
 	Version int    `json:"version"`
 	Kind    string `json:"kind"`
 	Result  string `json:"result"`
 	Start   int64  `json:"start"`
 	End     int64  `json:"end"`
+	// Commit, Branch, and PullRequest are empty when the update ran without git
+	// or CI metadata.
+	Commit      string `json:"commit,omitempty"`
+	Branch      string `json:"branch,omitempty"`
+	PullRequest string `json:"pullRequest,omitempty"`
+	// ResourceChanges counts the update's resources by operation.
+	ResourceChanges map[string]int `json:"resourceChanges,omitempty"`
 }
 
 // UpdateList holds all pages, or a conditional-request cache validation.
@@ -68,10 +76,13 @@ type UpdateList struct {
 	NotModified bool
 }
 
-// Client reads stack updates and identity-only exports from one backend.
+// Client reads stack updates and versioned exports from one backend.
 type Client interface {
 	ListUpdates(context.Context, StackRef, string) (UpdateList, error)
 	ExportIdentities(context.Context, StackRef, int) ([]Identity, error)
+	// ExportVersion returns the whole export of one version. It holds every
+	// resource property, so a caller must not log or store it.
+	ExportVersion(context.Context, StackRef, int) ([]byte, error)
 }
 
 // StackMetadata captures the stack version, operation state, and tags from Pulumi Cloud.
@@ -126,6 +137,7 @@ func withCallState(ctx context.Context, state *callState) context.Context {
 
 var (
 	errExportTooLarge     = errors.New("deployment export exceeds 256 MiB limit")
+	errMissingDeployment  = errors.New("deployment export is missing a deployment")
 	errUpdateListTooLarge = errors.New("invalid Pulumi Cloud update-list response")
 )
 
@@ -440,10 +452,12 @@ func decodeUpdateResult(value any) ([]UpdateRecord, error) {
 }
 
 type wireUpdateInfo struct {
-	Kind   string `json:"kind"`
-	Result string `json:"result"`
-	Start  int64  `json:"startTime"`
-	End    int64  `json:"endTime"`
+	Kind            string         `json:"kind"`
+	Result          string         `json:"result"`
+	Start           int64          `json:"startTime"`
+	End             int64          `json:"endTime"`
+	Environment     map[string]any `json:"environment"`
+	ResourceChanges map[string]int `json:"resourceChanges"`
 }
 
 func decodeUpdatePage(body io.Reader) ([]UpdateRecord, error) {
@@ -479,14 +493,19 @@ func decodeUpdatePage(body io.Reader) ([]UpdateRecord, error) {
 		if end == 0 {
 			end = info.Start
 		}
+		git := history.GitMetadataFromEnvironment(info.Environment)
 		result = append(
 			result,
 			UpdateRecord{
-				Version: update.Version,
-				Kind:    info.Kind,
-				Result:  info.Result,
-				Start:   info.Start,
-				End:     end,
+				Version:         update.Version,
+				Kind:            info.Kind,
+				Result:          info.Result,
+				Start:           info.Start,
+				End:             end,
+				Commit:          git.Commit,
+				Branch:          git.Branch,
+				PullRequest:     git.PullRequest,
+				ResourceChanges: info.ResourceChanges,
 			},
 		)
 	}
@@ -499,6 +518,38 @@ func (c *restClient) ExportIdentities(
 	stack StackRef,
 	version int,
 ) ([]Identity, error) {
+	export, err := c.exportAt(ctx, stack, version)
+	if err != nil {
+		return nil, err
+	}
+	return identitiesFromDeployment(export.Deployment)
+}
+
+// ExportVersion returns one version in the format of `pulumi stack export`.
+func (c *restClient) ExportVersion(ctx context.Context, stack StackRef, version int) ([]byte, error) {
+	export, err := c.exportAt(ctx, stack, version)
+	if err != nil {
+		return nil, err
+	}
+	if len(export.Deployment) == 0 || bytes.Equal(bytes.TrimSpace(export.Deployment), []byte("null")) {
+		return nil, errMissingDeployment
+	}
+	encoded, err := json.Marshal(struct {
+		Version    int             `json:"version"`
+		Deployment json.RawMessage `json:"deployment"`
+	}{export.Version, export.Deployment})
+	if err != nil {
+		return nil, errors.New("invalid Pulumi Cloud deployment export")
+	}
+	return encoded, nil
+}
+
+// exportAt downloads one historical deployment within the size limit.
+func (c *restClient) exportAt(
+	ctx context.Context,
+	stack StackRef,
+	version int,
+) (*apitype.AppUntypedDeployment, error) {
 	if c.backendErr != nil {
 		return nil, c.backendErr
 	}
@@ -514,7 +565,10 @@ func (c *restClient) ExportIdentities(
 		}
 		return nil, mapError(err)
 	}
-	return identitiesFromDeployment(export.Deployment)
+	if export == nil {
+		return nil, errMissingDeployment
+	}
+	return export, nil
 }
 
 // probe checks that the credential is accepted. Only reachability and

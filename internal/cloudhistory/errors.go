@@ -14,6 +14,10 @@ func (e *RequiredError) Error() string {
 	return fmt.Sprintf("Pulumi Cloud history unavailable (%s): %s", e.Reason, e.Fix)
 }
 
+// UnreadableUpdates is the failure of a required read that could not download
+// one or more updates.
+func UnreadableUpdates() *RequiredError { return requiredFailure("unreadable_updates") }
+
 func requiredFailure(reason string) *RequiredError {
 	e := &RequiredError{Reason: reason}
 	switch reason {

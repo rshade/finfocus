@@ -14,20 +14,30 @@ const (
 	BucketPulumiCloudSnapshots = "pulumi_cloud_snapshots"
 )
 
+// UpdateListMetadataVersion is the current set of fields in CloudUpdate. A cached
+// list with a lower version was written before some of them existed, so it must
+// be fetched again without its ETag: a 304 would keep the old record.
+const UpdateListMetadataVersion = 1
+
 // CloudUpdate is cached update metadata without service configuration or properties.
 type CloudUpdate struct {
-	Version int    `json:"version"`
-	Kind    string `json:"kind"`
-	Result  string `json:"result"`
-	Start   int64  `json:"start"`
-	End     int64  `json:"end"`
+	Version         int            `json:"version"`
+	Kind            string         `json:"kind"`
+	Result          string         `json:"result"`
+	Start           int64          `json:"start"`
+	End             int64          `json:"end"`
+	Commit          string         `json:"commit,omitempty"`
+	Branch          string         `json:"branch,omitempty"`
+	PullRequest     string         `json:"pull_request,omitempty"`
+	ResourceChanges map[string]int `json:"resource_changes,omitempty" datakey:"true"`
 }
 
 // UpdateListRecord is a complete stack update list and its freshness metadata.
 type UpdateListRecord struct {
-	FetchedAt int64         `json:"fetched_at"`
-	ETag      string        `json:"etag"`
-	Updates   []CloudUpdate `json:"updates"`
+	FetchedAt       int64         `json:"fetched_at"`
+	ETag            string        `json:"etag"`
+	Updates         []CloudUpdate `json:"updates"`
+	MetadataVersion int           `json:"metadata_version,omitempty"`
 }
 
 // SnapshotRecord contains only identity extracted from one deployment snapshot.

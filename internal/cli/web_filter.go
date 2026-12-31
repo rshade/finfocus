@@ -7,13 +7,24 @@ import (
 	"slices"
 
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/stackload"
 )
 
 // filterResources applies the launch filters to the resources of a page that
-// reads the inventory, by Overview's own rule: the whole type, and the status
-// Overview shows for the resource. The caller holds the query gate.
+// reads the inventory. The caller holds the query gate.
 func (d *webData) filterResources(resources []engine.ResourceDescriptor) ([]engine.ResourceDescriptor, error) {
-	filters := d.params.filter
+	var snapshot *stackload.Snapshot
+	if !d.hasInput {
+		snapshot = d.snapshot
+	}
+	return filterInventory(resources, d.params.filter, snapshot)
+}
+
+// filterInventory applies filters by Overview's own rule: the whole type, and
+// the status Overview shows for the resource. A nil snapshot plans nothing.
+func filterInventory(
+	resources []engine.ResourceDescriptor, filters []string, snapshot *stackload.Snapshot,
+) ([]engine.ResourceDescriptor, error) {
 	if len(filters) == 0 {
 		return resources, nil
 	}
@@ -21,13 +32,12 @@ func (d *webData) filterResources(resources []engine.ResourceDescriptor) ([]engi
 		return nil, err
 	}
 	planned := map[string]engine.ResourceStatus{}
-	if !d.hasInput && d.snapshot != nil {
-		planned = engine.BuildStatusByURN(d.snapshot.Steps)
+	if snapshot != nil {
+		planned = engine.BuildStatusByURN(snapshot.Steps)
 	}
 	matched := make([]engine.ResourceDescriptor, 0, len(resources))
 	for _, resource := range resources {
-		_, left := resource.Properties[engine.PropertyPulumiLastSeen]
-		if left {
+		if leftStack(resource) {
 			if matchesFiltersWithoutStatus(resource.Type, filters) {
 				matched = append(matched, resource)
 			}
@@ -42,6 +52,12 @@ func (d *webData) filterResources(resources []engine.ResourceDescriptor) ([]engi
 		}
 	}
 	return matched, nil
+}
+
+// leftStack reports whether only the resource history still knows the resource.
+func leftStack(resource engine.ResourceDescriptor) bool {
+	_, left := resource.Properties[engine.PropertyPulumiLastSeen]
+	return left
 }
 
 // matchesFiltersWithoutStatus filters a resource that left the stack. Overview

@@ -38,7 +38,7 @@ func DecodeIdentities(body io.Reader) ([]Identity, error) {
 		return nil, fmt.Errorf("decode deployment identities: %w", err)
 	}
 	if export.Deployment == nil {
-		return nil, errors.New("deployment export is missing a deployment")
+		return nil, errMissingDeployment
 	}
 	var trailing struct{}
 	if err := decoder.Decode(&trailing); err != io.EOF {
@@ -68,7 +68,7 @@ type wireResource struct {
 // of an export, and retains none of its properties.
 func identitiesFromDeployment(raw json.RawMessage) ([]Identity, error) {
 	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return nil, errors.New("deployment export is missing a deployment")
+		return nil, errMissingDeployment
 	}
 	var deployment struct {
 		Resources []wireResource `json:"resources"`

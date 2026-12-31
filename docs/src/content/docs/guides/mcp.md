@@ -309,6 +309,19 @@ npx skills add rshade/finfocus -s implement-recommendations
 
 The prompt and the resource don't add tools, and the tool list stays the same.
 
+## Tracing a cost increase
+
+To find the change behind a higher bill, an agent calls `finfocus-cost-blame`
+with the `urn` of the resource, or with `from` and `to` for a window. The
+result's `inflections` list each daily increase. Each cause has a
+`classification`. For a `direct` cause, read `transitions` and
+`primaryUpdate` to see what changed and which update made the change. Then
+open the file at `location.file` and `location.line`, which are relative to
+the project, to reach the declaration. A cause has a `location` only when
+FinFocus could resolve one. Treat an `indirect` cause as a wiring link to
+check, not as a proven cause. An `unattributed` cause gives an
+`unattributedReason`. See the [`cost blame` command](../commands/cost-blame.md).
+
 ## How tools map to commands
 
 Each tool is a FinFocus command. The tool name is the command path joined with
@@ -322,6 +335,7 @@ Each tool is a FinFocus command. The tool name is the command path joined with
 | `finfocus-cost-actual`          | `finfocus cost actual`          |
 | `finfocus-cost-recommendations` | `finfocus cost recommendations` |
 | `finfocus-cost-anomalies`       | `finfocus cost anomalies`       |
+| `finfocus-cost-blame`           | `finfocus cost blame`           |
 | `finfocus-cost-forecast`        | `finfocus cost forecast`        |
 | `finfocus-cost-cluster`         | `finfocus cost cluster`         |
 | `finfocus-cost-history-list`    | `finfocus cost history list`    |

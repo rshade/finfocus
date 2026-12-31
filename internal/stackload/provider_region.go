@@ -205,7 +205,7 @@ func WithProviderRegion(props map[string]any, resourceType, region string) map[s
 	if region == "" || resourcetype.ExtractProvider(resourceType) != awsProvider {
 		return props
 	}
-	out := make(map[string]any, len(props)+1)
+	out := make(map[string]any, len(props))
 	maps.Copy(out, props)
 	out[proto.ProviderRegionProperty] = region
 	return out

@@ -2,6 +2,7 @@ package cloudhistory
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/rshade/finfocus/internal/esc"
+	"github.com/rshade/finfocus/internal/history"
 	"github.com/rshade/finfocus/internal/pulumicloud"
 )
 
@@ -38,10 +40,59 @@ func TestImportListFreshnessAnd304(t *testing.T) {
 	require.Len(t, rec.Updates, 1)
 }
 
+func TestUpdateListKeepsDeploymentMetadata(t *testing.T) {
+	t.Parallel()
+	deps, req, client, store := importFixture(t)
+	client.updates = []pulumicloud.UpdateRecord{{
+		Version: 1, Kind: "update", Result: "succeeded", End: req.From.Unix() + 1,
+		Commit: "a91f3c2", Branch: "main", PullRequest: "312", ResourceChanges: map[string]int{"update": 1},
+	}}
+	_, err := Import(context.Background(), deps, req)
+	require.NoError(t, err)
+	rec, found, err := store.GetUpdateList(cloudCacheNamespace(req))
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Len(t, rec.Updates, 1)
+	assert.Equal(t, "a91f3c2", rec.Updates[0].Commit)
+	assert.Equal(t, "main", rec.Updates[0].Branch)
+	assert.Equal(t, "312", rec.Updates[0].PullRequest)
+	assert.Equal(t, map[string]int{"update": 1}, rec.Updates[0].ResourceChanges)
+}
+
+func TestUpdateListRefetchesOlderMetadataOnce(t *testing.T) {
+	t.Parallel()
+	deps, req, client, store := importFixture(t)
+	client.updates = []pulumicloud.UpdateRecord{{
+		Version: 1, Kind: "update", End: req.From.Unix() + 1, Commit: "a91f3c2",
+	}}
+	require.NoError(t, store.PutUpdateList(cloudCacheNamespace(req), history.UpdateListRecord{
+		FetchedAt: deps.Now().Unix(),
+		ETag:      "old-tag",
+		Updates:   []history.CloudUpdate{{Version: 1, Kind: "update", End: req.From.Unix() + 1}},
+	}))
+
+	_, err := Import(context.Background(), deps, req)
+	require.NoError(t, err)
+	assert.Equal(t, 1, client.lists, "an old record is refetched inside its freshness hour")
+	assert.Empty(t, client.etag, "an old record is refetched without its ETag, or a 304 would keep it")
+	rec, _, err := store.GetUpdateList(cloudCacheNamespace(req))
+	require.NoError(t, err)
+	require.Len(t, rec.Updates, 1)
+	assert.Equal(t, "a91f3c2", rec.Updates[0].Commit)
+
+	_, err = Import(context.Background(), deps, req)
+	require.NoError(t, err)
+	assert.Equal(t, 1, client.lists, "a current record honors the freshness hour again")
+}
+
 type concurrentClient struct {
 	*fakeClient
 
 	active, peak atomic.Int64
+}
+
+func (*concurrentClient) ExportVersion(context.Context, pulumicloud.StackRef, int) ([]byte, error) {
+	return nil, errors.New("export not expected")
 }
 
 func (c *concurrentClient) ExportIdentities(

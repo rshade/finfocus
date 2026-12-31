@@ -1,0 +1,133 @@
+{
+  "version": 3,
+  "deployment": {
+    "manifest": {
+      "time": "2026-12-26T00:00:00Z"
+    },
+    "resources": [
+      {
+        "urn": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "custom": false,
+        "type": "pulumi:pulumi:Stack"
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc",
+        "custom": true,
+        "type": "aws:ec2/vpc:Vpc",
+        "id": "id-01",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id"
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::subnet-b",
+        "custom": true,
+        "type": "aws:ec2/subnet:Subnet",
+        "id": "id-02",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+        ],
+        "propertyDependencies": {
+          "vpcId": [
+            "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::subnet-a",
+        "custom": true,
+        "type": "aws:ec2/subnet:Subnet",
+        "id": "id-03",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+        ],
+        "propertyDependencies": {
+          "vpcId": [
+            "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/securityGroup:SecurityGroup::shared-sg",
+        "custom": true,
+        "type": "aws:ec2/securityGroup:SecurityGroup",
+        "id": "id-04",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+        ],
+        "propertyDependencies": {
+          "vpcId": [
+            "urn:pulumi:dev::demo::aws:ec2/vpc:Vpc::vpc"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/instance:Instance::demo-instance",
+        "custom": true,
+        "type": "aws:ec2/instance:Instance",
+        "id": "id-05",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/securityGroup:SecurityGroup::shared-sg",
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::subnet-a"
+        ],
+        "propertyDependencies": {
+          "subnetId": [
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::subnet-a"
+          ],
+          "vpcSecurityGroupIds": [
+            "urn:pulumi:dev::demo::aws:ec2/securityGroup:SecurityGroup::shared-sg"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:ec2/instance:Instance::legacy-instance",
+        "custom": true,
+        "type": "aws:ec2/instance:Instance",
+        "id": "id-06",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/securityGroup:SecurityGroup::shared-sg",
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::subnet-b"
+        ],
+        "propertyDependencies": {
+          "subnetId": [
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::subnet-b"
+          ],
+          "vpcSecurityGroupIds": [
+            "urn:pulumi:dev::demo::aws:ec2/securityGroup:SecurityGroup::shared-sg"
+          ]
+        }
+      },
+      {
+        "urn": "urn:pulumi:dev::demo::aws:lb/loadBalancer:LoadBalancer::demo-alb",
+        "custom": true,
+        "type": "aws:lb/loadBalancer:LoadBalancer",
+        "id": "id-07",
+        "parent": "urn:pulumi:dev::demo::pulumi:pulumi:Stack::demo-dev",
+        "provider": "urn:pulumi:dev::demo::pulumi:providers:aws::default::default-id",
+        "dependencies": [
+          "urn:pulumi:dev::demo::aws:ec2/securityGroup:SecurityGroup::shared-sg",
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::subnet-a",
+          "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::subnet-b"
+        ],
+        "propertyDependencies": {
+          "securityGroups": [
+            "urn:pulumi:dev::demo::aws:ec2/securityGroup:SecurityGroup::shared-sg"
+          ],
+          "subnets": [
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::subnet-a",
+            "urn:pulumi:dev::demo::aws:ec2/subnet:Subnet::subnet-b"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -409,7 +409,7 @@ func hasNoSettledTime(request ActualCostRequest, resource ResourceDescriptor) bo
 	if !settlementChangesResult(request) {
 		return false
 	}
-	start, existed := resourceActualStart(resource, request.From, request.To)
+	start, existed := request.startFor(resource)
 	return existed && !start.Before(request.SettledCutoff)
 }
 
@@ -422,7 +422,7 @@ func postedResult(
 	if err != nil || !request.BilledOnly || result == nil || isSettledBill(result, request.SettledCutoff) {
 		return result, err
 	}
-	if _, existed := resourceActualStart(resource, request.From, request.To); !existed {
+	if _, existed := request.startFor(resource); !existed {
 		return result, nil
 	}
 	return nil, errNotMarkedBilled

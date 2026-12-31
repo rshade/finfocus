@@ -17,7 +17,7 @@ doesn't cover. Task guides are under Commands, for example the
 | Root | [`finfocus`](./cli/finfocus.md) (`--web`, `--mcp`, `--import-cloud-history`) |
 | Overview | [`overview`](./cli/finfocus_overview.md) |
 | Policy | [`policy`](./cli/finfocus_policy.md) · [`policy check`](./cli/finfocus_policy_check.md) · [Policy guide](../guides/policy-check.md) |
-| Cost | [`cost`](./cli/finfocus_cost.md): [`projected`](./cli/finfocus_cost_projected.md), [`actual`](./cli/finfocus_cost_actual.md), [`estimate`](./cli/finfocus_cost_estimate.md), [`forecast`](./cli/finfocus_cost_forecast.md), [`anomalies`](./cli/finfocus_cost_anomalies.md), [`cluster`](./cli/finfocus_cost_cluster.md), [`push`](./cli/finfocus_cost_push.md) |
+| Cost | [`cost`](./cli/finfocus_cost.md): [`projected`](./cli/finfocus_cost_projected.md), [`actual`](./cli/finfocus_cost_actual.md), [`estimate`](./cli/finfocus_cost_estimate.md), [`forecast`](./cli/finfocus_cost_forecast.md), [`anomalies`](./cli/finfocus_cost_anomalies.md), [`blame`](./cli/finfocus_cost_blame.md), [`cluster`](./cli/finfocus_cost_cluster.md), [`push`](./cli/finfocus_cost_push.md) |
 | Recommendations | [`cost recommendations`](./cli/finfocus_cost_recommendations.md): [`dismiss`](./cli/finfocus_cost_recommendations_dismiss.md), [`snooze`](./cli/finfocus_cost_recommendations_snooze.md), [`undismiss`](./cli/finfocus_cost_recommendations_undismiss.md), [`history`](./cli/finfocus_cost_recommendations_history.md) |
 | Asset register | [`asset`](./cli/finfocus_asset.md): [`export`](./cli/finfocus_asset_export.md) |
 | Compare stacks | [`cost compare`](./cli/finfocus_cost_compare.md) |

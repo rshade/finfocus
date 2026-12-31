@@ -10,6 +10,7 @@ import (
 	"time"
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
+	"github.com/rshade/finfocus/internal/blame"
 	"github.com/rshade/finfocus/internal/carbonreport"
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
@@ -51,6 +52,8 @@ type SessionOptions struct {
 	// that the session has already listed. Warnings name plugins that failed
 	// to answer. The callback uses the dashboard engine.
 	RecommendationHistory func(context.Context, string) ([]config.LifecycleEvent, []string, error)
+	// CostBlame runs `cost blame` for the session stack over its priced rows.
+	CostBlame func(context.Context, blame.Query, []engine.OverviewRow) (blame.Report, error)
 	// Forecast runs `cost forecast` for the session stack. A forecast.InputError
 	// is the caller's mistake and forecast.IsUnprojectable is a stack with
 	// nothing to project; any other error means the data is unavailable.

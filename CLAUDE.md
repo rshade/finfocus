@@ -987,6 +987,30 @@ General:
   `fetchAnomalyRecommendations`, shared with the web Anomalies view.
   `validateInfrastructureInputs` exempts `overview` and `anomalies` by name; a
   new command on that pipeline needs the same exemption.
+- `cost blame` (`specs/2763-cost-blame/`): the command, the MCP tool, and
+  `GET /api/cost/blame` all run `executeCostBlame`, which opens nothing itself.
+  `internal/blame` holds the scoring and never imports `viewmodel`, `cli`, or
+  `webui`. Never compare days of different provenance; a missing day is a gap,
+  not $0, unless a create or delete is proven. The days whose updates are
+  downloaded must come from `blame.ScoredSpans`, never from a second rule. A stored day counts only when it
+  was written after it settled. A path may turn only at a resource that wires
+  others and is known to cost nothing, and a failed price is not evidence of
+  that. A plugin's `NotFound`, `InvalidArgument`, or `Unimplemented` means "no
+  data", not a failed lookup. Exports are compared in memory in `internal/cli`
+  and never stored; only names of changed inputs leave the comparison. Bump
+  `history.UpdateListMetadataVersion` when a cached Cloud update gains a field.
+  `cost.history.pulumi_cloud.enabled` stays `false` by default. It writes no
+  history, so its pipeline leaves `billedDays` unset and sets
+  `skipIdentityRecording`. Terraform input carries a stand-in `Snapshot`: test
+  `inputResources()`, never `Snapshot != nil`. A self-managed backend numbers
+  every update 0, so key updates by `blameUpdate.id()`. Pulumi re-encrypts
+  unchanged secrets, so a different ciphertext is not a change.
+  `pulumi:created` is the import time of an imported resource, and a real import
+  leaves `external` unset: ask for the days before it
+  (`ActualCostRequest.BeforeCreation`) before calling a resource new. A change
+  partway through a day is one shift (`baselineTracker.completes`). In the
+  dashboard, use plugins only inside `costBlameDeps.plugins`, which holds the
+  query gate; history downloads run without it.
 - `cost cluster` exit codes: gRPC `InvalidArgument` is the user's input (exit
   2) only when the request held nothing else (GetStats, the usage-free
   Allocate). The main Allocate stays exit 1. Keep new failures typed in
@@ -1042,7 +1066,8 @@ Web session:
   evaluates `app.js` links it through `linkApp` (`frontendtest/view_linker.mjs`).
 - Long URNs, ARNs, types, and property names wrap through
   `static/text-breaks.js` (`<wbr>` hints, so `textContent` stays exact); never
-  shorten one in JavaScript. A new `static/*.js` import also needs a target in
+  shorten one in JavaScript. Never pass an amount through it: `<wbr>` breaks a
+  line even under `white-space: nowrap`. A new `static/*.js` import also needs a target in
   `frontendtest/view_linker.mjs`. Auto table layout keeps nowrap amounts in view
   only while the text columns can wrap (`.cost-table`, #1905).
 - Licenses (#2785) is a page in the Reports menu (`static/views/licenses.js`).

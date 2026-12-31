@@ -9,6 +9,7 @@ const headerNavUrl = new URL('../static/header-nav.js', import.meta.url).href;
 const declaredAtUrl = new URL('../static/declared-at.js', import.meta.url).href;
 const assetExportUrl = new URL('../static/asset-export.js', import.meta.url).href;
 const textBreaksUrl = new URL('../static/text-breaks.js', import.meta.url).href;
+const blameUrl = new URL('../static/blame.js', import.meta.url).href;
 
 // Link app.js against its one static import, header-nav.js, which imports
 // nothing. Every harness that evaluates the real app.js links it here.
@@ -60,8 +61,16 @@ export async function linkView(mod, app, context, view) {
     if (new URL(specifier, assetExportUrl).href !== appUrl) throw new Error(`asset-export.js imports unexpected module ${specifier}`);
     return app;
   });
+  const blame = new vm.SourceTextModule(await readFile(new URL(blameUrl), 'utf8'), { context });
+  await blame.link((specifier) => {
+    const target = new URL(specifier, blameUrl).href;
+    if (target === appUrl) return app;
+    if (target === textBreaksUrl) return textBreaks;
+    throw new Error(`blame.js imports unexpected module ${specifier}`);
+  });
   await mod.link((specifier) => {
     const target = new URL(specifier, viewUrl).href;
+    if (target === blameUrl) return blame;
     if (target === textBreaksUrl) return textBreaks;
     if (target === spotUrl) return spot;
     if (target === assetExportUrl) return assetExport;

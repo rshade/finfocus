@@ -118,6 +118,32 @@ type OverviewPipelineResult struct {
 	RowsEnriched       int
 }
 
+// inputResources returns the resources of a run over a Terraform root or a
+// parser project, and whether the run is one. Terraform input also has a
+// Snapshot, which adapts its plan to overview rows and is no Pulumi stack.
+func (r OverviewPipelineResult) inputResources() ([]engine.ResourceDescriptor, bool) {
+	if r.ParsedResources != nil {
+		return r.ParsedResources, true
+	}
+	return r.TerraformResources, r.TerraformResources != nil
+}
+
+// deployedInput copies the resources of input that exist before its plan is
+// applied, with the properties they have then.
+func deployedInput(input []engine.ResourceDescriptor) []engine.ResourceDescriptor {
+	var deployed []engine.ResourceDescriptor
+	for _, resource := range cloneWebResources(input) {
+		if resource.Operation == engine.DiffOperationCreate {
+			continue
+		}
+		if resource.OldProperties != nil {
+			resource.Properties = deepCopyProperties(resource.OldProperties)
+		}
+		deployed = append(deployed, resource)
+	}
+	return deployed
+}
+
 // OverviewPipelineLoader performs the data-loading phases (1-3) and reports
 // each phase through p.emitPhase. Three loaders cover the three frontends:
 // [tuiOverviewLoader] (state-first with change detection and on-demand
@@ -161,6 +187,9 @@ type overviewPipelineConfig struct {
 	stores *sharedStores
 	// billedDays keeps the billed days that Run fetches. Nil keeps none.
 	billedDays *billedDaySaver
+	// skipIdentityRecording keeps the run from recording the resource identities
+	// it loads in the resource history. The history can still be read.
+	skipIdentityRecording bool
 
 	openPlugins func(ctx context.Context, adapter string, audit *auditContext) ([]*pluginhost.Client, func(), error)
 	// autoInstall, when non-nil, replaces the flag, environment, and config.
@@ -821,8 +850,12 @@ func (p *OverviewPipeline) openPlugins(ctx context.Context) ([]*pluginhost.Clien
 // openHistory returns the history store the pipeline records into and its
 // cleanup. With injected stores it returns the shared handle with a no-op
 // cleanup, even when that handle is nil, so a stack never opens the file a
-// second time. Without them it opens and closes the file per call.
+// second time. Without them it opens and closes the file per call. A run that
+// skips identity recording gets no store.
 func (p *OverviewPipeline) openHistory(ctx context.Context, cfg *config.Config) (history.Store, func()) {
+	if p.cfg.skipIdentityRecording {
+		return nil, func() {}
+	}
 	if p.cfg.stores != nil {
 		return p.cfg.stores.historyStore(), func() {}
 	}

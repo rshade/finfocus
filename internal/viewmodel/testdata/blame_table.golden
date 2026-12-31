@@ -1,0 +1,18 @@
++$43.10/day (+$1,310.96/mo) inflection on 2026-12-26
+  ├─ Direct (68.0%): Pulumi Update #48 (commit a91f3c2, PR #312, 2026-12-25 21:14Z)
+  │    aws:rds/instance:Instance::analytics-db  sku: db.t4g.large → db.r6g.2xlarge  (+$29.30/day, +$891.21/mo)
+  │    └─ infra/database.ts:47
+  └─ Indirect candidate (32.0%): Pulumi Update #48 (commit a91f3c2, PR #312, 2026-12-25 21:14Z)
+       aws:ec2/natGateway:NatGateway::nat-main  (+$13.80/day, +$419.75/mo)
+       ├─ 4 created aws:ecs/service:Service resources linked via worker-svc → priv-subnet ← priv-rta → priv-rt ← priv-route → nat-main
+       └─ infra/workers.ts:112 (shared by 4 resources)
+
++$12.00/day (+$365.00/mo) inflection on 2026-12-25
+  ├─ Direct (75.0%): Pulumi Update #47 (2026-12-24 18:02Z)
+  │    aws:ecs/service:Service::api  changed inputs: desiredCount  (+$9.00/day, +$273.75/mo)
+  │    └─ infra/api.ts:31
+  └─ Unattributed (25.0%): updates in the window could not be verified
+       aws:s3/bucket:Bucket::logs  (+$3.00/day, +$91.25/mo)
+       └─ Candidate: Pulumi Update #46 (2026-12-24 09:15Z, failed)
+
+Note: one update could not be read

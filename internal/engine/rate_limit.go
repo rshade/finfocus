@@ -97,7 +97,7 @@ func (e *Engine) actualFromPlugin(
 	request ActualCostRequest,
 	perAttempt time.Duration,
 ) (*CostResult, error) {
-	billedFrom, existed := resourceActualStart(resource, request.From, request.To)
+	billedFrom, existed := request.startFor(resource)
 	if !existed {
 		return &CostResult{
 			ResourceType: resource.Type,

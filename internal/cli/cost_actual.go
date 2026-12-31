@@ -19,15 +19,14 @@ import (
 	"github.com/rshade/finfocus/internal/history"
 	"github.com/rshade/finfocus/internal/logging"
 	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/queryinput"
 	"github.com/rshade/finfocus/internal/resourcetype"
 	"github.com/rshade/finfocus/internal/stackload"
 )
 
 const (
-	filterKeyValueParts = 2   // For "key=value" pairs
-	maxDateRangeDays    = 366 // Maximum date range (1 year + 1 day for leap years)
-	maxPastYears        = 5   // Maximum years in the past allowed
-	hoursPerDay         = 24  // Hours in a day for date calculations
+	filterKeyValueParts = 2  // For "key=value" pairs
+	hoursPerDay         = 24 // Hours in a day for date calculations
 )
 
 // costActualParams holds the parameters for the actual cost command execution.
@@ -345,61 +344,17 @@ func ParseTimeRange(fromStr, toStr string) (time.Time, time.Time, error) {
 }
 
 // ParseTime parses str as a date in either "YYYY-MM-DD" or RFC3339 format.
-// It validates that the parsed time is not in the future and is not more than maxPastYears years in the past.
+// It rejects a time in the future and one more than queryinput.MaxPastYears years in the past.
 func ParseTime(str string) (time.Time, error) {
-	layouts := []string{
-		"2006-01-02",
-		time.RFC3339,
-	}
-
-	var parsedTime time.Time
-	var parseErr error
-	parsed := false
-
-	for _, layout := range layouts {
-		t, err := time.Parse(layout, str)
-		if err == nil {
-			parsedTime = t
-			parsed = true
-			break
-		}
-		parseErr = err
-	}
-
-	if !parsed {
-		return time.Time{}, fmt.Errorf(
-			"unable to parse date: %s (use YYYY-MM-DD or RFC3339): %w",
-			str,
-			parseErr,
-		)
-	}
-
-	// Validate: date cannot be in the future
-	now := time.Now()
-	if parsedTime.After(now) {
-		return time.Time{}, fmt.Errorf("date cannot be in the future: %s", str)
-	}
-
-	// Validate: date cannot be more than maxPastYears years in the past
-	oldestAllowed := now.AddDate(-maxPastYears, 0, 0)
-	if parsedTime.Before(oldestAllowed) {
-		return time.Time{}, fmt.Errorf(
-			"date too far in past: %s (max %d years ago)",
-			str,
-			maxPastYears,
-		)
-	}
-
-	return parsedTime, nil
+	return queryinput.ParseDate(str, time.Now())
 }
 
 // ValidateDateRange validates that the date range is within acceptable limits.
-// Returns an error if the range exceeds maxDateRangeDays (approximately 1 year).
+// Returns an error if the range exceeds queryinput.MaxRangeDays (approximately 1 year).
 func ValidateDateRange(from, to time.Time) error {
-	days := int(to.Sub(from).Hours() / hoursPerDay)
-	if days > maxDateRangeDays {
+	if days, ok := queryinput.RangeDays(from, to); !ok {
 		return fmt.Errorf("date range too large: %d days (max %d days / ~1 year). "+
-			"Tip: Use --group-by monthly to analyze longer periods efficiently", days, maxDateRangeDays)
+			"Tip: Use --group-by monthly to analyze longer periods efficiently", days, queryinput.MaxRangeDays)
 	}
 	return nil
 }

@@ -4811,7 +4811,7 @@ func actualCostCacheFilters(request ActualCostRequest) map[string]string {
 	// so one cannot be served as the other. The default (false) leaves the
 	// existing key unchanged.
 	if request.SkipStateEstimate {
-		filters["skip_state_estimate"] = "true"
+		filters["skip_state_estimate"] = strconv.FormatBool(request.SkipStateEstimate)
 	}
 	// Collecting plugin day buckets must not reuse a total-only cache entry,
 	// which has no observations. Cost actual leaves this unset, so its key
@@ -4820,6 +4820,10 @@ func actualCostCacheFilters(request ActualCostRequest) map[string]string {
 	// entry would store its days with no owner.
 	if request.RetainDailyObservations {
 		filters["daily_observations"] = "v3"
+	}
+	// The same window without this starts at the creation time.
+	if request.BeforeCreation {
+		filters["before_creation"] = strconv.FormatBool(request.BeforeCreation)
 	}
 	// A calculated tail and a billed-only row hold different totals, and
 	// yesterday's cutoff is not today's. A window that does not cross the

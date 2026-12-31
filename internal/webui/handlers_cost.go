@@ -38,6 +38,7 @@ type actualCostQueryResponse struct {
 func (s *Server) registerCost(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/cost/actual/query", s.handleActualQuery)
 	mux.HandleFunc("GET /api/cost/actual/resource", s.handleActualResource)
+	mux.HandleFunc("GET /api/cost/blame", s.handleCostBlame)
 }
 
 // beginQuery joins active operations on shutdown and links request/session cancellation.
