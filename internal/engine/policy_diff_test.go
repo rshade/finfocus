@@ -150,6 +150,8 @@ func TestDiffPolicyTable(t *testing.T) {
 	slices.Reverse(diff.Policy.failures)
 	diff.Policy.failures[1].resourceID = policyTestStackURN
 	assert.Contains(t, renderedDiff(t, OutputTable, diff), "\n"+policyTestStackURN+`: "tags"`)
+	diff.Policy.failures[1].resourceID = "x\x1b[31m\ny"
+	assert.Contains(t, renderedDiff(t, OutputTable, diff), "\n"+`"x\x1b[31m\ny": "tags"`)
 	diff.Policy.failures[0].outcome.Message = strings.Repeat("é", 500)
 	assert.Contains(t, renderedDiff(t, OutputTable, diff), `"`+strings.Repeat("é", 200)+`..."`)
 }
@@ -289,6 +291,17 @@ func TestDiffPolicyPartialAnswerIsUnknown(t *testing.T) {
 		{Source: "tags", RuleID: "owner", Outcome: "pass"},
 		{Source: "tags", Outcome: "unknown"},
 	}, policy.Outcomes)
+}
+
+func TestWriteUnchangedNotes(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	require.NoError(t, WriteUnchangedNotes(&out, &DiffResult{}))
+	assert.Empty(t, out.String())
+	require.NoError(t, WriteUnchangedNotes(&out, &DiffResult{
+		PluginStartupErrors: []PluginStartupError{{Name: "tags", Message: "bad rules file"}},
+	}))
+	assert.Equal(t, "\nPLUGIN STARTUP ERRORS\n  - tags: bad rules file\n", out.String())
 }
 
 // Only the policy limit turns a slow source into unknown results. A canceled

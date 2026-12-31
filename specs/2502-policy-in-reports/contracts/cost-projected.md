@@ -59,4 +59,5 @@ are named in each rule's `failedResources`. NDJSON stays empty. The command now
 starts the installed plugins for such a plan, unless it lists no resources.
 If the policy results cannot be produced, for example because a plugin folder is
 unreadable or a filter is invalid, the report still succeeds and stderr gives the
-reason.
+reason. A plugin that does not start is listed under `PLUGIN STARTUP ERRORS` and in
+`finfocus.pluginStartupErrors`, as in any other `cost projected` report.

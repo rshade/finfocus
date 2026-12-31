@@ -4,7 +4,10 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 	"text/tabwriter"
+	"unicode"
 )
 
 const maxPolicyMessageRunes = 200
@@ -87,7 +90,7 @@ func writePolicyFailures(w io.Writer, report *PolicyReport) error {
 				continue
 			}
 			line := fmt.Sprintf("%s: %q %q %s",
-				cmp.Or(failure.resourceID, failure.resourceType),
+				printableID(cmp.Or(failure.resourceID, failure.resourceType)),
 				failure.outcome.Source, failure.outcome.RuleID, severity)
 			if failure.outcome.Message != "" {
 				line += fmt.Sprintf(": %q", shortPolicyMessage(failure.outcome.Message))
@@ -100,6 +103,15 @@ func writePolicyFailures(w io.Writer, report *PolicyReport) error {
 	return nil
 }
 
+// printableID quotes an ID only when it holds control characters, which could
+// otherwise add lines or drive the terminal.
+func printableID(id string) string {
+	if strings.ContainsFunc(id, unicode.IsControl) {
+		return strconv.Quote(id)
+	}
+	return id
+}
+
 func shortPolicyMessage(message string) string {
 	runes := []rune(message)
 	if len(runes) <= maxPolicyMessageRunes {
@@ -108,16 +120,17 @@ func shortPolicyMessage(message string) string {
 	return string(runes[:maxPolicyMessageRunes]) + "..."
 }
 
-// WriteUnchangedPolicy writes the policy results of a plan that changes nothing,
-// and the billed-rate notes behind their amounts, after the caller's short text.
-func WriteUnchangedPolicy(w io.Writer, diff *DiffResult) error {
-	if diff.Policy == nil {
-		return nil
-	}
+// WriteUnchangedNotes follows the short text of a plan that changes nothing with
+// its policy results, the billed-rate notes behind their amounts, and the plugins
+// that did not start, any of which could have been a policy source.
+func WriteUnchangedNotes(w io.Writer, diff *DiffResult) error {
 	if err := writeUnchangedPolicy(w, diff.Policy); err != nil {
 		return err
 	}
-	return writeBasisErrors(w, diff.BasisErrors)
+	if err := writeBasisErrors(w, diff.BasisErrors); err != nil {
+		return err
+	}
+	return writePluginStartupErrors(w, diff.PluginStartupErrors)
 }
 
 // writeUnchangedPolicy writes the policy block and the failures.

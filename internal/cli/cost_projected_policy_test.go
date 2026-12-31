@@ -187,6 +187,28 @@ func TestCostProjectedTerraformNoChangesSurvivesPluginError(t *testing.T) {
 	assert.Contains(t, errOut, "Policy results are not available: plugin folder unreadable")
 }
 
+// A command canceled while its plugins start must not report success.
+func TestCostProjectedTerraformNoChangesStopsWhenCanceled(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("FINFOCUS_HISTORY_ENABLED", "false")
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("plan.json", []byte(unchangedTerraformPlan), 0o600))
+	ctx, cancel := context.WithCancel(t.Context())
+	var out bytes.Buffer
+	cmd := &cobra.Command{}
+	cmd.SetContext(ctx)
+	cmd.SetOut(&out)
+	err := executeCostProjected(cmd, costProjectedParams{
+		terraformPlan: "plan.json", output: "table", utilization: 1,
+		openPlugins: func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
+			cancel()
+			return nil, func() {}, nil
+		},
+	})
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, out.String())
+}
+
 type failingBillClient struct{ skuPreviewClient }
 
 func (*failingBillClient) GetActualCost(

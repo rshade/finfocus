@@ -397,11 +397,12 @@ func renderUnchangedProjected(
 ) error {
 	params.showBreakdown = false
 	diff := unchangedProjectedDiff()
-	if policyErr := addUnchangedPolicy(ctx, cmd, params, resources, diff); policyErr != nil {
-		if err := ctx.Err(); err != nil {
-			audit.logFailure(ctx, err)
-			return err
-		}
+	policyErr := addUnchangedPolicy(ctx, cmd, params, resources, diff)
+	if err := ctx.Err(); err != nil {
+		audit.logFailure(ctx, err)
+		return err
+	}
+	if policyErr != nil {
 		// This report needs no plugin or price, so only the policy part is lost.
 		cmd.PrintErrf("Policy results are not available: %v\n", policyErr)
 	}
@@ -413,7 +414,7 @@ func renderUnchangedProjected(
 		return err
 	}
 	if !isStructuredOutputFormat(params.output) {
-		if err = engine.WriteUnchangedPolicy(cmd.OutOrStdout(), diff); err != nil {
+		if err = engine.WriteUnchangedNotes(cmd.OutOrStdout(), diff); err != nil {
 			return err
 		}
 	}
