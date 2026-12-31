@@ -24,15 +24,17 @@ const (
 	minimumLevel = 0.01
 )
 
-// lifecycleKind is the evidence a $0 baseline or a $0 day needs.
+// lifecycleKind is the evidence a $0 baseline or a $0 day needs. A replacement is
+// evidence of neither: the resource had a cost before it.
 type lifecycleKind int
 
 const (
 	lifecycleCreated lifecycleKind = iota
 	lifecycleDeleted
+	lifecycleReplaced
 )
 
-// lifecycleProof reports whether the resource was created or deleted inside the
+// lifecycleProof reports whether the resource was created, deleted, or replaced inside the
 // correlation window of day, and nothing later in that window undid it. An event
 // before since belongs to an earlier life of the resource and proves nothing.
 type lifecycleProof func(since, day time.Time, kind lifecycleKind) bool
@@ -55,6 +57,9 @@ type seriesScore struct {
 	provenance history.DailyProvenance
 	// scored is true when a day inside the reported window was compared.
 	scored bool
+	// replaced is true when the days with cost begin at a replacement inside the
+	// reported window, so what the resource cost before it is not known.
+	replaced bool
 }
 
 type dayCost struct {
@@ -98,6 +103,9 @@ func scoreSeries(query Query, now time.Time, points []history.DailyPoint, eviden
 			result.shifts = append(result.shifts, *found)
 		}
 	}
+	result.replaced = slices.ContainsFunc(tracker.replaced, func(day time.Time) bool {
+		return insideWindow(query, day, limit)
+	}) && slices.ContainsFunc(days, func(d dayCost) bool { return tracker.reportable(d.amount) })
 	return result
 }
 
@@ -234,6 +242,8 @@ type baselineTracker struct {
 	exists bool
 	// began is the first day with cost since then.
 	began time.Time
+	// replaced lists the first days with cost that a replacement explains.
+	replaced []time.Time
 }
 
 // start begins a resource proven new, whose cost before this day was $0.
@@ -306,6 +316,9 @@ func (t *baselineTracker) next(current dayCost) bool {
 		if t.proof(time.Time{}, current.day, lifecycleCreated) {
 			t.start(current)
 			return true
+		}
+		if t.proof(time.Time{}, current.day, lifecycleReplaced) {
+			t.replaced = append(t.replaced, current.day)
 		}
 	}
 	if t.completeStart(current) {

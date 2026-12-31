@@ -87,7 +87,7 @@ func (c *correlator) evidence(target Target) seriesEvidence {
 	}}
 }
 
-// lifecycleEvent is one proven creation or deletion of a resource.
+// lifecycleEvent is one proven creation, replacement, or deletion of a resource.
 type lifecycleEvent struct {
 	at   time.Time
 	kind lifecycleKind
@@ -98,7 +98,9 @@ func (c *correlator) proof(target Target) lifecycleProof {
 	return func(since, day time.Time, kind lifecycleKind) bool {
 		for _, event := range events {
 			switch {
-			case event.at.Before(since) || !c.contains(day, event.at):
+			case event.at.Before(since) || !c.contains(day, event.at),
+				kind == lifecycleCreated && event.kind == lifecycleReplaced:
+				// A replacement does not say when the resource was first created.
 			case event.kind == kind:
 				return true
 			case kind == lifecycleDeleted || event.at.Before(day):
@@ -111,23 +113,34 @@ func (c *correlator) proof(target Target) lifecycleProof {
 	}
 }
 
-// lifecycle lists the creations and deletions of target, newest first. A failed
-// update counts, because the comparison shows what it did before it stopped.
+// lifecycle lists the creations, replacements, and deletions of target, newest
+// first. A failed update counts, because the comparison shows what it did before
+// it stopped. Pulumi records a new creation time for a replacement too, so that
+// time is a replacement when one explains it.
 func (c *correlator) lifecycle(target Target) []lifecycleEvent {
 	var events []lifecycleEvent
-	if !target.Created.IsZero() {
-		events = append(events, lifecycleEvent{at: target.Created, kind: lifecycleCreated})
-	}
+	// madeBy is what the first update to finish after the creation time did.
+	madeBy := lifecycleCreated
 	for _, deployment := range c.deployments {
 		change, shown := deployment.shows(target.URN)
 		if !shown || change.operation == OperationUpdate {
 			continue
 		}
 		event := lifecycleEvent{at: deployment.Timestamp, kind: lifecycleCreated}
-		if change.operation == OperationDelete {
+		switch change.operation {
+		case OperationDelete:
 			event.kind = lifecycleDeleted
+		case OperationReplace:
+			event.kind = lifecycleReplaced
+		}
+		// Pulumi records the end of an update in whole seconds.
+		if event.kind != lifecycleDeleted && event.at.Add(time.Second).After(target.Created) {
+			madeBy = event.kind
 		}
 		events = append(events, event)
+	}
+	if !target.Created.IsZero() {
+		events = append(events, lifecycleEvent{at: target.Created, kind: madeBy})
 	}
 	slices.SortStableFunc(events, func(a, b lifecycleEvent) int { return b.at.Compare(a.at) })
 	return events

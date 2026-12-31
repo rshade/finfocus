@@ -84,6 +84,10 @@ func (u blameUpdate) id() updateID {
 // updateChanges holds what each update changed, by URN.
 type updateChanges map[updateID]map[string]blame.ResourceChangeSummary
 
+// keptResources holds the URNs that the checkpoints on both sides of an update
+// price the same. A replacement can leave the price as it was.
+type keptResources map[updateID]map[string]bool
+
 // blameHistory is the deployment evidence of one report.
 type blameHistory struct {
 	deployments []blame.Deployment
@@ -178,8 +182,8 @@ func loadBlameHistory(
 			"Run finfocus cost history collect, or set cost.history.pulumi_cloud.enabled to auto and log in to Pulumi Cloud.")
 	}
 	updates := mergeUpdates(cloudUpdates, localUpdates)
-	changes := checkpointChanges(snapshots, updates)
-	addCreatedResources(ctx, changes, updates, resources, deps, since, until)
+	changes, kept := checkpointChanges(snapshots, updates)
+	addCreatedResources(ctx, changes, kept, updates, resources, deps, since, until)
 	for _, update := range updates {
 		if !inPeriod(update) {
 			continue
@@ -341,8 +345,11 @@ func logBlameSource(ctx context.Context, err error, message string) {
 // checkpointChanges compares each collected checkpoint with the one before it.
 // Two checkpoints with another update between them are not compared, because the
 // change could belong to that update. Only versions show that nothing lies
-// between two checkpoints, so one without a version is not compared.
-func checkpointChanges(snapshots []history.CostSnapshot, updates []blameUpdate) updateChanges {
+// between two checkpoints, so one without a version is not compared. The second
+// result lists the resources that both checkpoints hold unchanged.
+func checkpointChanges(
+	snapshots []history.CostSnapshot, updates []blameUpdate,
+) (updateChanges, keptResources) {
 	ordered := slices.DeleteFunc(slices.Clone(snapshots), func(snapshot history.CostSnapshot) bool {
 		return snapshot.Version <= 0
 	})
@@ -351,7 +358,7 @@ func checkpointChanges(snapshots []history.CostSnapshot, updates []blameUpdate) 
 	for _, update := range updates {
 		unchanged[update.Version] = !update.explains()
 	}
-	changes := make(updateChanges)
+	changes, kept := make(updateChanges), make(keptResources)
 	for i := 1; i < len(ordered); i++ {
 		before, after := ordered[i-1], ordered[i]
 		adjacent := true
@@ -359,16 +366,17 @@ func checkpointChanges(snapshots []history.CostSnapshot, updates []blameUpdate) 
 			adjacent = adjacent && unchanged[version]
 		}
 		if adjacent {
-			changes[versionID(after.Version)] = compareCheckpoints(before, after)
+			id := versionID(after.Version)
+			changes[id], kept[id] = compareCheckpoints(before, after)
 		}
 	}
-	return changes
+	return changes, kept
 }
 
-func compareCheckpoints(before, after history.CostSnapshot) map[string]blame.ResourceChangeSummary {
+func compareCheckpoints(before, after history.CostSnapshot) (map[string]blame.ResourceChangeSummary, map[string]bool) {
 	older := checkpointResources(before)
 	newer := checkpointResources(after)
-	changes := make(map[string]blame.ResourceChangeSummary)
+	changes, kept := make(map[string]blame.ResourceChangeSummary), make(map[string]bool)
 	for urn, now := range newer {
 		change := blame.ResourceChangeSummary{
 			URN: urn, Type: now.Type, Provider: now.Provider, Operation: blame.OperationCreate,
@@ -376,6 +384,7 @@ func compareCheckpoints(before, after history.CostSnapshot) map[string]blame.Res
 		}
 		if was, existed := older[urn]; existed {
 			if was == now {
+				kept[urn] = true
 				continue
 			}
 			change.Operation, change.BeforeType = blame.OperationUpdate, was.Type
@@ -391,7 +400,7 @@ func compareCheckpoints(before, after history.CostSnapshot) map[string]blame.Res
 			}
 		}
 	}
-	return changes
+	return changes, kept
 }
 
 func checkpointResources(snapshot history.CostSnapshot) map[string]history.CostResource {
@@ -402,50 +411,91 @@ func checkpointResources(snapshot history.CostSnapshot) map[string]history.CostR
 	return resources
 }
 
-// addCreatedResources marks a resource as created by the update that was running
-// when its cloud resource was made, or as replaced when the same URN had another
-// cloud ID or was in the checkpoint before.
+// addCreatedResources marks a resource as created or replaced by the update that
+// was running when its cloud resource was made.
 func addCreatedResources(
 	ctx context.Context,
 	changes updateChanges,
+	kept keptResources,
 	updates []blameUpdate,
 	resources []engine.ResourceDescriptor,
 	deps blameHistoryDeps,
 	since, until time.Time,
 ) {
-	earlier := earlierCloudIDs(ctx, deps, since, until)
+	madeBy := make(map[int][]engine.ResourceDescriptor)
 	for _, resource := range resources {
-		created := createdTime(resource)
-		if created.IsZero() || resource.Properties[engine.PropertyPulumiExternal] != nil {
-			continue
+		if index := makingUpdate(updates, resource); index >= 0 {
+			madeBy[index] = append(madeBy[index], resource)
 		}
-		index := slices.IndexFunc(updates, func(update blameUpdate) bool {
-			return update.explains() && update.Result == blame.ResultSucceeded &&
-				!update.start.IsZero() && !update.end.IsZero() &&
-				!created.Before(update.start) && created.Before(update.end.Add(time.Second))
-		})
-		if index < 0 {
-			continue
+	}
+	earlier := earlierCloudIDs(ctx, deps, since, until)
+	for index, made := range madeBy {
+		update := updates[index]
+		found := changes[update.id()]
+		if found == nil {
+			found = make(map[string]blame.ResourceChangeSummary, len(made))
+			changes[update.id()] = found
 		}
-		update := updates[index].id()
-		change, listed := changes[update][resource.ID]
-		if !listed {
-			change = blame.ResourceChangeSummary{
-				URN: resource.ID, Type: resource.Type, Provider: resource.Provider, Operation: blame.OperationCreate,
+		for _, resource := range made {
+			change, listed := found[resource.ID]
+			if !listed {
+				change = blame.ResourceChangeSummary{
+					URN:       resource.ID,
+					Type:      resource.Type,
+					Provider:  resource.Provider,
+					Operation: blame.OperationCreate,
+				}
 			}
+			if change.AfterCloudID == "" {
+				change.AfterCloudID = exportedCloudID(engine.ConvertToProto(resource.Properties))
+			}
+			earlierID := earlier.before(resource.ID, change.AfterCloudID, update.start)
+			switch {
+			case kept[update.id()][resource.ID], existedBefore(update, len(made), change, listed, earlierID):
+				change.Operation, change.BeforeCloudID = blame.OperationReplace, earlierID
+				change.BeforeType = cmp.Or(change.BeforeType, change.Type)
+			case update.Result == blame.ResultFailed:
+				continue
+			}
+			found[resource.ID] = change
 		}
-		if change.AfterCloudID == "" {
-			change.AfterCloudID = exportedCloudID(engine.ConvertToProto(resource.Properties))
-		}
-		change.BeforeCloudID = earlier.before(resource.ID, change.AfterCloudID, updates[index].start)
-		if change.BeforeCloudID != "" || change.Operation == blame.OperationUpdate {
-			change.Operation = blame.OperationReplace
-			change.BeforeType = cmp.Or(change.BeforeType, change.Type)
-		}
-		if changes[update] == nil {
-			changes[update] = make(map[string]blame.ResourceChangeSummary)
-		}
-		changes[update][resource.ID] = change
+	}
+}
+
+// makingUpdate returns the index of the update that was running when the cloud
+// resource was made, and -1 when none is known to have been.
+func makingUpdate(updates []blameUpdate, resource engine.ResourceDescriptor) int {
+	created := createdTime(resource)
+	if created.IsZero() || resource.Properties[engine.PropertyPulumiExternal] != nil {
+		return -1
+	}
+	return slices.IndexFunc(updates, func(update blameUpdate) bool {
+		return update.explains() && !update.start.IsZero() && !update.end.IsZero() &&
+			!created.Before(update.start) && created.Before(update.end.Add(time.Second))
+	})
+}
+
+// existedBefore is the one rule, without exports, for whether a resource that
+// update made replaced an earlier one. The checkpoints on each side of the update
+// settle it when they are listed. Otherwise the update's counts do, because Pulumi
+// counts a replacement once and not as a create. An earlier cloud ID decides only
+// what those leave open: it can belong to a life of the URN that had ended.
+func existedBefore(
+	update blameUpdate, made int, change blame.ResourceChangeSummary, listed bool, earlierID string,
+) bool {
+	replaced := update.counts[blame.OperationReplace]
+	added := update.counts[blame.OperationCreate] + update.counts["import"]
+	switch {
+	case listed:
+		return change.Operation == blame.OperationUpdate
+	case update.Result == blame.ResultFailed:
+		// Pulumi doesn't count a create that failed after it made the resource, so
+		// the replacements must account for everything the update made.
+		return added == 0 && made <= replaced || earlierID != ""
+	case len(update.counts) == 0 || replaced > 0 && added > 0:
+		return earlierID != ""
+	default:
+		return replaced > 0
 	}
 }
 

@@ -991,8 +991,10 @@ General:
   `GET /api/cost/blame` all run `executeCostBlame`, which opens nothing itself.
   `internal/blame` holds the scoring and never imports `viewmodel`, `cli`, or
   `webui`. Never compare days of different provenance; a missing day is a gap,
-  not $0, unless a create or delete is proven. The days whose updates are
-  downloaded must come from `blame.ScoredSpans`, never from a second rule.
+  not $0, unless a create or delete is proven. A replacement proves neither, and
+  Pulumi gives it a new `pulumi:created`, so that time is no proof either. The
+  days whose updates are downloaded must come from `blame.ScoredSpans`, never
+  from a second rule.
   Shifts under `--min-delta` are counted for the note in a second scoring pass
   (`hiddenShifts`), never in `baselineTracker`: a shift resets the baseline.
   A stored day counts only when it was written after it settled. A path may

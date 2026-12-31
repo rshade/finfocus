@@ -207,8 +207,8 @@ func inflectionDays(report blame.Report) []time.Time {
 // arrivalDays returns the first scored day of each resource whose creation time
 // is not recorded or belongs to a later creation, and the day after it, whose
 // updates decide whether both days are one shift. Only an update proves that such
-// a resource is new. When its creation time proves that, only the day after is
-// returned. Every arrival counts, whatever the window and direction of
+// a resource is new. A creation time near the first day needs both days too: the
+// update that made the resource can have replaced an earlier one. Every arrival counts, whatever the window and direction of
 // the report, because a proven one resets the baseline of the days after it. A
 // resource that already had a cost on loaded, the first day read, did not arrive.
 func arrivalDays(
@@ -221,11 +221,8 @@ func arrivalDays(
 			continue
 		}
 		second := span.First.AddDate(0, 0, 1)
-		switch {
-		case !createdBefore(resource, second):
+		if !createdBefore(resource, second) || blame.InWindow(span.First, createdTime(resource), window) {
 			days = append(days, span.First, second)
-		case blame.InWindow(span.First, createdTime(resource), window):
-			days = append(days, second)
 		}
 	}
 	return days

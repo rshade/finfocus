@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/rshade/finfocus/internal/blame"
 	"github.com/rshade/finfocus/internal/config"
@@ -28,6 +29,7 @@ type deployedResource struct {
 	cloudID      string
 	sku          string
 	region       string
+	created      time.Time
 	inputs       map[string]any
 }
 
@@ -55,7 +57,7 @@ func diffResources(older, newer map[string]deployedResource) map[string]blame.Re
 		}
 		change := summarizeChange(urn, blame.OperationUpdate, &was, &now)
 		change.ChangedInputs, change.Undisclosed = changedInputNames(was.inputs, now.inputs)
-		if was.cloudID != "" && now.cloudID != "" && was.cloudID != now.cloudID {
+		if recreated(was, now) {
 			change.Operation = blame.OperationReplace
 		} else if was.sku == now.sku && was.region == now.region && len(change.ChangedInputs) == 0 && !change.Undisclosed {
 			continue
@@ -68,6 +70,13 @@ func diffResources(older, newer map[string]deployedResource) map[string]blame.Re
 		}
 	}
 	return changes
+}
+
+// recreated reports whether two copies of one URN are different cloud resources. A
+// named resource keeps its cloud ID when it is replaced, but Pulumi sets a new
+// creation time only when it makes the resource again.
+func recreated(was, now deployedResource) bool {
+	return was.cloudID != "" && now.cloudID != "" && was.cloudID != now.cloudID || now.created.After(was.created)
 }
 
 func summarizeChange(urn, operation string, before, after *deployedResource) blame.ResourceChangeSummary {
@@ -104,6 +113,7 @@ func exportedResources(ctx context.Context, export []byte) (map[string]deployedR
 			cloudID:      exportedCloudID(properties),
 			sku:          proto.DeclaredSKU(desc.Provider, desc.Type, properties),
 			region:       proto.DeclaredRegion(desc.Provider, properties),
+			created:      createdTime(desc),
 			inputs:       inputs[desc.ID],
 		}
 	}

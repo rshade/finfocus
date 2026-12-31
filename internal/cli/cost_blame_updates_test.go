@@ -64,10 +64,11 @@ func TestBlameHistoryMergesACollectedDestroyWithoutAVersion(t *testing.T) {
 
 func TestCheckpointChangesSkipsACheckpointWithoutAVersion(t *testing.T) {
 	t.Parallel()
-	changes := checkpointChanges([]history.CostSnapshot{
+	changes, kept := checkpointChanges([]history.CostSnapshot{
 		checkpoint(0, december(20)), checkpoint(1, december(24), pricedDB("db", "db.t4g.large", 50)),
 	}, nil)
 	assert.Empty(t, changes)
+	assert.Empty(t, kept)
 }
 
 func TestCompareUpdatesLeavesAnUpdateWithoutAVersionUnverified(t *testing.T) {

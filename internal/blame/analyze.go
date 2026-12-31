@@ -35,6 +35,7 @@ func Analyze(in Input) Report {
 	postsLate := len(work.daily) == 0
 	hidden := 0
 	pastCutoff := in.Query.ToExplicit && !in.Query.To.Before(cutoff)
+	var replaced []string
 	for _, target := range targets {
 		points := work.daily[target.URN]
 		if len(points) == 0 {
@@ -49,6 +50,9 @@ func Analyze(in Input) Report {
 			report.Window.End = utcDay(in.Now).Add(-time.Second)
 			pastCutoff = true
 		}
+		if scored.replaced {
+			replaced = append(replaced, target.URN)
+		}
 		for _, found := range scored.shifts {
 			work.add(target, found, scored.provenance)
 		}
@@ -62,11 +66,24 @@ func Analyze(in Input) Report {
 	if hidden > 0 {
 		report.Availability.Notes = append(report.Availability.Notes, hiddenNote(hidden))
 	}
+	if len(replaced) > 0 {
+		report.Availability.Notes = append(report.Availability.Notes, replacedNote(replaced))
+	}
 	report.Inflections = append(report.Inflections, work.inflections()...)
 	if len(report.Inflections) > 0 {
 		report.Currency = report.Inflections[0].Currency
 	}
 	return report
+}
+
+// replacedNote names the first of urns, so the list stays short.
+func replacedNote(urns []string) string {
+	names := urns[0]
+	if more := len(urns) - 1; more > 0 {
+		names = fmt.Sprintf("%s and %d more", names, more)
+	}
+	return fmt.Sprintf("No daily cost from before the replacement was found for %s, "+
+		"so a cost change there is not listed.", names)
 }
 
 func reportedTargets(in Input) []Target {
