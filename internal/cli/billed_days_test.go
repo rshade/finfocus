@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -59,6 +60,22 @@ func billedSaver(t *testing.T, stack string) (*billedDaySaver, *lockedBuffer) {
 	saver := newBilledDaySaver(cmd, stack, "")
 	saver.historyDir = t.TempDir()
 	return saver, stderr
+}
+
+// setBilledDaysAgeLimit sets a user-level age limit. A root command run by an
+// earlier test leaves its project directory behind, and inside a project a save
+// ignores this config and reads the limit from FINFOCUS_HOME.
+func setBilledDaysAgeLimit(t *testing.T, days int) {
+	t.Helper()
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	previous := config.GetResolvedProjectDir()
+	config.SetResolvedProjectDir("")
+	t.Cleanup(func() { config.SetResolvedProjectDir(previous) })
+	cfg := config.New()
+	cfg.Cost.History.Retention.AutoPrune = true
+	cfg.Cost.History.Retention.MaxAgeDays = days
+	config.SetGlobalConfig(cfg)
+	t.Cleanup(config.ResetGlobalConfigForTest)
 }
 
 func billedFetch(ids ...string) *actualFetches {
@@ -187,11 +204,7 @@ func TestBilledDaySaver_File(t *testing.T) {
 // Not parallel: sets the process-wide config.
 func TestBilledDaySaver_AppliesTheAgeLimit(t *testing.T) {
 	t.Chdir(t.TempDir())
-	cfg := config.New()
-	cfg.Cost.History.Retention.AutoPrune = true
-	cfg.Cost.History.Retention.MaxAgeDays = 30
-	config.SetGlobalConfig(cfg)
-	t.Cleanup(config.ResetGlobalConfigForTest)
+	setBilledDaysAgeLimit(t, 30)
 
 	const prefix = "urn:pulumi:dev::demo::aws:ec2/instance:Instance::"
 	saver, stderr := billedSaver(t, "")
@@ -440,11 +453,7 @@ func TestBilledDaySaver_ABillWithNoCloudIDKeepsTheMigratedTotal(t *testing.T) {
 // Not parallel: sets the process-wide config.
 func TestBilledDaySaver_UnusableAmounts(t *testing.T) {
 	t.Chdir(t.TempDir())
-	cfg := config.New()
-	cfg.Cost.History.Retention.AutoPrune = true
-	cfg.Cost.History.Retention.MaxAgeDays = 30
-	config.SetGlobalConfig(cfg)
-	t.Cleanup(config.ResetGlobalConfigForTest)
+	setBilledDaysAgeLimit(t, 30)
 
 	const prefix = "urn:pulumi:dev::demo::aws:ec2/instance:Instance::"
 	saver, stderr := billedSaver(t, "")
@@ -827,14 +836,46 @@ func TestBilledDays_WebCostQuery(t *testing.T) {
 		data, stderr := newData(t, &dailyBillClient{})
 		db, err := bolt.Open(filepath.Join(data.billedDays.historyDir, "demo@dev.daily.db"), 0o600, nil)
 		require.NoError(t, err)
-		start := time.Now()
-		for range 10 {
-			_, err = data.actualCosts(t.Context(), "", nil, false)
-			require.NoError(t, err)
+		t.Cleanup(func() { _ = db.Close() })
+
+		// A save reads the clock once, before it opens the file. Holding it there
+		// keeps the first save unfinished until every query has its answer.
+		var saves atomic.Int32
+		saving, unblock := make(chan struct{}, 10), make(chan struct{})
+		release := sync.OnceFunc(func() { close(unblock) })
+		t.Cleanup(release)
+		data.billedDays.now = func() time.Time {
+			saves.Add(1)
+			saving <- struct{}{}
+			<-unblock
+			return time.Now()
 		}
-		assert.Less(t, time.Since(start), 500*time.Millisecond)
+		answered := make(chan error, 1)
+		go func() {
+			var failed error
+			for i := range 10 {
+				_, queryErr := data.actualCosts(t.Context(), "", nil, false)
+				failed = errors.Join(failed, queryErr)
+				if i > 0 {
+					continue
+				}
+				select {
+				case <-saving:
+				case <-t.Context().Done():
+				}
+			}
+			answered <- failed
+		}()
+		select {
+		case err = <-answered:
+			require.NoError(t, err)
+		case <-time.After(30 * time.Second):
+			require.FailNow(t, "a query waited for a save, or no save started")
+		}
+		assert.Equal(t, int32(1), saves.Load(), "every query is answered while the first save is unfinished")
+		release()
 		data.billedDays.wait()
-		assert.Less(t, time.Since(start), 5*time.Second, "saves that wait are tried together, not one by one")
+		assert.Equal(t, int32(2), saves.Load(), "saves that wait are tried together, not one by one")
 		require.NoError(t, db.Close())
 		assert.Equal(t, 1, strings.Count(stderr.String(), "another process is using the file"))
 	})
