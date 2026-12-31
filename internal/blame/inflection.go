@@ -328,7 +328,8 @@ func (t *baselineTracker) next(current dayCost) bool {
 		return true
 	}
 	if t.completes(current) {
-		t.partial.observed, t.partial.proven = current.amount, t.closes(current)
+		t.partial.observed = current.amount
+		t.partial.proven = t.partial.proven || t.closes(current)
 		t.reset(current)
 		return true
 	}

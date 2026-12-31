@@ -31,6 +31,8 @@ func TestHiddenShiftsAreCounted(t *testing.T) {
 		"before the window":           {points: billed(13, 2, 2, 2, 2, 2, 2.5, 2.5, 2.5, 2.5), direction: DirectionAll},
 		"still posting":               {points: billed(22, 2, 2, 2, 2, 2, 2.5), direction: DirectionAll},
 		"creation":                    {points: billed(21, tiny...), direction: DirectionIncrease, created: dec(21), want: 1},
+		"creation during a day":       {points: billed(21, .02, .04, .04, .04), direction: DirectionIncrease, created: dec(21), want: 1},
+		"step over two days":          {points: billed(15, 2, 2, 2, 2.5, 2.5, 2.6, 3.2, 3.2), direction: DirectionAll, want: 1},
 		"creation without proof":      {points: billed(21, .5, .5, .5, .5), direction: DirectionAll},
 		"deletion":                    {billed(18, tiny...), DirectionAll, time.Time{}, []Deployment{deleted}, 1},
 		"deletion during a day":       {billed(16, .06, .06, .06, .06, .06, .03), DirectionAll, time.Time{}, []Deployment{deleted}, 1},
