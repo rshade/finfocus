@@ -640,7 +640,10 @@ func actualCostQuery(
 		importFrom, importTo := from, to
 		if budgetConfigured() {
 			// The budget prices the month to date from the same store.
-			cutoff := now.AddDate(0, 0, -resolvedHistoryRetention(ctx, config.GetGlobalConfig()))
+			cfg := config.GetGlobalConfig()
+			cutoff := now.AddDate(0, 0, -resolvedHistoryRetention(
+				ctx, cfg, config.GetResolvedProjectDir(), configuredHistoryDirectory(cfg),
+			))
 			importFrom, importTo = coverMonthToDate(from, to, now, cutoff)
 		}
 		var importErr error

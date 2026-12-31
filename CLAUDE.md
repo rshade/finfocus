@@ -1465,7 +1465,21 @@ Diff, forecast, and history:
   `<project>@<stack>.history.db` and `.daily.db`, separate from the
   resource-observation `history.db`. `internal/history` must not import
   `engine` or `ingest`. A project-tier `cost.history.directory` that leaves
-  the project root is ignored with a warning. `collect` refuses a self-managed
+  the project root is ignored with a warning. Project retention
+  (`cost.history.retention` and `retention_days`) applies only to a directory
+  the project overlay set that stays inside the project, for `history.db`,
+  `*.history.db`, and `*.daily.db` (`costHistoryRetention` and
+  `resolvedHistoryRetention` in `internal/cli/history_record.go`). Every other
+  directory, including the default and `FINFOCUS_HISTORY_DIR`, follows the
+  global file from `config.New()`. A project directory that does not exist yet
+  follows the project tier only when its parent can accept a child: opening
+  the store falls back when creation fails, and the import window uses that
+  same tier. The check does not create the directory. `FINFOCUS_HISTORY_RETENTION_DAYS` still
+  wins. An ignored project setting logs one warning that names the keys and
+  no values. An omitted retention key is not a setting; an explicit false or
+  zero is, and it is named when it differs from the global file. Do not change the shallow merge to recover them. `cost history
+  prune` keeps the limits from its flags. Startup cleanup that deletes
+  entries logs at info (`startup history cleanup completed`). `collect` refuses a self-managed
   backend (exit 2, `ErrUnversionedHistory`): Pulumi numbers all its updates 0
   and can't export an earlier one. `collect` fails a checkpoint
   rather than store an inaccurate total (#549). `collect` converts each

@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -119,13 +120,14 @@ func ProjectConfigPath(projectDir string) string {
 // overlay, or the overlay does not set it. The merged Config cannot say which
 // tier a value came from, so callers compare against this.
 func ProjectHistoryDirectory(projectDir string) string {
-	return projectHistory(projectDir).Directory
+	return ProjectHistory(projectDir).Directory
 }
 
-// ProjectHistoryRetention returns the cost.history.retention value set by the
-// project-tier overlay in projectDir, or zero when there is none.
-func ProjectHistoryRetention(projectDir string) CostHistoryRetention {
-	return projectHistory(projectDir).Retention
+// ProjectHistory returns the cost.history section of the project-tier overlay
+// in projectDir, or the zero value when there is no project, no overlay, or
+// the overlay does not set it.
+func ProjectHistory(projectDir string) HistoryConfig {
+	return projectHistory(projectDir)
 }
 
 func projectHistory(projectDir string) HistoryConfig {
@@ -141,6 +143,49 @@ func projectHistory(projectDir string) HistoryConfig {
 		return HistoryConfig{}
 	}
 	return overlay.Cost.History
+}
+
+// HistoryRetentionFields says which cost.history.retention keys the project
+// overlay contains. An absent key is not an explicit false or zero: those
+// values are also the zero value of an omitted key.
+type HistoryRetentionFields struct {
+	AutoPrune    bool
+	MaxAgeDays   bool
+	MaxSnapshots bool
+}
+
+// ProjectHistoryRetentionFields reads the project overlay and reports which
+// retention keys it sets. A missing overlay or a missing key reports false.
+func ProjectHistoryRetentionFields(projectDir string) HistoryRetentionFields {
+	var fields HistoryRetentionFields
+	if projectDir == "" {
+		return fields
+	}
+	overlayPath := ProjectConfigPath(projectDir)
+	data, err := os.ReadFile(overlayPath)
+	if err != nil {
+		return fields
+	}
+	overlay, err := parseProjectOverlay(data, overlayPath)
+	if err != nil {
+		return fields
+	}
+	raw, ok := overlay["cost"]
+	if !ok {
+		return fields
+	}
+	var cost struct {
+		History struct {
+			Retention map[string]json.RawMessage `json:"retention"`
+		} `json:"history"`
+	}
+	if json.Unmarshal(raw, &cost) != nil || cost.History.Retention == nil {
+		return fields
+	}
+	_, fields.AutoPrune = cost.History.Retention["auto_prune"]
+	_, fields.MaxAgeDays = cost.History.Retention["max_age_days"]
+	_, fields.MaxSnapshots = cost.History.Retention["max_snapshots"]
+	return fields
 }
 
 // projectSkeletonHujson is the minimal template written by SaveProjectSkeleton.

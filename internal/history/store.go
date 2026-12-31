@@ -117,7 +117,7 @@ func NewBoltStore(ctx context.Context, directory string, enabled bool, retention
 	if cleaned, cleanErr := store.CleanupExpired(retentionDays); cleanErr != nil {
 		logger.Warn().Err(cleanErr).Msg("startup history cleanup failed")
 	} else if cleaned > 0 {
-		logger.Debug().Int("cleaned", cleaned).Msg("startup history cleanup completed")
+		logger.Info().Int("cleaned", cleaned).Msg("startup history cleanup completed")
 	}
 
 	return store, nil

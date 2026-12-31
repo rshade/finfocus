@@ -261,6 +261,19 @@ example through a symlink), or when it holds a history database file that's a sy
 controls that file. The global config value and `FINFOCUS_HISTORY_DIR` are
 trusted.
 
+Retention follows that directory. `cost.history.retention_days` and the
+`cost.history.retention` limits in a project file apply only when that file
+sets `cost.history.directory` and the directory stays inside the project.
+The default directory and `FINFOCUS_HISTORY_DIR` follow the global file.
+`FINFOCUS_HISTORY_RETENTION_DAYS` still overrides `retention_days`. When
+FinFocus ignores a project retention setting, it logs the key and no value.
+This covers cleanup of `history.db`, pruning after `cost history collect`,
+and age pruning of daily actuals, including `collect-daily`. `cost history
+prune` uses the limits on the command. A project that sets retention while
+history stays in the global directory, which is common in CI, no longer
+prunes that directory. Move the setting to the global file, or set
+`cost.history.directory` inside the project.
+
 `cost.history.pulumi_cloud.enabled` accepts YAML/JSON booleans `false` and
 `true`, or strings `"false"`, `"auto"`, and `"true"`. Other values are rejected.
 Both global and project configuration may set it. `config get` and the Config

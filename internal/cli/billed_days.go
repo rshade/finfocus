@@ -150,7 +150,7 @@ func (s *billedDaySaver) save(ctx context.Context, fetches *actualFetches) {
 		return
 	}
 	done, err := writeDailyActuals(
-		dir, target, history.UniqueDailyPoints(points), automaticRetention(ctx, cfg, dir), now, keep)
+		dir, target, history.UniqueDailyPoints(points), costHistoryRetention(ctx, cfg, dir), now, keep)
 	if done.pruned > 0 {
 		logging.FromContext(ctx).Info().Ctx(ctx).
 			Str("component", "history").

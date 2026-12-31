@@ -218,7 +218,7 @@ and stored points as before.
   For any other file they MUST be ignored with a logged warning that names the
   keys, because a cloned repository controls them and a pruned bill can't be
   fetched again. A save that prunes MUST log the count and the file at info
-  level. `collect-daily`, which the user runs on purpose, is unchanged.
+  level. `collect-daily` follows this same rule.
 - **FR-012**: A version 1 file MUST be upgraded by the first save. The notice
   MUST be printed exactly once, by the process that upgraded the file, and only
   when the upgrade happened, even if the save then fails.

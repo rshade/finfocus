@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -179,7 +180,10 @@ func autoPruneCostHistory(
 	path string,
 	cfg *config.Config,
 ) error {
-	policy, ok := retentionPolicy(cfg, time.Now())
+	policy, ok := retentionPolicy(
+		costHistoryRetention(commandContext(cmd), cfg, filepath.Dir(path)),
+		time.Now(),
+	)
 	if !ok {
 		return nil
 	}
@@ -202,11 +206,10 @@ func autoPruneCostHistory(
 	return nil
 }
 
-func retentionPolicy(cfg *config.Config, now time.Time) (history.CostPrunePolicy, bool) {
-	if cfg == nil || !cfg.Cost.History.Retention.AutoPrune {
+func retentionPolicy(ret config.CostHistoryRetention, now time.Time) (history.CostPrunePolicy, bool) {
+	if !ret.AutoPrune {
 		return history.CostPrunePolicy{}, false
 	}
-	ret := cfg.Cost.History.Retention
 	policy := history.CostPrunePolicy{Keep: ret.MaxSnapshots}
 	if ret.MaxAgeDays > 0 {
 		policy.Cutoff = now.UTC().AddDate(0, 0, -ret.MaxAgeDays)

@@ -230,8 +230,11 @@ or starting plugins. It requires `cost.history.pulumi_cloud.enabled` set to
 with `--web`, `--mcp`, or a subcommand. Root `--from` and `--to` require the
 import flag. Dates accept `YYYY-MM-DD` or RFC3339. `--to` defaults to now.
 `--from` defaults to the resolved retention cutoff and earlier dates are
-clamped to it. Retention uses `FINFOCUS_HISTORY_RETENTION_DAYS`, then
-`cost.history.retention_days`, then 90 days.
+clamped to it. Retention uses `FINFOCUS_HISTORY_RETENTION_DAYS`, then the
+retention for the history directory, then 90 days. A project's
+`cost.history.retention_days` applies only when the project set
+`cost.history.directory` inside the project. Every other directory follows
+the global file.
 
 The human summary reports updates listed, skipped operations, cache hits,
 fetched snapshots, recorded identities, and unreadable updates. JSON output
@@ -338,8 +341,10 @@ whose stated charge period spans more than one UTC day, or starts on another day
 than its timestamp, isn't a daily amount and is left out. Resources sharing a
 URN are stored apart by cloud ID, or by ARN when there is no cloud ID. An input
 whose URNs name another stack or project than the target exits 2 before anything
-is priced or written. The command isn't an MCP tool. With `cost.history.retention.auto_prune` and `max_age_days` set,
-points older than that many days are deleted.
+is priced or written. The command isn't an MCP tool. With `cost.history.retention.auto_prune` and `max_age_days` set
+for the directory in use, points older than that many days are deleted. A
+project file supplies those settings only when it set `cost.history.directory`
+inside the project.
 `max_snapshots` doesn't apply to this file.
 
 `overview`, `cost actual`, and the web dashboard also save the billed days they

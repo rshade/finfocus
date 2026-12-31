@@ -341,7 +341,7 @@ func detectHistoryStackContext(ctx context.Context) (history.StackContext, bool)
 //
 // Resolution precedence for each setting:
 //   - enabled: env var FINFOCUS_HISTORY_ENABLED > config > default (true)
-//   - retention_days: env var FINFOCUS_HISTORY_RETENTION_DAYS > config > default (90)
+//   - retention_days: FINFOCUS_HISTORY_RETENTION_DAYS, then the tier for the resolved directory
 //   - directory: FINFOCUS_HISTORY_DIR > cost.history.directory > <ResolveConfigDir()>/history
 //
 // Returns nil when history is disabled or initialization fails (logged at WARN).
@@ -366,7 +366,6 @@ func initHistoryFromConfigWithError(
 	log := logging.FromContext(ctx)
 	noopCleanup := func() {}
 
-	retentionDays := resolvedHistoryRetention(ctx, cfg)
 	// Use IsEnabled() which handles nil (omitted) vs explicit false correctly.
 	enabled := cfg.Cost.History.IsEnabled()
 
@@ -391,6 +390,8 @@ func initHistoryFromConfigWithError(
 	if projectHistoryDirectoryRecheckFails(ctx, cfg, projectDir, historyDirectory) {
 		historyDirectory = filepath.Join(config.ResolveConfigDir(), "history")
 	}
+	retentionDays := resolvedHistoryRetention(ctx, cfg, projectDir, historyDirectory)
+	warnIgnoredRetentionDays(ctx, cfg, projectDir, historyDirectory, retentionDays)
 
 	store, err := history.NewBoltStore(ctx, historyDirectory, true, retentionDays)
 	if err != nil {
@@ -475,31 +476,146 @@ func historyDirectoryIsProjectTier(cfg *config.Config, projectDir string) bool {
 	return project != "" && filepath.Clean(project) == filepath.Clean(cfg.Cost.History.Directory)
 }
 
-// automaticRetention is the age limit for a history file in dir that a command
-// writes without being asked to. A cloned repository controls the project
-// overlay, so that limit applies only to a file in a directory that the overlay
-// set and that is inside the project. An overlay can also name the user's own
-// directory, which is then rejected and reached again as the default, or the
-// one that FINFOCUS_HISTORY_DIR chose.
-// Any other file follows the global tier. It is read again because an overlay
-// that sets any cost key replaces the whole global cost section.
-func automaticRetention(ctx context.Context, cfg *config.Config, dir string) config.CostHistoryRetention {
+const ignoredProjectRetentionMsg = "ignoring history retention from project config for a history directory the project did not choose"
+
+// projectChoseHistoryDirectory reports whether dir is a history directory the
+// project overlay set and that stays inside the project. FINFOCUS_HISTORY_DIR
+// is never that directory. The check does not create dir and does not log.
+// A symlink database is rejected, so it is not a directory the project was
+// allowed to choose. A missing directory whose parent cannot accept a child
+// is not chosen either: opening the store falls back when creation fails, and
+// the import window uses that same tier.
+func projectChoseHistoryDirectory(cfg *config.Config, projectDir, dir string) bool {
+	if cfg == nil || projectDir == "" || os.Getenv(config.HistoryEnvDir) != "" {
+		return false
+	}
+	if !historyDirectoryIsProjectTier(cfg, projectDir) {
+		return false
+	}
+	if filepath.Clean(dir) != filepath.Clean(cfg.Cost.History.Directory) {
+		return false
+	}
+	if !projectHistoryDirectorySafe(projectDir, dir) {
+		return false
+	}
+	if !historyDatabaseFilesSafe(dir) {
+		return false
+	}
+	// A directory that cannot be created is the same fallback the store open
+	// takes after MkdirAll fails. Stat does not create it, so a cutoff can
+	// use this answer without writing.
+	info, err := os.Stat(dir)
+	if err == nil {
+		return info.IsDir()
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	return historyParentCreatable(dir)
+}
+
+// historyParentCreatable reports whether this process can create a child of
+// the deepest existing ancestor of dir. The check does not create that child.
+func historyParentCreatable(dir string) bool {
+	current := filepath.Clean(dir)
+	for {
+		parent := filepath.Dir(current)
+		if parent == current {
+			return false
+		}
+		info, err := os.Stat(parent)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				current = parent
+				continue
+			}
+			return false
+		}
+		if !info.IsDir() {
+			return false
+		}
+		return dirWritable(parent)
+	}
+}
+
+// historyTierFor returns the history settings that govern dir. An empty
+// projectDir means the caller already loaded the global tier into cfg.
+func historyTierFor(cfg *config.Config, projectDir, dir string) config.HistoryConfig {
+	if cfg == nil {
+		return config.HistoryConfig{}
+	}
+	if projectDir == "" || projectChoseHistoryDirectory(cfg, projectDir, dir) {
+		return cfg.Cost.History
+	}
+	return config.New().Cost.History
+}
+
+// costHistoryRetention is the prune policy for a history file in dir.
+// A project overlay applies only when it chose dir and dir stays inside the
+// project. Every other directory follows the global tier. A nil cfg returns
+// the zero policy.
+func costHistoryRetention(ctx context.Context, cfg *config.Config, dir string) config.CostHistoryRetention {
+	if cfg == nil {
+		return config.CostHistoryRetention{}
+	}
 	projectDir := config.GetResolvedProjectDir()
-	if projectDir == "" || (os.Getenv(config.HistoryEnvDir) == "" &&
-		historyDirectoryIsProjectTier(cfg, projectDir) &&
-		filepath.Clean(dir) == filepath.Clean(cfg.Cost.History.Directory) &&
-		projectHistoryDirectorySafe(projectDir, dir)) {
+	if projectDir == "" || projectChoseHistoryDirectory(cfg, projectDir, dir) {
 		return cfg.Cost.History.Retention
 	}
 	global := config.New().Cost.History.Retention
-	project := config.ProjectHistoryRetention(projectDir)
-	if project.AutoPrune && project.MaxAgeDays > 0 && project != global {
-		logging.FromContext(ctx).Warn().Ctx(ctx).
-			Str("component", "history").
-			Strs("keys", []string{"cost.history.retention.auto_prune", "cost.history.retention.max_age_days"}).
-			Msg("ignoring history retention from project config for a history directory the project did not choose")
-	}
+	warnIgnoredCostHistoryRetention(ctx, projectDir, global)
 	return global
+}
+
+func warnIgnoredCostHistoryRetention(ctx context.Context, projectDir string, global config.CostHistoryRetention) {
+	project := config.ProjectHistory(projectDir).Retention
+	set := config.ProjectHistoryRetentionFields(projectDir)
+	var keys []string
+	if set.AutoPrune && project.AutoPrune != global.AutoPrune {
+		keys = append(keys, "cost.history.retention.auto_prune")
+	}
+	if set.MaxAgeDays && project.MaxAgeDays != global.MaxAgeDays {
+		keys = append(keys, "cost.history.retention.max_age_days")
+	}
+	if set.MaxSnapshots && project.MaxSnapshots != global.MaxSnapshots {
+		keys = append(keys, "cost.history.retention.max_snapshots")
+	}
+	if len(keys) == 0 {
+		return
+	}
+	logging.FromContext(ctx).Warn().Ctx(ctx).
+		Str("component", "history").
+		Strs("keys", keys).
+		Msg(ignoredProjectRetentionMsg)
+}
+
+// warnIgnoredRetentionDays logs a project retention_days value that does not
+// govern dir. A valid FINFOCUS_HISTORY_RETENTION_DAYS value is the decision,
+// so it is not logged here. Call it only where the store is opened.
+func warnIgnoredRetentionDays(ctx context.Context, cfg *config.Config, projectDir, dir string, used int) {
+	if cfg == nil || projectDir == "" || projectChoseHistoryDirectory(cfg, projectDir, dir) {
+		return
+	}
+	if validHistoryRetentionEnv() {
+		return
+	}
+	projectDays := config.ProjectHistory(projectDir).RetentionDays
+	if projectDays == nil || *projectDays == used {
+		return
+	}
+	logging.FromContext(ctx).Warn().Ctx(ctx).
+		Str("component", "history").
+		Strs("keys", []string{"cost.history.retention_days"}).
+		Msg(ignoredProjectRetentionMsg)
+}
+
+func validHistoryRetentionEnv() bool {
+	raw := os.Getenv(config.HistoryEnvRetentionDays)
+	if raw == "" {
+		return false
+	}
+	parsed, err := strconv.Atoi(raw)
+	return err == nil && parsed > 0
 }
 
 // projectHistoryDirectoryRejected judges the project overlay's own
