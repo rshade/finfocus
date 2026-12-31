@@ -76,8 +76,29 @@ export function mount(container, { api, stream, navigate }) {
       resourceTable(name, group.resources, rowsByUrn));
   }
 
+  // A resource can be listed twice while its replaced copy awaits deletion, so
+  // a control is known by its URN or table label and its place among the same.
+  function matching({ selector, key }) {
+    return [...list.querySelectorAll(selector)].filter((node) => (node.dataset.urn ?? node.getAttribute('aria-label')) === key);
+  }
+
+  function heldFocus() {
+    const node = document.activeElement;
+    if (!list.contains(node)) return null;
+    const held = node.dataset.urn === undefined
+      ? { selector: '.table-wrap', key: node.getAttribute('aria-label') }
+      : { selector: '.resource-link', key: node.dataset.urn };
+    return { ...held, index: matching(held).indexOf(node) };
+  }
+
+  function restoreFocus(held) {
+    if (!held) return;
+    const nodes = matching(held);
+    (nodes[held.index] ?? nodes.at(-1) ?? heading).focus();
+  }
+
   // render keeps the page as it is when a refresh changes nothing, and puts
-  // focus back on the same resource when it does.
+  // focus back on the same resource or table when it does.
   function render(groups) {
     const rowsByUrn = new Map((stream.snapshot?.rows ?? []).map((row) => [row.urn, row]));
     const next = JSON.stringify(groups.map((group) => [group, group.resources.map(({ urn }) => {
@@ -86,15 +107,13 @@ export function mount(container, { api, stream, navigate }) {
     })]));
     if (next === shown) return;
     shown = next;
-    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.urn : null;
+    const held = heldFocus();
     list.replaceChildren(...groups.map((group, index) => groupSection(group, rowsByUrn, index)));
     note.hidden = !groups.some(({ resources }) => resources.some(({ monthlySavings }) => monthlySavings !== undefined));
     status.textContent = groups.length === 0
       ? 'No resource price in this stack includes a license.'
       : `${groups.length} included ${groups.length === 1 ? 'license' : 'licenses'}`;
-    if (focused !== null) {
-      ([...list.querySelectorAll('.resource-link')].find((button) => button.dataset.urn === focused) ?? heading).focus();
-    }
+    restoreFocus(held);
   }
 
   async function query() {
@@ -109,6 +128,7 @@ export function mount(container, { api, stream, navigate }) {
       render(result.licenses ?? []);
     } catch (err) {
       if (!alive || current !== version || err.name === 'AbortError') return;
+      if (list.contains(document.activeElement)) heading.focus();
       list.replaceChildren();
       shown = '';
       note.hidden = true;

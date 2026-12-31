@@ -19,6 +19,13 @@ class Node {
     this.isDisabled = Boolean(value);
     if (this.isDisabled && this.document?.activeElement === this) this.document.activeElement = null;
   }
+  // It does the same when the focused element or an ancestor is hidden.
+  get hidden() { return this.isHidden ?? false; }
+  set hidden(value) {
+    this.isHidden = Boolean(value);
+    if (!this.isHidden) return;
+    for (let node = this.document?.activeElement; node; node = node.parent) if (node === this) { this.document.activeElement = null; return; }
+  }
   set textContent(value) { this.text = String(value); this.children = []; }
   get textContent() { return (this.text ?? '') + this.children.map((child) => typeof child === 'string' ? child : child.textContent).join(''); }
   setAttribute(name, value) {
@@ -2060,6 +2067,11 @@ test('the totals bar links to the licenses page only while the stack has license
   t.stream.emit('ready', { totals: {} });
   await answer(t, page([row('alpha')]));
   assert.equal(link.hidden, true);
+  assert.ok(t.document.activeElement === t.container.querySelector('h2'), 'focus goes to the heading when the link leaves');
+  const filter = t.container.querySelector('input'); filter.focus();
+  t.stream.emit('ready', { totals: {} });
+  await answer(t, page([row('alpha')]));
+  assert.ok(t.document.activeElement === filter, 'focus elsewhere is left alone');
   t.mounted.unmount();
 });
 

@@ -428,6 +428,7 @@ export function mount(container, ctx) {
 
   function renderLicensesLink() {
     const count = state.licenseCount;
+    if (count === 0 && document.activeElement === licensesAnchor) heading.focus();
     licensesLink.hidden = count === 0;
     const label = `${count} included ${count === 1 ? 'license' : 'licenses'}`;
     if (count > 0 && licensesAnchor.textContent !== label) {

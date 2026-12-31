@@ -7,10 +7,16 @@ import { linkView } from './view_linker.mjs';
 class Node {
   constructor(tag, doc) { this.tagName = tag; this.doc = doc; this.children = []; this.listeners = new Map(); this.attrs = {}; this.dataset = {}; this.hidden = false; this.value = ''; }
   append(...children) { for (const child of children) { if (typeof child !== 'string') child.parent = this; this.children.push(child); } }
-  replaceChildren(...children) { this.children = []; this.append(...children); }
+  // A browser drops focus to the page when the focused element is removed.
+  replaceChildren(...children) {
+    if (this.doc.activeElement !== this && this.contains(this.doc.activeElement)) this.doc.activeElement = null;
+    for (const child of this.children) if (typeof child !== 'string') child.parent = null;
+    this.children = []; this.append(...children);
+  }
   set textContent(text) { this.text = String(text); this.children = []; }
   get textContent() { return (this.text ?? '') + this.children.map(c => typeof c === 'string' ? c : c.textContent).join(''); }
   setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') this.id = v; if (k === 'class') this.className = v; }
+  getAttribute(k) { return this.attrs[k] ?? null; }
   focus() { this.doc.activeElement = this; }
   contains(node) { for (let at = node; at; at = at.parent) if (at === this) return true; return false; }
   addEventListener(k, fn) { this.listeners.set(k, fn); }
@@ -111,6 +117,50 @@ test('a refresh keeps an unchanged page, and keeps focus on the resource when it
   t.stream.emit('ready', {});
   await t.answer();
   assert.ok(t.document.activeElement === t.container.querySelector('h2'), 'focus goes to the heading when the resource leaves');
+});
+
+test('a refresh keeps focus on the same table', async () => {
+  const t = await setup({ snapshot: ready });
+  const units = (count) => group({ available: [{ source: 'inventory', metric: 'core', units: count }] });
+  await t.answer([units(4)]);
+  for (const [index, count] of [[0, 3], [1, 2]]) {
+    const before = t.container.querySelectorAll('.table-wrap')[index];
+    before.focus();
+    t.stream.emit('ready', {});
+    await t.answer([units(count)]);
+    const after = t.container.querySelectorAll('.table-wrap')[index];
+    assert.ok(after !== before, 'the page is rebuilt');
+    assert.ok(t.document.activeElement === after, `focus stays on table ${index}`);
+  }
+  t.container.querySelector('.table-wrap').focus();
+  t.stream.emit('ready', {});
+  await t.answer([group()]);
+  assert.ok(t.document.activeElement === t.container.querySelector('h2'), 'focus goes to the heading when the table leaves');
+});
+
+test('a refresh keeps focus on the same copy of a resource listed twice', async () => {
+  const t = await setup({ snapshot: ready });
+  const copies = (...displays) => group({ resources: displays.map((display) => ({ urn: 'urn:vm', display })) });
+  await t.answer([copies('one', 'two')]);
+  t.container.querySelectorAll('.resource-link')[1].focus();
+  t.stream.emit('ready', {});
+  await t.answer([copies('one', 'three')]);
+  assert.ok(t.document.activeElement === t.container.querySelectorAll('.resource-link')[1], 'focus stays on the second copy');
+  t.stream.emit('ready', {});
+  await t.answer([copies('three')]);
+  assert.ok(t.document.activeElement === t.container.querySelector('.resource-link'), 'focus goes to the copy that is left');
+});
+
+test('a failed refresh moves focus to the heading only from the list it clears', async () => {
+  const t = await setup({ snapshot: ready });
+  const fail = async () => { t.stream.emit('ready', {}); t.calls.at(-1).reject(new Error('query failed')); await flush(); };
+  await t.answer([group()]);
+  t.container.querySelector('.resource-link').focus();
+  await fail();
+  assert.ok(t.document.activeElement === t.container.querySelector('h2'), 'focus goes to the heading');
+  const outside = t.document.createElement('button'); t.document.append(outside); outside.focus();
+  await fail();
+  assert.ok(t.document.activeElement === outside, 'focus elsewhere is left alone');
 });
 
 test('a failed query is shown, a later answer clears it, and unmount stops both', async () => {
