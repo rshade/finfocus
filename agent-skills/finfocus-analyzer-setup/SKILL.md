@@ -93,12 +93,22 @@ Policies:
 
 ## CI/CD Usage
 
-Pulumi has no environment variable that selects a local policy pack, so CI
-passes the flag too:
+Pass the flag in CI too:
 
 ```bash
 export PATH="$HOME/.finfocus/analyzer:$PATH"
 pulumi preview --policy-pack "$HOME/.finfocus/analyzer"
+```
+
+Where the command can't be changed, such as in Pulumi Deployments, set
+`PULUMI_OPTION_POLICY_PACK` instead. It needs Pulumi 3.208.0 or later (older
+releases ignore it and show no costs), and the pack directory must still be on
+PATH:
+
+```bash
+export PATH="$HOME/.finfocus/analyzer:$PATH"
+export PULUMI_OPTION_POLICY_PACK="$HOME/.finfocus/analyzer"
+pulumi preview
 ```
 
 ## Troubleshooting

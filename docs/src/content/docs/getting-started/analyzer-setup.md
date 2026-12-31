@@ -35,12 +35,22 @@ The pack directory must be on your PATH, and the preview must point at that
 directory. Pulumi 3.270.0 and later starts `pulumi-language-finfocus` from
 PATH. Older releases start `pulumi-analyzer-policy-finfocus` the same way.
 
-Pass the pack with the `--policy-pack` flag, locally and in CI/CD. Pulumi has
-no environment variable that selects a local policy pack.
+Pass the pack with the `--policy-pack` flag, locally and in CI/CD:
 
 ```bash
 export PATH="${HOME}/.finfocus/analyzer:${PATH}"
 pulumi preview --policy-pack ~/.finfocus/analyzer
+```
+
+Where you can't change the command, such as in Pulumi Deployments, set
+`PULUMI_OPTION_POLICY_PACK` instead. It needs Pulumi 3.208.0 or later. Older
+releases ignore it, and the costs don't appear. The pack directory must still be on your
+PATH:
+
+```bash
+export PATH="${HOME}/.finfocus/analyzer:${PATH}"
+export PULUMI_OPTION_POLICY_PACK="${HOME}/.finfocus/analyzer"
+pulumi preview
 ```
 
 ## Usage
@@ -89,12 +99,27 @@ Ensure:
 ### No cost diagnostics appear
 
 1. Verify that `PulumiPolicy.yaml` exists in the same directory as the binary.
-2. Ensure you are passing the correct path to `--policy-pack`.
+2. Ensure you are passing the correct path to `--policy-pack`. If you set
+   `PULUMI_OPTION_POLICY_PACK` instead, check that Pulumi is 3.208.0 or later.
 3. Check logs by enabling debug mode:
 
    ```bash
    FINFOCUS_LOG_LEVEL=debug pulumi preview --policy-pack ~/.finfocus/analyzer
    ```
+
+### The total is $0.00
+
+The analyzer runs but doesn't find the plugins. This happens when `PULUMI_HOME` differs
+between the step that installs plugins and the step that runs the preview, as it
+can in Pulumi Deployments. FinFocus looks for plugins in `$PULUMI_HOME/finfocus`
+when `PULUMI_HOME` is set, and in `~/.finfocus` when it isn't.
+
+Set `FINFOCUS_HOME` to the same value for both steps. It takes precedence over
+`PULUMI_HOME`:
+
+```bash
+export FINFOCUS_HOME="${HOME}/.finfocus"
+```
 
 ## Technical Details
 

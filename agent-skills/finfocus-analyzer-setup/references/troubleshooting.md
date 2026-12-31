@@ -64,6 +64,18 @@ policy pack directory is not sufficient unless that directory is on PATH.
    FINFOCUS_LOG_LEVEL=debug pulumi preview --policy-pack ~/.finfocus/analyzer
    ```
 
+## The total is $0.00
+
+**Cause:** The analyzer finds no plugins, because `PULUMI_HOME` differs between
+the step that installs plugins and the step that runs the preview (seen in
+Pulumi Deployments). Plugins are read from `$PULUMI_HOME/finfocus` when
+`PULUMI_HOME` is set, and from `~/.finfocus` when it isn't.
+
+```bash
+# Fix: set the same value for both steps
+export FINFOCUS_HOME="$HOME/.finfocus"
+```
+
 ## Version mismatch after upgrade
 
 **Cause:** Installed analyzer binary points to old finfocus version.
@@ -150,8 +162,9 @@ analyzer:
 ## Important: `analyzers:` in Pulumi.yaml
 
 Adding `analyzers:` to `Pulumi.yaml` does **not** work for YAML-runtime
-projects. Use the `--policy-pack` flag; Pulumi has no environment variable for
-a local policy pack.
+projects. Use the `--policy-pack` flag, or set `PULUMI_OPTION_POLICY_PACK` to
+the pack directory where the command can't be changed (Pulumi 3.208.0 or
+later). Both need the pack directory on PATH.
 
 ## Handshake protocol (advanced)
 
