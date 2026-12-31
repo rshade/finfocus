@@ -158,11 +158,19 @@ func renderStyledBudget(w io.Writer, status *engine.BudgetStatus, highContrast b
 	content.WriteString(budgetLine)
 	content.WriteString("\n")
 
-	spendLine := p.Sprintf("%s: %s%.2f (%.1f%%)",
-		budgetSpendLabel(status),
-		currencySymbol(status.Currency),
-		status.CurrentSpend,
-		status.Percentage)
+	var spendLine string
+	if hasConfiguredAlerts(status) {
+		spendLine = p.Sprintf("%s: %s%.2f (%.1f%%)",
+			budgetSpendLabel(status),
+			currencySymbol(status.Currency),
+			status.CurrentSpend,
+			status.Percentage)
+	} else {
+		spendLine = p.Sprintf("%s: %s%.2f",
+			budgetSpendLabel(status),
+			currencySymbol(status.Currency),
+			status.CurrentSpend)
+	}
 	content.WriteString(spendLine)
 	content.WriteString("\n")
 	content.WriteString(getStatusMessage(status))
@@ -182,10 +190,17 @@ func renderStyledBudget(w io.Writer, status *engine.BudgetStatus, highContrast b
 
 	if showsForecast(status) {
 		content.WriteString("\n")
-		forecastLine := p.Sprintf("Forecasted: %s%.2f (%.1f%%)",
-			currencySymbol(status.Currency),
-			status.ForecastedSpend,
-			status.ForecastPercentage)
+		var forecastLine string
+		if hasConfiguredAlerts(status) {
+			forecastLine = p.Sprintf("Forecasted: %s%.2f (%.1f%%)",
+				currencySymbol(status.Currency),
+				status.ForecastedSpend,
+				status.ForecastPercentage)
+		} else {
+			forecastLine = p.Sprintf("Forecasted: %s%.2f",
+				currencySymbol(status.Currency),
+				status.ForecastedSpend)
+		}
 		forecastColor := tui.ColorLabel
 		if highContrast {
 			forecastColor = tui.Palette(true).Header
@@ -220,12 +235,21 @@ func renderPlainBudget(w io.Writer, status *engine.BudgetStatus) error {
 		status.Budget.GetPeriod()); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "%s: %s%.2f (%.1f%%)\n",
-		budgetSpendLabel(status),
-		currencySymbol(status.Currency),
-		status.CurrentSpend,
-		status.Percentage); err != nil {
-		return err
+	if hasConfiguredAlerts(status) {
+		if _, err := fmt.Fprintf(w, "%s: %s%.2f (%.1f%%)\n",
+			budgetSpendLabel(status),
+			currencySymbol(status.Currency),
+			status.CurrentSpend,
+			status.Percentage); err != nil {
+			return err
+		}
+	} else {
+		if _, err := fmt.Fprintf(w, "%s: %s%.2f\n",
+			budgetSpendLabel(status),
+			currencySymbol(status.Currency),
+			status.CurrentSpend); err != nil {
+			return err
+		}
 	}
 
 	// Status line
@@ -235,11 +259,19 @@ func renderPlainBudget(w io.Writer, status *engine.BudgetStatus) error {
 	}
 
 	if showsForecast(status) {
-		if _, err := fmt.Fprintf(w, "Forecasted: %s%.2f (%.1f%%)\n",
-			currencySymbol(status.Currency),
-			status.ForecastedSpend,
-			status.ForecastPercentage); err != nil {
-			return err
+		if hasConfiguredAlerts(status) {
+			if _, err := fmt.Fprintf(w, "Forecasted: %s%.2f (%.1f%%)\n",
+				currencySymbol(status.Currency),
+				status.ForecastedSpend,
+				status.ForecastPercentage); err != nil {
+				return err
+			}
+		} else {
+			if _, err := fmt.Fprintf(w, "Forecasted: %s%.2f\n",
+				currencySymbol(status.Currency),
+				status.ForecastedSpend); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -286,6 +318,10 @@ func renderProgressBar(status *engine.BudgetStatus, width int, highContrast bool
 
 	filled := filledStyle.Render(strings.Repeat(progressFilledChar, filledWidth))
 	empty := emptyStyle.Render(strings.Repeat(progressEmptyChar, emptyWidth))
+
+	if !hasConfiguredAlerts(status) {
+		return filled + empty
+	}
 
 	// Add percentage label
 	percentLabel := fmt.Sprintf(" %.0f%%", status.Percentage)
@@ -380,6 +416,10 @@ func formatAlertMessage(alert engine.ThresholdStatus, prefix string) string {
 // getStatusMessage returns a plain-text status label that includes a bracketed
 // word, so the status is readable without color. Exceeded and approaching
 // alerts both use [WARNING]. The exceeded form includes the highest threshold.
+func hasConfiguredAlerts(status *engine.BudgetStatus) bool {
+	return len(status.Alerts) > 0
+}
+
 func getStatusMessage(status *engine.BudgetStatus) string {
 	if status.HasExceededAlerts() {
 		highest := status.GetHighestExceededThreshold()

@@ -365,6 +365,7 @@ func TestBudgetBoxLabelsProjectedCost(t *testing.T) {
 		Percentage:         planMonthlyCLI / 90 * 100,
 		ForecastedSpend:    planMonthlyCLI,
 		ForecastPercentage: planMonthlyCLI / 90 * 100,
+		Alerts:             []engine.ThresholdStatus{{Threshold: 80.0, Status: engine.ThresholdStatusOK}},
 		Currency:           "USD",
 	}
 
