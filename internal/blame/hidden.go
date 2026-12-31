@@ -18,17 +18,22 @@ const noiseFloor = 0.10
 // hiddenShifts counts the shifts of one resource that only the minimum delta
 // kept out of shown. It scores the days again without a minimum, because a shift
 // resets the baseline, so finding the small ones in the first pass would change
-// the others. A day already in shown is not counted.
+// the others. A step can start under the minimum and pass it on the next day, so
+// one that is in shown on a later day, before the next shift, is not counted.
 func hiddenShifts(
 	query Query, now time.Time, points []history.DailyPoint, evidence seriesEvidence, shown []shift,
 ) int {
 	minimum := query.MinDelta
 	query.MinDelta = 0
 	count := 0
-	for _, found := range scoreSeries(query, now, points, evidence).shifts {
+	all := scoreSeries(query, now, points, evidence).shifts
+	for i, found := range all {
 		size := math.Abs(found.observed - found.baseline)
-		listed := slices.ContainsFunc(shown, func(s shift) bool { return s.day.Equal(found.day) })
-		if !listed && !reaches(size, minimum) && (found.proven || reaches(size, noiseFloor)) {
+		listed := slices.ContainsFunc(shown, func(s shift) bool {
+			later := s.day.After(found.day) && (i+1 == len(all) || s.day.Before(all[i+1].day))
+			return s.day.Equal(found.day) || later && reaches(size, minimum)
+		})
+		if !listed && (found.proven || reaches(size, noiseFloor)) {
 			count++
 		}
 	}
