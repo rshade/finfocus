@@ -140,7 +140,13 @@ Other rules that affect the result:
 
 - A missing day is a gap. It's never read as `$0`. A resource whose earlier
   days weren't collected doesn't show a false jump from `$0`. The exception is a
-  create or replace recorded in the window, or a `pulumi:created` time in it.
+  create recorded in the window, or a `pulumi:created` time in it.
+- A replaced resource isn't new spend. Providers bill by cloud ID. The days
+  before the replacement are missing when FinFocus never recorded the earlier ID.
+  The change in cost isn't listed then, and a `Note:` names the resource. Run
+  `finfocus cost history collect-daily` regularly to keep the earlier days. When
+  Pulumi Cloud isn't read and one update both created and replaced resources, a
+  replaced one can still look new.
 - Between two days with a cost, a missing day counts as `$0` only when an update
   is shown to have deleted the resource. If the resource was created again, the
   drop and the rise are both reported. One deletion explains only one drop.

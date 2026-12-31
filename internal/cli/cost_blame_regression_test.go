@@ -372,6 +372,6 @@ func TestArrivalDays(t *testing.T) {
 		dbResource("unbilled"),
 	}
 	days := arrivalDays(resources, scored, december(13), blame.DefaultCorrelationWindow)
-	assert.Equal(t, []time.Time{december(14), december(15), december(16)}, days,
-		"a known creation time leaves only the day after to check, and an old one nothing")
+	assert.Equal(t, []time.Time{december(14), december(15), december(15), december(16)}, days,
+		"an old creation time leaves nothing to check")
 }

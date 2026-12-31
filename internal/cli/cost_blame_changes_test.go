@@ -95,6 +95,38 @@ func TestCompareExportsOperations(t *testing.T) {
 	assert.Empty(t, gone.AfterSKU)
 }
 
+func TestCompareExportsReplacementKeepsTheCloudID(t *testing.T) {
+	t.Parallel()
+	database := func(created string) []byte {
+		resource := dbExport("db", "db-1", nil, nil)
+		if created != "" {
+			resource["created"] = created
+		}
+		return stackExportJSON(t, resource)
+	}
+	const early, late = "2026-12-01T00:00:00Z", "2026-12-24T00:59:30Z"
+	for name, tc := range map[string]struct {
+		before, after string
+		replaced      bool
+	}{
+		"made again":                      {early, late, true},
+		"made again, no time before":      {"", late, true},
+		"the same resource":               {early, early, false},
+		"no time after it":                {early, "", false},
+		"no time recorded on either side": {"", "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			changes := compared(t, database(tc.before), database(tc.after))
+			if !tc.replaced {
+				assert.Empty(t, changes)
+				return
+			}
+			assert.Equal(t, blame.OperationReplace, changes[blameURN(blameDBType, "db")].Operation)
+		})
+	}
+}
+
 func TestCompareExportsFirstVersion(t *testing.T) {
 	t.Parallel()
 	changes := compared(t, nil, stackExportJSON(t, dbExport("db", "db-1", map[string]any{}, nil)))

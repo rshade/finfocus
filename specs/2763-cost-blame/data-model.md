@@ -200,7 +200,7 @@ is omitted when its source value is absent.
 | `URN` | `string` | Deployment resource URN (`custom == true`, non-`pulumi:*`) |
 | `Type` | `string` | Resource type token |
 | `Provider` | `string` | Normalized provider |
-| `Operation` | `string` | `"create"`, `"update"`, `"replace"` (`CloudID` changed), or `"delete"` |
+| `Operation` | `string` | `"create"`, `"update"`, `"replace"` (`CloudID` changed, or the resource was made again under the same one), or `"delete"` |
 | `BeforeCloudID` / `AfterCloudID` | `string` | Filtered cloud IDs (unknown sentinel and secrets dropped) |
 | `BeforeSKU` / `AfterSKU` | `string` | `proto.DeclaredSKU` after secret filtering |
 | `BeforeRegion` / `AfterRegion` | `string` | `proto.DeclaredRegion` after secret filtering |

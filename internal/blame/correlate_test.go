@@ -222,7 +222,9 @@ func TestLifecycleProofSources(t *testing.T) {
 	}
 	target := Target{URN: testURN}
 	assert.True(t, change(OperationCreate).proof(target)(time.Time{}, dec(20), lifecycleCreated))
-	assert.True(t, change(OperationReplace).proof(target)(time.Time{}, dec(20), lifecycleCreated))
+	assert.False(t, change(OperationReplace).proof(target)(time.Time{}, dec(20), lifecycleCreated),
+		"the resource existed before its replacement")
+	assert.True(t, change(OperationReplace).proof(target)(time.Time{}, dec(20), lifecycleReplaced))
 	assert.False(t, change(OperationUpdate).proof(target)(time.Time{}, dec(20), lifecycleCreated))
 	assert.False(t, change(OperationCreate).proof(target)(time.Time{}, dec(23), lifecycleCreated), "outside the window")
 	assert.True(t, change(OperationDelete).proof(target)(time.Time{}, dec(20), lifecycleDeleted))
