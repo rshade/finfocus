@@ -437,9 +437,15 @@ export function mount(container, ctx) {
     }
   }
 
+  // Runs before anything hides the totals bar: the browser drops focus from a hidden link.
+  function setUnpricedLinkVisibility() {
+    const hide = !pick(state.totals, 'unpricedLink');
+    if (hide && document.activeElement === unpricedAnchor) heading.focus();
+    unpricedLink.hidden = hide;
+  }
+
   function renderUnpricedLink() {
     const text = pick(state.totals, 'unpricedLink');
-    unpricedLink.hidden = !text;
     if (!text) {
       if (unpricedText !== '') {
         unpricedText = '';
@@ -475,6 +481,7 @@ export function mount(container, ctx) {
 
   function renderTotals() {
     renderLicensesLink();
+    setUnpricedLinkVisibility();
     if (!state.totals) {
       totalsContent.replaceChildren();
       totalsContent.hidden = true;
@@ -513,7 +520,6 @@ export function mount(container, ctx) {
       totalsContent.hidden = items.length === 0 && noteNodes.length === 0;
     }
     // Reveal totalsBar before renderUnpricedLink() may focus unpricedAnchor.
-    unpricedLink.hidden = !pick(t, 'unpricedLink');
     totalsBar.hidden = totalsContent.hidden && unpricedLink.hidden && licensesLink.hidden;
     renderUnpricedLink();
   }
