@@ -181,7 +181,8 @@ func TestDiffPolicyNoChangesKeepsShortText(t *testing.T) {
 	assert.True(t, strings.HasPrefix(out, "No changes."), out)
 	assert.NotContains(t, out, "COST DIFF")
 	assert.Contains(t, out, "\nPOLICY\n")
-	assert.Contains(t, out, "\nPOLICY FAILURES\n")
+	assert.Contains(t, out, "\n\nPOLICY FAILURES\n")
+	assert.NotContains(t, out, "\n\n\nPOLICY FAILURES\n")
 }
 
 func TestDiffPolicyJSON(t *testing.T) {
@@ -302,6 +303,12 @@ func TestWriteUnchangedNotes(t *testing.T) {
 		PluginStartupErrors: []PluginStartupError{{Name: "tags", Message: "bad rules file"}},
 	}))
 	assert.Equal(t, "\nPLUGIN STARTUP ERRORS\n  - tags: bad rules file\n", out.String())
+
+	out.Reset()
+	require.NoError(t, WriteUnchangedNotes(&out, &DiffResult{Policy: &PolicyReport{failures: []policyFailure{{
+		resourceID: "web", outcome: PolicyOutcome{Source: "tags", RuleID: "owner", Severity: policyMandatory},
+	}}}}))
+	assert.Contains(t, out.String(), "resources.\n\nPOLICY FAILURES\n", "one blank line, which ends the policy block")
 }
 
 // Only the policy limit turns a slow source into unknown results. A canceled

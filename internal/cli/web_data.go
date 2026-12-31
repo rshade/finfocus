@@ -249,8 +249,7 @@ var errPreviewPricing = errors.New("preview rows could not be priced")
 
 // appendPreviewRows applies the preview to the deployed rows and prices the
 // updates and replacements it makes (applyPreviewToRows, the step the TUI
-// runs), then adds plan-only creates through the merge the CLI Overview uses,
-// applies the launch filters to the added rows, and prices those. The query
+// runs), then adds and prices the plan-only creates (plannedCreates). The query
 // gate stays held until pricing finishes, like a query lease, so a settings
 // save, install, or remove cannot reload and close the clients mid-pricing. A
 // row left unpriced by a failure returns the rows with errPreviewPricing so the
@@ -262,10 +261,6 @@ func (d *webData) appendPreviewRows(ctx context.Context, rows []engine.OverviewR
 	}
 	defer unlock()
 
-	var steps []engine.PlanStep
-	if d.snapshot != nil {
-		steps = d.snapshot.Steps
-	}
 	prior := slices.Clone(rows)
 	repriced := applyPreviewToRows(ctx, rows, d.snapshot, d.eng, d.dates)
 	failed := 0
@@ -274,27 +269,18 @@ func (d *webData) appendPreviewRows(ctx context.Context, rows []engine.OverviewR
 			failed++
 		}
 	}
-	merged := engine.AppendPlanOnlyRows(rows, steps)
-	added, err := validateAndApplyOverviewFilters(merged[len(rows):], d.params.filter)
+	creates := plannedCreates{
+		snapshot: d.snapshot, clients: d.clients, engine: d.eng, dateRange: d.dates, filter: d.params.filter,
+	}
+	if d.loadDismissals != nil {
+		creates.dismissals = d.loadDismissals(ctx)
+	}
+	added, err := creates.rowsAfter(ctx, rows)
 	if err != nil {
 		return nil, err
 	}
-	if d.snapshot != nil {
-		d.snapshot.ApplyRefTags(ctx, added)
-	}
-	added = resolveOverviewRows(ctx, d.clients, added, false)
-	if len(added) > 0 && d.eng != nil {
-		engine.EnrichOverviewRows(ctx, added, d.eng, d.dates, nil)
-	}
 	failed += countPricingFailures(added)
-	if d.loadDismissals != nil {
-		if records := d.loadDismissals(ctx); len(records) > 0 {
-			for i := range added {
-				engine.ApplyDismissalDeltaToRow(&added[i], records)
-			}
-		}
-	}
-	out := slices.Concat(merged[:len(rows)], added)
+	out := slices.Concat(rows, added)
 	if failed > 0 {
 		logging.FromContext(ctx).Warn().
 			Ctx(ctx).

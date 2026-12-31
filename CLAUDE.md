@@ -1046,7 +1046,8 @@ Overview pipeline and TUI:
   `applyPreviewToRows`: it applies statuses, diffs, projected properties, and
   ref tags, then `engine.RepricePreviewChanges` prices updates and
   replacements from their after state (#2547). Never apply the `Apply*`
-  helpers alone; the rows would keep the deployed price. The TUI waits for
+  helpers alone; the rows would keep the deployed price. `plannedCreates`
+  then adds and prices the resources only the plan holds, for both. The TUI waits for
   the pipeline to finish (`RunPricedPreview`) and keeps its own
   `Recommendations`, which carry the dismissal delta.
 - A startup preview that fails falls back to current state. That is not a load

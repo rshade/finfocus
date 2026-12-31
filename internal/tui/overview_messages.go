@@ -33,11 +33,15 @@ type OverviewPreviewTickMsg struct{}
 // unchanged rows that reference a resource it changes,
 // already priced from their projected properties by the sender; the model
 // replaces its row with the same URN by each one.
+//
+// AddedRows are the resources only the preview holds, already priced. The model
+// appends each one it does not show yet.
 type OverviewChangesReadyMsg struct {
 	StatusByURN         map[string]engine.ResourceStatus
 	PropertyDiffsByURN  map[string][]engine.PropertyDiff
 	ProjectedPropsByURN map[string]map[string]any
 	PricedRows          []engine.OverviewRow
+	AddedRows           []engine.OverviewRow
 	HasChanges          bool
 	ChangeCount         int
 }
