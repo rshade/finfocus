@@ -292,7 +292,7 @@ The session's startup `--filter` applies together with any `filter` query value.
 | `direction` | `increase` | `increase`, `decrease`, or `all` |
 | `urn` | None | One exact resource URN, at most 1024 bytes |
 | `filter` | None | `key=value` with `type`, `status`, or `provider`. Repeatable |
-| `correlationWindow` | `48h` | A positive duration, at most `720h` |
+| `correlationWindow` | `48h` | A positive whole number of seconds, at most `720h` |
 | `minDelta` | `1.00` | A non-negative, finite number in the stack currency |
 
 Unavailable deployment history isn't an HTTP error under `auto` or `false`. The

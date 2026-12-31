@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -131,6 +132,9 @@ func liveInputs(state []ingest.StackExportResource) map[string]map[string]any {
 	return inputs
 }
 
+// secretCiphertext is the encrypted value in a Pulumi secret.
+const secretCiphertext = "ciphertext"
+
 // changedInputNames lists the top-level inputs that differ. It names no
 // credential, Pulumi internal, or input that holds a secret. The result is true
 // when a credential or a secret is among them.
@@ -146,7 +150,7 @@ func changedInputNames(before, after map[string]any) ([]string, bool) {
 		}
 	}
 	for name, value := range after {
-		if old, had := before[name]; !had || !reflect.DeepEqual(old, value) {
+		if old, had := before[name]; !had || !sameInput(old, value) {
 			add(name)
 		}
 	}
@@ -157,6 +161,32 @@ func changedInputNames(before, after map[string]any) ([]string, bool) {
 	}
 	slices.SortFunc(names, strings.Compare)
 	return names, undisclosed
+}
+
+// sameInput compares two input values. Pulumi encrypts a secret again on every
+// update, so two secrets that differ only in their ciphertext are the same.
+func sameInput(before, after any) bool {
+	switch old := before.(type) {
+	case map[string]any:
+		now, ok := after.(map[string]any)
+		return ok && maps.EqualFunc(withoutCiphertext(old), withoutCiphertext(now), sameInput)
+	case []any:
+		now, ok := after.([]any)
+		return ok && slices.EqualFunc(old, now, sameInput)
+	default:
+		return reflect.DeepEqual(before, after)
+	}
+}
+
+// withoutCiphertext keeps the other fields of a secret, because Pulumi marks an
+// asset with the same key and its hash does show a change.
+func withoutCiphertext(value map[string]any) map[string]any {
+	if !history.IsPulumiSecret(value) {
+		return value
+	}
+	fields := maps.Clone(value)
+	delete(fields, secretCiphertext)
+	return fields
 }
 
 // holdsSecret reports whether value is, or contains at any depth, a Pulumi

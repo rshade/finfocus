@@ -67,12 +67,8 @@ func executeCostBlame(ctx context.Context, query blame.Query, deps costBlameDeps
 	}
 	scored := blame.ScoredSpans(query, deps.now, daily.points)
 	lifecycle := arrivalDays(targets, scored, span.start)
-	earliest := query.From
-	for _, day := range lifecycle {
-		if day.Before(earliest) {
-			earliest = day
-		}
-	}
+	gaps := gapDays(targets, scored)
+	earliest := slices.MinFunc(slices.Concat([]time.Time{query.From}, lifecycle, gaps), time.Time.Compare)
 	if query.Direction != blame.DirectionIncrease {
 		lifecycle = append(lifecycle, departureDays(targets, scored)...)
 	}
@@ -93,7 +89,7 @@ func executeCostBlame(ctx context.Context, query blame.Query, deps costBlameDeps
 		in.Graph = deps.snapshot.Graph()
 		in.Locations = declaredLocations(deps.snapshot)
 	}
-	days, err := compareNearShifts(ctx, deps.history, &past, &in, lifecycle)
+	days, err := compareNearShifts(ctx, deps.history, &past, &in, lifecycle, gaps)
 	if err != nil {
 		return blame.Report{}, err
 	}
@@ -118,26 +114,31 @@ func executeCostBlame(ctx context.Context, query blame.Query, deps costBlameDeps
 }
 
 // compareNearShifts compares the updates near each shift and each lifecycle day,
-// the only ones worth downloading, and gives them to in. It returns the days of
-// the shifts.
+// the only ones worth downloading, and gives them to in. The gaps come last: most
+// are only days without a bill, and one report compares a limited number of
+// updates. It returns the days of the shifts.
 func compareNearShifts(
-	ctx context.Context, deps blameHistoryDeps, past *blameHistory, in *blame.Input, lifecycle []time.Time,
+	ctx context.Context, deps blameHistoryDeps, past *blameHistory, in *blame.Input, lifecycle, gaps []time.Time,
 ) ([]time.Time, error) {
-	window := in.Query.CorrelationWindow
 	days := inflectionDays(blame.Analyze(*in))
-	if err := past.compareUpdates(ctx, deps, slices.Concat(days, lifecycle), window); err != nil {
-		return nil, err
+	compare := func(near []time.Time) error {
+		err := past.compareUpdates(ctx, deps, near, in.Query.CorrelationWindow)
+		in.Deployments = past.deployments
+		return err
 	}
-	in.Deployments = past.deployments
-	if len(lifecycle) == 0 {
-		return days, nil
+	for _, evidence := range [][]time.Time{lifecycle, gaps} {
+		if err := compare(slices.Concat(days, evidence)); err != nil {
+			return nil, err
+		}
+		if len(evidence) == 0 {
+			continue
+		}
+		// A proven creation or deletion starts a new baseline, which can show more shifts.
+		days = inflectionDays(blame.Analyze(*in))
+		if err := compare(days); err != nil {
+			return nil, err
+		}
 	}
-	// A proven creation starts a new baseline, which can show more shifts.
-	days = inflectionDays(blame.Analyze(*in))
-	if err := past.compareUpdates(ctx, deps, days, window); err != nil {
-		return nil, err
-	}
-	in.Deployments = past.deployments
 	return days, nil
 }
 
@@ -204,30 +205,62 @@ func inflectionDays(report blame.Report) []time.Time {
 }
 
 // arrivalDays returns the first scored day of each resource whose creation time
-// is not recorded, and the day after it, whose updates decide whether both days
-// are one shift. Only an update proves that such a resource is new. Every
-// arrival counts, whatever the window and direction of the report, because a
-// proven one resets the baseline of the days after it. A resource that already
-// had a cost on loaded, the first day read, did not arrive.
+// is not recorded or belongs to a later creation, and the day after it, whose
+// updates decide whether both days are one shift. Only an update proves that such
+// a resource is new. Every arrival counts, whatever the window and direction of
+// the report, because a proven one resets the baseline of the days after it. A
+// resource that already had a cost on loaded, the first day read, did not arrive.
 func arrivalDays(
 	resources []engine.ResourceDescriptor, scored map[string]blame.DaySpan, loaded time.Time,
 ) []time.Time {
 	var days []time.Time
 	for _, resource := range resources {
-		if span, ok := scored[resource.ID]; ok && span.First.After(loaded) && createdTime(resource).IsZero() {
-			days = append(days, span.First, span.First.AddDate(0, 0, 1))
+		span, ok := scored[resource.ID]
+		if !ok || !span.First.After(loaded) {
+			continue
+		}
+		if second := span.First.AddDate(0, 0, 1); !createdBefore(resource, second) {
+			days = append(days, span.First, second)
 		}
 	}
 	return days
 }
 
+// gapDays returns the days on each side of every gap in which a resource could
+// have been deleted and created again, and the day after each. Like an arrival, a
+// gap counts whatever the window and direction of the report.
+func gapDays(resources []engine.ResourceDescriptor, scored map[string]blame.DaySpan) []time.Time {
+	var days []time.Time
+	for _, resource := range resources {
+		for _, gap := range scored[resource.ID].Gaps {
+			gone := gap.Before.AddDate(0, 0, 1)
+			if !createdBefore(resource, gone) {
+				days = append(days, gap.Before, gone, gap.After, gap.After.AddDate(0, 0, 1))
+			}
+		}
+	}
+	return days
+}
+
+// createdBefore reports whether the resource as it is now is known to be older
+// than day. Pulumi records a new creation time each time it creates the URN.
+func createdBefore(resource engine.ResourceDescriptor, day time.Time) bool {
+	created := createdTime(resource)
+	return !created.IsZero() && created.Before(day)
+}
+
 // departureDays returns the day after the last scored day of each resource that
-// left the stack. Such a drop counts only once an update proves the deletion.
+// left the stack, or that was created again too late to have a scored day since.
+// Such a drop counts only once an update proves the deletion.
 func departureDays(resources []engine.ResourceDescriptor, scored map[string]blame.DaySpan) []time.Time {
 	var days []time.Time
 	for _, resource := range resources {
-		if span, ok := scored[resource.ID]; ok && leftStack(resource) {
-			days = append(days, span.Last.AddDate(0, 0, 1))
+		span, ok := scored[resource.ID]
+		if !ok {
+			continue
+		}
+		if gone := span.Last.AddDate(0, 0, 1); leftStack(resource) || !createdTime(resource).Before(gone) {
+			days = append(days, gone)
 		}
 	}
 	return days
@@ -274,15 +307,17 @@ Pulumi Cloud, from the checkpoints that "finfocus cost history collect" stores,
 and from "pulumi stack history". The setting cost.history.pulumi_cloud.enabled
 controls Pulumi Cloud and is false by default. Set it to auto to compare the
 stack before and after each update; without that, or a collected checkpoint on
-each side, an update is listed but what it changed is not verified. No cost or
-update history is written.
+each side, an update is listed but what it changed is not verified.
+
+Nothing is added to the cost history or the resource history. With Pulumi Cloud
+on, the stored copy of the stack's update list is refreshed.
 
 A cloud bill takes about two days to finish posting, so the default window is
 the seven settled days before that. Property names of changed inputs are shown,
 never their values.
 
-A Terraform state has no deployment history, so its shifts are listed without a
-cause.`,
+A Terraform project has no deployment history, so its shifts are listed without
+a cause.`,
 		Example: `  finfocus cost blame
   finfocus cost blame --from 2026-12-01 --to 2026-12-20 --direction all
   finfocus cost blame --filter type=aws:rds/instance:Instance --min-delta 5
@@ -314,7 +349,8 @@ cause.`,
 	flags.StringVar(&params.output, "output", "", "output format (table, json, ndjson)")
 	// These declarations use existing command flags and fixed valid schema values.
 	_ = ax.DeclareCapability(cmd, ax.CapabilityReadOnly,
-		"Reads costs and deployment history without changing resources or stored history")
+		"Reads costs and deployment history without changing resources or recording costs; "+
+			"may refresh the cached Pulumi Cloud update list")
 	_ = ax.DeclareFlagEnum(cmd, "direction", string(blame.DirectionIncrease),
 		string(blame.DirectionDecrease), string(blame.DirectionAll))
 	return cmd
@@ -370,7 +406,7 @@ func runCostBlame(cmd *cobra.Command, params overviewParams, raw blame.RawQuery,
 	pipe := newOverviewPipeline(overviewPipelineConfig{
 		cmd: cmd, params: params, dateRange: dates, audit: audit, loader: loader, stores: stores,
 		openPlugins: deps.pipeline.openPlugins, newEngine: deps.pipeline.newEngine,
-		enrichRows: deps.pipeline.enrichRows,
+		enrichRows: deps.pipeline.enrichRows, skipIdentityRecording: true,
 	})
 	var report blame.Report
 	reportErr := errors.New("overview finished without producing rows")

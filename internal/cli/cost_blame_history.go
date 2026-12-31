@@ -59,6 +59,31 @@ func (u blameUpdate) explains() bool {
 		(u.Result == blame.ResultSucceeded || u.Result == blame.ResultFailed)
 }
 
+// updateID tells the updates of one stack apart.
+type updateID struct {
+	version int
+	start   int64
+	kind    string
+}
+
+func versionID(version int) updateID { return updateID{version: version} }
+
+// id is the version when there is one. A self-managed backend records version 0
+// for every update, so there the start time and the kind identify it.
+func (u blameUpdate) id() updateID {
+	if u.Version > 0 {
+		return versionID(u.Version)
+	}
+	started := u.start
+	if started.IsZero() {
+		started = u.Timestamp
+	}
+	return updateID{start: started.Unix(), kind: u.Kind}
+}
+
+// updateChanges holds what each update changed, by URN.
+type updateChanges map[updateID]map[string]blame.ResourceChangeSummary
+
 // blameHistory is the deployment evidence of one report.
 type blameHistory struct {
 	deployments []blame.Deployment
@@ -80,6 +105,8 @@ type updateComparison struct {
 	overLimit bool
 	// noCloud is true when an update needed Pulumi Cloud, which is not enabled.
 	noCloud bool
+	// unversioned is true when an update has no version to export.
+	unversioned bool
 }
 
 func (c updateComparison) notes() []string {
@@ -88,6 +115,10 @@ func (c updateComparison) notes() []string {
 		notes = append(notes, "What the updates near these shifts changed is not fully verified. "+
 			"For a stack in Pulumi Cloud, set cost.history.pulumi_cloud.enabled to auto to compare it before and "+
 			"after each update.")
+	}
+	if c.unversioned {
+		notes = append(notes, "Some updates near these shifts have no version number, as in a self-managed Pulumi "+
+			"backend. The stack before and after them can't be compared, so what they changed is not fully verified.")
 	}
 	if c.overLimit {
 		notes = append(notes, fmt.Sprintf(
@@ -155,7 +186,7 @@ func loadBlameHistory(
 		}
 		result.deployments = append(result.deployments, blame.Deployment{
 			DeploymentEvent: update.DeploymentEvent,
-			Changes:         changes[update.Version],
+			Changes:         changes[update.id()],
 			ResourceChanges: update.counts,
 		})
 	}
@@ -217,21 +248,23 @@ func newBlameUpdate(source string, update history.StackUpdate) blameUpdate {
 	}
 }
 
-// mergeUpdates joins two lists by version. The first list wins, because its
+// mergeUpdates joins two lists by update ID. The first list wins, because its
 // source records more about an update.
 func mergeUpdates(first, second []blameUpdate) []blameUpdate {
 	merged := slices.Clone(first)
-	seen := make(map[int]struct{}, len(first))
+	seen := make(map[updateID]struct{}, len(first))
 	for _, update := range first {
-		seen[update.Version] = struct{}{}
+		seen[update.id()] = struct{}{}
 	}
 	for _, update := range second {
-		if _, known := seen[update.Version]; !known {
-			seen[update.Version] = struct{}{}
+		if _, known := seen[update.id()]; !known {
+			seen[update.id()] = struct{}{}
 			merged = append(merged, update)
 		}
 	}
-	slices.SortFunc(merged, func(a, b blameUpdate) int { return cmp.Compare(a.Version, b.Version) })
+	slices.SortStableFunc(merged, func(a, b blameUpdate) int {
+		return cmp.Or(cmp.Compare(a.Version, b.Version), a.Timestamp.Compare(b.Timestamp))
+	})
 	return merged
 }
 
@@ -269,7 +302,7 @@ func readStackHistory(ctx context.Context, deps blameHistoryDeps, since time.Tim
 		return nil, false
 	}
 	var updates []blameUpdate
-	seen := make(map[int]struct{})
+	seen := make(map[updateID]struct{})
 	for number := 1; number <= maxHistoryPages; number++ {
 		raw, err := deps.page(ctx, number)
 		if err != nil {
@@ -284,8 +317,8 @@ func readStackHistory(ctx context.Context, deps blameHistoryDeps, since time.Tim
 		fresh, older := false, false
 		for _, item := range parsed {
 			update := newBlameUpdate(blame.SourceLocal, item)
-			if _, known := seen[update.Version]; !known {
-				seen[update.Version] = struct{}{}
+			if _, known := seen[update.id()]; !known {
+				seen[update.id()] = struct{}{}
 				updates = append(updates, update)
 				fresh = true
 			}
@@ -307,17 +340,18 @@ func logBlameSource(ctx context.Context, err error, message string) {
 
 // checkpointChanges compares each collected checkpoint with the one before it.
 // Two checkpoints with another update between them are not compared, because the
-// change could belong to that update.
-func checkpointChanges(
-	snapshots []history.CostSnapshot, updates []blameUpdate,
-) map[int]map[string]blame.ResourceChangeSummary {
-	ordered := slices.Clone(snapshots)
+// change could belong to that update. Only versions show that nothing lies
+// between two checkpoints, so one without a version is not compared.
+func checkpointChanges(snapshots []history.CostSnapshot, updates []blameUpdate) updateChanges {
+	ordered := slices.DeleteFunc(slices.Clone(snapshots), func(snapshot history.CostSnapshot) bool {
+		return snapshot.Version <= 0
+	})
 	slices.SortFunc(ordered, func(a, b history.CostSnapshot) int { return cmp.Compare(a.Version, b.Version) })
 	unchanged := make(map[int]bool, len(updates))
 	for _, update := range updates {
 		unchanged[update.Version] = !update.explains()
 	}
-	changes := make(map[int]map[string]blame.ResourceChangeSummary)
+	changes := make(updateChanges)
 	for i := 1; i < len(ordered); i++ {
 		before, after := ordered[i-1], ordered[i]
 		adjacent := true
@@ -325,7 +359,7 @@ func checkpointChanges(
 			adjacent = adjacent && unchanged[version]
 		}
 		if adjacent {
-			changes[after.Version] = compareCheckpoints(before, after)
+			changes[versionID(after.Version)] = compareCheckpoints(before, after)
 		}
 	}
 	return changes
@@ -373,7 +407,7 @@ func checkpointResources(snapshot history.CostSnapshot) map[string]history.CostR
 // cloud ID or was in the checkpoint before.
 func addCreatedResources(
 	ctx context.Context,
-	changes map[int]map[string]blame.ResourceChangeSummary,
+	changes updateChanges,
 	updates []blameUpdate,
 	resources []engine.ResourceDescriptor,
 	deps blameHistoryDeps,
@@ -393,8 +427,8 @@ func addCreatedResources(
 		if index < 0 {
 			continue
 		}
-		version := updates[index].Version
-		change, listed := changes[version][resource.ID]
+		update := updates[index].id()
+		change, listed := changes[update][resource.ID]
 		if !listed {
 			change = blame.ResourceChangeSummary{
 				URN: resource.ID, Type: resource.Type, Provider: resource.Provider, Operation: blame.OperationCreate,
@@ -408,10 +442,10 @@ func addCreatedResources(
 			change.Operation = blame.OperationReplace
 			change.BeforeType = cmp.Or(change.BeforeType, change.Type)
 		}
-		if changes[version] == nil {
-			changes[version] = make(map[string]blame.ResourceChangeSummary)
+		if changes[update] == nil {
+			changes[update] = make(map[string]blame.ResourceChangeSummary)
 		}
-		changes[version][resource.ID] = change
+		changes[update][resource.ID] = change
 	}
 }
 
@@ -450,15 +484,7 @@ func (h cloudIDHistory) before(urn, current string, at time.Time) string {
 func (h *blameHistory) compareUpdates(
 	ctx context.Context, deps blameHistoryDeps, days []time.Time, window time.Duration,
 ) error {
-	var wanted []int
-	for i, deployment := range h.deployments {
-		if deployment.Result == blame.ResultSucceeded && !h.comparison.tried[deployment.Version] &&
-			slices.ContainsFunc(days, func(day time.Time) bool {
-				return blame.InWindow(day, deployment.Timestamp, window)
-			}) {
-			wanted = append(wanted, i)
-		}
-	}
+	wanted := h.uncompared(days, window)
 	if h.client == nil {
 		h.comparison.noCloud = h.comparison.noCloud || len(wanted) > 0 && deps.cloud == nil
 		return nil
@@ -490,6 +516,25 @@ func (h *blameHistory) compareUpdates(
 		return cloudhistory.UnreadableUpdates()
 	}
 	return nil
+}
+
+// uncompared lists the updates near days, failed ones included, whose exports
+// were not asked for yet. An update without a version has no export.
+func (h *blameHistory) uncompared(days []time.Time, window time.Duration) []int {
+	var wanted []int
+	for i, deployment := range h.deployments {
+		near := slices.ContainsFunc(days, func(day time.Time) bool {
+			return blame.InWindow(day, deployment.Timestamp, window)
+		})
+		switch {
+		case !near || h.comparison.tried[deployment.Version]:
+		case deployment.Version <= 0:
+			h.comparison.unversioned = true
+		default:
+			wanted = append(wanted, i)
+		}
+	}
+	return wanted
 }
 
 // exports reads each version once. A version that can't be read is left out.
@@ -528,16 +573,25 @@ func (h *blameHistory) exports(ctx context.Context, wanted []int) (map[int]map[s
 	return exports, nil
 }
 
-// withMonthlyCosts adds the prices a checkpoint recorded to the changes an
-// export proved.
+// withMonthlyCosts adds the prices that checkpoints recorded to the changes that
+// the exports proved. An export holds no price, so it can't disprove that one
+// moved, as when another resource sets it. It does disprove every other change
+// that only the checkpoints show, so of those just the two prices are kept.
 func withMonthlyCosts(
 	verified, priced map[string]blame.ResourceChangeSummary,
 ) map[string]blame.ResourceChangeSummary {
-	for urn, change := range verified {
-		if known, ok := priced[urn]; ok {
-			change.BeforeMonthly, change.AfterMonthly = known.BeforeMonthly, known.AfterMonthly
-			verified[urn] = change
+	for urn, known := range priced {
+		change, proven := verified[urn]
+		if !proven {
+			if known.BeforeMonthly == nil || known.AfterMonthly == nil || *known.BeforeMonthly == *known.AfterMonthly {
+				continue
+			}
+			change = blame.ResourceChangeSummary{
+				URN: urn, Type: known.Type, Provider: known.Provider, Operation: blame.OperationUpdate,
+			}
 		}
+		change.BeforeMonthly, change.AfterMonthly = known.BeforeMonthly, known.AfterMonthly
+		verified[urn] = change
 	}
 	return verified
 }

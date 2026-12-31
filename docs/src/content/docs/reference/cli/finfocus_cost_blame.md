@@ -30,15 +30,17 @@ Pulumi Cloud, from the checkpoints that "finfocus cost history collect" stores,
 and from "pulumi stack history". The setting cost.history.pulumi_cloud.enabled
 controls Pulumi Cloud and is false by default. Set it to auto to compare the
 stack before and after each update; without that, or a collected checkpoint on
-each side, an update is listed but what it changed is not verified. No cost or
-update history is written.
+each side, an update is listed but what it changed is not verified.
+
+Nothing is added to the cost history or the resource history. With Pulumi Cloud
+on, the stored copy of the stack's update list is refreshed.
 
 A cloud bill takes about two days to finish posting, so the default window is
 the seven settled days before that. Property names of changed inputs are shown,
 never their values.
 
-A Terraform state has no deployment history, so its shifts are listed without a
-cause.
+A Terraform project has no deployment history, so its shifts are listed without
+a cause.
 ```
 
 ```text

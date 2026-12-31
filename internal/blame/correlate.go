@@ -81,28 +81,56 @@ func (c *correlator) evidence(target Target) seriesEvidence {
 			if !utcDay(deployment.Timestamp).Equal(day) {
 				return false
 			}
-			_, altered := deployment.alters(target.URN)
+			_, altered := deployment.shows(target.URN)
 			return altered || deployment.mayHaveChanged(target.URN, shiftKind{})
 		})
 	}}
 }
 
+// lifecycleEvent is one proven creation or deletion of a resource.
+type lifecycleEvent struct {
+	at   time.Time
+	kind lifecycleKind
+}
+
 func (c *correlator) proof(target Target) lifecycleProof {
+	events := c.lifecycle(target)
 	return func(day time.Time, kind lifecycleKind) bool {
-		if kind == lifecycleCreated && !target.Created.IsZero() && c.contains(day, target.Created) {
-			return true
-		}
-		return slices.ContainsFunc(c.near(day), func(deployment Deployment) bool {
-			change, ok := deployment.alters(target.URN)
-			if !ok {
+		for _, event := range events {
+			switch {
+			case !c.contains(day, event.at):
+			case event.kind == kind:
+				return true
+			case kind == lifecycleDeleted || event.at.Before(day):
+				// The resource was back by then, or gone before the day began. One
+				// deleted during the day can still have cost something on it.
 				return false
 			}
-			if kind == lifecycleDeleted {
-				return change.operation == OperationDelete
-			}
-			return change.operation == OperationCreate || change.operation == OperationReplace
-		})
+		}
+		return false
 	}
+}
+
+// lifecycle lists the creations and deletions of target, newest first. A failed
+// update counts, because the comparison shows what it did before it stopped.
+func (c *correlator) lifecycle(target Target) []lifecycleEvent {
+	var events []lifecycleEvent
+	if !target.Created.IsZero() {
+		events = append(events, lifecycleEvent{at: target.Created, kind: lifecycleCreated})
+	}
+	for _, deployment := range c.deployments {
+		change, shown := deployment.shows(target.URN)
+		if !shown || change.operation == OperationUpdate {
+			continue
+		}
+		event := lifecycleEvent{at: deployment.Timestamp, kind: lifecycleCreated}
+		if change.operation == OperationDelete {
+			event.kind = lifecycleDeleted
+		}
+		events = append(events, event)
+	}
+	slices.SortStableFunc(events, func(a, b lifecycleEvent) int { return b.at.Compare(a.at) })
+	return events
 }
 
 // attribute explains a shift from the resource's own changes. The caller looks
@@ -162,10 +190,18 @@ func (c *correlator) changedNear(day time.Time) map[string]linkedChange {
 }
 
 // alters returns what a succeeded update did to urn, and false when it did
-// nothing that can be shown.
+// nothing that can be shown. A failed update is never a cause.
 func (d Deployment) alters(urn string) (alteration, bool) {
+	if d.Result == ResultFailed {
+		return alteration{}, false
+	}
+	return d.shows(urn)
+}
+
+// shows is alters for an update of any result.
+func (d Deployment) shows(urn string) (alteration, bool) {
 	summary, listed := d.Changes[urn]
-	if !listed || d.Result == ResultFailed {
+	if !listed {
 		return alteration{}, false
 	}
 	change := alteration{
@@ -179,12 +215,13 @@ func (d Deployment) alters(urn string) (alteration, bool) {
 
 // mayHaveChanged reports whether an update could explain a shift of urn although
 // nothing it did there can be shown: it changed only something hidden, or it was
-// not compared and its operation counts allow it.
+// not compared and its operation counts allow it. A failed update can have
+// changed a resource without recording it, so comparing it rules nothing out.
 func (d Deployment) mayHaveChanged(urn string, kind shiftKind) bool {
 	if d.Changes[urn].Undisclosed {
 		return true
 	}
-	if d.Verified {
+	if d.Verified && d.Result != ResultFailed {
 		return false
 	}
 	counts := d.ResourceChanges
@@ -210,7 +247,7 @@ func (s ResourceChangeSummary) transitions() []PricingTransition {
 		add(FieldCloudID, s.BeforeCloudID, s.AfterCloudID)
 	}
 	if s.BeforeMonthly == nil || s.AfterMonthly == nil ||
-		math.Abs(*s.AfterMonthly-*s.BeforeMonthly) >= minMonthlyChange {
+		reaches(math.Abs(*s.AfterMonthly-*s.BeforeMonthly), minMonthlyChange) {
 		add(FieldProjectedMonthly, plainAmount(s.BeforeMonthly), plainAmount(s.AfterMonthly))
 	}
 	return found

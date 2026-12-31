@@ -38,7 +38,7 @@ func (d *webData) blameSource(ctx context.Context, rows []engine.OverviewRow) (b
 	}
 	result := OverviewPipelineResult{Rows: rows, StackName: d.forecastStack()}
 	if d.hasInput {
-		result.TerraformResources = d.inputDeployed
+		result.TerraformResources = d.inputPlanned
 	} else if d.snapshot != nil {
 		result.Snapshot, result.ProjectDir = d.snapshot, d.snapshot.ProjectDir
 	}

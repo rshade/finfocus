@@ -191,7 +191,10 @@ func blameUpdateLabel(event blame.DeploymentEvent) string {
 	if event.Result == blame.ResultFailed {
 		parts = append(parts, blame.ResultFailed)
 	}
-	label := fmt.Sprintf("Pulumi Update #%d", event.Version)
+	label := "Pulumi update"
+	if event.Version > 0 {
+		label = fmt.Sprintf("Pulumi Update #%d", event.Version)
+	}
 	if len(parts) == 0 {
 		return label
 	}

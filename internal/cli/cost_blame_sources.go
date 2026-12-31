@@ -30,8 +30,12 @@ type blameSource struct {
 // newCostBlameDeps points the report's readers at the stack of source.
 func newCostBlameDeps(ctx context.Context, source blameSource) costBlameDeps {
 	result := source.result
+	input, hasInput := result.inputResources()
+	if hasInput {
+		input, result.Snapshot = deployedInput(input), nil
+	}
 	deps := costBlameDeps{
-		plugins: source.plugins, snapshot: result.Snapshot, input: result.TerraformResources,
+		plugins: source.plugins, snapshot: result.Snapshot, input: input,
 		rows: result.Rows, dates: source.dates, store: source.stores.historyStore(),
 		stack: result.StackName, now: source.now,
 	}

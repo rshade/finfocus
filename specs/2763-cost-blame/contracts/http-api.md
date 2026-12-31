@@ -13,7 +13,7 @@
 | `direction` | `"increase"` | `increase`, `decrease`, or `all`; invalid answers `400 invalid_query` |
 | `urn` | `""` | Optional exact resource URN filter; over 1024 bytes answers `400 invalid_query` |
 | `filter` | `nil` (repeatable) | Optional `key=value` filters (`type`, `status`, `provider`), combined with the session's startup `--filter` (`FR-008`) |
-| `correlationWindow` | `"48h"` | Positive Go duration `<= 720h`; invalid answers `400 invalid_query` |
+| `correlationWindow` | `"48h"` | Positive Go duration `<= 720h` in whole seconds; invalid answers `400 invalid_query` |
 | `minDelta` | `"1.00"` | Non-negative finite float; anything else answers `400 invalid_query` |
 
 ### Status Codes

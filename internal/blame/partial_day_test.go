@@ -147,10 +147,24 @@ func TestHiddenAndNewerUpdatesAreListed(t *testing.T) {
 
 func TestParseQueryLimitsTheRange(t *testing.T) {
 	t.Parallel()
-	_, err := ParseQuery(RawQuery{From: "2025-12-20", To: "2026-12-20"}, scoreNow())
-	require.NoError(t, err, "366 days, both ends included")
-	_, err = ParseQuery(RawQuery{From: "2025-12-19", To: "2026-12-20"}, scoreNow())
-	require.ErrorContains(t, err, "367 days")
-	_, err = ParseQuery(RawQuery{From: "2022-01-15"}, scoreNow())
-	require.ErrorContains(t, err, "max 366 days")
+	for name, tc := range map[string]struct {
+		raw  RawQuery
+		want string
+	}{
+		"366 days, both ends included": {RawQuery{From: "2025-12-20", To: "2026-12-20"}, ""},
+		"exactly 366 days":             {RawQuery{From: "2025-12-19T00:00:00Z", To: "2026-12-20T00:00:00Z"}, ""},
+		"half a day over":              {RawQuery{From: "2025-12-19T00:00:00Z", To: "2026-12-20T12:00:00Z"}, "367 days"},
+		"a day over":                   {RawQuery{From: "2025-12-19", To: "2026-12-20"}, "367 days"},
+		"no end":                       {RawQuery{From: "2022-01-15"}, "max 366 days"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, err := ParseQuery(tc.raw, scoreNow())
+			if tc.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tc.want)
+		})
+	}
 }

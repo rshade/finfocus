@@ -72,6 +72,8 @@ func TestParseQueryRejects(t *testing.T) {
 		"window zero":       {blame.RawQuery{CorrelationWindow: "0s"}, "correlation window"},
 		"window negative":   {blame.RawQuery{CorrelationWindow: "-1h"}, "correlation window"},
 		"window long":       {blame.RawQuery{CorrelationWindow: "720h1s"}, "correlation window"},
+		"window half":       {blame.RawQuery{CorrelationWindow: "500ms"}, "whole number of seconds"},
+		"window fraction":   {blame.RawQuery{CorrelationWindow: "48h0m0.5s"}, "whole number of seconds"},
 		"delta syntax":      {blame.RawQuery{MinDelta: "lots"}, "minimum daily delta"},
 		"delta negative":    {blame.RawQuery{MinDelta: "-0.01"}, "minimum daily delta"},
 		"delta nan":         {blame.RawQuery{MinDelta: "NaN"}, "minimum daily delta"},

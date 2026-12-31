@@ -210,6 +210,15 @@ func TestPopulateBlameDisplayVariants(t *testing.T) {
 			},
 		},
 		{
+			name: "update without a version",
+			cause: blame.AttributionCause{PrimaryUpdate: &blame.DeploymentEvent{
+				Commit: "a91f3c2d9e8b", Timestamp: blameTestDay(3), Result: blame.ResultFailed,
+			}},
+			check: func(t *testing.T, c blame.AttributionCause) {
+				assert.Equal(t, "Pulumi update (commit a91f3c2, 2026-12-03 00:00Z, failed)", c.Display.Update)
+			},
+		},
+		{
 			name:  "no deployment",
 			cause: blame.AttributionCause{UnattributedReason: blame.ReasonNoDeployment},
 			check: func(t *testing.T, c blame.AttributionCause) {

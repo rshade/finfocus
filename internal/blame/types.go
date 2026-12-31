@@ -178,6 +178,10 @@ func parseThresholds(query *Query, raw RawQuery) error {
 				"invalid correlation window %q: use a duration above 0 and at most 720h, such as 48h",
 				raw.CorrelationWindow)
 		}
+		if window%time.Second != 0 {
+			return fmt.Errorf("invalid correlation window %q: use a whole number of seconds, such as 48h or 90s",
+				raw.CorrelationWindow)
+		}
 		query.CorrelationWindow = window
 	}
 	if raw.MinDelta != "" {
@@ -191,6 +195,7 @@ func parseThresholds(query *Query, raw RawQuery) error {
 }
 
 func parseWindow(query *Query, raw RawQuery, now time.Time) error {
+	const day = 24 * time.Hour
 	cutoff := engine.SettledCutoff(now)
 	query.From = cutoff.AddDate(0, 0, -defaultWindowDays)
 	query.To = cutoff.Add(-time.Second)
@@ -210,7 +215,8 @@ func parseWindow(query *Query, raw RawQuery, now time.Time) error {
 	}
 	switch {
 	case query.To.After(query.From):
-		if days, ok := queryinput.RangeDays(query.From, query.To.Add(time.Second)); !ok {
+		// Rounded up, because a started day would be one too many.
+		if days, ok := queryinput.RangeDays(query.From, query.To.Add(day-time.Nanosecond)); !ok {
 			return fmt.Errorf("date range too large: %d days (max %d days)", days, queryinput.MaxRangeDays)
 		}
 		return nil

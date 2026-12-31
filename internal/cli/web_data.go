@@ -236,22 +236,10 @@ func (d *webData) setPipelineSource(ctx context.Context, result OverviewPipeline
 	defer unlock()
 	d.snapshot = result.Snapshot
 	d.terraformSource = result.TerraformResources != nil
-	input := result.TerraformResources
-	if result.ParsedResources != nil {
-		input = result.ParsedResources
-	}
-	d.hasInput = input != nil
+	input, hasInput := result.inputResources()
+	d.hasInput = hasInput
 	d.inputPlanned = cloneWebResources(input)
-	d.inputDeployed = nil
-	for _, resource := range cloneWebResources(input) {
-		if resource.Operation == engine.DiffOperationCreate {
-			continue
-		}
-		if resource.OldProperties != nil {
-			resource.Properties = deepCopyProperties(resource.OldProperties)
-		}
-		d.inputDeployed = append(d.inputDeployed, resource)
-	}
+	d.inputDeployed = deployedInput(input)
 	return nil
 }
 

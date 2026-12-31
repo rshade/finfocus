@@ -16,7 +16,7 @@ Mounted under `finfocus cost` (`newCostCmd` in `internal/cli/root.go` -> `NewCos
 | `--to` | | `string` | `""` (last settled UTC day; last complete day for estimated-only series) | End date (`YYYY-MM-DD`, including that whole UTC day, or RFC3339); `billed`/`unknown` points after `SettledCutoff` are clamped with a note |
 | `--direction` | | `string` | `"increase"` | Spend inflection polarity to report: `increase`, `decrease`, or `all` |
 | `--urn` | | `string` | `""` | Restrict attribution to one exact resource URN |
-| `--correlation-window` | | `duration` | `48h` | Deployment correlation lookback `(inflectionDayEnd - window, inflectionDayEnd]` (`> 0`, `<= 720h`) |
+| `--correlation-window` | | `duration` | `48h` | Deployment correlation lookback `(inflectionDayEnd - window, inflectionDayEnd]` (`> 0`, `<= 720h`, whole seconds) |
 | `--min-delta` | | `float64` | `1.00` | Minimum absolute daily spend delta in stack currency required to report an inflection (`>= 0`) |
 | `--pulumi-state` | | `string` | `""` | Path to Pulumi state export JSON |
 | `--adapter` | `-a` | `string` | `""` | Restrict actual-cost fallback queries to a specific plugin |
@@ -33,7 +33,7 @@ Mounted under `finfocus cost` (`newCostCmd` in `internal/cli/root.go` -> `NewCos
 | --- | --- |
 | `0` | Analysis completed (whether `0` or `>= 1` inflections were detected, including when some actual-cost calls failed, when no daily data exists, or when optional history sources are unavailable under `auto` or `false`) |
 | `1` | Unexpected internal or plugin runtime error (`ax.ExitInternal`), every live actual-cost call failing with no usable stored day, or Pulumi Cloud unreadable while `cost.history.pulumi_cloud.enabled` is `true` |
-| `2` | Validation error (`ax.ExitValidation` via `toValidationError`): malformed `--from`/`--to`, `--to` not after `--from`, a window over 366 days, unsupported `--direction` or `--output`, `--correlation-window <= 0` or `> 720h`, `--min-delta` negative or not finite, `--urn` over 1024 bytes, invalid `--filter`, or `cost.history.pulumi_cloud.enabled: true` with a backend that is not Pulumi Cloud |
+| `2` | Validation error (`ax.ExitValidation` via `toValidationError`): malformed `--from`/`--to`, `--to` not after `--from`, a window over 366 days, unsupported `--direction` or `--output`, `--correlation-window <= 0`, `> 720h`, or with a fraction of a second, `--min-delta` negative or not finite, `--urn` over 1024 bytes, invalid `--filter`, or `cost.history.pulumi_cloud.enabled: true` with a backend that is not Pulumi Cloud |
 
 ## Human Output (`--output table` / `--format human`)
 
@@ -65,6 +65,8 @@ Changed inputs, an unattributed cause, and candidate updates print as:
 The other unattributed reasons read `no deployment in the correlation window explains this change` and
 `deployment history is unavailable`. A failed candidate reads `Pulumi Update #46 (2026-12-24 09:15Z, failed)`. When history is unavailable, a `Note:` names `finfocus cost history collect` and
 `cost.history.pulumi_cloud.enabled`.
+
+A self-managed Pulumi backend (local files, S3, GCS, Azure Blob) records version `0` for every update. Such an update reads `Pulumi update (2026-12-24 18:02Z)`, without a number, and its JSON `version` is `0`; the start time and kind tell two of them apart. It has no versioned export, so it's never compared, and a `Note:` says so when one lies near a shift.
 
 When a cause's `provenance` is `"estimated"`, `[estimated]` follows its delta summary. When no inflections match:
 
@@ -223,6 +225,10 @@ Any `availability.notes` print once as trailing `Note:` lines on human output an
   }
 }
 ```
+
+An input that is a secret, or holds one, is never named in `changedInputs`. Pulumi encrypts secrets again on every update, so a different ciphertext alone is not a change. A different readable secret value, a value that became secret or stopped being one, a plain input with a credential name, or another value beside a secret in the same input is an undisclosed change, and its update stays an unverified candidate.
+
+A `projectedMonthly` transition can appear without any other change: the exports show the same resource before and after, and only the collected checkpoints price it differently. The exports overrule every other change that only the checkpoints show.
 
 The sample shows one of the four drivers and leaves out its `location`. An unattributed cause looks like this:
 

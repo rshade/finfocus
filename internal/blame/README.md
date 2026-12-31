@@ -19,6 +19,7 @@ or `internal/cloudhistory`. `boundary_test.go` checks it.
 | `inflection.go` | Scoring one resource's daily costs |
 | `correlate.go` | Matching a shift to the deployments in its window, and `InWindow` |
 | `graph.go` | The bounded dependency search, and `ConnectorCandidates` |
+| `tolerance.go` | The one comparison of an amount with a threshold |
 | `analyze.go` | `Analyze`, which joins them |
 
 ## Usage

@@ -122,28 +122,40 @@ func TestCostBlameComparesTheDayAfterAnArrival(t *testing.T) {
 
 func TestCostBlameSecretChangeIsUnverified(t *testing.T) {
 	t.Parallel()
-	secret := func(value string) []byte {
-		return stackExportJSON(t, dbExport("db", "db-1", map[string]any{
-			"instanceClass": map[string]any{blameSecretKey: blameSecretMark, "plaintext": value},
-		}, nil))
+	for name, tc := range map[string]struct {
+		field      string
+		reason     string
+		candidates int
+	}{
+		"another value":   {"plaintext", blame.ReasonUnverifiedUpdate, 1},
+		"encrypted again": {"ciphertext", blame.ReasonNoDeployment, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			secret := func(value string) []byte {
+				return stackExportJSON(t, dbExport("db", "db-1", map[string]any{
+					"instanceClass": map[string]any{blameSecretKey: blameSecretMark, tc.field: value},
+				}, nil))
+			}
+			after := secret("db.new")
+			client := &exportsClient{exports: map[int][]byte{5: secret("db.old"), 6: after}}
+			report, err := executeCostBlame(t.Context(), blameQuery(t, blame.RawQuery{}), costBlameDeps{
+				snapshot: snapshotOf(t, after), now: blameNow(),
+				daily: (&fakeDaily{stored: steppedDays(blameURN(blameDBType, "db"), 24, 28, 10, 40)}).deps(),
+				history: blameHistoryDeps{
+					stack: devStack(),
+					cloud: cloudListing(client, cloudUpdate(6, "update", "succeeded", december(24).Add(time.Hour))),
+				},
+			})
+			require.NoError(t, err)
+			require.Len(t, report.Inflections, 1)
+			cause := report.Inflections[0].Causes[0]
+			assert.Equal(t, blame.Unattributed, cause.Classification)
+			assert.Equal(t, tc.reason, cause.UnattributedReason)
+			assert.Len(t, cause.CandidateUpdates, tc.candidates)
+			assert.Empty(t, cause.ChangedInputs)
+		})
 	}
-	after := secret("db.new")
-	client := &exportsClient{exports: map[int][]byte{5: secret("db.old"), 6: after}}
-	report, err := executeCostBlame(t.Context(), blameQuery(t, blame.RawQuery{}), costBlameDeps{
-		snapshot: snapshotOf(t, after), now: blameNow(),
-		daily: (&fakeDaily{stored: steppedDays(blameURN(blameDBType, "db"), 24, 28, 10, 40)}).deps(),
-		history: blameHistoryDeps{
-			stack: devStack(),
-			cloud: cloudListing(client, cloudUpdate(6, "update", "succeeded", december(24).Add(time.Hour))),
-		},
-	})
-	require.NoError(t, err)
-	require.Len(t, report.Inflections, 1)
-	cause := report.Inflections[0].Causes[0]
-	assert.Equal(t, blame.Unattributed, cause.Classification)
-	assert.Equal(t, blame.ReasonUnverifiedUpdate, cause.UnattributedReason)
-	require.Len(t, cause.CandidateUpdates, 1)
-	assert.Empty(t, cause.ChangedInputs)
 }
 
 func TestLoadBlameDailyAsksForBillsOfUnmarkedDays(t *testing.T) {

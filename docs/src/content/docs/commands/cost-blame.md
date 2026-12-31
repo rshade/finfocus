@@ -68,14 +68,19 @@ Each cause has one of three classes.
     increase may come from outside the stack. The JSON reason is
     `no_correlated_deployment`.
   - `updates in the window could not be verified`: an update ran in the window,
-    but the stored data can't show whether it changed this resource. A change to
-    only a secret input also reads this way, because secrets are never named. The
-    updates are listed as candidates. A failed update is marked `failed`. The JSON reason is
-    `unverified_update_in_window`.
+    but the stored data can't show whether it changed this resource. An input
+    that became a secret, or stopped being one, also reads this way, because
+    secret inputs are never named. The updates are listed as candidates. A failed
+    update is marked `failed`. The JSON reason is `unverified_update_in_window`.
   - `deployment history is unavailable`: no deployment history could be read.
     The output adds a `Note:` that names `finfocus cost history collect` and
     `cost.history.pulumi_cloud.enabled`. The JSON reason is
     `deployment_history_unavailable`.
+
+A rotated secret isn't flagged. Pulumi encrypts every secret again on each
+update, even when the secret is the same. The command ignores a difference in
+the encrypted text alone. If an update changed only the value of a secret, it
+isn't listed as a cause or a candidate.
 
 When a declaration is shared, the line says how many stack resources share it,
 such as `(shared by 4 resources)`. Editing that line changes all of them. A
@@ -102,8 +107,12 @@ The defaults are:
   the last complete UTC day instead.
 
 A date-only `--to` includes that whole UTC day. An RFC3339 value is used as
-given. If `--to` is past `SettledCutoff` for billed data, the command moves it
-back to the cutoff and adds a note. `availability.settledThrough` in JSON
+given. Only whole UTC days inside the window are compared. A window with no
+whole day, such as 06:00 to 18:00 on one day, compares nothing.
+
+If `--to` is later than the last settled day, the comparison of billed days
+stops at the last settled day and a note says so. The header and `window.end` in
+JSON still show the date you asked for. `availability.settledThrough` in JSON
 shows the last day whose bill has settled.
 
 Each resource is scored against earlier days of the same provenance. A baseline
@@ -116,6 +125,9 @@ Other rules that affect the result:
 - A missing day is a gap. It's never read as `$0`. A resource whose earlier
   days weren't collected doesn't show a false jump from `$0`. The exception is a
   create or replace recorded in the window, or a `pulumi:created` time in it.
+- Between two days with a cost, a missing day counts as `$0` only when an update
+  is shown to have deleted the resource. If the resource was created again, the
+  drop and the rise are both reported.
 - An imported resource isn't new spend when a plugin returns its earlier bills.
   Pulumi records the import time as the creation time. The bill request
   includes the days before it. Without earlier bills, the resource looks
@@ -129,11 +141,15 @@ Other rules that affect the result:
   new rate aren't reported again.
 - A change made partway through a day bills part of that day at each rate. It's
   reported once, on the day of the change, with the cost of the next, full day as
-  the new rate, as long as both days pass the thresholds. If another update that may have changed the resource ran on the
-  next day, both days are reported.
+  the new rate, as long as both days pass the thresholds. If another update that
+  may have changed the resource ran on the next day, both days are reported.
+- A new resource is judged by its first full day, so a small first day doesn't
+  hide it. A resource deleted partway through a day is reported as one drop to
+  `$0`.
 - A resource that appears from `$0` is reported when a create is recorded in the
   window. A drop to `$0` (a deletion) is reported only with `--direction decrease`
-  or `all`.
+  or `all`. A failed update that created or deleted the resource also proves it,
+  but it's listed as a candidate, not as the cause.
 
 ## Flags
 
@@ -142,7 +158,7 @@ Other rules that affect the result:
 | `--from`, `--to` | The window, as `YYYY-MM-DD` or RFC3339. See [Window and settled days](#window-and-settled-days). |
 | `--direction` | `increase` (default) reports rising spend, `decrease` falling spend, and `all` both. |
 | `--urn` | Limits the attribution to one exact resource URN. At most 1024 bytes. |
-| `--correlation-window` | How far back from 23:59:59 UTC on the inflection day to look for updates. Default `48h`. Must be greater than zero and at most `720h`. |
+| `--correlation-window` | How far back from 23:59:59 UTC on the inflection day to look for updates. Default `48h`. A whole number of seconds, greater than zero and at most `720h`. |
 | `--min-delta` | Smallest daily change to report, in the stack currency. Default `1.00`. Zero or more. |
 | `--pulumi-state` | Reads a Pulumi state export in JSON. `--stack` is ignored with it. |
 | `--adapter` (`-a`) | Limits the actual-cost fallback queries to one plugin. |
@@ -165,6 +181,19 @@ sources:
 - Pulumi Cloud stack updates
 
 Only completed updates of kind `update` or `destroy` count.
+
+A self-managed backend (Amazon S3, Google Cloud Storage, Azure Blob Storage, or
+local files) doesn't number its updates. They're listed without a number, as
+`Pulumi update`. The stack before and after them can't be compared, so what they
+changed isn't verified, and a note says so. The exception is a resource whose
+recorded creation time matches the update.
+
+A Terraform project has no deployment history here. Its shifts are listed
+without a cause, and a note says so. Resources that the plan would create aren't
+counted, because they have no bill yet.
+
+The command adds nothing to the cost history or the resource history. When it
+reads Pulumi Cloud, it refreshes the stored copy of the stack's update list.
 
 The setting `cost.history.pulumi_cloud.enabled` decides how Pulumi Cloud is read. It takes one of three values.
 
@@ -214,8 +243,9 @@ reported as unattributed instead of as an indirect candidate.
 `--output json` prints one object. Its top-level fields are `stack`, `window`,
 `direction`, `correlationWindowSeconds`, `minDelta`, `considered`, `currency`,
 `availability`, `inflections`, and `display`. `considered` is the number of
-resources that were scored. An empty `inflections` array is still a complete
-answer.
+resources in scope after `--filter` and `--urn`. It includes resources without
+cost data, which can't be compared. An empty `inflections` array is still a
+complete answer.
 
 Each inflection has the date, the daily and monthly deltas, and a `causes` array.
 Each cause has these fields:

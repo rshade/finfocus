@@ -12,9 +12,6 @@ import (
 	"github.com/rshade/finfocus/internal/sourcepos"
 )
 
-// netZero is the daily total under which increases and decreases cancel out.
-const netZero = 1e-9
-
 // Analyze finds the days on which spend shifted and explains each shift. Equal
 // inputs give equal reports. The display fields are left empty.
 func Analyze(in Input) Report {
@@ -229,7 +226,7 @@ func setShares(day *SpendInflection) {
 			decreases += cause.DailyDelta
 		}
 	}
-	if math.Abs(day.DailyDelta) < netZero {
+	if math.Abs(day.DailyDelta) < tolerance {
 		return
 	}
 	for i := range day.Causes {

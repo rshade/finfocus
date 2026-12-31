@@ -314,7 +314,7 @@ func TestCompareUpdatesReadsOnlyCorrelatedPairs(t *testing.T) {
 	t.Parallel()
 	small := stackExportJSON(t, dbExport("db", "db-1", map[string]any{"allocatedStorage": 20}, nil))
 	large := stackExportJSON(t, dbExport("db", "db-1", map[string]any{"allocatedStorage": 90}, nil))
-	client := &exportsClient{exports: map[int][]byte{5: small, 6: large, 7: large}}
+	client := &exportsClient{exports: map[int][]byte{5: small, 6: large, 7: large, 8: stackExportJSON(t)}}
 	deps := blameHistoryDeps{
 		cloud: cloudListing(client,
 			cloudUpdate(1, "update", "succeeded", december(19)),
@@ -328,7 +328,7 @@ func TestCompareUpdatesReadsOnlyCorrelatedPairs(t *testing.T) {
 	loaded := loadHistory(t, deps)
 	require.NoError(t, loaded.compareUpdates(
 		context.Background(), deps, []time.Time{december(24)}, 48*time.Hour))
-	assert.ElementsMatch(t, []int{5, 6, 7}, client.read, "each version once, and none outside the window")
+	assert.ElementsMatch(t, []int{5, 6, 7, 8}, client.read, "each version once, and none outside the window")
 	verified := map[int]blame.Deployment{}
 	for _, deployment := range loaded.deployments {
 		verified[deployment.Version] = deployment
@@ -339,7 +339,10 @@ func TestCompareUpdatesReadsOnlyCorrelatedPairs(t *testing.T) {
 	assert.InDelta(t, 40, *change.AfterMonthly, 0)
 	assert.True(t, verified[7].Verified)
 	assert.Empty(t, verified[7].Changes)
-	for _, version := range []int{1, 8, 9} {
+	assert.True(t, verified[8].Verified, "a failed update can still change resources")
+	assert.Equal(t, blame.ResultFailed, verified[8].Result)
+	assert.Equal(t, blame.OperationDelete, verified[8].Changes[blameURN(blameDBType, "db")].Operation)
+	for _, version := range []int{1, 9} {
 		assert.False(t, verified[version].Verified, "version %d", version)
 	}
 	assert.Empty(t, loaded.notes)

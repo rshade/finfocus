@@ -32,7 +32,7 @@ Validated inputs produced by `blame.ParseQuery`:
 | `Direction` | `Direction` | Must be `increase`, `decrease`, or `all`; default `increase` |
 | `URN` | `string` | Optional exact URN filter (`<= 1024` bytes); empty analyzes all filtered stack resources |
 | `Filter` | `[]string` | Optional `key=value` filters (`type`, `status`, `provider`) applied to target resources and `Considered` (`FR-008`) |
-| `CorrelationWindow` | `time.Duration` | Must be `> 0` and `<= 720h` (30 days); default `48h`, evaluated over `(inflectionDayEnd - CorrelationWindow, inflectionDayEnd]` |
+| `CorrelationWindow` | `time.Duration` | Must be `> 0`, `<= 720h` (30 days), and a whole number of seconds; default `48h`, evaluated over `(inflectionDayEnd - CorrelationWindow, inflectionDayEnd]` |
 | `MinDelta` | `float64` | Must be finite and `>= 0`; default `1.00` (currency units/day, `~$30.42/mo`) |
 
 ### `Report`
@@ -111,7 +111,7 @@ Normalized deployment checkpoint within `(inflectionDayEnd - CorrelationWindow, 
 
 | Field | JSON Key | Type | Notes |
 | --- | --- | --- | --- |
-| `Version` | `version` | `int` | Stack update version (`> 0`) |
+| `Version` | `version` | `int` | Stack update version; `0` when a self-managed backend records none |
 | `Timestamp` | `timestamp` | `time.Time` | Completion (or start) UTC timestamp (RFC3339) |
 | `Kind` | `kind,omitempty` | `string` | `"update"` or `"destroy"` |
 | `Result` | `result` | `string` | `"succeeded"` or `"failed"`; a failed update appears only in `CandidateUpdates` (`FR-006`) |
@@ -119,7 +119,7 @@ Normalized deployment checkpoint within `(inflectionDayEnd - CorrelationWindow, 
 | `Branch` | `branch,omitempty` | `string` | Sanitized `git.headName` |
 | `PullRequest` | `pullRequest,omitempty` | `string` | Sanitized `ci.pr.number` |
 | `Source` | `source` | `string` | `"local_snapshots"` or `"pulumi_cloud"` |
-| `Display` | `display` | `string` | e.g., `"Pulumi Update #48 (commit a91f3c2, PR #312, 2026-12-25 21:14Z)"`; a failed update ends with `, failed)` |
+| `Display` | `display` | `string` | e.g., `"Pulumi Update #48 (commit a91f3c2, PR #312, 2026-12-25 21:14Z)"`; a failed update ends with `, failed)`; one without a version starts with `Pulumi update` |
 
 ### `PricingTransition`
 
@@ -204,5 +204,5 @@ is omitted when its source value is absent.
 | `BeforeCloudID` / `AfterCloudID` | `string` | Filtered cloud IDs (unknown sentinel and secrets dropped) |
 | `BeforeSKU` / `AfterSKU` | `string` | `proto.DeclaredSKU` after secret filtering |
 | `BeforeRegion` / `AfterRegion` | `string` | `proto.DeclaredRegion` after secret filtering |
-| `ChangedInputs` | `[]string` | Sorted top-level `inputs` keys where `!reflect.DeepEqual(before, after)` and `!config.IsCredentialName(k) && !engine.IsHiddenPropertyKey(k)`; an input whose before or after value holds a Pulumi secret envelope at any depth is dropped (`history.IsPulumiSecret`) |
-| `Undisclosed` | `bool` | `true` when a dropped name was a credential or held a secret. When nothing else the update changed can be shown, it is an unverified candidate, and nothing says which input changed (`FR-006`) |
+| `ChangedInputs` | `[]string` | Sorted top-level `inputs` keys whose value differs, ignoring secret ciphertext, and `!config.IsCredentialName(k) && !engine.IsHiddenPropertyKey(k)`; an input whose before or after value holds a Pulumi secret envelope at any depth is dropped (`history.IsPulumiSecret`) |
+| `Undisclosed` | `bool` | `true` when a changed input is a credential, or is or holds a secret. A secret whose ciphertext alone differs did not change, at any depth, because Pulumi encrypts it again on every update. When nothing else the update changed can be shown, it is an unverified candidate, and nothing says which input changed (`FR-006`) |

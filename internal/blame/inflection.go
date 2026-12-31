@@ -33,7 +33,7 @@ const (
 )
 
 // lifecycleProof reports whether the resource was created or deleted inside the
-// correlation window of day.
+// correlation window of day, and nothing later in that window undid it.
 type lifecycleProof func(day time.Time, kind lifecycleKind) bool
 
 // shift is one day whose cost left its baseline. When only part of that day was
@@ -78,20 +78,16 @@ func scoreSeries(query Query, now time.Time, points []history.DailyPoint, eviden
 	if len(days) == 0 {
 		return result
 	}
-	tracker := baselineTracker{minDelta: query.MinDelta, mayChangeOn: evidence.mayChangeOn}
+	tracker := baselineTracker{seriesEvidence: evidence, minDelta: query.MinDelta}
 	for i, current := range days {
-		compared := true
-		if i == 0 && evidence.proof(current.day, lifecycleCreated) {
-			tracker.start(current)
-		} else {
-			compared = tracker.next(current)
-		}
+		compared := tracker.next(current)
 		result.scored = result.scored || compared && insideWindow(query, current.day, limit)
-	}
-	gone := days[len(days)-1].day.AddDate(0, 0, 1)
-	if gone.Before(limit) && evidence.proof(gone, lifecycleDeleted) {
-		tracker.end(gone)
-		result.scored = result.scored || insideWindow(query, gone, limit)
+		gone := nextDay(current.day)
+		if i+1 < len(days) && days[i+1].day.Equal(gone) || !gone.Before(limit) {
+			continue
+		}
+		ended := tracker.end(gone)
+		result.scored = result.scored || ended && insideWindow(query, gone, limit)
 	}
 	for _, found := range tracker.shifts {
 		if insideWindow(query, found.day, limit) && matchesDirection(query.Direction, found.observed-found.baseline) {
@@ -135,24 +131,49 @@ func scoreLimit(query Query, now time.Time, provenance history.DailyProvenance) 
 	return limit
 }
 
-// DaySpan is the first and the last of a resource's days.
+// DaySpan is the first and the last of a resource's days, and the gaps between
+// them that a deletion and a new creation could explain.
 type DaySpan struct {
 	First time.Time
 	Last  time.Time
+	Gaps  []DayGap
+}
+
+// DayGap is a run of missing days, given by the days on each side of it.
+type DayGap struct {
+	Before time.Time
+	After  time.Time
 }
 
 // ScoredSpans returns the days of each resource that Analyze scores. Days of
-// another provenance, and days still posting, are not among them.
+// another provenance, and days still posting, are not among them. A resource
+// that never costs the minimum delta has no gaps, because its deletion and its
+// creation are both too small to report.
 func ScoredSpans(query Query, now time.Time, daily []history.DailyPoint) map[string]DaySpan {
 	spans := make(map[string]DaySpan)
 	for urn, points := range pointsByResource(daily) {
 		provenance := scoredProvenance(points)
 		days, _ := qualifyingDays(points, provenance, scoreLimit(query, now, provenance))
 		if len(days) > 0 {
-			spans[urn] = DaySpan{First: days[0].day, Last: days[len(days)-1].day}
+			spans[urn] = DaySpan{
+				First: days[0].day, Last: days[len(days)-1].day, Gaps: reportableGaps(days, query.MinDelta),
+			}
 		}
 	}
 	return spans
+}
+
+func reportableGaps(days []dayCost, minDelta float64) []DayGap {
+	if !slices.ContainsFunc(days, func(d dayCost) bool { return reaches(math.Abs(d.amount), minDelta) }) {
+		return nil
+	}
+	var gaps []DayGap
+	for i := 1; i < len(days); i++ {
+		if !days[i].day.Equal(nextDay(days[i-1].day)) {
+			gaps = append(gaps, DayGap{Before: days[i-1].day, After: days[i].day})
+		}
+	}
+	return gaps
 }
 
 func pointsByResource(daily []history.DailyPoint) map[string][]history.DailyPoint {
@@ -194,44 +215,101 @@ func qualifyingDays(
 // starts over at the new level, and warming stays true until that level has
 // enough days for the rolling rule.
 type baselineTracker struct {
-	minDelta    float64
-	mayChangeOn func(day time.Time) bool
-	days        []dayCost
-	warming     bool
-	shifts      []*shift
+	seriesEvidence
+
+	minDelta float64
+	days     []dayCost
+	warming  bool
+	shifts   []*shift
 	// partial is the last shift while the day after it can still show that its
 	// own day held only part of the change.
 	partial *shift
+	// pending is true when partial is a creation too small to report so far.
+	pending bool
+	// exists is false before the first day and after a proven deletion. Only
+	// then does a proven creation mean that the cost before it was $0.
+	exists bool
 }
 
 // start begins a resource proven new, whose cost before this day was $0.
 func (t *baselineTracker) start(current dayCost) {
 	t.reset(current)
-	if math.Abs(current.amount) >= t.minDelta && current.amount != 0 {
-		t.record(&shift{day: current.day, observed: current.amount})
+	found := &shift{day: current.day, observed: current.amount}
+	if t.reportable(current.amount) {
+		t.record(found)
+		return
 	}
+	t.partial, t.pending = found, true
 }
 
-// end closes a resource proven deleted, whose cost on day is $0.
-func (t *baselineTracker) end(day time.Time) {
-	if t.completes(dayCost{day: day}) {
-		t.partial.observed = 0
-		return
+// completeStart reports a creation that was too small on its own day, once the
+// first full day shows what the resource costs.
+func (t *baselineTracker) completeStart(current dayCost) bool {
+	if !t.pending || !t.completes(current) || !t.reportable(current.amount) {
+		return false
 	}
-	baseline := medianCost(t.days)
-	if len(t.days) == 0 || math.Abs(baseline) < t.minDelta || baseline == 0 {
-		return
+	created := t.partial
+	created.observed = current.amount
+	t.reset(current)
+	t.shifts = append(t.shifts, created)
+	return true
+}
+
+// end closes the days before gone, the first day without a cost, when the
+// resource is proven deleted, and reports whether it is. Without that proof the
+// missing days are a gap, and the baseline stays.
+func (t *baselineTracker) end(gone time.Time) bool {
+	deletedBefore := t.proof(gone.AddDate(0, 0, -1), lifecycleDeleted)
+	deleted := t.proof(gone, lifecycleDeleted)
+	if !deletedBefore && !deleted {
+		return false
 	}
-	t.record(&shift{day: day, baseline: baseline, window: t.window()})
+	if !t.completeEnd(gone, deletedBefore) && deleted {
+		t.forgetBefore(gone)
+		if baseline := medianCost(t.days); t.reportable(baseline) {
+			t.record(&shift{day: gone, baseline: baseline, window: t.window()})
+		}
+	}
+	t.days, t.partial, t.pending, t.exists = nil, nil, false, false
+	return true
+}
+
+// completeEnd joins a drop on the last day with cost to the deletion that
+// caused it. An update that may have changed the resource that day is a cause of
+// its own, unless the deletion was done by then.
+func (t *baselineTracker) completeEnd(gone time.Time, deletedBefore bool) bool {
+	if !t.continues(dayCost{day: gone}) || !deletedBefore && t.mayChangeOn(t.partial.day) {
+		return false
+	}
+	if !deletedBefore && t.mayChangeOn(gone) {
+		// The deletion finished on gone, so only that day's window holds it.
+		t.partial.day = gone
+	}
+	t.partial.observed = 0
+	return true
+}
+
+// reportable reports whether a cost that starts at $0 or ends there is a shift.
+func (t *baselineTracker) reportable(amount float64) bool {
+	return amount != 0 && reaches(math.Abs(amount), t.minDelta)
 }
 
 // next adds one day and reports whether it was compared with a baseline.
 func (t *baselineTracker) next(current dayCost) bool {
-	oldest := current.day.AddDate(0, 0, -maxBaselineDays)
+	if !t.exists {
+		t.exists = true
+		if t.proof(current.day, lifecycleCreated) {
+			t.start(current)
+			return true
+		}
+	}
+	if t.completeStart(current) {
+		return true
+	}
 	if len(t.days) >= minBaselinePoints {
 		t.warming = false
 	}
-	t.days = slices.DeleteFunc(t.days, func(d dayCost) bool { return d.day.Before(oldest) })
+	t.forgetBefore(current.day)
 	if len(t.days) == 0 {
 		t.warming = false
 	}
@@ -240,13 +318,12 @@ func (t *baselineTracker) next(current dayCost) bool {
 		return false
 	}
 	if !t.shifted(current.amount) {
-		t.partial = nil
+		t.partial, t.pending = nil, false
 		t.days = append(t.days, current)
 		return true
 	}
 	if t.completes(current) {
 		t.partial.observed = current.amount
-		t.partial = nil
 		t.reset(current)
 		return true
 	}
@@ -254,6 +331,12 @@ func (t *baselineTracker) next(current dayCost) bool {
 	t.reset(current)
 	t.record(found)
 	return true
+}
+
+// forgetBefore drops the days too old to be a baseline for day.
+func (t *baselineTracker) forgetBefore(day time.Time) {
+	oldest := day.AddDate(0, 0, -maxBaselineDays)
+	t.days = slices.DeleteFunc(t.days, func(d dayCost) bool { return d.day.Before(oldest) })
 }
 
 func (t *baselineTracker) record(found *shift) {
@@ -265,36 +348,43 @@ func (t *baselineTracker) record(found *shift) {
 // cost moved further the same way on the next day, and no update on that day
 // could be a second cause. A change during a day bills part of it at each rate.
 func (t *baselineTracker) completes(current dayCost) bool {
-	if t.partial == nil || !current.day.Equal(t.partial.day.AddDate(0, 0, 1)) {
+	return t.continues(current) && !t.mayChangeOn(current.day)
+}
+
+// continues reports whether current directly follows the last shift and moves
+// further the same way.
+func (t *baselineTracker) continues(current dayCost) bool {
+	if t.partial == nil || !current.day.Equal(nextDay(t.partial.day)) {
 		return false
 	}
 	first, second := t.partial.observed-t.partial.baseline, current.amount-t.partial.observed
-	return first*second > 0 && !t.mayChangeOn(current.day)
+	return first*second > 0
 }
 
 func (t *baselineTracker) shifted(amount float64) bool {
 	baseline := medianCost(t.days)
 	delta := math.Abs(amount - baseline)
-	if delta < t.minDelta {
+	if !reaches(delta, t.minDelta) {
 		return false
 	}
 	relative := delta / math.Max(math.Abs(baseline), minimumLevel)
 	if t.warming {
-		return relative >= warmUpShift
+		return reaches(relative, warmUpShift)
 	}
 	deviations := make([]float64, len(t.days))
 	for i, day := range t.days {
 		deviations[i] = math.Abs(day.amount - baseline)
 	}
-	if mad := median(deviations); mad > 0 {
-		return madScale*delta/mad >= robustThreshold
+	if mad := median(deviations); mad > tolerance {
+		return reaches(madScale*delta/mad, robustThreshold)
 	}
-	return relative >= flatShift
+	return reaches(relative, flatShift)
 }
 
 func (t *baselineTracker) reset(current dayCost) {
 	t.days = []dayCost{current}
 	t.warming = true
+	t.partial, t.pending = nil, false
 }
 
 func (t *baselineTracker) window() *engine.DateRange {
@@ -333,6 +423,8 @@ func matchesDirection(direction Direction, delta float64) bool {
 		return false
 	}
 }
+
+func nextDay(day time.Time) time.Time { return day.AddDate(0, 0, 1) }
 
 func utcDay(at time.Time) time.Time {
 	at = at.UTC()

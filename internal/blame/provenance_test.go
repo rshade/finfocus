@@ -91,13 +91,3 @@ func TestLifecycleNeedsProof(t *testing.T) {
 	assert.Empty(t, score(testQuery(func(q *Query) { q.Direction = DirectionIncrease }),
 		billed(20, 30, 30, 30, 30, 30), deleted))
 }
-
-func TestPartialCreationDayStartsTheWarmUp(t *testing.T) {
-	t.Parallel()
-	created := func(day time.Time, kind lifecycleKind) bool {
-		return kind == lifecycleCreated && day.Equal(dec(22))
-	}
-	got := score(testQuery(nil), billed(22, .2, 30, 30), created)
-	require.Len(t, got, 1, "created minutes before midnight, the first full day is the shift")
-	assert.Equal(t, dec(23), got[0].day)
-}
