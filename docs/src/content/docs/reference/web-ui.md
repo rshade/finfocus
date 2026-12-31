@@ -66,26 +66,28 @@ start the opener is logged as a warning. The server keeps running.
 
 ## Views
 
-The header links to eight views. Plugins, Config, and Logs (when you turn it on) are under the **Settings** button
-at the header's right edge. On those pages the button label adds the page name: `Settings: Config`. Each view has its
-own URL fragment, and a **Skip to main content** link comes first in the tab order. On a narrow screen the view links
-take a row of their own and scroll sideways, and the button shows only **Settings**, highlighted on those pages. Screen
-readers still hear the page name.
+The header links to six views. Carbon, Cluster, and Licenses are under the **Reports** button beside them. Plugins,
+Config, and Logs (when you turn it on) are under the **Settings** button at the header's right edge. On those pages the
+button label adds the page name: `Settings: Config`. Each view has its own URL fragment, and a **Skip to main content**
+link comes first in the tab order. On a narrow screen the view links and **Reports** take a row of their own, where the
+links scroll sideways. Each button then shows only its own name, highlighted on its pages. Screen readers still hear the
+page name.
 
-**Settings** opens and closes a list of plain links. `Escape`, a click outside it, moving focus out of it, or
+Each button opens and closes a list of plain links. `Escape`, a click outside it, moving focus out of it, or
 choosing a link closes it. `Escape`, or choosing the page you're already on, returns focus to the button.
 
 | View | Fragment | Shows |
 | --- | --- | --- |
-| Overview | `#/overview` | Loading checklist. Resource table (`Resource`, `Type`, `Status`, `Actual MTD`, `Projected`, `Delta`, `Drift%`, `Recs`, `Warn`). Totals, budget health, and resource details. When no plugin returns budgets, budget health lists every budget in your config (global, each provider, tag, and type), and its first line shows the global budget's spend and limit with the worst health of them all. |
+| Overview | `#/overview` | Loading checklist. Resource table (`Resource`, `Type`, `Status`, `Actual MTD`, `Projected`, `Delta`, `Drift%`, `Recs`, `Warn`). Totals, budget health, and resource details. The totals link to [Licenses](#licenses-view) when prices include any. When no plugin returns budgets, budget health lists every budget in your config (global, each provider, tag, and type), and its first line shows the global budget's spend and limit with the worst health of them all. |
 | Cost | `#/cost` | Actual costs, summary with provider shares and carbon equivalencies when plugins supply them, trends when history is available. Basis is Calculated (posted cost plus the rate after the last settled bill) or Billed (only cost a plugin marks as billed). The page prints the server warning and the billed, calculated, and billed-through strings. |
 | Unpriced resources | `#/unpriced` | Resources with no projected price and why. Opened from the link in the Overview totals bar, which shows only when the projected total leaves a resource out. Returning restores focus to that link. **Overview** stays highlighted |
 | Anomalies | `#/anomalies` | Resources whose month-to-date run-rate has diverged from the projected month, and the anomalies plugins report: resource, type, period, baseline, observed, deviation, drift %, and currency, with the count of resources considered, a method column when a vendor anomaly is listed, and a second table for vendor anomalies outside the stack |
 | Recommendations | `#/recommendations` | Recommendation counts, savings, actions, descriptions, and scorer signals when scoring is configured |
 | Estimate | `#/estimate` | What-if comparison for one resource: baseline, modified monthly cost, total change, the cost parts of each side when the plugin reports them, and per-property deltas |
 | Forecast | `#/forecast` | Monthly cost projected from the current month, with the growth model or a statistical model fitted to a spend CSV, its bounds, the plan baseline, budget, and warnings |
-| Cluster | `#/cluster` | Kubernetes cost allocation from `cost cluster`: total, idle capacity and its share, mode, policy, cost by group, capacity types, warnings, and the effective allocation policy |
-| Carbon | `#/carbon` | Provider-published monthly carbon emissions for complete UTC months, with source, provider, grouping, period, model version, and retrieval time per record |
+| Cluster (Reports) | `#/cluster` | Kubernetes cost allocation from `cost cluster`: total, idle capacity and its share, mode, policy, cost by group, capacity types, warnings, and the effective allocation policy |
+| Carbon (Reports) | `#/carbon` | Provider-published monthly carbon emissions for complete UTC months, with source, provider, grouping, period, model version, and retrieval time per record |
+| Licenses (Reports) | `#/licenses` | [Licenses your resource prices include](#licenses-view), with available units, the resources that use each one, and the reported price and possible saving |
 | Config (Settings) | `#/config` | Effective configuration, the tier each value comes from, and edits to known settings in the project or global file |
 | Plugins (Settings) | `#/plugins` | Catalog and custom registries, installed versions, release operations, and per-plugin settings |
 | Logs (Settings) | `#/logs` | Live log lines from FinFocus and its plugins. Shown only when [web logs are enabled](#logs-view). |
@@ -105,6 +107,22 @@ choosing a link closes it. `Escape`, or choosing the page you're already on, ret
 
 When a stack mixes currencies, resource rows stay visible and the totals show
 an explicit totals-unavailable message instead of a sum.
+
+### Licenses view
+
+**Licenses** lists the licenses that your resource prices already include, when
+a pricing plugin reports them. Each publisher, product, and edition has its own
+section. The page covers the whole stack.
+
+| Part | Shows |
+| --- | --- |
+| **Available units** | The units each entitlement source reports, by metric. Zero means that no units are spare. A source that doesn't report availability isn't listed. |
+| **Resource** | The resource's name. Choose it to open the resource detail in Overview. |
+| **License price** | The monthly license charge and how much bringing your own license could save, as reported. **Not reported** means the plugin gave neither. |
+
+The Overview totals bar links to this page when the stack has licenses.
+[License headroom](../commands/overview.md#license-headroom) explains how
+FinFocus works out the amounts.
 
 ### Cost controls
 

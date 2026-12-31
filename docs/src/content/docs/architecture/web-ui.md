@@ -362,8 +362,11 @@ Every view is built from the same slots, in the same order, so a new feature
 reads as part of the page rather than an add-on:
 
 1. The header: the product name, the stack tabs when there are several, the
-   view links, the **Settings** disclosure, and the connection status. The
-   view links are the stack-scoped views. Process-wide and configuration
+   view links, the **Reports** and **Settings** disclosures, and the
+   connection status. The view links are the stack-scoped views most stacks
+   use. A stack-scoped page that only some stacks need (Carbon, Cluster,
+   Licenses) goes in the Reports disclosure, not in Overview, where it would
+   push the resource table down. Process-wide and configuration
    pages (Plugins, Config, Logs) go in the Settings disclosure, a button that
    shows and hides a list of plain links. A new view link has to fit the
    one-row header in a window 1280 pixels wide. Compare is hidden with one

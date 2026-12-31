@@ -27,6 +27,7 @@ const ROUTES = {
   forecast: () => import('./views/forecast.js'),
   cluster: () => import('./views/cluster.js'),
   carbon: () => import('./views/carbon.js'),
+  licenses: () => import('./views/licenses.js'),
   compare: () => import('./views/compare.js'),
   plugins: () => import('./views/plugins.js'),
   config: () => import('./views/config.js'),
@@ -319,6 +320,8 @@ export class OverviewStream {
       snapshot.stack = data.stack;
     } else if (event === 'preview' || event === 'progress' || event === 'budget') {
       snapshot[event] = data;
+      // A finished preview replaces the server's rows, plan-only ones included.
+      if (event === 'preview' && Array.isArray(data.rows)) snapshot.rows = [...data.rows];
     } else if (event === 'run_status') {
       // A later preview clears state-only. Remounts read this snapshot, not the live view.
       Object.assign(snapshot, mergeRunStatus(snapshot, data));
@@ -545,15 +548,15 @@ function resolveRoute() {
   };
 }
 
-// Every route link in the header: the view strip and the Settings panel.
+// Every route link in the header: the view strip and the two menus.
 const HEADER_ROUTE_LINKS = '.app-header a[data-route]';
 
 // A view reached only from another view keeps that view's link current.
 const PARENT_ROUTES = { unpriced: 'overview' };
 
 // updateNav is the one rule for the current link, in the view strip and the
-// Settings panel alike. A route change closes the panel, puts a settings page
-// on the Settings button, and scrolls the strip to a current view link.
+// header menus alike. A route change closes the menus, puts a page behind one
+// on that menu's button, and scrolls the strip to a current view link.
 function updateNav(active) {
   let current = null;
   for (const link of document.querySelectorAll(HEADER_ROUTE_LINKS)) {
@@ -564,19 +567,21 @@ function updateNav(active) {
       link.removeAttribute('aria-current');
     }
   }
-  settingsMenu?.close();
-  settingsMenu?.showCurrent();
+  for (const menu of [reportsMenu, settingsMenu]) {
+    menu?.close();
+    menu?.showCurrent();
+  }
   viewStrip?.show(current?.closest?.('.app-nav') ? current : null);
 }
 
-// createSettingsMenu wires the header's Settings disclosure, or returns null
-// when the page has none.
-function createSettingsMenu() {
-  const container = document.getElementById('settings-menu');
-  const button = document.getElementById('settings-button');
-  const label = document.getElementById('settings-button-label');
-  const page = document.getElementById('settings-button-page');
-  const panel = document.getElementById('settings-links');
+// createHeaderMenu wires the header disclosure whose element ids start with
+// name, or returns null when the page has none.
+function createHeaderMenu(name) {
+  const container = document.getElementById(`${name}-menu`);
+  const button = document.getElementById(`${name}-button`);
+  const label = document.getElementById(`${name}-button-label`);
+  const page = document.getElementById(`${name}-button-page`);
+  const panel = document.getElementById(`${name}-links`);
   if (!container || !button || !label || !page || !panel) return null;
   return createDisclosure({ container, button, label, page, panel, doc: document });
 }
@@ -586,7 +591,8 @@ const statusNode = document.getElementById('connection-status');
 const announcer = document.getElementById('view-announcer');
 const stream = new OverviewStream('/api/overview/stream', statusNode);
 const visibility = pageVisibility(document);
-const settingsMenu = createSettingsMenu();
+const reportsMenu = createHeaderMenu('reports');
+const settingsMenu = createHeaderMenu('settings');
 const viewNav = document.querySelector('.app-nav');
 const viewStrip = viewNav ? createViewStrip(viewNav) : null;
 
@@ -610,13 +616,18 @@ const stacks = {
   },
 };
 
+let pendingResource = null;
+
 const ctx = {
   api,
   stream,
   visibility,
   stacks,
   el,
-  navigate(name) {
+  // resource, for Overview, is a URN whose detail opens with the view. It is
+  // handed over in memory, so the address and history never carry it.
+  navigate(name, { resource = null } = {}) {
+    pendingResource = resource;
     location.hash = stackState.multi ? `#/s/${stackState.active}/${name}` : `#/${name}`;
   },
 };
@@ -1042,6 +1053,8 @@ async function renderRoute() {
   const focusGainsAtStart = focusGains;
   const route = resolveRoute();
   const name = route.view;
+  const resource = name === 'overview' ? pendingResource : null;
+  pendingResource = null;
   if (stackState.held) {
     // The address stays as the link wrote it until a tab is picked.
   } else if (stackState.multi) {
@@ -1112,7 +1125,7 @@ async function renderRoute() {
       fromRoute?.view === 'unpriced' && fromRoute.stack === route.stack && name === 'overview'
         ? 'unpriced'
         : null;
-    const routeCtx = returnTo ? { ...ctx, returnTo } : ctx;
+    const routeCtx = returnTo || resource ? { ...ctx, returnTo, resource } : ctx;
     const mounted = (await mod.mount(routeContainer, routeCtx)) ?? null;
     if (version !== routeVersion) {
       mounted?.unmount?.();

@@ -16,4 +16,4 @@
 - [x] T006 [US2] Expose and test groups in internal/webui.
 - [x] T007 Document overview and verify both stories.
 - [x] T008 Render a populated dashboard via Playwright.
-- [ ] T009 File the UX-only issue after the PR opens.
+- [x] T009 File the UX-only issue after the PR opens (#2785).

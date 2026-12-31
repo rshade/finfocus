@@ -11,7 +11,7 @@ export function mount(container, { api, stream }) {
   const error = el('p', { class: 'error-banner', role: 'alert' }); error.hidden = true;
   const status = el('p', { role: 'status', text: 'Loading unpriced resources…' });
   const body = el('tbody');
-  const table = el('table', { class: 'overview-table unpriced-table' },
+  const table = el('table', { class: 'overview-table stacked-table' },
     el('caption', { text: 'Resources without a projected price' }),
     el('thead', {}, el('tr', {}, ...['Resource', 'Type', 'Reason'].map((text) => el('th', { scope: 'col', text })))), body);
   const wrap = el('div', { class: 'table-wrap', tabindex: '0', 'aria-label': 'Scrollable unpriced resources' }, table); wrap.hidden = true;

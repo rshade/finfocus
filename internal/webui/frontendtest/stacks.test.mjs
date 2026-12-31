@@ -127,7 +127,7 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
     link.setAttribute('href', `#/${route}`);
     return link;
   };
-  // The view strip and the Settings panel: both are header route links.
+  // The view strip and the two menus: all are header route links.
   const navLinks = ['overview', 'cost'].map(routeLink);
   const compareLink = routeLink('compare');
   compareLink.hidden = true;
@@ -141,6 +141,18 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
   const settingsPanel = node('div');
   settingsPanel.hidden = true;
   settingsPanel.append(...settingsLinks);
+  const reportsLinks = ['carbon', 'licenses'].map(routeLink);
+  const reportsLabel = node('span');
+  reportsLabel.textContent = 'Reports';
+  const reportsPage = node('span');
+  const reportsButton = node('button');
+  reportsButton.setAttribute('aria-expanded', 'false');
+  reportsButton.append(reportsLabel, reportsPage);
+  const reportsPanel = node('div');
+  reportsPanel.hidden = true;
+  reportsPanel.append(...reportsLinks);
+  const reportsMenu = node('nav');
+  reportsMenu.append(reportsButton, reportsPanel);
   const settingsMenu = node('nav');
   settingsMenu.append(settingsButton, settingsPanel);
   const byId = {
@@ -150,6 +162,11 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
     'view-announcer': announcer,
     'connection-status': status,
     'stack-notice': notice,
+    'reports-menu': reportsMenu,
+    'reports-button': reportsButton,
+    'reports-button-label': reportsLabel,
+    'reports-button-page': reportsPage,
+    'reports-links': reportsPanel,
     'settings-menu': settingsMenu,
     'settings-button': settingsButton,
     'settings-button-label': settingsLabel,
@@ -166,7 +183,7 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
       if (selector === 'meta[name="finfocus-opened-from"]' && openedFrom !== undefined) return { content: openedFrom };
       return null;
     },
-    querySelectorAll: (selector) => (selector === '.app-header a[data-route]' ? [...navLinks, compareLink, ...settingsLinks] : []),
+    querySelectorAll: (selector) => (selector === '.app-header a[data-route]' ? [...navLinks, compareLink, ...reportsLinks, ...settingsLinks] : []),
     addEventListener: (name, fn) => docListeners.set(name, fn),
     get activeElement() {
       return doc.activeElement;
@@ -279,7 +296,7 @@ async function setup({ stacks = [], hash = '#/overview', prefix, stacksResponse,
     timers,
     log,
     mounts,
-    nodes: { view, tablist, announcer, status, navLinks, compareLink, settingsLinks, settingsButton, settingsLabel, settingsPage, settingsPanel, notice },
+    nodes: { view, tablist, announcer, status, navLinks, compareLink, reportsLinks, reportsButton, reportsPanel, settingsLinks, settingsButton, settingsLabel, settingsPage, settingsPanel, notice },
     loc: location,
     doc,
     state,
@@ -599,6 +616,46 @@ test('a route change closes an open Settings panel', async () => {
   assert.equal(t.nodes.settingsPanel.hidden, true);
   assert.equal(t.nodes.settingsButton.getAttribute('aria-expanded'), 'false');
   assert.equal(settingsName(t), 'Settings: Plugins');
+});
+
+test('a report page is named on the Reports button and leaves Settings plain', async () => {
+  const t = await setup({ hash: '#/licenses' });
+  assert.equal(t.nodes.reportsLinks[1].getAttribute('aria-current'), 'page');
+  assert.equal(t.nodes.reportsButton.getAttribute('aria-label'), 'Reports: Licenses');
+  assert.equal(settingsName(t), 'Settings');
+  t.nodes.reportsButton.listeners.get('click')();
+  assert.equal(t.nodes.reportsPanel.hidden, false);
+  await t.hashchange('#/config');
+  assert.equal(t.nodes.reportsPanel.hidden, true);
+  assert.equal(t.nodes.reportsButton.getAttribute('aria-label'), null);
+  assert.equal(settingsName(t), 'Settings: Config');
+});
+
+test('a finished preview replaces the remembered rows, as it does on the server', async () => {
+  const t = await setup({ hash: '#/licenses' });
+  const { stream } = t.mounts.at(-1).ctx;
+  t.emit(t.lastSource(), 'snapshot', { ready: true, rows: [{ urn: 'urn::vm' }] });
+  t.emit(t.lastSource(), 'preview', { status: 'running' });
+  assert.equal(stream.snapshot.rows.length, 1, 'a running preview keeps the rows');
+  t.emit(t.lastSource(), 'preview', { status: 'done', rows: [{ urn: 'urn::vm' }, { urn: 'urn::added', displayName: 'added' }] });
+  assert.equal(stream.snapshot.rows.at(-1).displayName, 'added');
+  t.emit(t.lastSource(), 'preview', { status: 'failed' });
+  assert.equal(stream.snapshot.rows.length, 2, 'a failed preview keeps the rows');
+});
+
+test('navigate hands a resource to the next Overview only', async () => {
+  const t = await setup({ hash: '#/licenses' });
+  t.mounts.at(-1).ctx.navigate('overview', { resource: 'urn::vm' });
+  await t.hashchange();
+  assert.equal(t.loc.hash, '#/overview');
+  assert.equal(t.mounts.at(-1).ctx.resource, 'urn::vm');
+  await t.hashchange('#/cost');
+  await t.hashchange('#/overview');
+  assert.ok(!t.mounts.at(-1).ctx.resource, 'a later visit opens no detail');
+  t.mounts.at(-1).ctx.navigate('cost', { resource: 'urn::vm' });
+  await t.hashchange();
+  await t.hashchange('#/overview');
+  assert.ok(!t.mounts.at(-1).ctx.resource, 'another view does not pass it on');
 });
 
 test('the Settings links follow the active stack like the view links', async () => {

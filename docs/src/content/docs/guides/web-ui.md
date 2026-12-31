@@ -310,7 +310,7 @@ and any warning the CLI would print appears under the table.
 
 ## Allocate Kubernetes cost
 
-Open **Cluster** to split a cluster's node cost across its workloads, the same
+Open **Reports** in the header, then **Cluster**, to split a cluster's node cost across its workloads, the same
 as `finfocus cost cluster`. It needs a plugin that provides usage, such as
 the `kubernetes` plugin. Without one, the page shows the missing capability
 and links to **Plugins**. Leave the fields empty and press **Run allocation** for the

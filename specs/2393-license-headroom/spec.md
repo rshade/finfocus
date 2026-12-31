@@ -28,9 +28,14 @@ for the owner. A source failure leaves the price comparison usable.
 
 ## Web UI Fit
 
-Extend the Overview view below the stack totals with the same stack-wide
-groups. Show source and metric alongside available units. Keep the existing
-resource details and filters. Visual design follows separately.
+Show the same stack-wide groups on a Licenses page in the header's Reports menu,
+beside Carbon and Cluster. Show source and metric alongside available units,
+then the resources and prices of each license. A resource opens its detail in
+Overview. The Overview totals bar links to the page when the stack has licenses.
+
+This replaces the first plan, a section below the Overview totals. Built that
+way for #2785, it took about a third of the window and pushed the resource
+table down on every visit, so the owner chose a separate page on 2026-12-30.
 
 ## Success criteria
 
@@ -43,4 +48,9 @@ existing output unchanged.
 On 2026-12-30, TestWebUIOverviewPresentation passed in Chromium with
 active and updated resources. The existing overview has room for a
 stack-wide section below totals. The query parity test covers the new
-data. The browser fixture has no license source.
+data. The browser fixture had no license source at the time.
+
+For #2785, TestWebUILicenses renders the page from fixture plugins that report
+licenses and entitlements. It covers light and dark schemes from 1440 to 320
+pixels wide, keyboard use, and opening a resource in Overview.
+TestWebUILicensesNone covers a stack with no licenses.
