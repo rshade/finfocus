@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.21](https://github.com/rshade/finfocus/compare/v0.5.20...v0.5.21) (2026-12-31)
+
+
+### Documentation
+
+* **analyzer:** document PULUMI_OPTION_POLICY_PACK for local packs ([#2805](https://github.com/rshade/finfocus/issues/2805)) ([3c1568e](https://github.com/rshade/finfocus/commit/3c1568ebb1938d1e8d05ac3403ede0bc6aaa9ae6))
+
 ## [0.5.20](https://github.com/rshade/finfocus/compare/v0.5.19...v0.5.20) (2026-12-31)
 
 
