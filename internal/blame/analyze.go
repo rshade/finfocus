@@ -97,13 +97,10 @@ func newAnalysis(in Input) *analysis {
 		correlator: newCorrelator(in.Query.CorrelationWindow, in.Availability.DeploymentHistory, in.Deployments),
 		graph:      in.Graph,
 		paths:      newPathFinder(in.Graph, in.Costs),
-		daily:      make(map[string][]history.DailyPoint),
+		daily:      pointsByResource(in.Daily),
 		locations:  in.Locations,
 		declared:   make(map[declaration][]string),
 		days:       make(map[time.Time]*SpendInflection),
-	}
-	for _, point := range in.Daily {
-		work.daily[point.ResourceID] = append(work.daily[point.ResourceID], point)
 	}
 	for _, urn := range sortedKeys(in.Locations) {
 		site := declaration{file: in.Locations[urn].File, line: in.Locations[urn].Line}

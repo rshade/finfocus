@@ -145,5 +145,6 @@ func TestDepartureDays(t *testing.T) {
 	points := append(storedDays("gone", 13, 19, blameNow(), history.DailyProvenanceBilled),
 		storedDays("live", 13, 19, blameNow(), history.DailyProvenanceBilled)...)
 	assert.Equal(t, []time.Time{december(20)},
-		departureDays([]engine.ResourceDescriptor{gone, dbResource("live")}, points))
+		departureDays([]engine.ResourceDescriptor{gone, dbResource("live")},
+			blame.ScoredSpans(blameQuery(t, blame.RawQuery{}), blameNow(), points)))
 }

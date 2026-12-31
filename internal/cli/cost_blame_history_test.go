@@ -356,9 +356,10 @@ func TestCompareUpdatesFirstVersionAndFailures(t *testing.T) {
 	require.NoError(t, loaded.compareUpdates(context.Background(), deps, days, 48*time.Hour))
 	assert.Equal(t, blame.OperationCreate, loaded.deployments[0].Changes[blameURN(blameDBType, "db")].Operation)
 	assert.False(t, loaded.deployments[1].Verified)
-	require.Len(t, loaded.notes, 1)
-	assert.Contains(t, loaded.notes[0], "the resources of 1 update,")
-	assert.NotContains(t, loaded.notes[0], "SECRET")
+	notes := loaded.comparison.notes()
+	require.Len(t, notes, 1)
+	assert.Contains(t, notes[0], "the resources of 1 update,")
+	assert.NotContains(t, notes[0], "SECRET")
 
 	deps.required = true
 	loaded = loadHistory(t, deps)
@@ -387,6 +388,9 @@ func TestCompareUpdatesIsBounded(t *testing.T) {
 	require.NoError(t, loaded.compareUpdates(context.Background(), deps, []time.Time{december(24)}, 48*time.Hour))
 	assert.Len(t, client.read, maxComparedUpdates+1)
 	assert.NotContains(t, client.read, 4)
-	require.Len(t, loaded.notes, 1)
-	assert.Contains(t, loaded.notes[0], "newest 50 updates")
+	require.NoError(t, loaded.compareUpdates(context.Background(), deps, []time.Time{december(24)}, 48*time.Hour))
+	assert.Len(t, client.read, maxComparedUpdates+1, "the limit covers the whole report")
+	notes := loaded.comparison.notes()
+	require.Len(t, notes, 1)
+	assert.Contains(t, notes[0], "Only 50 updates")
 }

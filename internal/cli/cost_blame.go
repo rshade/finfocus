@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"time"
 
@@ -64,11 +65,22 @@ func executeCostBlame(ctx context.Context, query blame.Query, deps costBlameDeps
 	if err != nil {
 		return blame.Report{}, err
 	}
+	scored := blame.ScoredSpans(query, deps.now, daily.points)
+	lifecycle := arrivalDays(targets, scored, span.start)
+	earliest := query.From
+	for _, day := range lifecycle {
+		if day.Before(earliest) {
+			earliest = day
+		}
+	}
+	if query.Direction != blame.DirectionIncrease {
+		lifecycle = append(lifecycle, departureDays(targets, scored)...)
+	}
 	past := blameHistory{source: blame.SourceUnavailable, notes: []string{
 		"Only a Pulumi stack has a deployment history and a dependency graph, so no update was matched.",
 	}}
 	if deps.snapshot != nil {
-		past, err = loadBlameHistory(ctx, deps.history, query.From.Add(-query.CorrelationWindow), span.end, all)
+		past, err = loadBlameHistory(ctx, deps.history, earliest.Add(-query.CorrelationWindow), span.end, all)
 		if err != nil {
 			return blame.Report{}, err
 		}
@@ -81,18 +93,10 @@ func executeCostBlame(ctx context.Context, query blame.Query, deps costBlameDeps
 		in.Graph = deps.snapshot.Graph()
 		in.Locations = declaredLocations(deps.snapshot)
 	}
-	// Only updates near a shift are worth downloading, so the shifts come first.
-	days := inflectionDays(blame.Analyze(in))
-	if query.Direction != blame.DirectionDecrease {
-		days = append(days, arrivalDays(targets, daily.points, query.From)...)
-	}
-	if query.Direction != blame.DirectionIncrease {
-		days = append(days, departureDays(targets, daily.points)...)
-	}
-	if err = past.compareUpdates(ctx, deps.history, days, query.CorrelationWindow); err != nil {
+	days, err := compareNearShifts(ctx, deps.history, &past, &in, lifecycle)
+	if err != nil {
 		return blame.Report{}, err
 	}
-	in.Deployments = past.deployments
 	if len(days) > 0 {
 		if in.Costs, err = blameCostEvidence(ctx, deps); err != nil {
 			return blame.Report{}, err
@@ -103,7 +107,7 @@ func executeCostBlame(ctx context.Context, query blame.Query, deps costBlameDeps
 	}
 	in.Availability = blame.AvailabilityStatus{
 		DailySource: daily.source, DeploymentHistory: past.source, FailedResources: daily.failed,
-		Notes: append(daily.notes, past.notes...),
+		Notes: slices.Concat(daily.notes, past.notes, past.comparison.notes()),
 	}
 	if query.URN != "" && len(targets) == 0 {
 		in.Availability.Notes = append(in.Availability.Notes, "No resource in scope has the URN "+query.URN+".")
@@ -111,6 +115,30 @@ func executeCostBlame(ctx context.Context, query blame.Query, deps costBlameDeps
 	report := blame.Analyze(in)
 	viewmodel.PopulateBlameDisplay(&report)
 	return report, nil
+}
+
+// compareNearShifts compares the updates near each shift and each lifecycle day,
+// the only ones worth downloading, and gives them to in. It returns the days of
+// the shifts.
+func compareNearShifts(
+	ctx context.Context, deps blameHistoryDeps, past *blameHistory, in *blame.Input, lifecycle []time.Time,
+) ([]time.Time, error) {
+	window := in.Query.CorrelationWindow
+	days := inflectionDays(blame.Analyze(*in))
+	if err := past.compareUpdates(ctx, deps, slices.Concat(days, lifecycle), window); err != nil {
+		return nil, err
+	}
+	in.Deployments = past.deployments
+	if len(lifecycle) == 0 {
+		return days, nil
+	}
+	// A proven creation starts a new baseline, which can show more shifts.
+	days = inflectionDays(blame.Analyze(*in))
+	if err := past.compareUpdates(ctx, deps, days, window); err != nil {
+		return nil, err
+	}
+	in.Deployments = past.deployments
+	return days, nil
 }
 
 // blameInventory lists the deployed resources and the ones that left the stack
@@ -175,39 +203,31 @@ func inflectionDays(report blame.Report) []time.Time {
 	return days
 }
 
-// arrivalDays returns the first day with a cost of each resource whose creation
-// time is not recorded, when that day is not before from, and the day after it,
-// whose updates decide whether both days are one shift. An arrival counts
-// as new spend only once an update proves the creation.
-func arrivalDays(resources []engine.ResourceDescriptor, points []history.DailyPoint, from time.Time) []time.Time {
-	first := make(map[string]time.Time)
-	for _, point := range points {
-		if known, ok := first[point.ResourceID]; !ok || point.Day.Before(known) {
-			first[point.ResourceID] = point.Day.UTC()
-		}
-	}
+// arrivalDays returns the first scored day of each resource whose creation time
+// is not recorded, and the day after it, whose updates decide whether both days
+// are one shift. Only an update proves that such a resource is new. Every
+// arrival counts, whatever the window and direction of the report, because a
+// proven one resets the baseline of the days after it. A resource that already
+// had a cost on loaded, the first day read, did not arrive.
+func arrivalDays(
+	resources []engine.ResourceDescriptor, scored map[string]blame.DaySpan, loaded time.Time,
+) []time.Time {
 	var days []time.Time
 	for _, resource := range resources {
-		if day, ok := first[resource.ID]; ok && !day.Before(from) && createdTime(resource).IsZero() {
-			days = append(days, day, day.AddDate(0, 0, 1))
+		if span, ok := scored[resource.ID]; ok && span.First.After(loaded) && createdTime(resource).IsZero() {
+			days = append(days, span.First, span.First.AddDate(0, 0, 1))
 		}
 	}
 	return days
 }
 
-// departureDays returns the first day without a cost of each resource that left
-// the stack. Such a drop counts only once an update proves the deletion.
-func departureDays(resources []engine.ResourceDescriptor, points []history.DailyPoint) []time.Time {
-	last := make(map[string]time.Time)
-	for _, point := range points {
-		if point.Day.After(last[point.ResourceID]) {
-			last[point.ResourceID] = point.Day.UTC()
-		}
-	}
+// departureDays returns the day after the last scored day of each resource that
+// left the stack. Such a drop counts only once an update proves the deletion.
+func departureDays(resources []engine.ResourceDescriptor, scored map[string]blame.DaySpan) []time.Time {
 	var days []time.Time
 	for _, resource := range resources {
-		if day, ok := last[resource.ID]; ok && leftStack(resource) {
-			days = append(days, day.AddDate(0, 0, 1))
+		if span, ok := scored[resource.ID]; ok && leftStack(resource) {
+			days = append(days, span.Last.AddDate(0, 0, 1))
 		}
 	}
 	return days

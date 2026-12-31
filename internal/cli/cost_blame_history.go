@@ -65,8 +65,41 @@ type blameHistory struct {
 	source      string
 	notes       []string
 
-	client pulumicloud.Client
-	ref    pulumicloud.StackRef
+	client     pulumicloud.Client
+	ref        pulumicloud.StackRef
+	comparison updateComparison
+}
+
+// updateComparison is how far the exports of one report were compared.
+type updateComparison struct {
+	// tried holds the version of each update whose exports were asked for.
+	tried map[int]bool
+	// unread counts the updates whose exports could not be read.
+	unread int
+	// overLimit is true when maxComparedUpdates left an update out.
+	overLimit bool
+	// noCloud is true when an update needed Pulumi Cloud, which is not enabled.
+	noCloud bool
+}
+
+func (c updateComparison) notes() []string {
+	var notes []string
+	if c.noCloud {
+		notes = append(notes, "What the updates near these shifts changed is not fully verified. "+
+			"For a stack in Pulumi Cloud, set cost.history.pulumi_cloud.enabled to auto to compare it before and "+
+			"after each update.")
+	}
+	if c.overLimit {
+		notes = append(notes, fmt.Sprintf(
+			"Only %d updates were compared in full, newest first. Use a shorter correlation window to compare the rest.",
+			maxComparedUpdates,
+		))
+	}
+	if c.unread > 0 {
+		notes = append(notes, fmt.Sprintf("Pulumi Cloud could not supply the resources of %s, "+
+			"so what changed there is not verified.", pluralize(c.unread, "update", "updates")))
+	}
+	return notes
 }
 
 // loadBlameHistory reads the updates in (since, until] and what the local
@@ -419,50 +452,43 @@ func (h *blameHistory) compareUpdates(
 ) error {
 	var wanted []int
 	for i, deployment := range h.deployments {
-		if deployment.Result == blame.ResultSucceeded && slices.ContainsFunc(days, func(day time.Time) bool {
-			return blame.InWindow(day, deployment.Timestamp, window)
-		}) {
+		if deployment.Result == blame.ResultSucceeded && !h.comparison.tried[deployment.Version] &&
+			slices.ContainsFunc(days, func(day time.Time) bool {
+				return blame.InWindow(day, deployment.Timestamp, window)
+			}) {
 			wanted = append(wanted, i)
 		}
 	}
 	if h.client == nil {
-		if len(wanted) > 0 && deps.cloud == nil {
-			h.notes = append(h.notes, "What the updates near these shifts changed is not fully verified. "+
-				"For a stack in Pulumi Cloud, set cost.history.pulumi_cloud.enabled to auto to compare it before and "+
-				"after each update.")
-		}
+		h.comparison.noCloud = h.comparison.noCloud || len(wanted) > 0 && deps.cloud == nil
 		return nil
 	}
-	if skipped := len(wanted) - maxComparedUpdates; skipped > 0 {
+	if skipped := len(wanted) - (maxComparedUpdates - len(h.comparison.tried)); skipped > 0 {
 		wanted = wanted[skipped:]
-		h.notes = append(h.notes, fmt.Sprintf(
-			"Only the newest %d updates were compared in full. Use a shorter correlation window to compare the rest.",
-			maxComparedUpdates))
+		h.comparison.overLimit = true
+	}
+	if h.comparison.tried == nil {
+		h.comparison.tried = make(map[int]bool, len(wanted))
 	}
 	exports, err := h.exports(ctx, wanted)
 	if err != nil {
 		return err
 	}
-	unread := 0
 	for _, i := range wanted {
 		deployment := &h.deployments[i]
+		h.comparison.tried[deployment.Version] = true
 		before, hasBefore := exports[deployment.Version-1]
 		after, hasAfter := exports[deployment.Version]
 		if !hasBefore || !hasAfter {
-			unread++
+			h.comparison.unread++
 			continue
 		}
 		deployment.Changes = withMonthlyCosts(diffResources(before, after), deployment.Changes)
 		deployment.Verified = true
 	}
-	if unread == 0 {
-		return nil
-	}
-	if deps.required {
+	if h.comparison.unread > 0 && deps.required {
 		return cloudhistory.UnreadableUpdates()
 	}
-	h.notes = append(h.notes, fmt.Sprintf("Pulumi Cloud could not supply the resources of %s, "+
-		"so what changed there is not verified.", pluralize(unread, "update", "updates")))
 	return nil
 }
 

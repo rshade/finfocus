@@ -135,6 +135,34 @@ func scoreLimit(query Query, now time.Time, provenance history.DailyProvenance) 
 	return limit
 }
 
+// DaySpan is the first and the last of a resource's days.
+type DaySpan struct {
+	First time.Time
+	Last  time.Time
+}
+
+// ScoredSpans returns the days of each resource that Analyze scores. Days of
+// another provenance, and days still posting, are not among them.
+func ScoredSpans(query Query, now time.Time, daily []history.DailyPoint) map[string]DaySpan {
+	spans := make(map[string]DaySpan)
+	for urn, points := range pointsByResource(daily) {
+		provenance := scoredProvenance(points)
+		days, _ := qualifyingDays(points, provenance, scoreLimit(query, now, provenance))
+		if len(days) > 0 {
+			spans[urn] = DaySpan{First: days[0].day, Last: days[len(days)-1].day}
+		}
+	}
+	return spans
+}
+
+func pointsByResource(daily []history.DailyPoint) map[string][]history.DailyPoint {
+	points := make(map[string][]history.DailyPoint)
+	for _, point := range daily {
+		points[point.ResourceID] = append(points[point.ResourceID], point)
+	}
+	return points
+}
+
 func insideWindow(query Query, day, limit time.Time) bool {
 	return !day.Before(query.From) && day.Before(limit)
 }

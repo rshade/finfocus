@@ -218,3 +218,131 @@ func TestWebBlameFreesTheGateDuringDownloads(t *testing.T) {
 	data.gate <- struct{}{}
 	require.ErrorIs(t, source.plugins(canceled, nil), context.Canceled)
 }
+
+// billedFrom costs each amount on one day, starting on a December day.
+func billedFrom(from int, costs ...float64) blameDailyDeps {
+	result := livePrice(from, from+len(costs)-1, true)
+	for i, cost := range costs {
+		result.DailyObservations[i].Cost = cost
+	}
+	return priceAnswer(result)
+}
+
+// createdThenChanged is a stack whose database, with no recorded creation time,
+// was created by update 6 and changed by update 7.
+func createdThenChanged(t *testing.T, created, changed int) costBlameDeps {
+	t.Helper()
+	database := func(class string) []byte {
+		return stackExportJSON(t, bucketExport(), dbExport("db", "db-1", map[string]any{"instanceClass": class}, nil))
+	}
+	deps := addedDB(t, "")
+	deps.history.cloud = cloudListing(
+		&exportsClient{exports: map[int][]byte{
+			5: stackExportJSON(t, bucketExport()), 6: database("db.first"), 7: database("db.second"),
+		}},
+		cloudUpdate(6, "update", "succeeded", december(created).Add(time.Hour)),
+		cloudUpdate(7, "update", "succeeded", december(changed).Add(time.Hour)))
+	return deps
+}
+
+func TestCostBlameScoresFromAnExportOnlyCreation(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		created, changed int
+		costs            []float64
+		raw              blame.RawQuery
+		day              string
+		delta            float64
+	}{
+		"decrease the day after": {
+			24, 25, []float64{40, 10}, blame.RawQuery{Direction: "decrease"}, "2026-12-25", -30,
+		},
+		"decrease days after": {
+			21, 25, []float64{40, 40, 40, 40, 10, 10}, blame.RawQuery{Direction: "decrease", CorrelationWindow: "24h"},
+			"2026-12-25", -30,
+		},
+		"created before the window": {
+			19, 20, []float64{10, 40, 40, 40, 40}, blame.RawQuery{From: "2026-12-20"}, "2026-12-20", 30,
+		},
+		"created outside the first correlation window": {
+			17, 20, []float64{10, 10, 10, 40, 40}, blame.RawQuery{From: "2026-12-20", CorrelationWindow: "24h"},
+			"2026-12-20", 30,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			deps := createdThenChanged(t, tc.created, tc.changed)
+			deps.daily = billedFrom(tc.created, tc.costs...)
+			report, err := executeCostBlame(t.Context(), blameQuery(t, tc.raw), deps)
+			require.NoError(t, err)
+			require.Len(t, report.Inflections, 1)
+			assert.Equal(t, tc.day, report.Inflections[0].Date)
+			cause := report.Inflections[0].Causes[0]
+			assert.Equal(t, blame.Direct, cause.Classification)
+			assert.Equal(t, []string{"instanceClass"}, cause.ChangedInputs)
+			assert.InDelta(t, tc.delta, cause.DailyDelta, 1e-9)
+		})
+	}
+}
+
+func TestCostBlameEstimatesDoNotHideALifecycle(t *testing.T) {
+	t.Parallel()
+	estimates := func(from, to int) []history.DailyPoint {
+		return storedDays("db", from, to, blameNow(), history.DailyProvenanceEstimated)
+	}
+	t.Run("creation", func(t *testing.T) {
+		t.Parallel()
+		deps := addedDB(t, "")
+		bills := livePrice(24, 26, true)
+		deps.daily = (&fakeDaily{
+			stored: estimates(14, 17), priced: &engine.CostResultWithErrors{Results: []engine.CostResult{bills}},
+		}).deps()
+		report, err := executeCostBlame(t.Context(), blameQuery(t, blame.RawQuery{}), deps)
+		require.NoError(t, err)
+		require.Len(t, report.Inflections, 1)
+		assert.Equal(t, "2026-12-24", report.Inflections[0].Date)
+	})
+	t.Run("deletion", func(t *testing.T) {
+		t.Parallel()
+		before := stackExportJSON(t, bucketExport(), dbExport("db", "db-1", nil, nil))
+		after := stackExportJSON(t, bucketExport())
+		bills := steppedDays(blameURN(blameDBType, "db"), 25, 23, 10, 10)
+		report, err := executeCostBlame(
+			t.Context(),
+			blameQuery(t, blame.RawQuery{Direction: "decrease"}),
+			costBlameDeps{
+				snapshot: snapshotOf(t, after), store: departedStore{}, now: blameNow(),
+				daily: (&fakeDaily{
+					stored: append(bills, estimates(24, 26)...), priced: &engine.CostResultWithErrors{},
+				}).deps(),
+				history: blameHistoryDeps{
+					stack: devStack(),
+					cloud: cloudListing(&exportsClient{exports: map[int][]byte{5: before, 6: after}},
+						cloudUpdate(6, "update", "succeeded", december(23).Add(23*time.Hour))),
+				},
+			},
+		)
+		require.NoError(t, err)
+		require.Len(t, report.Inflections, 1)
+		assert.Equal(t, "2026-12-24", report.Inflections[0].Date)
+		assert.Equal(t, blame.OperationDelete, report.Inflections[0].Causes[0].Operation)
+	})
+}
+
+func TestArrivalDays(t *testing.T) {
+	t.Parallel()
+	scored := map[string]blame.DaySpan{
+		dbResource("present").ID: {First: december(13), Last: december(20)},
+		dbResource("arrived").ID: {First: december(14), Last: december(20)},
+		dbResource("dated").ID:   {First: december(15), Last: december(20)},
+	}
+	dated := dbResource("dated")
+	dated.Properties = map[string]any{engine.PropertyPulumiCreated: "2026-12-15T00:00:00Z"}
+	resources := []engine.ResourceDescriptor{
+		dbResource("present"),
+		dbResource("arrived"),
+		dated,
+		dbResource("unbilled"),
+	}
+	assert.Equal(t, []time.Time{december(14), december(15)}, arrivalDays(resources, scored, december(13)))
+}
