@@ -228,7 +228,7 @@ on one line. The hint isn't shown in plain text, JSON, or the detail view.
 | `s` | Cycle sort field (Cost, Name, Type, Delta) |
 | `/` | Enter filter mode |
 | `w` | Close the overview and start the browser dashboard (`finfocus --web`) |
-| `p` | In state-only mode, run `pulumi preview` and apply pending changes to the open table |
+| `p` | In state-only mode, run `pulumi preview`, then apply pending changes and add new resources to the open table |
 | `PgUp` / `PgDn` | Navigate pages (when >250 resources) |
 | `e` | Toggle expansion of a cluster row (Kubernetes workloads) |
 | `Right` | Expand a cluster row |

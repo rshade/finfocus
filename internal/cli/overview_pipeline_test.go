@@ -17,11 +17,15 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+
+	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 
 	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 	"github.com/rshade/finfocus/internal/esc"
 	"github.com/rshade/finfocus/internal/pluginhost"
+	"github.com/rshade/finfocus/internal/proto"
 	pulumidetect "github.com/rshade/finfocus/internal/pulumi"
 	"github.com/rshade/finfocus/internal/tui"
 )
@@ -1769,4 +1773,104 @@ func TestOverviewPipeline_ReopenIfInstalled(t *testing.T) {
 	}
 	_, _, err = pipe.reopenIfInstalled(context.Background(), nil, func() {}, true)
 	require.ErrorIs(t, err, boom)
+}
+
+// licensedPreviewClient prices every resource with an included license.
+type licensedPreviewClient struct{ skuPreviewClient }
+
+func (c *licensedPreviewClient) GetProjectedCost(
+	ctx context.Context, in *proto.GetProjectedCostRequest, opts ...grpc.CallOption,
+) (*proto.GetProjectedCostResponse, error) {
+	out, err := c.skuPreviewClient.GetProjectedCost(ctx, in, opts...)
+	for _, result := range out.Results {
+		result.License = &proto.IncludedLicense{Publisher: "Vendor", Product: "Database", Edition: "Pro"}
+	}
+	return out, err
+}
+
+type entitlementConn struct{ grpc.ClientConnInterface }
+
+func (entitlementConn) Invoke(_ context.Context, _ string, _, out any, _ ...grpc.CallOption) error {
+	units := 4.0
+	out.(*pbc.GetLicenseEntitlementsResponse).Entitlements = []*pbc.LicenseEntitlement{{
+		Publisher: "Vendor", Product: "Database", Edition: "Pro", AgreementId: "one",
+		Metric: pbc.LicenseMetric_LICENSE_METRIC_CORE, Available: &units,
+	}}
+	return nil
+}
+
+// TestOverviewPipeline_RunPricedPreviewAddsPlannedCreates verifies the TUI
+// preview returns the resources only the plan holds, priced, filtered, and
+// completed as the web preview adds them.
+func TestOverviewPipeline_RunPricedPreviewAddsPlannedCreates(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv(config.HistoryEnvEnabled, "false")
+	config.SetResolvedProjectDir("")
+	const prefix = "urn:pulumi:dev::app::"
+	const web, extra = prefix + "aws:ec2/instance:Instance::web", prefix + "aws:ec2/instance:Instance::extra"
+	const bucket = prefix + "aws:s3/bucket:Bucket::logs"
+	create := func(urn, typ string) string {
+		return `{"op":"create","urn":"` + urn + `","newState":{"urn":"` + urn + `","type":"` + typ +
+			`","custom":true,"inputs":{"instanceType":"m5.large"}}}`
+	}
+	planPath := filepath.Join(t.TempDir(), "plan.json")
+	require.NoError(t, os.WriteFile(planPath, []byte(`{"steps":[`+
+		create(extra, "aws:ec2/instance:Instance")+`,`+create(bucket, "aws:s3/bucket:Bucket")+`]}`), 0o600))
+	conn := &mandatoryFailConn{}
+	clients := []*pluginhost.Client{
+		{Name: "pricing", API: &licensedPreviewClient{}}, policyClient(conn),
+		{
+			Name: "licenses", API: &noPriceAPI{}, Conn: entitlementConn{},
+			Metadata: &proto.PluginMetadata{Capabilities: []string{pluginhost.CapabilityLicenseEntitlements}},
+		},
+	}
+	store, err := loadDismissalStore()
+	require.NoError(t, err)
+	require.NoError(t, store.Set(&config.DismissalRecord{
+		RecommendationID: "rec-1", Status: config.StatusDismissed, Reason: "other", DismissedAt: time.Now(),
+		LastKnown: &config.LastKnownRecommendation{ResourceID: extra, Description: "Rightsize"},
+	}))
+	require.NoError(t, store.Save())
+	ctx := t.Context()
+	pipe := newOverviewPipeline(overviewPipelineConfig{
+		params: overviewParams{
+			pulumiJSON: planPath, cfg: &config.Config{}, filter: []string{"type=aws:ec2/instance:Instance"},
+		},
+		audit: newAuditContext(ctx, "overview", nil),
+		loader: func(context.Context, *OverviewPipeline) (*OverviewPipelineData, error) {
+			return &OverviewPipelineData{
+				Rows: []engine.OverviewRow{{
+					URN: web, Type: "aws:ec2/instance:Instance", Status: engine.StatusActive,
+					Properties: map[string]any{"instanceType": "t3.micro"},
+				}},
+				StackName: "dev", ProjectDir: t.TempDir(), IsStateOnly: true,
+			}, nil
+		},
+		openPlugins: func(context.Context, string, *auditContext) ([]*pluginhost.Client, func(), error) {
+			return clients, func() {}, nil
+		},
+		newEngine: func(context.Context, *cobra.Command, []*pluginhost.Client) (*engine.Engine, func()) {
+			return engine.New(clients, nil), func() {}
+		},
+		enrichRows: passThroughEnrichment,
+	})
+	events := &pipelineEvents{}
+	events.attach(pipe)
+	require.NoError(t, pipe.Run(ctx))
+
+	msg, rows := pipe.RunPricedPreview(ctx, closedChannel())
+
+	require.Len(t, msg.AddedRows, 1, "the launch filter drops the bucket")
+	assert.Equal(t, extra, msg.AddedRows[0].URN)
+	assert.Equal(t, engine.StatusCreating, msg.AddedRows[0].Status)
+	require.NotNil(t, msg.AddedRows[0].ProjectedCost)
+	assert.InDelta(t, 40, msg.AddedRows[0].ProjectedCost.MonthlyCost, 0.001)
+	assert.NotEmpty(t, msg.AddedRows[0].AvailableLicenses)
+	_, dismissed := engine.CountRecsActiveAndDismissed(msg.AddedRows[0].Recommendations)
+	assert.Equal(t, 1, dismissed)
+	require.Len(t, rows, 2)
+
+	policies := overviewPoliciesMsg(ctx, pipe, rows, true).Policies
+	require.NotNil(t, policies)
+	assert.Contains(t, policies.ByURN, extra, "a new resource is checked before it is deployed")
 }

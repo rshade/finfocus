@@ -1132,9 +1132,9 @@ func (m *OverviewModel) applyPreviewChanges(changesMsg OverviewChangesReadyMsg) 
 	m.isPreviewLoading = false
 	m.previewLoaded = true
 	m.isStateOnly = false
-	sources := make([]engine.OverviewRow, len(m.allRows))
+	sources := make([]engine.OverviewRow, 0, len(m.allRows)+len(changesMsg.AddedRows))
 	for i := range m.allRows {
-		sources[i] = m.allRows[i].Source
+		sources = append(sources, m.allRows[i].Source)
 	}
 	engine.ApplyChangesToRows(sources, changesMsg.StatusByURN)
 	engine.ApplyPropertyDiffsToRows(sources, changesMsg.PropertyDiffsByURN)
@@ -1149,6 +1149,11 @@ func (m *OverviewModel) applyPreviewChanges(changesMsg OverviewChangesReadyMsg) 
 			// pipeline's rows do not.
 			row.Recommendations = sources[i].Recommendations
 			sources[i] = row
+		}
+	}
+	for _, row := range changesMsg.AddedRows {
+		if !slices.ContainsFunc(sources, func(have engine.OverviewRow) bool { return have.URN == row.URN }) {
+			sources = append(sources, row)
 		}
 	}
 	engine.PopulateComputedDeltas(sources, time.Now().Day())

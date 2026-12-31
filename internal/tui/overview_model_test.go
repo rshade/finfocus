@@ -1407,6 +1407,32 @@ func TestOverviewModel_ChangesReadyUsesPricedRows(t *testing.T) {
 	assert.Contains(t, view, "+$59.27")
 }
 
+// TestOverviewModel_ChangesReadyAddsPlannedCreates verifies that resources only
+// the preview holds join the open table once, with their price as the delta.
+func TestOverviewModel_ChangesReadyAddsPlannedCreates(t *testing.T) {
+	t.Parallel()
+	const typ = "aws:ec2/instance:Instance"
+	deployed := engine.OverviewRow{URN: "urn:pulumi:dev::app::" + typ + "::web", Type: typ, Status: engine.StatusActive}
+	added := engine.OverviewRow{
+		URN: "urn:pulumi:dev::app::" + typ + "::extra", Type: typ, Status: engine.StatusCreating,
+		ProjectedCost: &engine.ProjectedCostData{MonthlyCost: 40, Currency: "USD"},
+	}
+	model := newListModel(t, []engine.OverviewRow{deployed})
+	model.width = 200
+
+	for range 2 {
+		next, _ := model.Update(OverviewChangesReadyMsg{
+			AddedRows: []engine.OverviewRow{added}, HasChanges: true, ChangeCount: 1,
+		})
+		model = next.(OverviewModel)
+	}
+
+	require.Len(t, model.allRows, 2)
+	view := ansi.Strip(model.View().Content)
+	assert.Contains(t, view, "extra")
+	assert.Contains(t, view, "+$40.00")
+}
+
 // TestOverviewModel_PKeyStartsPreview verifies 'p' key returns preview command batch.
 func TestOverviewModel_PKeyStartsPreview(t *testing.T) {
 	t.Parallel()

@@ -784,8 +784,9 @@ func (p *OverviewPipeline) previewStack(displayName string) string {
 // RunPricedPreview runs the on-demand pulumi preview for the TUI 'p' key and
 // reports the result via OnPreviewReady. It waits for the pipeline to finish
 // (done closes when Run returns), so the rows it prices are the final ones,
-// then prices the rows the preview changes through applyPreviewToRows, the
-// step the web runs, and returns them as PricedRows. The fallback budget is
+// then prices the rows the preview changes through applyPreviewToRows and the
+// resources it adds through plannedCreates, the steps the web runs, and returns
+// them as PricedRows and AddedRows. The fallback budget is
 // evaluated again over the previewed rows, as the web preview does. A failed
 // preview returns the empty message and the unchanged rows. The rows are the ones
 // the model shows once it applies the message.
@@ -804,12 +805,24 @@ func (p *OverviewPipeline) RunPricedPreview(
 	result := p.Result()
 	rows := slices.Clone(result.Rows)
 	repriced := applyPreviewToRows(ctx, rows, result.Snapshot, result.Engine, p.cfg.dateRange)
-	if len(repriced) > 0 && result.Engine != nil {
+	added, err := plannedCreates{
+		snapshot: result.Snapshot, clients: result.Clients, engine: result.Engine,
+		dateRange: p.cfg.dateRange, filter: p.cfg.params.filter,
+		dismissals: loadDismissalRecordsForOverview(ctx),
+	}.rowsAfter(ctx, rows)
+	if err != nil {
+		logging.FromContext(ctx).Warn().Ctx(ctx).Err(err).Str("component", "cli").
+			Str("operation", "overview_preview_creates").Msg("planned resources were not added")
+	}
+	existing := len(rows)
+	rows = append(rows, added...)
+	if len(repriced)+len(added) > 0 && result.Engine != nil {
 		result.Engine.LoadPreviewLicenses(ctx, rows, result.Rows)
 	}
 	for _, i := range repriced {
 		msg.PricedRows = append(msg.PricedRows, rows[i])
 	}
+	msg.AddedRows = rows[existing:]
 	p.RefreshFallbackBudget(ctx, rows)
 	return msg, rows
 }
