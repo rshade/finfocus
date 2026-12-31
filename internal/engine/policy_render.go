@@ -81,7 +81,7 @@ func writePolicyFailures(w io.Writer, report *PolicyReport) error {
 	if report == nil || len(report.failures) == 0 {
 		return nil
 	}
-	if _, err := fmt.Fprintln(w, "\nPOLICY FAILURES"); err != nil {
+	if _, err := fmt.Fprintln(w, "POLICY FAILURES"); err != nil {
 		return err
 	}
 	for _, severity := range []string{policyMandatory, policyAdvisory} {
