@@ -156,6 +156,28 @@ cost:
 | `cost.allocation.enabled` | `bool` | `false` | Enable tag-based billing queries |
 | `cost.allocation.tags` | list | `[]` | Tag keys to query billing APIs by |
 
+A `retention_days` value in a project's `.finfocus/config.hujson` applies only
+when that file also sets `cost.history.directory` to a directory inside the
+project. The directory under the FinFocus home, and one named by
+`FINFOCUS_HISTORY_DIR`, follow the global file. That includes a project file
+that sets a budget and replaces the rest of `cost`. The same day count limits
+the Pulumi Cloud import later on this page. `FINFOCUS_HISTORY_RETENTION_DAYS`
+overrides both files. FinFocus logs an ignored project setting once and names
+the key without the value. When history stays in the global directory, a
+project retention setting no longer deletes older entries there. Move the
+setting to the global file, or set the directory inside the project.
+
+Before you set a project directory, note two things:
+
+- FinFocus doesn't move existing history. It opens a new `history.db` in the
+  project directory, and the old file stays where it was. To keep earlier
+  resource identities, copy that file into the new directory. Don't move it,
+  because the global file also holds records for your other projects.
+- The project's `cost` section replaces the global one, so an unset
+  `retention_days` becomes 90 there, whatever the global file says. To keep
+  more, set `cost.history.retention_days` in the project file before the first
+  run. Opening the store deletes older entries, including ones you copied in.
+
 ---
 
 ## Data Sources
@@ -209,9 +231,11 @@ the saved token, use `PULUMI_ACCESS_TOKEN`. For a backend selected in a project'
 `backend.url`, an override also requires explicitly setting `PULUMI_BACKEND_URL`.
 Otherwise, FinFocus uses only credentials saved for that project backend URL.
 
-The import range is clamped to the retention cutoff. Retention resolves from
-`FINFOCUS_HISTORY_RETENTION_DAYS`, then `cost.history.retention_days`, then 90
-days, matching history cleanup. Without `--from`, the import command starts at
+The import range is clamped to the retention cutoff. The day count matches
+history cleanup: `FINFOCUS_HISTORY_RETENTION_DAYS`, then the retention for the
+history directory, then 90 days. A project `cost.history.retention_days`
+counts only when the project set that directory inside the project. Otherwise
+the global value counts. Without `--from`, the import command starts at
 that cutoff, and `--to` defaults to now. Repeated runs reuse cached identities.
 
 **Known limit:** Only snapshots observed within the requested period add

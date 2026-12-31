@@ -70,7 +70,7 @@ func TestCloudHistoryRetentionInvalidOverride(t *testing.T) {
 	for _, value := range []string{"invalid", "0", "-1"} {
 		t.Run(value, func(t *testing.T) {
 			t.Setenv(config.HistoryEnvRetentionDays, value)
-			assert.Equal(t, 17, resolvedHistoryRetention(context.Background(), cfg))
+			assert.Equal(t, 17, resolvedHistoryRetention(context.Background(), cfg, "", ""))
 		})
 	}
 }

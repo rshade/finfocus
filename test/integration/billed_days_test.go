@@ -306,7 +306,7 @@ func testBilledDaysRetention(t *testing.T, env *billedDaysEnv) {
 		{name: "user's setting", global: keepOneDay, file: globalFile},
 		{
 			name: "user's setting, project that sets other cost keys", global: keepOneDay,
-			project: `"retention_days":30`, file: globalFile,
+			project: `"retention_days":30`, file: globalFile, warns: true,
 		},
 	}
 	for _, tc := range tests {

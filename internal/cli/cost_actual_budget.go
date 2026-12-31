@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/rshade/finfocus/internal/config"
 	"github.com/rshade/finfocus/internal/engine"
 )
 
@@ -103,6 +104,21 @@ func warnIncompleteBudgetSpend(warn io.Writer, failed int) {
 // budget's month to date begins.
 func startOfMonth(now time.Time) time.Time {
 	return time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+}
+
+// monthToDateImportWindow widens a Cloud import so the budget's month to
+// date is inside it when retention allows. With no budget the window is
+// unchanged. The cutoff is the retention for the history directory, the
+// same number cleanup uses.
+func monthToDateImportWindow(ctx context.Context, from, to, now time.Time) (time.Time, time.Time) {
+	if !budgetConfigured() {
+		return from, to
+	}
+	cfg := config.GetGlobalConfig()
+	days := resolvedHistoryRetention(
+		ctx, cfg, config.GetResolvedProjectDir(), configuredHistoryDirectory(cfg),
+	)
+	return coverMonthToDate(from, to, now, now.AddDate(0, 0, -days))
 }
 
 // coverMonthToDate widens [from, to] to also cover the month to date, so one

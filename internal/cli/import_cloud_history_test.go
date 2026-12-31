@@ -288,6 +288,63 @@ func TestImportCloudHistoryDryRunWritesNothing(t *testing.T) {
 }
 
 // Root commands and project configuration use process-wide state.
+func TestImportCloudHistoryDefaultFromUsesGlobalRetention(t *testing.T) {
+	setupCloudModeProject(t, "auto")
+	t.Setenv(config.HistoryEnvDir, "")
+	t.Setenv(config.HistoryEnvRetentionDays, "")
+	home := os.Getenv("FINFOCUS_HOME")
+	require.NoError(t, os.WriteFile(
+		filepath.Join(home, "config.hujson"),
+		[]byte(`{"cost":{"history":{"retention_days":365}}}`),
+		0o600,
+	))
+	require.NoError(t, os.WriteFile(
+		".finfocus/config.hujson",
+		[]byte(`{"cost":{"history":{"retention_days":1,"pulumi_cloud":{"enabled":"auto"}}}}`),
+		0o600,
+	))
+	config.ResetGlobalConfigForTest()
+
+	before := time.Now()
+	result := axtest.Run(
+		context.Background(),
+		t,
+		NewRootCmd("test"),
+		[]string{"--import-cloud-history", "--dry-run"},
+	)
+	after := time.Now()
+	require.Equal(t, 0, result.ExitCode, string(result.Stderr))
+	from, to := importDryRunRange(t, string(result.Stdout))
+	earliest := before.AddDate(0, 0, -365).Add(-2 * time.Second)
+	latest := after.AddDate(0, 0, -365).Add(2 * time.Second)
+	assert.False(t, from.Before(earliest), "from %s", from)
+	assert.False(t, from.After(latest), "from %s", from)
+	assert.False(t, to.Before(before.Add(-2*time.Second)), "to %s", to)
+	assert.False(t, to.After(after.Add(2*time.Second)), "to %s", to)
+}
+
+func importDryRunRange(t *testing.T, stdout string) (time.Time, time.Time) {
+	t.Helper()
+	const prefix = "Would import Pulumi Cloud history from "
+	line := ""
+	for _, candidate := range strings.Split(stdout, "\n") {
+		if strings.HasPrefix(candidate, prefix) {
+			line = candidate
+			break
+		}
+	}
+	require.NotEmpty(t, line, stdout)
+	rest := strings.TrimPrefix(line, prefix)
+	fromText, toText, ok := strings.Cut(rest, " to ")
+	require.True(t, ok, line)
+	from, err := time.Parse(time.RFC3339, fromText)
+	require.NoError(t, err)
+	to, err := time.Parse(time.RFC3339, toText)
+	require.NoError(t, err)
+	return from, to
+}
+
+// Root commands and project configuration use process-wide state.
 func TestImportCloudHistoryNonCloudBackendIsValidationError(t *testing.T) {
 	setupCloudModeProject(t, "auto")
 	t.Setenv("PULUMI_BACKEND_URL", "file://"+t.TempDir())

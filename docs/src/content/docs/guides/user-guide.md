@@ -325,7 +325,8 @@ to apply `max_snapshots` and `max_age_days` after `collect`. The same
 `auto_prune` and `max_age_days` settings delete daily actual points older
 than that many days after `collect-daily`, and after `overview`, `cost actual`,
 or the dashboard saves billed days. `max_snapshots` applies only to projected
-checkpoints.
+checkpoints. Which file supplies the limits is under
+[Billed days saved automatically](#billed-days-saved-automatically).
 
 `export` writes the same database as JSON, CSV, or NDJSON. `--from` and
 `--to` limit the dates. `--provider` keeps one provider's monthly cost.
@@ -461,13 +462,25 @@ what the provider still returns. Move the file away to start a new one. The
 format has no checksum, so FinFocus can't notice every kind of damage. Back up
 the file if you depend on it.
 
-Automatic saving follows the `auto_prune` and `max_age_days` settings under
-`cost.history.retention` in your global configuration. A project's own values
-apply only when FinFocus uses a history directory that the project set inside
-itself.
-Otherwise FinFocus ignores them and logs a warning, so that a repository you
-clone can't delete bills from your file. `collect-daily` follows the project's
-values in both cases.
+Automatic saving follows `auto_prune` and `max_age_days` under
+`cost.history.retention`. Those settings, and `cost.history.retention_days`
+for `history.db`, come from the global configuration unless the project set
+`cost.history.directory` to a directory inside the project. FinFocus then uses
+the project's retention for that directory only. Every other directory,
+including the default and one named by `FINFOCUS_HISTORY_DIR`, follows the
+global configuration. `FINFOCUS_HISTORY_RETENTION_DAYS` still overrides
+`retention_days`. An ignored project setting is logged once, with the key and
+no value, so a repository you clone can't delete history outside itself.
+`collect`, `collect-daily`, and cleanup of `history.db` all follow this rule.
+`cost history prune` still uses the limits you pass on the command.
+
+A project that sets retention and keeps history in the global directory, which
+is common in CI, no longer gets that cleanup. Move the setting to the global
+configuration, or set `cost.history.directory` to a directory inside the
+project. With a project directory, also set `cost.history.retention_days` in
+the project file if you need more than 90 days, because the global value no
+longer applies there. Existing history stays in the old directory. See
+[Resource History](resource-history.md) before you copy it.
 
 To turn automatic saving off, set `cost.history.enabled` to `false` or
 `FINFOCUS_HISTORY_ENABLED=false`. FinFocus then doesn't create a file.

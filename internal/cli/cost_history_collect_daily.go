@@ -749,10 +749,7 @@ func writeDailyPoints(
 	errs []dailyResourceError,
 ) (int, int, error) {
 	warnDailySkips(cmd, skipped, errs)
-	var retention config.CostHistoryRetention
-	if deps.cfg != nil {
-		retention = deps.cfg.Cost.History.Retention
-	}
+	retention := costHistoryRetention(commandContext(cmd), deps.cfg, dir)
 	done, err := writeDailyActuals(dir, target, points, retention, deps.now(), failedDailyResources(errs))
 	if err != nil {
 		return 0, 0, err

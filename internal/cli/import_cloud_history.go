@@ -82,7 +82,9 @@ func runImportCloudHistory(cmd *cobra.Command, args []string) error {
 	}
 	machine := machineOutputRequested(cmd)
 	now := time.Now()
-	from := now.AddDate(0, 0, -resolvedHistoryRetention(ctx, cfg))
+	from := now.AddDate(0, 0, -resolvedHistoryRetention(
+		ctx, cfg, config.GetResolvedProjectDir(), configuredHistoryDirectory(cfg),
+	))
 	to := now
 	for _, bound := range []struct {
 		name   string

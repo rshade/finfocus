@@ -239,7 +239,17 @@ before and after.
   resolution and jail, including rejection of a symlinked daily file.
 - **FR-011**: When `cost.history.retention.auto_prune` is on and
   `max_age_days` is greater than 0, a successful collect MUST delete daily
-  points older than that age. `max_snapshots` MUST NOT delete daily points.
+  points older than that age. Those settings, and `cost.history.retention_days`
+  for `history.db`, MUST come from the tier for the directory in use. A
+  project's values MUST apply only when that project set
+  `cost.history.directory` and the directory stays inside the project. Every
+  other directory, including the default and one named by
+  `FINFOCUS_HISTORY_DIR`, MUST follow the global configuration. The same rule
+  MUST cover projected checkpoint pruning. `FINFOCUS_HISTORY_RETENTION_DAYS`
+  MUST still override `retention_days`. When a project setting is ignored,
+  FinFocus MUST log one warning that names the key and no value.
+  `max_snapshots` MUST NOT delete daily points. `cost history prune` MUST keep
+  using the limits passed on the command.
 - **FR-012**: The command MUST be excluded from the MCP tool list, together
   with `cost history collect`, and MUST stay out of the pinned tool list.
 - **FR-013**: The summary MUST report resources stored, resources skipped

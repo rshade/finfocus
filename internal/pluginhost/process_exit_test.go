@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -339,4 +340,53 @@ func TestStartWithRetry_PluginExitsWithFreeFormStderr(t *testing.T) {
 	require.ErrorAs(t, err, &exitErr)
 	assert.True(t, exitErr.portCollision, "the collision is read from raw stderr even when it is not shown")
 	assert.Equal(t, 1, countStarts(t, starts))
+}
+
+// The launch context kills the plugin when it ends, so the bind wait can see
+// the exit before it sees the deadline. The caller must still get the deadline.
+func TestBindFailure_ExitAfterTheLaunchContextEnds(t *testing.T) {
+	t.Parallel()
+
+	expired, cancelExpired := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	t.Cleanup(cancelExpired)
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	tests := []struct {
+		name    string
+		ctx     context.Context
+		wantErr error
+		wantMsg string
+	}{
+		{
+			name:    "deadline passed",
+			ctx:     expired,
+			wantErr: context.DeadlineExceeded,
+			wantMsg: "plugin failed to bind to port within 1s",
+		},
+		{
+			name:    "canceled",
+			ctx:     canceled,
+			wantErr: context.Canceled,
+			wantMsg: "plugin failed to bind to port within 1s",
+		},
+		{
+			name:    "still live, so the plugin crashed",
+			ctx:     context.Background(),
+			wantMsg: "plugin exited before binding to port",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			proc := &pluginProcess{cmd: &exec.Cmd{}}
+
+			err := bindFailure(tt.ctx, "plugin", proc, &pluginOutput{}, errPluginExited, time.Second)
+
+			require.ErrorContains(t, err, tt.wantMsg)
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+			}
+		})
+	}
 }

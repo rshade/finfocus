@@ -22,20 +22,28 @@ import (
 	"github.com/rshade/finfocus/internal/pulumicloud"
 )
 
-func resolvedHistoryRetention(ctx context.Context, cfg *config.Config) int {
-	days := cfg.Cost.History.GetRetentionDays()
+func resolvedHistoryRetention(ctx context.Context, cfg *config.Config, projectDir, dir string) int {
 	if raw := os.Getenv(config.HistoryEnvRetentionDays); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err == nil && parsed > 0 {
 			return parsed
 		}
-		logging.FromContext(ctx).
-			Warn().
-			Str("component", "history").
-			Str("operation", "resolve_retention").
-			Msg("invalid history retention days env var, ignoring")
+		if cfg != nil && automaticHistoryEnabled(cfg) {
+			logging.FromContext(ctx).
+				Warn().
+				Str("component", "history").
+				Str("operation", "resolve_retention").
+				Msg("invalid history retention days env var, ignoring")
+		}
 	}
-	return days
+	return historyTierFor(cfg, projectDir, dir).GetRetentionDays()
+}
+
+func configuredHistoryDirectory(cfg *config.Config) string {
+	if cfg == nil {
+		return ""
+	}
+	return cfg.Cost.History.Directory
 }
 
 // importActualCloudHistory imports Cloud history for [from, to]. now is the
@@ -71,10 +79,12 @@ func cloudHistoryRequest(
 	ctx := cmd.Context()
 	deps := cloudhistory.Deps{Store: store, Logger: *logging.FromContext(ctx)}
 	req := cloudhistory.Request{
-		Mode:          cfg.Cost.History.PulumiCloud.Enabled,
-		From:          from,
-		To:            to,
-		RetentionDays: resolvedHistoryRetention(ctx, cfg),
+		Mode: cfg.Cost.History.PulumiCloud.Enabled,
+		From: from,
+		To:   to,
+		RetentionDays: resolvedHistoryRetention(
+			ctx, cfg, config.GetResolvedProjectDir(), configuredHistoryDirectory(cfg),
+		),
 	}
 	if store == nil || !store.IsEnabled() {
 		return deps, req, nil
