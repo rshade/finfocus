@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/proto"
 )
 
 func TestOverviewViewPreviewOnlySourceWarning(t *testing.T) {
@@ -669,4 +670,22 @@ func TestOverviewWebHint_ErrorRowStillShowsHint(t *testing.T) {
 		require.True(t, ok)
 		assert.Contains(t, line, "[w] web dashboard · finfocus --web")
 	})
+}
+
+func TestLicenseRefreshKeepsDelta(t *testing.T) {
+	t.Parallel()
+	delta := 12.
+	row := engine.OverviewRow{
+		URN:           "urn::vm",
+		ComputedDelta: &delta,
+		ProjectedCost: &engine.ProjectedCostData{
+			Currency:    "USD",
+			MonthlyCost: 45,
+			License:     &proto.IncludedLicense{Product: "DB"},
+		},
+	}
+	model := newListModel(t, []engine.OverviewRow{row})
+	updated, _ := model.Update(OverviewLicensesReadyMsg{row.URN: {{Source: "inventory", Units: 3}}})
+	assert.Len(t, updated.(OverviewModel).allRows[0].Source.AvailableLicenses, 1)
+	assert.Equal(t, &delta, updated.(OverviewModel).allRows[0].Source.ComputedDelta)
 }

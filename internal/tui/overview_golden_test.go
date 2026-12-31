@@ -16,6 +16,7 @@ import (
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
 	"github.com/rshade/finfocus/internal/engine"
+	"github.com/rshade/finfocus/internal/proto"
 	"github.com/rshade/finfocus/internal/support"
 )
 
@@ -920,4 +921,31 @@ func TestGolden_DetailView_BilledRateUnavailableNoPrice(t *testing.T) {
 	model := newGoldenModel(t, rows)
 	output := model.renderDetailViewForDay(goldenDayOfMonth)
 	testGolden(t, "detail_billed_rate_unavailable_no_price", output)
+}
+
+func TestGolden_DetailView_License(t *testing.T) {
+	t.Parallel()
+	saved := 13.
+	model := newGoldenModel(t, []engine.OverviewRow{
+		{
+			URN:    "urn:pulumi:prod::myapp::aws:ec2/instance:Instance::vm",
+			Type:   "aws:ec2/instance:Instance",
+			Status: engine.StatusActive,
+			ProjectedCost: &engine.ProjectedCostData{
+				Currency:    "USD",
+				MonthlyCost: 45,
+				Breakdown:   map[string]float64{"license": 15},
+				License: &proto.IncludedLicense{
+					Publisher:      "Vendor",
+					Product:        "DB",
+					Edition:        "Pro",
+					MonthlySavings: &saved,
+				},
+			},
+			AvailableLicenses: []engine.LicenseAvailability{
+				{Source: "inventory", Metric: "core", Units: 4, Display: "inventory reports 4 available (core)"},
+			},
+		},
+	})
+	testGolden(t, "detail_license", model.renderDetailViewForDay(goldenDayOfMonth))
 }

@@ -490,11 +490,7 @@ func (m OverviewModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	// Handle cluster expansion results (sent after enrichment completes).
-	if expMsg, ok := msg.(OverviewExpansionReadyMsg); ok {
-		m.allRows = computeRowResults(expMsg.Rows)
-		m.expansionNotes = expMsg.Notes
-		m.applyFilter(m.textInput.Value())
+	if m.applyEnrichmentResult(msg) {
 		return m, nil
 	}
 
@@ -1139,4 +1135,23 @@ func tickPreviewCmd() tea.Cmd {
 	return tea.Tick(time.Second, func(_ time.Time) tea.Msg {
 		return OverviewPreviewTickMsg{}
 	})
+}
+
+// applyEnrichmentResult handles follow-up data after the initial row stream.
+func (m *OverviewModel) applyEnrichmentResult(msg tea.Msg) bool {
+	switch result := msg.(type) {
+	case OverviewLicensesReadyMsg:
+		// Preserve computed deltas and recommendation dismissals.
+		for i := range m.allRows {
+			row := &m.allRows[i]
+			row.Source.AvailableLicenses = result[row.URN]
+		}
+	case OverviewExpansionReadyMsg:
+		m.allRows = computeRowResults(result.Rows)
+		m.expansionNotes = result.Notes
+	default:
+		return false
+	}
+	m.applyFilter(m.textInput.Value())
+	return true
 }

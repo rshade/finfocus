@@ -346,7 +346,7 @@ func TestConvertCapabilities(t *testing.T) {
 				pbc.PluginCapability_PLUGIN_CAPABILITY_COST_EVENT_SOURCE,
 				pbc.PluginCapability_PLUGIN_CAPABILITY_PROJECTED_COSTS,
 			},
-			expected: []string{"projected_costs"},
+			expected: []string{"license_entitlements", "projected_costs"},
 		},
 		{
 			name:     "NamesPolicySource",

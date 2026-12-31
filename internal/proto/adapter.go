@@ -555,6 +555,7 @@ type StructuredError struct {
 // CostResult represents the calculated cost information for a single resource.
 // It includes monthly and hourly costs, currency, and detailed cost breakdowns.
 type CostResult struct {
+	License          *IncludedLicense
 	SupportLifecycle *support.Lifecycle
 	Currency         string
 	MonthlyCost      float64
@@ -1243,6 +1244,7 @@ func mapProjectedProto(resp *pbc.GetProjectedCostResponse) *CostResult {
 		costBreakdown = map[string]float64{"unit_price": resp.GetUnitPrice()}
 	}
 	result := &CostResult{
+		License:           includedLicense(resp),
 		SupportLifecycle:  support.FromProto(resp.GetSupportLifecycle()),
 		Currency:          resp.GetCurrency(),
 		MonthlyCost:       resp.GetCostPerMonth(),

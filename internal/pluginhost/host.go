@@ -476,6 +476,9 @@ const (
 	// CapabilityPolicySource identifies a plugin that evaluates its own rules.
 	CapabilityPolicySource = "policy_source"
 
+	// CapabilityLicenseEntitlements identifies organization license sources.
+	CapabilityLicenseEntitlements = "license_entitlements"
+
 	// CapabilityLifecycleSource is the normalized capability name of a plugin
 	// that serves SupportLifecycleSourceService.GetSupportLifecycles.
 	CapabilityLifecycleSource = "lifecycle_source"
@@ -521,7 +524,7 @@ var capabilityUses = map[pbc.PluginCapability]capabilityUse{
 	pbc.PluginCapability_PLUGIN_CAPABILITY_COST_PARSE:              {name: CapabilityCostParse},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_HISTORICAL_CARBON:       {name: CapabilityHistoricalCarbon},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_LIFECYCLE_SOURCE:        {name: CapabilityLifecycleSource},
-	pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS:    {skipped: "#2393"},
+	pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS:    {name: CapabilityLicenseEntitlements},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_VULNERABILITY_SOURCE:    {name: CapabilityVulnerabilitySource},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_POLICY_SOURCE:           {name: CapabilityPolicySource},
 	pbc.PluginCapability_PLUGIN_CAPABILITY_RECOMMENDATION_HISTORY: {

@@ -569,3 +569,21 @@ func TestRunSpecSuiteIfEnabled_ReportsDiscoveryFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestLicenseEntitlementConformanceRunsWhenAdvertised(t *testing.T) {
+	t.Parallel()
+	conn := dialSpecPlugin(t, plugintesting.NewMockPlugin())
+	results := runOptionalServiceSuites(
+		t.Context(),
+		conn,
+		[]pbc.PluginCapability{pbc.PluginCapability_PLUGIN_CAPABILITY_LICENSE_ENTITLEMENTS},
+		nil,
+		zerolog.Nop(),
+	)
+	for _, r := range results {
+		if strings.HasPrefix(r.TestName, "spec/license_entitlements/") && !isOptionalServiceSkip(r) {
+			return
+		}
+	}
+	assert.Fail(t, "advertised license entitlement service did not run")
+}

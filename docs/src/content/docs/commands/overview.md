@@ -631,3 +631,22 @@ cost by more than 10%. This helps identify resources with unexpected cost change
 Drift needs at least two elapsed days of data, counted from the start of the
 window or from the resource's creation time if that's later. For a resource
 that existed all month, that's from the start of the third day.
+
+## License headroom
+
+When a pricing plugin reports an included license, FinFocus groups
+resources by publisher, product, and edition. The license charge comes from
+the monthly cost breakdown. If the plugin prices both models, **could save
+up to** shows the positive difference between the included price and the
+bring-your-own-license price. Check eligibility with your license provider.
+The comparison leaves stack totals unchanged.
+On billed projections, the comparison uses the plugin’s list prices. In the
+interactive view, open a resource to see its license details.
+
+With a matching entitlement source, overview also shows available units by
+source and metric. FinFocus reads these values on each run. A missing value
+means the source didn't report availability. Zero means no units are spare.
+
+In JSON, the optional `licenses` array contains each group's `resources`
+and any reported `available` units. A resource can have a `monthlyCharge`
+and `monthlySavings` in its stated currency.

@@ -6,6 +6,9 @@ import (
 	"github.com/rshade/finfocus/internal/engine"
 )
 
+// OverviewLicensesReadyMsg updates inventory without replacing computed row values.
+type OverviewLicensesReadyMsg map[string][]engine.LicenseAvailability
+
 // OverviewPreviewTickMsg is sent every second while preview is running.
 // The TUI uses it to trigger an elapsed-time update (computed from m.previewLoadStart).
 type OverviewPreviewTickMsg struct{}

@@ -4717,7 +4717,8 @@ const projectedGrowthCacheSuffix = "/growth-v1"
 // PricingCategory and SpotInterruptionRisk.
 // v2 also keeps the support lifecycle. v3 also keeps the plugin's cost
 // breakdown: a v2 entry holds only the made-up unit price.
-const projectedPricingCacheSuffix = "/pricing-v3"
+// v4 keeps included license identity and price comparisons.
+const projectedPricingCacheSuffix = "/pricing-v4"
 
 // ProjectedResourceCacheKey returns the projected-cost cache key for one resource.
 // Callers that seed the cache, including overview, must use this key. It includes

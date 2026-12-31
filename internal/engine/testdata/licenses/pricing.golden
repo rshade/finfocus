@@ -1,0 +1,10 @@
+RESOURCE  TYPE                      STATUS       ACTUAL(MTD)  PROJECTED    DELTA      DRIFT%  RECS  WARN
+--------  ----                      ------       -----------  ---------    -----      ------  ----  ----
+urn::vm   aws:ec2/instance:Inst...  ✓ active     -            $100.00      -          -       -     -
+
+SUMMARY   dev                       1 resources  n/a          $100.00 USD  $0.00 USD
+Actual MTD: 0 of 1 resource priced
+
+Licenses
+  Vendor / Database / Pro
+    urn::vm  license USD 35.00/month  could save up to USD 30.00/month

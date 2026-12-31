@@ -276,6 +276,7 @@ func (d *webData) appendPreviewRows(ctx context.Context, rows []engine.OverviewR
 	if d.snapshot != nil {
 		steps = d.snapshot.Steps
 	}
+	prior := slices.Clone(rows)
 	repriced := applyPreviewToRows(ctx, rows, d.snapshot, d.eng, d.dates)
 	failed := 0
 	for _, i := range repriced {
@@ -314,6 +315,9 @@ func (d *webData) appendPreviewRows(ctx context.Context, rows []engine.OverviewR
 			Int("repriced_rows", len(repriced)).
 			Msg("preview rows could not be priced; preview not marked loaded")
 		return out, errPreviewPricing
+	}
+	if d.eng != nil {
+		d.eng.LoadPreviewLicenses(ctx, out, prior)
 	}
 	return out, nil
 }
