@@ -909,6 +909,86 @@ button:disabled {
   font-size: 0.85rem;
 }
 
+/* --- License panel -------------------------------------------------------------- */
+
+.license-panel {
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.license-heading {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.license-name {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.license-available {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.license-resources > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+/* Both columns wrap, so the table never needs a sideways scroll. */
+.license-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.95rem;
+}
+
+.license-table th,
+.license-table td {
+  padding: 0.4rem 0.75rem 0.4rem 0;
+  border-top: 1px solid var(--border);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.license-table thead th {
+  border-top: 0;
+  color: var(--fg-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* pre-wrap keeps the gap the server puts between the charge and the saving. */
+.license-table td {
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+}
+
+.license-resource {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.license-note {
+  margin: 0.5rem 0 0;
+  color: var(--fg-muted);
+  font-size: 0.85rem;
+}
+
 /* --- Detail panel -------------------------------------------------------------- */
 
 .detail-panel {

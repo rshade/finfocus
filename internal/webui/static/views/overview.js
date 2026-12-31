@@ -15,6 +15,7 @@ import { el, mergeRunStatus } from '../app.js';
 import { assetExport } from '../asset-export.js';
 import { declaredAtRow } from '../declared-at.js';
 import { appendResourceHistory } from '../history.js';
+import { focusLicenseControl, licensePanel } from '../licenses.js';
 import { basisTag, spotBadge } from '../spot.js';
 
 // Sort cycle matches viewmodel.SortField order (cost, name, type, delta) and
@@ -345,6 +346,8 @@ export function mount(container, ctx) {
   const totalsBar = el('div', { class: 'totals-bar' }, totalsContent, unpricedLink);
   totalsBar.hidden = true;
 
+  const licenses = licensePanel({ onOpen: (urn) => openDetail(urn), fallbackFocus: heading });
+
   const prevButton = el('button', { type: 'button', class: 'pager-button', text: 'Previous' });
   const nextButton = el('button', { type: 'button', class: 'pager-button', text: 'Next' });
   const pageLabel = el('span', { class: 'page-label', text: 'Page 1 of 1' });
@@ -381,6 +384,7 @@ export function mount(container, ctx) {
       sourceWarning,
       expansionNote,
       totalsBar,
+      licenses.section,
       tableWrap,
       pager,
       budgetFooter,
@@ -794,6 +798,8 @@ export function mount(container, ctx) {
     if (Array.isArray(expanded)) state.expanded = expanded;
     renderTable();
     renderTotals();
+    // An omitted key means the stack has no included licenses.
+    licenses.render(pick(resp, 'licenses'));
     renderPager();
   }
 
@@ -917,7 +923,7 @@ export function mount(container, ctx) {
     detailPanel.hidden = true;
     detailPanel.replaceChildren();
     if (detailLauncher) restoreRowFocus(detailLauncher);
-    else if (lastFocus?.isConnected && typeof lastFocus.focus === 'function') lastFocus.focus();
+    else if (lastFocus?.isConnected && typeof lastFocus.focus === 'function') focusLicenseControl(lastFocus);
     else filterInput.focus();
   }
 

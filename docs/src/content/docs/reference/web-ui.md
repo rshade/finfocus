@@ -77,7 +77,7 @@ choosing a link closes it. `Escape`, or choosing the page you're already on, ret
 
 | View | Fragment | Shows |
 | --- | --- | --- |
-| Overview | `#/overview` | Loading checklist. Resource table (`Resource`, `Type`, `Status`, `Actual MTD`, `Projected`, `Delta`, `Drift%`, `Recs`, `Warn`). Totals, budget health, and resource details. When no plugin returns budgets, budget health lists every budget in your config (global, each provider, tag, and type), and its first line shows the global budget's spend and limit with the worst health of them all. |
+| Overview | `#/overview` | Loading checklist. Resource table (`Resource`, `Type`, `Status`, `Actual MTD`, `Projected`, `Delta`, `Drift%`, `Recs`, `Warn`). Totals, [licenses](#licenses-in-overview), budget health, and resource details. When no plugin returns budgets, budget health lists every budget in your config (global, each provider, tag, and type), and its first line shows the global budget's spend and limit with the worst health of them all. |
 | Cost | `#/cost` | Actual costs, summary with provider shares and carbon equivalencies when plugins supply them, trends when history is available. Basis is Calculated (posted cost plus the rate after the last settled bill) or Billed (only cost a plugin marks as billed). The page prints the server warning and the billed, calculated, and billed-through strings. |
 | Unpriced resources | `#/unpriced` | Resources with no projected price and why. Opened from the link in the Overview totals bar, which shows only when the projected total leaves a resource out. Returning restores focus to that link. **Overview** stays highlighted |
 | Anomalies | `#/anomalies` | Resources whose month-to-date run-rate has diverged from the projected month, and the anomalies plugins report: resource, type, period, baseline, observed, deviation, drift %, and currency, with the count of resources considered, a method column when a vendor anomaly is listed, and a second table for vendor anomalies outside the stack |
@@ -105,6 +105,24 @@ choosing a link closes it. `Escape`, or choosing the page you're already on, ret
 
 When a stack mixes currencies, resource rows stay visible and the totals show
 an explicit totals-unavailable message instead of a sum.
+
+### Licenses in Overview
+
+When a pricing plugin reports an included license, a **Licenses** panel sits
+between the totals and the resource table. It has one entry for each publisher,
+product, and edition. The panel always covers the whole stack, because filtering
+and paging change only the table. The panel is absent when no resource
+includes a license.
+
+| Part | Shows |
+| --- | --- |
+| Availability | The units each entitlement source reports, by metric. Zero means that no units are spare. A source that doesn't report availability isn't listed. |
+| **Resource** | The resource's URN. Choose it to open the resource detail. |
+| **License price** | The monthly license charge and how much bringing your own license could save, as reported. **Not reported** means the plugin gave neither. |
+
+A license with more than eight resources lists them behind a disclosure.
+[License headroom](../commands/overview.md#license-headroom) explains how
+FinFocus works out the amounts.
 
 ### Cost controls
 

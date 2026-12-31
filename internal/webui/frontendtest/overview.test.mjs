@@ -2039,3 +2039,135 @@ test('asset export stops with the view and saves nothing afterwards', async () =
   await flush();
   assert.equal(t.downloads.length, 0);
 });
+
+const licensed = (urn, extra = {}) => ({ urn, currency: 'USD', ...extra });
+const licenseGroup = (extra = {}) => ({ publisher: 'Vendor', product: 'Database', edition: 'Pro',
+  resources: [licensed('urn::vm', { display: 'license USD 35.00/month  could save up to USD 30.00/month', monthlyCharge: 35, monthlySavings: 30 })],
+  ...extra });
+const answer = async (t, resp) => { t.calls.filter((call) => call.path.endsWith('/query')).at(-1).resolve(resp); await flush(); };
+const texts = (node, selector) => node.querySelectorAll(selector).map((found) => found.textContent);
+
+test('license groups sit between the totals and the table with the server text', async () => {
+  const t = await setup();
+  await answer(t, page([row('other')], { licenses: [
+    licenseGroup({ available: [
+      { source: 'inventory', metric: 'core', units: 0, display: 'inventory reports 0 available (core)' },
+      { source: 'inventory', metric: 'user', units: 4, display: 'inventory reports 4 available (user)' },
+    ] }),
+    licenseGroup({ product: 'Server', edition: '', resources: [licensed('urn::plain')] }),
+  ] }));
+  const panel = t.container.querySelector('.license-panel');
+  assert.equal(panel.hidden, false);
+  const order = t.container.querySelector('.overview-view').children;
+  const at = (name) => order.findIndex((node) => node.className === name);
+  assert.ok(at('totals-bar') < at('license-panel') && at('license-panel') < at('table-wrap'), 'the panel follows the totals');
+  assert.deepEqual(texts(panel, 'h4'), ['Vendor / Database / Pro', 'Vendor / Server']);
+  assert.deepEqual(texts(panel, 'li'), ['inventory reports 0 available (core)', 'inventory reports 4 available (user)']);
+  assert.equal(panel.querySelectorAll('ul').length, 1, 'a license with no reported availability has no list');
+  assert.deepEqual(texts(panel, '.license-resource'), ['urn::vm', 'urn::plain']);
+  assert.deepEqual(texts(panel, 'td'), ['license USD 35.00/month  could save up to USD 30.00/month', 'Not reported']);
+  assert.deepEqual(texts(panel, 'caption'), ['Resources that include Vendor / Database / Pro', 'Resources that include Vendor / Server']);
+  t.mounted.unmount();
+});
+
+test('the license note appears only with a potential saving, and a blank name is labeled', async () => {
+  const t = await setup();
+  await answer(t, page([], { licenses: [licenseGroup()] }));
+  const panel = t.container.querySelector('.license-panel');
+  assert.match(panel.querySelector('.license-note').textContent, /^License savings assume.*totals leave them out.*Check eligibility/);
+  t.stream.emit('ready', { totals: {} });
+  await answer(t, page([], { licenses: [
+    { publisher: '', product: '', edition: '', resources: [licensed('urn::vm', { display: 'license USD 35.00/month', monthlyCharge: 35 })] },
+  ] }));
+  assert.equal(panel.querySelectorAll('.license-note').length, 0);
+  assert.deepEqual(texts(panel, 'h4'), ['Unknown publisher / Unknown product']);
+  t.mounted.unmount();
+});
+
+test('the license panel hides without licenses and clears when a refresh drops them', async () => {
+  const t = await setup();
+  const panel = t.container.querySelector('.license-panel');
+  assert.equal(panel.hidden, true);
+  await answer(t, page([row('alpha')]));
+  assert.equal(panel.hidden, true);
+  t.stream.emit('ready', { totals: {} });
+  await answer(t, page([row('alpha')], { licenses: [licenseGroup()] }));
+  assert.equal(panel.hidden, false);
+  panel.querySelector('.license-resource').focus();
+  t.stream.emit('preview', { status: 'done', rows: [] });
+  await answer(t, page([row('alpha')]));
+  assert.equal(panel.hidden, true);
+  assert.equal(panel.querySelectorAll('.license-resource').length, 0);
+  assert.ok(t.document.activeElement === t.container.querySelector('h2'), 'focus moves to the heading');
+  t.mounted.unmount();
+});
+
+test('a license resource opens its detail and takes focus back after a refresh', async () => {
+  const t = await setup();
+  await answer(t, page([row('other')], { licenses: [licenseGroup()] }));
+  const button = t.container.querySelector('.license-resource');
+  button.focus();
+  button.dispatch('click');
+  const detail = t.calls.at(-1);
+  assert.equal(detail.path, `/api/overview/resource?urn=${encodeURIComponent('urn::vm')}`);
+  detail.resolve(row('urn::vm', { displayName: 'vm' })); await flush();
+  t.stream.emit('ready', { totals: {} });
+  await answer(t, page([row('other')], { licenses: [licenseGroup({ available: [{ display: 'inventory reports 1 available (core)' }] })] }));
+  t.container.querySelector('.detail-close').dispatch('click');
+  assert.ok(t.document.activeElement === t.container.querySelector('.license-resource'), 'focus returns to the license resource');
+  t.mounted.unmount();
+});
+
+test('a long license list is collapsed and a refresh keeps it open and focused', async () => {
+  const t = await setup();
+  const resources = (count) => Array.from({ length: count }, (_, index) => licensed(`urn::vm-${index}`, { display: 'license USD 35.00/month' }));
+  await answer(t, page([], { licenses: [licenseGroup({ resources: resources(8) })] }));
+  const panel = t.container.querySelector('.license-panel');
+  assert.equal(panel.querySelectorAll('details').length, 0);
+  t.stream.emit('ready', { totals: {} });
+  await answer(t, page([], { licenses: [licenseGroup({ resources: resources(9) })] }));
+  assert.equal(panel.querySelector('summary').textContent, '9 resources');
+  assert.equal(panel.querySelector('details').open, false);
+  panel.querySelector('details').open = true;
+  panel.querySelector('summary').focus();
+  t.stream.emit('ready', { totals: {} });
+  await answer(t, page([], { licenses: [licenseGroup({ resources: resources(10) })] }));
+  assert.equal(panel.querySelector('summary').textContent, '10 resources');
+  assert.equal(panel.querySelector('details').open, true);
+  assert.ok(t.document.activeElement === panel.querySelector('summary'), 'focus stays on the disclosure');
+  t.mounted.unmount();
+});
+
+test('an unchanged license answer leaves the panel as it is', async () => {
+  const t = await setup();
+  await answer(t, page([], { licenses: [licenseGroup()] }));
+  const name = t.container.querySelector('.license-name');
+  t.stream.emit('ready', { totals: {} });
+  await answer(t, page([row('alpha')], { licenses: [licenseGroup()] }));
+  assert.ok(t.container.querySelector('.license-name') === name, 'the panel is not rebuilt');
+  t.mounted.unmount();
+});
+
+test('a focused license resource stays reachable when its list becomes a disclosure', async () => {
+  const t = await setup();
+  const resources = (count) => Array.from({ length: count }, (_, index) => licensed(`urn::vm-${index}`));
+  await answer(t, page([], { licenses: [licenseGroup({ resources: resources(8) })] }));
+  const button = t.container.querySelector('.license-resource');
+  button.focus();
+  t.stream.emit('ready', { totals: {} });
+  await answer(t, page([], { licenses: [licenseGroup({ resources: resources(9) })] }));
+  assert.equal(t.container.querySelector('.license-resources').open, true);
+  assert.ok(t.document.activeElement === button, 'focus stays on the resource');
+  t.mounted.unmount();
+});
+
+test('two copies of one resource keep separate license buttons after a refresh', async () => {
+  const t = await setup();
+  const copies = [licensed('urn::vm'), licensed('urn::vm')];
+  await answer(t, page([], { licenses: [licenseGroup({ resources: copies })] }));
+  t.stream.emit('ready', { totals: {} });
+  await answer(t, page([], { licenses: [licenseGroup({ resources: copies, available: [{ display: 'inventory reports 1 available (core)' }] })] }));
+  const [first, second] = t.container.querySelectorAll('.license-resource');
+  assert.ok(first !== second, 'each row has its own button');
+  t.mounted.unmount();
+});

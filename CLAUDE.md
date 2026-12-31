@@ -1030,6 +1030,10 @@ Web session:
   shorten one in JavaScript. A new `static/*.js` import also needs a target in
   `frontendtest/view_linker.mjs`. Auto table layout keeps nowrap amounts in view
   only while the text columns can wrap (`.cost-table`, #1905).
+- The Overview license panel (`static/licenses.js`, #2785) reads the stack-wide
+  `licenses` of every query and cluster-toggle answer. A missing key means the
+  stack has none, so it clears the panel, unlike `totals`. The panel reuses its
+  buttons and disclosures across rebuilds, which keeps focus and open lists.
 - The browser formats nothing and classifies nothing. Amounts, periods, and
   policy come from Go (`internal/viewmodel`) as display strings.
 - Overview detail **Declared at** sits after Type. `display.declaredAt` is

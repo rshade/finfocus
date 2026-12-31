@@ -121,6 +121,40 @@ func (p *plugin) ScoreRecommendations(_ context.Context, req *pbc.ScoreRecommend
 	}
 	return response, nil
 }
+// licensedPlugin prices included licenses and serves the entitlements for one of
+// them. It is a separate type so that other tests keep their capability set.
+type licensedPlugin struct{ *plugin }
+
+func (p licensedPlugin) GetProjectedCost(ctx context.Context, req *pbc.GetProjectedCostRequest) (*pbc.GetProjectedCostResponse, error) {
+	resp, err := p.plugin.GetProjectedCost(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	included, own := 100.0, 70.0
+	switch id := req.GetResource().GetId(); {
+	case strings.Contains(id, "licensed-db"):
+		resp.LicenseModel, resp.LicensePublisher = pbc.LicenseModel_LICENSE_MODEL_INCLUDED, "Vendor"
+		resp.LicenseProduct, resp.LicenseEdition = "Database", "Pro"
+		resp.LicenseIncludedMonthlyCost, resp.BringYourOwnMonthlyCost = &included, &own
+		resp.CostBreakdown["license"] = 35
+	case strings.Contains(id, "licensed-server"):
+		resp.LicenseModel, resp.LicensePublisher = pbc.LicenseModel_LICENSE_MODEL_INCLUDED, "Vendor"
+		resp.LicenseProduct = "Server"
+		resp.CostBreakdown["license"] = 5
+	}
+	return resp, nil
+}
+
+func (p licensedPlugin) GetLicenseEntitlements(_ context.Context, req *pbc.GetLicenseEntitlementsRequest) (*pbc.GetLicenseEntitlementsResponse, error) {
+	if req.GetProduct() != "Database" {
+		return &pbc.GetLicenseEntitlementsResponse{}, nil
+	}
+	none, spare := 0.0, 4.0
+	return &pbc.GetLicenseEntitlementsResponse{TotalCount: 2, Entitlements: []*pbc.LicenseEntitlement{
+		{Publisher: "Vendor", Product: "Database", Edition: "Pro", Metric: pbc.LicenseMetric_LICENSE_METRIC_CORE, Owned: 8, Available: &none, AgreementId: "agreement-core"},
+		{Publisher: "Vendor", Product: "Database", Edition: "Pro", Metric: pbc.LicenseMetric_LICENSE_METRIC_USER, Owned: 8, Available: &spare, AgreementId: "agreement-user"},
+	}}, nil
+}
 func main() {
 	name := strings.TrimPrefix(filepath.Base(os.Args[0]), "finfocus-plugin-")
 	rate := 10.0
@@ -132,7 +166,11 @@ func main() {
 	defer stop()
 	logger := zerolog.New(os.Stderr)
 	info := pluginsdk.NewPluginInfo(name, "0.1.0", pluginsdk.WithScorerLimits(1000, pbc.ScoreSignal_SCORE_SIGNAL_RISK))
-	if err := pluginsdk.Serve(ctx, pluginsdk.ServeConfig{Plugin: p, PluginInfo: info, Logger: &logger}); err != nil {
+	var served pluginsdk.Plugin = p
+	if os.Getenv("WEB_LICENSES") == "true" {
+		served = licensedPlugin{p}
+	}
+	if err := pluginsdk.Serve(ctx, pluginsdk.ServeConfig{Plugin: served, PluginInfo: info, Logger: &logger}); err != nil {
 		os.Exit(1)
 	}
 }

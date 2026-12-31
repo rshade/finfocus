@@ -30,7 +30,8 @@ for the owner. A source failure leaves the price comparison usable.
 
 Extend the Overview view below the stack totals with the same stack-wide
 groups. Show source and metric alongside available units. Keep the existing
-resource details and filters. Visual design follows separately.
+resource details and filters. #2785 adds the panel: one entry per license with
+its availability, then a table of resources and prices.
 
 ## Success criteria
 
@@ -43,4 +44,8 @@ existing output unchanged.
 On 2026-12-30, TestWebUIOverviewPresentation passed in Chromium with
 active and updated resources. The existing overview has room for a
 stack-wide section below totals. The query parity test covers the new
-data. The browser fixture has no license source.
+data. The browser fixture had no license source at the time.
+
+For #2785, TestWebUIOverviewLicenses renders the panel from fixture plugins
+that report licenses and entitlements. It covers light and dark schemes from
+1440 to 320 pixels wide, keyboard use, and a filtered table.
