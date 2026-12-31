@@ -60,7 +60,12 @@ func TestWebUICluster(t *testing.T) {
 			webScreenshot(t, page, "cluster-invalid-"+name, true)
 
 			require.NoError(t, page.Locator(".cluster-policy summary").Click())
-			webWait(t, page, `() => document.querySelector('.cluster-policy-status')?.dataset.state === 'unavailable'`)
+			// The state of the last open stays until the toggle event runs, so wait for the text too.
+			webWait(t, page, `() => {
+				const status = document.querySelector('.cluster-policy-status');
+				return document.querySelector('.cluster-policy').open && status?.dataset.state === 'unavailable'
+					&& status.textContent.includes('allocation');
+			}`)
 			policy, err := page.Locator(".cluster-policy-status").TextContent()
 			require.NoError(t, err)
 			assert.Contains(t, policy, "allocation")
