@@ -26,7 +26,8 @@ Evaluate the post-plan inventory once per advertising source. Respect the
 100-resource and transport limits. Preserve positional answers across batches.
 Never send prices, credentials or secret values. Use existing projected prices.
 All three stories must pass with a fake source without cloud credentials.
-Core defines no rules, exemptions or remediation. Other cost commands stay unchanged.
+Core defines no rules, exemptions or remediation. Other cost commands stayed
+unchanged here. `specs/2502-policy-in-reports/` adds the results to them.
 
 ## Web UI Fit
 

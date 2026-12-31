@@ -51,9 +51,6 @@ decision.*
         ([#2608](https://github.com/rshade/finfocus/issues/2608)) [M]
         *v0.5.22 milestone. The mark shipped in v0.5.18; the check on the
         deployed demo stack while the billing plugin refuses is left*
-  - [ ] Fail `policy check` when policy results are missing
-        ([#2761](https://github.com/rshade/finfocus/issues/2761)) [S]
-        *v0.5.20 milestone. Do before the release: the current exit status has not shipped yet*
 - [ ] **Shift-Left Quick Wins** *(filed from the 2026-11-16 brainstorm, ideas
       3 and 7 in Future Vision; #2175 shipped 2026-11-16)*
   - [ ] Compare the cost of two stacks of one project
@@ -182,7 +179,7 @@ decision.*
         *Shipped in finfocus-spec v0.8.1*
   - [ ] Policy results in `cost projected` and `overview`
         ([#2502](https://github.com/rshade/finfocus/issues/2502)) [M]
-        *v0.5.20 milestone. After #2761. Do together with #2754*
+        *v0.5.20 milestone. `cost projected` first, then `overview` with #2754*
   - *Cross-Repo, shipped:* opt-in support lifecycle rules as policy sources in
     [aws-public issue 538](https://github.com/rshade/finfocus-plugin-aws-public/issues/538) and
     [azure-public issue 126](https://github.com/rshade/finfocus-plugin-azure-public/issues/126)
@@ -533,6 +530,8 @@ decision.*
 
 ### 2026-Q4
 
+- [x] #2761 `policy`: fail `policy check` when policy results are missing.
+      Closed 2026-12-30. [S]
 - [x] #2688 `history`: save billed days when actual costs are fetched.
       Closed 2026-12-30. [M]
 - [x] #2503 `tag-policy`: add the required-tags reference policy plugin.

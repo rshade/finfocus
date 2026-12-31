@@ -69,6 +69,7 @@ func (e *Engine) GetProjectedCostDiff(
 	result.Profile = config.UsageProfileLabel(e.usageProfile)
 	result.Basis = string(e.ProjectedBasis())
 	e.attachPricingExplanations(ctx, resources, plan, result)
+	e.attachPolicies(ctx, resources, plan, before, after, result)
 	splitDiffOrigins(resources, result, costsByResource(plan.stackAfterAt, stackCosts, len(resources)))
 	return result, nil
 }

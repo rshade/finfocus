@@ -554,7 +554,7 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 	}
 	eng = eng.WithJobs(params.jobs).WithPricingSpecFallback(
 		pricingSpecFallbackForCmd(cmd, params.pricingSpecFallback, cfg),
-	).WithExplainPricing(params.explain)
+	).WithExplainPricing(params.explain).WithPolicySources(policySources(clients))
 	carryInventoryRefs(ctx, clients, cacheStore, inventory, resources)
 	// No-op for Pulumi-sourced resources; see resolveResourceTypes.
 	resources = resolveResourceTypes(ctx, clients, cacheStore, resources)

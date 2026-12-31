@@ -60,3 +60,30 @@ keeps a failure, but not a pass.
 JSON and NDJSON each return one report with `rules` and `errors`.
 The MCP tool is `finfocus-policy-check`. The dashboard can request the
 same report for its active stack with `POST /api/policy/check`.
+
+## See results in `cost projected`
+
+With a policy source installed, `finfocus cost projected` shows the same
+results next to the costs, without a flag. Without a source, its output
+doesn't change.
+
+The table adds:
+
+- A `POLICY` block under the totals, with one row for each rule and a line for
+  each source with missing results.
+- A `POLICY` column with the worst result for each resource: `mandatory fail`,
+  `advisory fail`, `unknown`, or `pass`. A `-` means that no rule applies or
+  that the resource is being deleted.
+- A `POLICY FAILURES` list with the rule and the plugin's message for each
+  failure. Mandatory failures come first.
+
+In JSON, `finfocus.policy` holds the rules and errors, and each resource has
+`policy.status` and `policy.outcomes`. NDJSON rows include only the resource
+results.
+
+These results never change a cost, a budget check, or the exit code. To stop a
+deployment, run `finfocus policy check`. Both commands cover the unchanged
+resources too, but `--filter` limits `cost projected` to the resources it keeps.
+All sources together have 60 seconds to answer. Anything still missing counts as
+`unknown`. To see why a result is missing, run `finfocus policy check`, which
+logs the cause for each resource.
