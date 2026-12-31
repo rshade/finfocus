@@ -189,14 +189,15 @@ func TestWebUIMultiStackTabs(t *testing.T) {
 	webScreenshot(t, page, "stacks-settings-config", false)
 	_, err = page.Evaluate(`() => { location.hash = '#/s/dev/cluster'; }`)
 	require.NoError(t, err)
-	webWait(t, page, `() => document.querySelector('.app-nav a[aria-current="page"]')?.dataset.route === 'cluster'`)
+	webWait(t, page, `() => document.querySelector('#reports-links a[aria-current="page"]')?.dataset.route === 'cluster'`)
 	crowded, err := page.Evaluate(`() => {
 		const box = s => document.querySelector(s).getBoundingClientRect();
-		const tabs = box('#stack-tabs'), nav = box('.app-nav'), settings = box('#settings-menu');
-		return {navBelowTabs: nav.top >= tabs.bottom, settingsBesideNav: settings.top < nav.bottom && nav.top < settings.bottom};
+		const tabs = box('#stack-tabs'), nav = box('.app-nav'), reports = box('#reports-menu'), settings = box('#settings-menu');
+		return {navBelowTabs: nav.top >= tabs.bottom, settingsBesideNav: settings.top < nav.bottom && nav.top < settings.bottom,
+			reportsBesideNav: reports.top < nav.bottom && nav.top < reports.bottom};
 	}`)
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"navBelowTabs": true, "settingsBesideNav": true}, crowded,
+	assert.Equal(t, map[string]any{"navBelowTabs": true, "settingsBesideNav": true, "reportsBesideNav": true}, crowded,
 		"three stack tabs crowd the row: the view links move to their own row with Settings beside them")
 	webScreenshot(t, page, "stacks-cluster", false)
 	require.NoError(t, page.EmulateMedia(playwright.PageEmulateMediaOptions{ColorScheme: playwright.ColorSchemeDark}))
@@ -287,7 +288,8 @@ func TestWebUISingleStackTab(t *testing.T) {
 	layout, err = page.Evaluate(webHeaderLayout)
 	require.NoError(t, err)
 	assert.Equal(t,
-		map[string]any{"oneRow": false, "linksOneRow": true, "stripBelow": true, "settingsBesideTitle": true}, layout,
+		map[string]any{"oneRow": false, "linksOneRow": true, "stripBelow": true, "reportsBesideStrip": true,
+			"settingsBesideTitle": true}, layout,
 		"two header rows at 390px with a named stack on Config")
 	webScreenshot(t, page, "stacks-single-390-config", false)
 

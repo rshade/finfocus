@@ -352,17 +352,21 @@ func webType(t *testing.T, page playwright.Page, selector, value string) {
 	require.NoError(t, page.Keyboard().Type(value))
 }
 
-// webSettingsRoutes are the pages behind the header's Settings disclosure.
-var webSettingsRoutes = map[string]bool{"plugins": true, "config": true, "logs": true}
+// webMenuRoutes names the header menu that holds each page behind one.
+var webMenuRoutes = map[string]string{
+	"carbon": "reports", "cluster": "reports", "licenses": "reports",
+	"plugins": "settings", "config": "settings", "logs": "settings",
+}
 
-// webRoute routes by keyboard alone, opening the Settings disclosure first for
-// a page behind it.
+// webRoute routes by keyboard alone, opening the header menu first for a page
+// behind one.
 func webRoute(t *testing.T, page playwright.Page, route string) {
 	t.Helper()
-	if webSettingsRoutes[route] {
-		webTab(t, page, "#settings-button")
+	if menu, ok := webMenuRoutes[route]; ok {
+		button := "#" + menu + "-button"
+		webTab(t, page, button)
 		require.NoError(t, page.Keyboard().Press("Enter"))
-		webWait(t, page, `() => document.querySelector('#settings-button').getAttribute('aria-expanded') === 'true'`)
+		webWait(t, page, `() => document.querySelector('`+button+`').getAttribute('aria-expanded') === 'true'`)
 	}
 	webTab(t, page, `a[data-route="`+route+`"]`)
 	require.NoError(t, page.Keyboard().Press("Enter"))
@@ -1474,18 +1478,20 @@ func TestWebUILogsEntryHiddenByDefault(t *testing.T) {
 // whether the view links share one row, and where the view strip sits
 // relative to the Settings button.
 const webHeaderLayout = `() => {
-	const parts = [...document.querySelectorAll('.app-title, #stack-tabs, .app-nav, #settings-menu, #connection-status')]
+	const parts = [...document.querySelectorAll('.app-title, #stack-tabs, .app-nav, #reports-menu, #settings-menu, #connection-status')]
 		.filter(e => !e.hidden);
 	const boxes = parts.map(e => e.getBoundingClientRect());
 	const oneRow = Math.max(...boxes.map(b => b.top)) < Math.min(...boxes.map(b => b.bottom));
 	const links = [...document.querySelectorAll('.app-nav a')].filter(a => a.checkVisibility()).map(a => Math.round(a.getBoundingClientRect().top));
 	const nav = document.querySelector('.app-nav').getBoundingClientRect();
+	const reports = document.querySelector('#reports-menu').getBoundingClientRect();
 	const settings = document.querySelector('#settings-menu').getBoundingClientRect();
 	const title = document.querySelector('.app-title').getBoundingClientRect();
 	return {
 		oneRow,
 		linksOneRow: new Set(links).size === 1,
 		stripBelow: nav.top >= settings.bottom,
+		reportsBesideStrip: reports.top < nav.bottom && nav.top < reports.bottom && reports.left >= nav.right - 12,
 		settingsBesideTitle: settings.top < title.bottom && title.top < settings.bottom,
 	};
 }`
@@ -1499,7 +1505,8 @@ const webCurrentLinkVisible = `() => {
 }`
 
 // TestWebUISettingsDisclosure (#2284): Plugins, Config, and Logs sit behind a
-// Settings disclosure button. It opens and closes by keyboard and pointer,
+// Settings disclosure button, and Carbon, Cluster, and Licenses (#2785) behind
+// a Reports one. Settings opens and closes by keyboard and pointer,
 // names the current settings page, and the header is one row at 1280px and
 // two at 390px.
 //
@@ -1517,7 +1524,11 @@ func TestWebUISettingsDisclosure(t *testing.T) {
 			`() => [...document.querySelectorAll('.app-nav a')].filter(a => a.checkVisibility()).map(a => a.dataset.route)`)
 		require.NoError(t, err)
 		assert.Equal(t,
-			[]any{"overview", "cost", "anomalies", "recommendations", "estimate", "forecast", "cluster", "carbon"}, views)
+			[]any{"overview", "cost", "anomalies", "recommendations", "estimate", "forecast"}, views)
+		reports, err := page.Evaluate(
+			`() => [...document.querySelectorAll('#reports-links a')].map(a => a.getAttribute('href'))`)
+		require.NoError(t, err)
+		assert.Equal(t, []any{"#/carbon", "#/cluster", "#/licenses"}, reports)
 		settings, err := page.Evaluate(
 			`() => [...document.querySelectorAll('#settings-links a')].map(a => a.getAttribute('href'))`)
 		require.NoError(t, err)
@@ -1611,20 +1622,29 @@ func TestWebUISettingsDisclosure(t *testing.T) {
 		layout, err := page.Evaluate(webHeaderLayout)
 		require.NoError(t, err)
 		assert.Equal(t, true, layout.(map[string]any)["oneRow"], "the header is one row at 1280px")
+		label, err = page.Locator("#reports-button").TextContent()
+		require.NoError(t, err)
+		assert.Equal(t, "Reports: Cluster", label)
+		require.NoError(t, page.Locator("#reports-button").Click())
+		webWait(t, page, `() => !document.querySelector('#reports-links').hidden`)
+		issues, err = page.Evaluate(webContrastScript)
+		require.NoError(t, err)
+		assert.Empty(t, issues, "open Reports menu contrast")
+		require.NoError(t, page.Keyboard().Press("Escape"))
 		webScreenshot(t, page, "header-1280-cluster-"+string(*scheme), false)
 
 		require.NoError(t, page.SetViewportSize(390, 844))
-		webWait(t, page, webCurrentLinkVisible)
 		layout, err = page.Evaluate(webHeaderLayout)
 		require.NoError(t, err)
 		assert.Equal(t,
-			map[string]any{"oneRow": false, "linksOneRow": true, "stripBelow": true, "settingsBesideTitle": true}, layout,
-			"at 390px Settings shares the title row and the view strip takes the next one")
+			map[string]any{"oneRow": false, "linksOneRow": true, "stripBelow": true, "reportsBesideStrip": true,
+				"settingsBesideTitle": true}, layout,
+			"at 390px Settings shares the title row, and the view strip and Reports take the next one")
 		webRoute(t, page, "overview")
 		webWait(t, page, webCurrentLinkVisible)
-		webRoute(t, page, "carbon")
+		webRoute(t, page, "forecast")
 		webWait(t, page, webCurrentLinkVisible)
-		webScreenshot(t, page, "header-390-carbon-"+string(*scheme), false)
+		webScreenshot(t, page, "header-390-forecast-"+string(*scheme), false)
 
 		// A page opened on #/logs learns that Logs exists only when the probe
 		// answers, after the first route: the button must still name it.
@@ -1766,7 +1786,7 @@ func TestWebUIUnpricedLinkAndReturn(t *testing.T) {
 						t,
 						page,
 						`() => location.hash === '#/unpriced' && `+
-							`document.querySelectorAll('.unpriced-table tbody tr').length === 15`,
+							`document.querySelectorAll('.stacked-table tbody tr').length === 15`,
 					)
 					currentNav, navCheckErr := page.Evaluate(
 						`() => document.querySelector('.app-header a[data-route="overview"]')?.getAttribute('aria-current')`,
@@ -1814,7 +1834,7 @@ func TestWebUIUnpricedLinkAndReturn(t *testing.T) {
 						page,
 						`() => location.hash === '#/unpriced' && `+
 							`document.querySelector('#view h2')?.textContent === 'Unpriced resources' && `+
-							`document.querySelectorAll('.unpriced-table tbody tr').length === 15`,
+							`document.querySelectorAll('.stacked-table tbody tr').length === 15`,
 					)
 					_, backErr := page.GoBack()
 					require.NoError(t, backErr)

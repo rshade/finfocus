@@ -15,7 +15,6 @@ import { el, mergeRunStatus } from '../app.js';
 import { assetExport } from '../asset-export.js';
 import { declaredAtRow } from '../declared-at.js';
 import { appendResourceHistory } from '../history.js';
-import { focusLicenseControl, licensePanel } from '../licenses.js';
 import { basisTag, spotBadge } from '../spot.js';
 
 // Sort cycle matches viewmodel.SortField order (cost, name, type, delta) and
@@ -186,6 +185,7 @@ export function mount(container, ctx) {
     rowsByUrn: new Map(), // enrichment cache fed by row/snapshot/expansion events
     pageRows: [], // current flattened page from the server
     totals: null,
+    licenseCount: 0,
     budget: null,
     filter: '',
     sort: SORT_CYCLE[0],
@@ -343,10 +343,11 @@ export function mount(container, ctx) {
   const unpricedAnchor = el('a', { class: 'unpriced-anchor' });
   const unpricedLink = el('p', { class: 'unpriced-link' }, unpricedAnchor);
   unpricedLink.hidden = true;
-  const totalsBar = el('div', { class: 'totals-bar' }, totalsContent, unpricedLink);
+  const licensesAnchor = el('a');
+  const licensesLink = el('p', { class: 'licenses-link' }, licensesAnchor);
+  licensesLink.hidden = true;
+  const totalsBar = el('div', { class: 'totals-bar' }, totalsContent, unpricedLink, licensesLink);
   totalsBar.hidden = true;
-
-  const licenses = licensePanel({ onOpen: (urn) => openDetail(urn), fallbackFocus: heading });
 
   const prevButton = el('button', { type: 'button', class: 'pager-button', text: 'Previous' });
   const nextButton = el('button', { type: 'button', class: 'pager-button', text: 'Next' });
@@ -384,7 +385,6 @@ export function mount(container, ctx) {
       sourceWarning,
       expansionNote,
       totalsBar,
-      licenses.section,
       tableWrap,
       pager,
       budgetFooter,
@@ -420,6 +420,22 @@ export function mount(container, ctx) {
     }
   }
 
+  // siblingRoute is another view of the stack this page shows.
+  function siblingRoute(view) {
+    const hash = globalThis.location?.hash ?? '';
+    return hash.startsWith('#/s/') ? hash.replace(/[^/]*$/, view) : `#/${view}`;
+  }
+
+  function renderLicensesLink() {
+    const count = state.licenseCount;
+    licensesLink.hidden = count === 0;
+    const label = `${count} included ${count === 1 ? 'license' : 'licenses'}`;
+    if (count > 0 && licensesAnchor.textContent !== label) {
+      licensesAnchor.setAttribute('href', siblingRoute('licenses'));
+      licensesAnchor.textContent = label;
+    }
+  }
+
   function renderUnpricedLink() {
     const text = pick(state.totals, 'unpricedLink');
     unpricedLink.hidden = !text;
@@ -435,8 +451,7 @@ export function mount(container, ctx) {
       if (state.ready) pendingUnpricedFocus = false;
       return;
     }
-    const hash = globalThis.location?.hash ?? '';
-    const href = hash.startsWith('#/s/') ? hash.replace(/[^/]*$/, 'unpriced') : '#/unpriced';
+    const href = siblingRoute('unpriced');
     const label = String(text);
     if (unpricedHref !== href) {
       unpricedHref = href;
@@ -458,10 +473,11 @@ export function mount(container, ctx) {
   }
 
   function renderTotals() {
+    renderLicensesLink();
     if (!state.totals) {
       totalsContent.replaceChildren();
       totalsContent.hidden = true;
-      totalsBar.hidden = true;
+      totalsBar.hidden = licensesLink.hidden;
       renderUnpricedLink();
       return;
     }
@@ -497,7 +513,7 @@ export function mount(container, ctx) {
     }
     // Reveal totalsBar before renderUnpricedLink() may focus unpricedAnchor.
     unpricedLink.hidden = !pick(t, 'unpricedLink');
-    totalsBar.hidden = totalsContent.hidden && unpricedLink.hidden;
+    totalsBar.hidden = totalsContent.hidden && unpricedLink.hidden && licensesLink.hidden;
     renderUnpricedLink();
   }
 
@@ -797,9 +813,9 @@ export function mount(container, ctx) {
     const expanded = pick(resp, 'expanded');
     if (Array.isArray(expanded)) state.expanded = expanded;
     renderTable();
-    renderTotals();
     // An omitted key means the stack has no included licenses.
-    licenses.render(pick(resp, 'licenses'));
+    state.licenseCount = pick(resp, 'licenses')?.length ?? 0;
+    renderTotals();
     renderPager();
   }
 
@@ -923,7 +939,7 @@ export function mount(container, ctx) {
     detailPanel.hidden = true;
     detailPanel.replaceChildren();
     if (detailLauncher) restoreRowFocus(detailLauncher);
-    else if (lastFocus?.isConnected && typeof lastFocus.focus === 'function') focusLicenseControl(lastFocus);
+    else if (lastFocus?.isConnected && typeof lastFocus.focus === 'function') lastFocus.focus();
     else filterInput.focus();
   }
 
@@ -1696,6 +1712,13 @@ export function mount(container, ctx) {
       .catch(() => {
         // Budget data is optional; the SSE budget event may still deliver it.
       });
+  }
+
+  if (ctx.resource) {
+    openDetail(ctx.resource);
+    // The view that opened this detail is gone, so closing it goes here.
+    lastFocus = heading;
+    detailLauncher = null;
   }
 
   return {

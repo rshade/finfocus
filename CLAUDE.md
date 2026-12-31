@@ -1018,11 +1018,13 @@ Web session:
 - `internal/webui` must not import `cli`, `registry`, or `pluginhost`. Plugin
   page callbacks live in `internal/cli/web_plugins.go` and
   `plugin_settings_web.go`.
-- Header nav (#2284): the view strip holds stack-scoped views only; Plugins,
-  Config, and Logs sit in the Settings disclosure (`static/header-nav.js`,
-  a button plus plain links, never `role="menu"`). Route links are
-  `.app-header a[data-route]`, so a bare `.app-nav` selector misses the
-  settings pages, and e2e `webRoute` opens Settings first. `app.js` statically
+- Header nav (#2284, #2785): the view strip holds stack-scoped views only.
+  Stack pages that only some stacks need (Carbon, Cluster, Licenses) sit in the
+  Reports disclosure, never as a section above the Overview table; Plugins,
+  Config, and Logs sit in the Settings one. Both come from `createHeaderMenu`
+  (`static/header-nav.js`, a button plus plain links, never `role="menu"`).
+  Route links are `.app-header a[data-route]`, so a bare `.app-nav` selector
+  misses the pages in either menu, and e2e `webRoute` opens the menu first. `app.js` statically
   imports `header-nav.js`, which imports nothing: every harness that
   evaluates `app.js` links it through `linkApp` (`frontendtest/view_linker.mjs`).
 - Long URNs, ARNs, types, and property names wrap through
@@ -1030,10 +1032,11 @@ Web session:
   shorten one in JavaScript. A new `static/*.js` import also needs a target in
   `frontendtest/view_linker.mjs`. Auto table layout keeps nowrap amounts in view
   only while the text columns can wrap (`.cost-table`, #1905).
-- The Overview license panel (`static/licenses.js`, #2785) reads the stack-wide
-  `licenses` of every query and cluster-toggle answer. A missing key means the
-  stack has none, so it clears the panel, unlike `totals`. The panel reuses its
-  buttons and disclosures across rebuilds, which keeps focus and open lists.
+- Licenses (#2785) is a page in the Reports menu (`static/views/licenses.js`).
+  Overview shows only a link in the totals bar. The `licenses` of every query
+  answer is stack-wide, and a missing key means the stack has none.
+  `ctx.navigate('overview', { resource: urn })` opens a resource's detail from
+  another view without putting the URN in the address.
 - The browser formats nothing and classifies nothing. Amounts, periods, and
   policy come from Go (`internal/viewmodel`) as display strings.
 - Overview detail **Declared at** sits after Type. `display.declaredAt` is

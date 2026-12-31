@@ -17,7 +17,7 @@ import (
 const licenseServerCount = 9
 
 // licensesFixture returns the state and matching no-change plan of a stack with
-// one licensed database, enough licensed servers to collapse, and a plain one.
+// one licensed database, several licensed servers, and a plain instance.
 func licensesFixture(t *testing.T) (string, string) {
 	t.Helper()
 	names := []string{"licensed-db", "plain"}
@@ -48,11 +48,12 @@ func licenseTexts(t *testing.T, page playwright.Page, selector string) []string 
 	return texts
 }
 
-// The license panel covers the whole stack whatever the table shows, reports
-// zero but not missing availability, and works by keyboard at phone width.
+// The Licenses page sits in the Reports menu and is linked from the Overview
+// totals. It reports zero but not missing availability, fits a phone, and opens
+// a resource in Overview by keyboard.
 //
 //nolint:paralleltest // Builds and executes local fixture binaries; shares a browser driver.
-func TestWebUIOverviewLicenses(t *testing.T) {
+func TestWebUILicenses(t *testing.T) {
 	f := newWebFixture(t)
 	browser := webBrowser(t)
 	state, plan := licensesFixture(t)
@@ -62,52 +63,61 @@ func TestWebUIOverviewLicenses(t *testing.T) {
 		t.Run(string(*scheme), func(t *testing.T) {
 			page := webPage(t, browser, s, scheme)
 			webWait(t, page, `() => document.querySelector('.phase-checklist')?.hidden && `+
-				`document.querySelectorAll('.license-available li').length === 4`)
+				`document.querySelector('.licenses-link a')?.textContent === '2 included licenses'`)
+			webScreenshot(t, page, "licenses-overview-"+string(*scheme), false)
+			webTab(t, page, ".licenses-link a")
+			require.NoError(t, page.Keyboard().Press("Enter"))
+			webWait(t, page, `() => location.hash === '#/licenses' && document.querySelectorAll('.license-group').length === 2`)
 
 			assert.ElementsMatch(t, []string{"Vendor / Database / Pro", "Vendor / Server"},
-				licenseTexts(t, page, ".license-name"))
-			assert.ElementsMatch(t, []string{
-				"webfixture reports 0 available (core)", "webfixture reports 4 available (user)",
-				"webalternate reports 0 available (core)", "webalternate reports 4 available (user)",
-			}, licenseTexts(t, page, ".license-available li"))
-			assert.Contains(t, licenseTexts(t, page, ".license-table td"),
+				licenseTexts(t, page, ".license-group h3"))
+			assert.ElementsMatch(t, []string{"webfixturecore0", "webfixtureuser4", "webalternatecore0", "webalternateuser4"},
+				licenseTexts(t, page, ".license-availability tbody tr"))
+			assert.Contains(t, licenseTexts(t, page, ".license-price"),
 				"license USD 35.00/month  could save up to USD 30.00/month")
-			assert.Equal(t, fmt.Sprintf("%d resources", licenseServerCount), mustText(t, page, ".license-resources summary"))
-
-			webType(t, page, "#overview-filter", "plain")
-			webWait(t, page, `() => document.querySelectorAll('.resource-link').length === 1`)
-			assert.Len(t, licenseTexts(t, page, ".license-resource"), licenseServerCount+1, "the filter leaves the panel alone")
+			names := licenseTexts(t, page, ".license-group .resource-link")
+			assert.Len(t, names, licenseServerCount+1)
+			assert.Contains(t, names, "licensed-db", "resources show their short name")
+			assert.NotContains(t, names, "plain")
 
 			for _, width := range []int{1440, 768, 390, 320} {
 				require.NoError(t, page.SetViewportSize(width, 900))
 				assertViewLayout(t, page)
-				clipped, err := page.Evaluate(`() => {
-					const panel = document.querySelector('.license-panel');
-					return panel.scrollWidth > panel.clientWidth;
-				}`)
+				layout, err := page.Evaluate(webHeaderLayout)
 				require.NoError(t, err)
-				assert.Equalf(t, false, clipped, "the panel fits at %dpx", width)
+				assert.Equalf(t, true, layout.(map[string]any)["reportsBesideStrip"], "Reports stays beside the links at %dpx", width)
+				clipped, err := page.Evaluate(`() => [...document.querySelectorAll('.license-group .table-wrap')]
+					.filter(wrap => wrap.scrollWidth > wrap.clientWidth).length`)
+				require.NoError(t, err)
+				assert.EqualValuesf(t, 0, clipped, "every license table fits at %dpx", width)
 				webScreenshot(t, page, fmt.Sprintf("licenses-%s-%d", *scheme, width), true)
 			}
 
-			webTab(t, page, ".license-resources summary")
+			webTab(t, page, `.resource-link[data-urn$="::licensed-db"]`)
 			require.NoError(t, page.Keyboard().Press("Enter"))
-			webWait(t, page, `() => document.querySelector('.license-resources').open`)
-			assertViewLayout(t, page)
-
-			require.NoError(t, page.Keyboard().Press("Tab"))
-			require.NoError(t, page.Keyboard().Press("Enter"))
-			webWait(t, page, `() => document.querySelector('.detail-panel .detail-header') !== null`)
+			webWait(t, page, `() => location.hash === '#/overview' && `+
+				`document.querySelector('.detail-panel .detail-header')?.textContent.includes('licensed-db') && `+
+				`document.activeElement.matches('.detail-panel h3')`)
 			require.NoError(t, page.Keyboard().Press("Escape"))
-			webWait(t, page, `() => document.activeElement.matches('.license-resources .license-resource')`)
-
-			// Collapsing the list hides the button that opened the detail.
-			require.NoError(t, page.Keyboard().Press("Enter"))
-			webWait(t, page, `() => document.querySelector('.detail-panel .detail-header') !== null`)
-			require.NoError(t, page.Locator(".license-resources summary").Click())
-			webWait(t, page, `() => !document.querySelector('.license-resources').open`)
-			require.NoError(t, page.Keyboard().Press("Escape"))
-			webWait(t, page, `() => document.activeElement.matches('.license-resources[open] .license-resource')`)
+			webWait(t, page, `() => document.querySelector('.detail-panel').hidden && document.activeElement.matches('#view h2')`)
+			_, err := page.GoBack()
+			require.NoError(t, err)
+			webWait(t, page, `() => location.hash === '#/licenses' && document.querySelectorAll('.license-group').length === 2`)
 		})
 	}
+}
+
+// A stack with no licenses has no Overview link, and the page says so.
+//
+//nolint:paralleltest // Builds and executes local fixture binaries; shares a browser driver.
+func TestWebUILicensesNone(t *testing.T) {
+	f := newWebFixture(t)
+	browser := webBrowser(t)
+	state, plan := licensesFixture(t)
+	s := f.start(t, plan, false, "WEB_AUTO_DETECT=true", "WEB_STATE="+state)
+	page := webPage(t, browser, s, playwright.ColorSchemeLight)
+	webWait(t, page, `() => document.querySelector('.phase-checklist')?.hidden && document.querySelector('.resource-link') !== null`)
+	assert.Empty(t, licenseTexts(t, page, ".licenses-link:not([hidden])"))
+	webRoute(t, page, "licenses")
+	webWait(t, page, `() => document.querySelector('#view').textContent.includes('No resource price in this stack includes a license.')`)
 }

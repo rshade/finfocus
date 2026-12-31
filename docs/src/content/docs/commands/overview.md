@@ -642,7 +642,7 @@ bring-your-own-license price. Check eligibility with your license provider.
 The comparison leaves stack totals unchanged.
 On billed projections, the comparison uses the plugin’s list prices. In the
 interactive view, open a resource to see its license details. In the browser,
-see [Licenses in Overview](../reference/web-ui.md#licenses-in-overview).
+open **Reports**, then [Licenses](../reference/web-ui.md#licenses-view).
 
 With a matching entitlement source, overview also shows available units by
 source and metric. FinFocus reads these values on each run. A missing value
