@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -170,15 +171,11 @@ func TestAutoInstallRejectsBadEnv(t *testing.T) {
 	assert.Contains(t, err.Error(), config.EnvAutoInstall)
 }
 
-// The plugin directory mode is process-wide through the environment, so this
+// The plugin directory is process-wide through the environment, so this
 // test stays sequential. It returns before any download.
 func TestAutoInstallCoverageReadFailure(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root can read a mode 000 directory")
-	}
-	plugins := t.TempDir()
-	require.NoError(t, os.Chmod(plugins, 0))
-	t.Cleanup(func() { _ = os.Chmod(plugins, 0o700) })
+	plugins := filepath.Join(t.TempDir(), "plugins")
+	require.NoError(t, os.WriteFile(plugins, nil, 0o600), "a file cannot be listed as a directory on any system")
 	_, scanErr := registry.ScanInstalledPricingCoverage(plugins, nil)
 	require.Error(t, scanErr, "the install path must fail closed before a download")
 

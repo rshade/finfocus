@@ -107,6 +107,7 @@ func inTime(t *testing.T, what string, call func()) {
 
 // requireUnlocked fails when this process still holds a lock on path. bbolt
 // takes the lock before it looks at the contents, so a damaged file tells too.
+// Compare the contents first: on Windows this open extends a short file.
 func requireUnlocked(t *testing.T, path string) {
 	t.Helper()
 	db, file, err := openDailyBolt(path, false)
@@ -194,10 +195,10 @@ func TestDailyDB_LeavesADamagedFileAlone(t *testing.T) {
 				}
 				assert.Error(t, err)
 			})
-			requireUnlocked(t, path)
 			after, err := os.ReadFile(path)
 			require.NoError(t, err)
 			assert.Equal(t, damaged, after, "a damaged file must be left as it is")
+			requireUnlocked(t, path)
 		})
 	}
 }
@@ -238,10 +239,10 @@ func TestDailyDB_ReadsNoDamagedFile(t *testing.T) {
 				}
 				assert.ErrorIs(t, err, ErrDailyDamaged)
 			})
-			requireUnlocked(t, path)
 			after, err := os.ReadFile(path)
 			require.NoError(t, err)
 			assert.Equal(t, damaged, after)
+			requireUnlocked(t, path)
 		})
 	}
 }
@@ -292,10 +293,10 @@ func TestDailyDB_DamageAfterTheOpen(t *testing.T) {
 			require.ErrorIs(t, callErr, ErrDailyDamaged)
 			require.ErrorIs(t, laterErr, ErrDailyDamaged, "a later call must not touch the store")
 			require.NoError(t, closeErr)
-			requireUnlocked(t, path)
 			after, err := os.ReadFile(path)
 			require.NoError(t, err)
 			assert.Equal(t, damaged, after)
+			requireUnlocked(t, path)
 		})
 	}
 }

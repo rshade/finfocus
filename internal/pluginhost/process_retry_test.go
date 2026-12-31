@@ -3,6 +3,7 @@
 package pluginhost
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -130,26 +132,49 @@ func TestStartWithRetry_BindTimeoutIsNotRetried(t *testing.T) {
 	assert.Contains(t, logged, bindGuidance, "the full bind timeout passed with nothing listening on --port")
 }
 
+// cancelOnRetry ends the caller's context when the launcher logs a retry, which
+// it does just before the backoff, so the context never ends during a launch.
+type cancelOnRetry struct{ cancel context.CancelFunc }
+
+func (w cancelOnRetry) Write(line []byte) (int, error) {
+	if bytes.Contains(line, []byte("retrying plugin launch after port collision")) {
+		w.cancel()
+	}
+	return len(line), nil
+}
+
 //nolint:paralleltest // writes and executes a script; a parallel fork inherits the write fd (text file busy)
-func TestStartWithRetry_CollisionBackoffStopsAtDeadline(t *testing.T) {
+func TestStartWithRetry_CollisionBackoffStopsWithContext(t *testing.T) {
 	script, starts := exitingPluginScript(
 		t,
 		`{"level":"fatal","error":"failed to listen: listen tcp 127.0.0.1:1: bind: address already in use","message":"serve"}`,
 		1,
 	)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	logger := zerolog.New(cancelOnRetry{cancel}).Level(zerolog.DebugLevel)
 
-	begin := time.Now()
-	_, _, err := NewProcessLauncherWithRetries(10).StartWithRetry(ctx, script)
-	elapsed := time.Since(begin)
+	_, _, err := NewProcessLauncherWithRetries(10).StartWithRetry(logger.WithContext(ctx), script)
 
 	require.Error(t, err)
-	assert.Less(t, elapsed, 600*time.Millisecond, "the retry backoff must end with the context")
+	require.ErrorIs(t, ctx.Err(), context.Canceled, "the context must end in the backoff")
 	assert.Contains(t, err.Error(), "address already in use")
 	assert.NotContains(t, err.Error(), "starting plugin")
 	var exitErr *pluginExitError
 	require.ErrorAs(t, err, &exitErr, "the last collision is reported")
-	assert.Less(t, countStarts(t, starts), 10)
+	assert.Equal(t, 1, countStarts(t, starts), "nothing is launched after the context ends")
+}
+
+func TestSleepContext_StopsDuringTheWait(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+
+		begin := time.Now()
+		assert.False(t, sleepContext(ctx, time.Minute))
+		assert.Equal(t, time.Second, time.Since(begin), "the wait must end with the context")
+	})
 }
