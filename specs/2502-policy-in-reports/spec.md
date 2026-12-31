@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-30
 
-**Status**: In progress. Story 1 is implemented. Stories 2 and 3 follow in a second pull request
+**Status**: Implemented. Story 1 shipped in #2786, and stories 2 and 3 in a second pull request
 
 **Input**: Issues #2502 and #2754. Show the results that `finfocus policy check`
 computes in `cost projected` and `overview` (terminal and web). Display only.
@@ -141,9 +141,10 @@ source, and compare the rule table with `policy check` for the same resources.
 
 - **Placement**: Overview. The summary strip sits beside projected cost, the rule
   table below it, and outcomes in the resource detail after the cost fields.
-- **Hook**: `POST /api/policy/check` exists and calls `cli.buildPolicyReport` and
-  `engine.(*Engine).CheckPolicies`. This feature adds per-resource outcomes to
-  that shared result. The plan names the final methods in a contract.
+- **Hook**: the session runs `cli.(*webData).overviewPolicies`, which calls
+  `engine.(*Engine).CheckOverviewPolicies`, the method terminal `overview` calls.
+  Results reach the page in the overview stream and the overview query. See
+  [the contract](./contracts/http-api.md).
 - **Follow-up**: none. #2754 is the UX issue and is part of this feature.
 
 ## Clarifications
@@ -173,6 +174,8 @@ source, and compare the rule table with `policy check` for the same resources.
 - `overview` does not read local pricing specs, and `policy check` does. A resource
   priced only from a local spec can therefore count as priced in one and unpriced
   in the other. FR-009 keeps each report consistent with its own numbers.
+- `policy check` and `cost projected` count the stack's root resource, and
+  `overview` has no row for it. The "not applicable" count can differ by one.
 - Missing results are shown but never fail these commands. A user who wants a gate
   runs `policy check`.
 - The work ships as two pull requests: story 1, then stories 2 and 3.

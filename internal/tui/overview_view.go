@@ -140,6 +140,9 @@ func (m OverviewModel) renderListView() string {
 		}
 	}
 	sections = append(sections, changes.Notes()...)
+	if summary := m.renderPolicySummary(); summary != "" {
+		sections = append(sections, summary)
+	}
 	// Pagination footer
 	if m.paginationEnabled {
 		sections = append(sections, m.renderPaginationFooter())
@@ -327,6 +330,7 @@ func (m OverviewModel) renderDetailViewForDay(dayOfMonth int) string {
 	renderDetailProjectedCost(&content, row)
 	renderDetailCostImpactForDay(&content, row, dayOfMonth)
 	renderDetailCostDrift(&content, row)
+	renderDetailPolicy(&content, row)
 	renderDetailRecommendations(&content, row)
 	renderDetailUnpriced(&content, row)
 	renderDetailError(&content, row)
@@ -487,6 +491,25 @@ func renderDetailCostDrift(content *strings.Builder, row engine.OverviewRowResul
 		}
 	}
 	content.WriteString("\n\n")
+}
+
+// renderDetailPolicy writes each rule's outcome for the resource.
+func renderDetailPolicy(content *strings.Builder, row engine.OverviewRowResult) {
+	policy := row.Source.Policy
+	if policy == nil {
+		return
+	}
+	content.WriteString(HeaderStyle.Render("POLICY"))
+	content.WriteString("\n")
+	if len(policy.Outcomes) == 0 {
+		content.WriteString(ValueStyle.Render("  No policy rule applies to this resource."))
+		content.WriteString("\n")
+	}
+	for _, outcome := range policy.Outcomes {
+		content.WriteString(ValueStyle.Render("  " + outcome.Line()))
+		content.WriteString("\n")
+	}
+	content.WriteString("\n")
 }
 
 // renderDetailRecommendations writes active (non-dismissed) recommendations to

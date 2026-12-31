@@ -784,6 +784,12 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   one warning per resource would bury the costs. A Terraform plan with only
   `no-op` actions returns early, so `addUnchangedPolicy` opens the plugins and
   runs the same diff for its policy report alone.
+  Overview checks the rows it already priced (`Engine.CheckOverviewPolicies`),
+  never through `POST /api/policy/check`, which prices again. The interactive
+  terminal and the web session show costs first; plain, JSON, and NDJSON wait.
+  A preview or a plugin reload clears old results before the new check. The
+  Policy column and block exist only when a source answered, and Support stays
+  the last column, because its text is long.
 - `make install-<plugin>` always writes to the real `~/.finfocus/plugins` and
   ignores `FINFOCUS_HOME`. For a scratch home, run `make build-<plugin>` and copy
   the binary and manifest.

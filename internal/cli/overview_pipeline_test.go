@@ -715,7 +715,7 @@ func TestOverviewPipeline_RunPreview(t *testing.T) {
 	require.NoError(t, pipe.Run(ctx))
 	require.Len(t, events.stateOnly, 1, "state-only event must fire")
 
-	msg := pipe.RunPricedPreview(ctx, closedChannel())
+	msg, _ := pipe.RunPricedPreview(ctx, closedChannel())
 	assert.False(t, msg.HasChanges)
 	assert.Empty(t, msg.StatusByURN)
 	assert.Equal(t, 1, events.previewReady, "preview-ready callback must fire once")
@@ -762,7 +762,10 @@ func TestOverviewPipeline_RunPricedPreviewPricesChangedRows(t *testing.T) {
 		events.attach(pipe)
 		done := make(chan struct{})
 		got := make(chan tui.OverviewChangesReadyMsg, 1)
-		go func() { got <- pipe.RunPricedPreview(ctx, done) }()
+		go func() {
+			msg, _ := pipe.RunPricedPreview(ctx, done)
+			got <- msg
+		}()
 
 		select {
 		case <-got:
@@ -811,7 +814,7 @@ func TestOverviewPipeline_RunPricedPreviewPricesChangedRows(t *testing.T) {
 		canceled, cancel := context.WithCancel(ctx)
 		cancel()
 
-		msg := pipe.RunPricedPreview(canceled, make(chan struct{}))
+		msg, _ := pipe.RunPricedPreview(canceled, make(chan struct{}))
 
 		assert.Empty(t, msg.PricedRows)
 		assert.Zero(t, events.previewReady)

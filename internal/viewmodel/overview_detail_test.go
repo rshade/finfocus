@@ -1,6 +1,7 @@
 package viewmodel
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -125,4 +126,17 @@ func TestOverviewImpactDisplayReferencedChange(t *testing.T) {
 		{Name: "After Change", Value: "$36.04"},
 		{Name: "Delta", Value: "+$18.02"},
 	}, OverviewImpactDisplay(engine.ComputeOverviewRowResult(rows[1]), 15))
+}
+
+func TestOverviewDetailPolicyKeepsAnEmptyCheck(t *testing.T) {
+	t.Parallel()
+	row := engine.OverviewRowResult{}
+	encoded := func() string {
+		data, err := json.Marshal(BuildOverviewDetailDisplay(row, 1, true))
+		require.NoError(t, err)
+		return string(data)
+	}
+	assert.NotContains(t, encoded(), `"policy"`, "not checked")
+	row.Source.Policy = &engine.ResourcePolicy{}
+	assert.Contains(t, encoded(), `"policy":[]`, "checked, and no rule applies")
 }

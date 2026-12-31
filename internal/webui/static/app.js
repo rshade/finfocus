@@ -45,6 +45,7 @@ const OVERVIEW_STREAM_EVENTS = [
   'row',
   'progress',
   'budget',
+  'policy',
   'error',
   'expansion',
   'ready',
@@ -318,7 +319,7 @@ export class OverviewStream {
       this.passphraseGeneration += 1;
       snapshot.passphraseRequired = true;
       snapshot.stack = data.stack;
-    } else if (event === 'preview' || event === 'progress' || event === 'budget') {
+    } else if (event === 'preview' || event === 'progress' || event === 'budget' || event === 'policy') {
       snapshot[event] = data;
       // A finished preview replaces the server's rows, plan-only ones included.
       if (event === 'preview' && Array.isArray(data.rows)) snapshot.rows = [...data.rows];

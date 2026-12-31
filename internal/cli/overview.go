@@ -401,15 +401,32 @@ func finalizeOverviewOutput(
 		IsStateOnly:    result.IsStateOnly,
 		ExpansionNotes: result.ExpansionNotes,
 	}
+	// One document holds the costs and the policy results, so it waits for them.
+	policies, err := result.Engine.CheckOverviewPolicies(ctx, result.Rows, policySources(result.Clients))
+	if err != nil {
+		audit.logFailure(ctx, err)
+		return err
+	}
+	var policyReport *engine.PolicyReport
+	if policies != nil {
+		policyReport = policies.Report
+		policies.Apply(result.Rows)
+	}
 	if overviewUsesTerraform(params) && !result.IsStateOnly && !result.HasChanges {
-		return projectedUnchanged(ctx, cmd, audit, params.output, func() error {
+		err = projectedUnchanged(ctx, cmd, audit, params.output, func() error {
 			empty := engine.ComputeOverviewResult(nil, time.Now().Day())
+			empty.Policy = policyReport
 			return renderOverviewOutput(cmd, params.output, empty, stackCtx, result.Budget)
 		})
+		if err != nil || isStructuredOutputFormat(params.output) {
+			return err
+		}
+		return engine.WritePolicyResults(cmd.OutOrStdout(), policyReport)
 	}
 
 	// Compute all display values once; renderers read the pre-computed result.
 	overviewResult := engine.ComputeOverviewResult(result.Rows, time.Now().Day())
+	overviewResult.Policy = policyReport
 
 	// Render output.
 	renderErr := renderOverviewOutput(cmd, params.output, overviewResult, stackCtx, result.Budget)
@@ -1177,7 +1194,7 @@ func overviewInitAndEnrich(
 	pipeDone := make(chan struct{})
 	pipe.OnStateOnly = func(detectErrMsg string) {
 		// On-demand preview command for the 'p' key binding.
-		previewCmd := func() tea.Msg { return pipe.RunPricedPreview(enrichCtx, pipeDone) }
+		previewCmd := func() tea.Msg { return previewThenPolicies(enrichCtx, p, pipe, pipeDone) }
 		p.Send(tui.OverviewSetStateOnlyMsg{PreviewCmd: previewCmd, DetectErrMsg: detectErrMsg})
 	}
 	pipe.OnRow = func(index int, row engine.OverviewRow) {
@@ -1214,10 +1231,36 @@ func overviewInitAndEnrich(
 
 	// Run joins its own budget fetch before returning, so the cleanup sent
 	// below never races a budget call still inside gRPC.
-	_ = pipe.Run(enrichCtx)
+	runErr := pipe.Run(enrichCtx)
 	close(pipeDone)
 
 	publishCleanup()
+	if runErr == nil {
+		p.Send(overviewPoliciesMsg(enrichCtx, pipe, pipe.Result().Rows, false))
+	}
+}
+
+// previewThenPolicies runs the on-demand preview. The previewed costs show
+// first, and the returned policy results follow them.
+func previewThenPolicies(
+	ctx context.Context, p *tea.Program, pipe *OverviewPipeline, pipeDone <-chan struct{},
+) tea.Msg {
+	msg, rows := pipe.RunPricedPreview(ctx, pipeDone)
+	p.Send(msg)
+	return overviewPoliciesMsg(ctx, pipe, rows, true)
+}
+
+// overviewPoliciesMsg checks rows for the TUI. A check that was canceled, or that
+// had no source to ask, shows no policy results.
+func overviewPoliciesMsg(
+	ctx context.Context, pipe *OverviewPipeline, rows []engine.OverviewRow, afterPreview bool,
+) tui.OverviewPoliciesReadyMsg {
+	policies, err := pipe.CheckPolicies(ctx, rows)
+	if err != nil {
+		logging.FromContext(ctx).Debug().Ctx(ctx).Err(err).Str("component", "cli").
+			Str("operation", "overview_policies").Msg("policy check stopped")
+	}
+	return tui.OverviewPoliciesReadyMsg{Policies: policies, AfterPreview: afterPreview}
 }
 
 // newCleanupPublisher returns a func that hands the pipeline's combined

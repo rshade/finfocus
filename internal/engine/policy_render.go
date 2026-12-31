@@ -81,7 +81,7 @@ func writePolicyFailures(w io.Writer, report *PolicyReport) error {
 	if report == nil || len(report.failures) == 0 {
 		return nil
 	}
-	if _, err := fmt.Fprintln(w, "\nPOLICY FAILURES"); err != nil {
+	if _, err := fmt.Fprintln(w, "POLICY FAILURES"); err != nil {
 		return err
 	}
 	for _, severity := range []string{policyMandatory, policyAdvisory} {
@@ -124,7 +124,7 @@ func shortPolicyMessage(message string) string {
 // its policy results, the billed-rate notes behind their amounts, and the plugins
 // that did not start, any of which could have been a policy source.
 func WriteUnchangedNotes(w io.Writer, diff *DiffResult) error {
-	if err := writeUnchangedPolicy(w, diff.Policy); err != nil {
+	if err := WritePolicyResults(w, diff.Policy); err != nil {
 		return err
 	}
 	if err := writeBasisErrors(w, diff.BasisErrors); err != nil {
@@ -133,8 +133,9 @@ func WriteUnchangedNotes(w io.Writer, diff *DiffResult) error {
 	return writePluginStartupErrors(w, diff.PluginStartupErrors)
 }
 
-// writeUnchangedPolicy writes the policy block and the failures.
-func writeUnchangedPolicy(w io.Writer, report *PolicyReport) error {
+// WritePolicyResults writes the policy block and the failures. It writes nothing
+// for a nil report.
+func WritePolicyResults(w io.Writer, report *PolicyReport) error {
 	if report == nil {
 		return nil
 	}

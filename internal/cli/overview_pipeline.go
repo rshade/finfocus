@@ -787,16 +787,19 @@ func (p *OverviewPipeline) previewStack(displayName string) string {
 // then prices the rows the preview changes through applyPreviewToRows, the
 // step the web runs, and returns them as PricedRows. The fallback budget is
 // evaluated again over the previewed rows, as the web preview does. A failed
-// preview returns the empty message.
-func (p *OverviewPipeline) RunPricedPreview(ctx context.Context, done <-chan struct{}) tui.OverviewChangesReadyMsg {
+// preview returns the empty message and the unchanged rows. The rows are the ones
+// the model shows once it applies the message.
+func (p *OverviewPipeline) RunPricedPreview(
+	ctx context.Context, done <-chan struct{},
+) (tui.OverviewChangesReadyMsg, []engine.OverviewRow) {
 	select {
 	case <-done:
 	case <-ctx.Done():
-		return tui.OverviewChangesReadyMsg{}
+		return tui.OverviewChangesReadyMsg{}, nil
 	}
 	msg, err := p.RunPreviewWithError(ctx)
 	if err != nil {
-		return msg
+		return msg, p.Result().Rows
 	}
 	result := p.Result()
 	rows := slices.Clone(result.Rows)
@@ -808,7 +811,18 @@ func (p *OverviewPipeline) RunPricedPreview(ctx context.Context, done <-chan str
 		msg.PricedRows = append(msg.PricedRows, rows[i])
 	}
 	p.RefreshFallbackBudget(ctx, rows)
-	return msg
+	return msg, rows
+}
+
+// CheckPolicies asks the policy sources about rows, weighted by the prices they
+// hold. It is separate from Run because a slow source must not hold up the
+// costs, and because the other commands on this pipeline show no policies. A
+// caller runs it once the costs are out. The result is nil without a source.
+func (p *OverviewPipeline) CheckPolicies(
+	ctx context.Context, rows []engine.OverviewRow,
+) (*engine.OverviewPolicies, error) {
+	result := p.Result()
+	return result.Engine.CheckOverviewPolicies(ctx, rows, policySources(result.Clients))
 }
 
 // resolvePassphrase runs the encrypted-stack check when the pipeline accepts

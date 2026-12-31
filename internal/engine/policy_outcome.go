@@ -2,6 +2,7 @@ package engine
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	pbc "github.com/rshade/finfocus-spec/sdk/go/proto/finfocus/v1"
@@ -73,6 +74,41 @@ func (o PolicyOutcome) status() (string, int) {
 	default:
 		return policyNotApplicable, unapplied
 	}
+}
+
+// Display is the outcome text a resource's detail shows. Unlike the status of a
+// whole resource, a rule that does not apply is named.
+func (o PolicyOutcome) Display() string {
+	status, _ := o.status()
+	if status == policyNotApplicable {
+		return "not applicable"
+	}
+	return (&ResourcePolicy{Status: status}).Display()
+}
+
+// Reason is the plugin's message, or why an unknown outcome has none.
+func (o PolicyOutcome) Reason() string {
+	if o.Message == "" && o.Outcome == policyUnknown {
+		return "the source gave no usable answer"
+	}
+	return o.Message
+}
+
+// Line is the outcome as one line of terminal text. Names and messages come from
+// plugins, so they are quoted.
+func (o PolicyOutcome) Line() string {
+	line := strconv.Quote(o.Source)
+	if o.RuleID != "" {
+		line += " " + strconv.Quote(o.RuleID)
+	}
+	line += " " + o.Display()
+	switch {
+	case o.Message != "":
+		line += ": " + strconv.Quote(shortPolicyMessage(o.Message))
+	case o.Reason() != "":
+		line += ": " + o.Reason()
+	}
+	return line
 }
 
 // Display is the status text every report shows. A nil policy belongs to a

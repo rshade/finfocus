@@ -78,6 +78,9 @@ type OverviewDetailDisplay struct {
 	// Unpriced lists why the resource has no projected price, one line per
 	// plugin that declined it.
 	Unpriced []string `json:"unpriced,omitempty"`
+	// Policy lists each rule's outcome. It is omitted for a row that was not
+	// checked, and empty when no rule applies.
+	Policy []PolicyOutcomeDisplay `json:"policy,omitzero"`
 	// BilledCostDisplay, CalculatedCostDisplay, BilledThrough, and
 	// CalculatedNote describe an actual cost that continues past the settled
 	// bill. They are empty when nothing was calculated. The browser prints
@@ -86,6 +89,28 @@ type OverviewDetailDisplay struct {
 	CalculatedCostDisplay string `json:"calculatedCostDisplay,omitempty"`
 	BilledThrough         string `json:"billedThrough,omitempty"`
 	CalculatedNote        string `json:"calculatedNote,omitempty"`
+}
+
+// PolicyOutcomeDisplay is one rule's outcome for a resource. The names and the
+// reason can be plugin text, so a page writes them as plain text.
+type PolicyOutcomeDisplay struct {
+	Source string `json:"source"`
+	Rule   string `json:"rule"`
+	Result string `json:"result"`
+	Reason string `json:"reason"`
+}
+
+func policyOutcomeDisplays(policy *engine.ResourcePolicy) []PolicyOutcomeDisplay {
+	if policy == nil {
+		return nil
+	}
+	displays := make([]PolicyOutcomeDisplay, 0, len(policy.Outcomes))
+	for _, outcome := range policy.Outcomes {
+		displays = append(displays, PolicyOutcomeDisplay{
+			Source: outcome.Source, Rule: outcome.RuleID, Result: outcome.Display(), Reason: outcome.Reason(),
+		})
+	}
+	return displays
 }
 
 // BuildOverviewDetailDisplay shares overview detail currency, impact and drift conventions.
@@ -107,6 +132,7 @@ func BuildOverviewDetailDisplay(
 		}
 	}
 	display.Unpriced = row.Source.UnpricedLines(false)
+	display.Policy = policyOutcomeDisplays(row.Source.Policy)
 	if row.ProjectedCost != nil {
 		display.ProjectedBreakdown = BreakdownDisplay(row.ProjectedCost.Breakdown, false)
 	}

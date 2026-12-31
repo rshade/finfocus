@@ -83,7 +83,7 @@ func renderDiffTableAt(w io.Writer, diff *DiffResult, showBreakdown bool, at tim
 		if _, err := io.WriteString(w, summary); err != nil {
 			return err
 		}
-		if err := writeUnchangedPolicy(w, diff.Policy); err != nil {
+		if err := WritePolicyResults(w, diff.Policy); err != nil {
 			return err
 		}
 		return writeDiffNotes(w, diff)
@@ -124,10 +124,21 @@ func renderDiffTableAt(w io.Writer, diff *DiffResult, showBreakdown bool, at tim
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	if err := writePolicyFailures(w, diff.Policy); err != nil {
+	if err := writeDiffPolicyFailures(w, diff.Policy); err != nil {
 		return err
 	}
 	return writeDiffNotes(w, diff)
+}
+
+// writeDiffPolicyFailures separates the failure list from the table above it.
+func writeDiffPolicyFailures(w io.Writer, report *PolicyReport) error {
+	if report == nil || len(report.failures) == 0 {
+		return nil
+	}
+	if _, err := fmt.Fprintln(w); err != nil {
+		return err
+	}
+	return writePolicyFailures(w, report)
 }
 
 // diffTableHeader names the columns. The optional ones appear only when the

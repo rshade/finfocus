@@ -2088,3 +2088,133 @@ test('a resource handed over by another view opens its detail, and closing it go
   assert.ok(t.document.activeElement === t.container.querySelector('h2'), 'focus goes to the heading');
   t.mounted.unmount();
 });
+
+
+const policyResults = (extra = {}) => ({ state: 'ready', headline: '1 mandatory fail, 1 pass', mandatoryFailure: true, missing: [],
+  rules: [{ source: 'tags', ruleId: 'owner', pass: 1, fail: 1, notApplicable: 0, unknown: 0, unpriced: 0, mandatoryFailure: true,
+    failedResources: ['urn:a'], display: { monthly: '30.00 / 40.00 USD', percent: '75.00%' } }], ...extra });
+
+test('policy results follow the costs and add the column, summary, and rule table', async () => {
+  const t = await setup();
+  t.stream.emit('snapshot', { phases: [], rows: [], ready: true, policy: { state: '' }, totals: { totalProjectedDisplay: '$40.00' } });
+  t.calls.filter((call) => call.path.endsWith('/query')).at(-1).resolve(page([row('urn:a'), row('urn:b')])); await flush();
+  const headers = () => t.container.querySelector('thead').querySelectorAll('th').map((th) => th.textContent);
+  const section = t.container.querySelector('.policy-results');
+  const status = t.container.querySelector('.policy-status');
+  const summary = () => t.container.querySelectorAll('.totals-item').map((node) => node.textContent);
+  assert.ok(!headers().includes('Policy'), 'no column without a source');
+  assert.equal(section.hidden, true);
+  assert.deepEqual(summary(), ['Projected: $40.00']);
+
+  t.stream.emit('policy', { state: 'checking', headline: 'checking...', rules: [], missing: [] });
+  assert.deepEqual(summary(), ['Projected: $40.00', 'Policy: checking...']);
+  assert.equal(section.hidden, true);
+
+  t.stream.emit('policy', policyResults({ missing: ['"tags": no answer (1 unknown)'] }));
+  const query = t.calls.at(-1);
+  assert.equal(query.path, '/api/overview/query');
+  query.resolve(page([row('urn:a', { policyDisplay: 'mandatory fail' }), row('urn:b')])); await flush();
+  assert.equal(headers().at(9), 'Policy');
+  const rows = t.container.querySelector('tbody').querySelectorAll('tr');
+  assert.equal(rows[0].children.at(-1).textContent, 'mandatory fail');
+  assert.equal(rows[1].children.at(-1).textContent, '-');
+  assert.deepEqual(summary(), ['Projected: $40.00', 'Policy: 1 mandatory fail, 1 pass']);
+  assert.equal(section.hidden, false);
+  assert.match(section.textContent, /30\.00 \/ 40\.00 USD75\.00%yes/);
+  assert.match(status.textContent, /tags": no answer \(1 unknown\)/);
+  assert.equal(status.attrs.role, 'status');
+
+  t.stream.emit('policy', { state: '', headline: '', rules: null, missing: null });
+  assert.equal(section.hidden, true);
+  assert.equal(status.textContent, '');
+  assert.deepEqual(summary(), ['Projected: $40.00']);
+  t.mounted.unmount();
+});
+
+test('a reconnect keeps an opened failure list, and a listed resource opens its detail', async () => {
+  const t = await setup();
+  t.stream.emit('policy', policyResults());
+  const list = t.container.querySelector('.policy-results').querySelector('details');
+  list.open = true;
+  t.stream.emit('snapshot', { phases: [], rows: [], ready: true, policy: policyResults() });
+  assert.ok(t.container.querySelector('.policy-results').querySelector('details') === list, 'the same results are not rebuilt');
+
+  list.querySelector('button').dispatch('click');
+  const detail = t.calls.at(-1);
+  assert.equal(detail.path, '/api/overview/resource?urn=urn%3Aa');
+  const reason = '<img src=x onerror=alert(1)>';
+  detail.resolve({ row: row('urn:a'), display: { policy: [
+    { source: 'tags', rule: 'owner', result: 'mandatory fail', reason }, { source: 'tags', rule: 'region', result: 'pass', reason: '' },
+  ] } }); await flush();
+  const outcomes = t.container.querySelector('.policy-outcomes');
+  assert.deepEqual(outcomes.children.map((li) => li.textContent), [`mandatory fail tags / owner: ${reason}`, 'pass tags / region']);
+  assert.equal(outcomes.querySelector('img'), null);
+  t.mounted.unmount();
+});
+
+test('an open detail follows the policy results without moving focus', async () => {
+  const t = await setup({ ctxExtra: { resource: 'urn:a' } });
+  const last = () => t.calls.filter((call) => call.path.startsWith('/api/overview/resource?')).at(-1);
+  const answer = async (call, result) => {
+    call.resolve({ row: row('urn:a'), display: { policy: result === undefined ? undefined : result.map((text) => ({ source: 's', rule: 'r', result: text, reason: '' })) } });
+    await flush();
+  };
+  const section = () => t.container.querySelector('.detail-policy').textContent;
+  t.stream.emit('policy', policyResults());
+  await answer(last(), ['pass']);
+  assert.equal(section(), '', 'an answer that began before these results is not shown');
+  await answer(last(), ['mandatory fail']);
+  assert.equal(section(), 'Policymandatory fail s / r');
+  const close = t.container.querySelector('.detail-close');
+  close.focus();
+
+  t.stream.emit('policy', { state: 'checking', headline: 'checking...', rules: [], missing: [] });
+  assert.equal(section(), 'PolicyThe policy check is still running.');
+  t.stream.emit('policy', policyResults({ headline: '2 pass' }));
+  const superseded = last();
+  t.stream.emit('policy', policyResults({ headline: '1 pass' }));
+  await answer(last(), ['pass']);
+  await answer(superseded, ['mandatory fail']);
+  assert.equal(section(), 'Policypass s / r', 'an answer from older results is dropped');
+  assert.ok(t.document.activeElement === close, 'focus stays');
+
+  t.stream.emit('policy', policyResults({ headline: 'no rule applies' }));
+  await answer(last(), []);
+  assert.equal(section(), 'PolicyNo policy rule applies to this resource.');
+  t.stream.emit('policy', { state: '', headline: '', rules: null, missing: null });
+  assert.equal(section(), '', 'a removed source leaves nothing');
+  t.mounted.unmount();
+});
+
+test('a removed policy source leaves no status when the page query fails', async () => {
+  const t = await setup();
+  const last = () => t.calls.filter((call) => call.path.endsWith('/query')).at(-1);
+  t.stream.emit('policy', policyResults());
+  last().resolve(page([row('urn:a', { policyDisplay: 'mandatory fail' })])); await flush();
+  const table = t.container.querySelector('.overview-table');
+  assert.match(table.textContent, /mandatory fail/);
+  t.stream.emit('policy', { state: '', headline: '', rules: null, missing: null });
+  assert.doesNotMatch(table.textContent, /mandatory fail/);
+  last().reject(new Error('offline')); await flush();
+  assert.doesNotMatch(table.textContent, /mandatory fail/);
+  t.mounted.unmount();
+});
+
+test('a reconnect with equal totals still refreshes an open detail', async () => {
+  const t = await setup({ ctxExtra: { resource: 'urn:a' } });
+  const last = () => t.calls.filter((call) => call.path.startsWith('/api/overview/resource?')).at(-1);
+  const answer = async (reason) => {
+    last().resolve({ row: row('urn:a'), display: { policy: [{ source: 's', rule: 'r', result: 'mandatory fail', reason }] } }); await flush();
+  };
+  t.stream.emit('policy', policyResults());
+  await answer('early'); await answer('missing Owner');
+  const section = () => t.container.querySelector('.detail-policy').textContent;
+  t.stream.emit('snapshot', { phases: [], rows: [], ready: true, policy: policyResults() });
+  assert.equal(section(), 'Policymandatory fail s / r: missing Owner', 'the section stays until the answer');
+  const slow = last();
+  t.stream.emit('snapshot', { phases: [], rows: [], ready: true, policy: policyResults() });
+  await answer('missing Team');
+  slow.reject(new Error('offline')); await flush();
+  assert.equal(section(), 'Policymandatory fail s / r: missing Team', 'only the newest request counts');
+  t.mounted.unmount();
+});

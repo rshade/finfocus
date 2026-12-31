@@ -434,6 +434,9 @@ type OverviewRow struct {
 	// External marks an imported resource, whose CreatedAt is the import time
 	// and not the cloud creation time.
 	External bool `json:"-"`
+	// Policy is the resource's policy result. It is nil without a policy source
+	// and for a row that is not a planned resource.
+	Policy *ResourcePolicy `json:"policy,omitempty"`
 	// Location is where the resource is declared, relative to the project.
 	// Nil when unknown, and always nil for an expanded cluster child.
 	Location *sourcepos.Location `json:"location,omitempty"`

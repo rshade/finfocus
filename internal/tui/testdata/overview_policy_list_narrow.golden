@@ -1,0 +1,34 @@
+ Res…  Ty…  Status        Actual        Projected     Delta         Drift%    Recs       Warn       
+──────────────────────────────────────────────────────────────────────────────────────────────────  
+ o...  aw…  ✓ active      -             $182.50       -             -         -          -          
+ o...  aw…  ✓ active      -             $61.20        -             -         -          -          
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+Policy: 1 mandatory fail, 1 unknown (widen the terminal to see each resource)                       
+Policy: "tags": no answer (1 unknown)                                                               
+Sort: Cost | Press 's' to cycle, '/' to filter, 'q' to quit                                         
+[w] web dashboard · finfocus --web                                                                  
