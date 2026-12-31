@@ -5,6 +5,56 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.20](https://github.com/rshade/finfocus/compare/v0.5.19...v0.5.20) (2026-12-31)
+
+
+### Added
+
+* **blame:** say when the minimum hides cost changes ([#2791](https://github.com/rshade/finfocus/issues/2791)) ([1f6be86](https://github.com/rshade/finfocus/commit/1f6be86bf26525535300fe96e3713387e24ea8f8))
+* **cli:** add finfocus cost blame ([#2788](https://github.com/rshade/finfocus/issues/2788)) ([35a57b4](https://github.com/rshade/finfocus/commit/35a57b41b6103f473ae471ab7a430f2e837e9705)), refs [#2763](https://github.com/rshade/finfocus/issues/2763)
+* **conformance:** run the finfocus-spec conformance suite from plugin conformance ([#2729](https://github.com/rshade/finfocus/issues/2729)) ([bd6c272](https://github.com/rshade/finfocus/commit/bd6c27228d144a5ca40509bcf25bb34351667644)), refs [#2578](https://github.com/rshade/finfocus/issues/2578)
+* **engine:** send referenced resource inputs to plugins ([#2740](https://github.com/rshade/finfocus/issues/2740)) ([dd90161](https://github.com/rshade/finfocus/commit/dd9016161b54065f837a7ec62c855926088f62b7))
+* **history:** key daily actuals by cloud resource, not only by URN ([#2746](https://github.com/rshade/finfocus/issues/2746)) ([324d3d1](https://github.com/rshade/finfocus/commit/324d3d1aa51f5c9f303351590e9e6249bdfab7da))
+* **history:** save billed days whenever actual costs are fetched ([#2772](https://github.com/rshade/finfocus/issues/2772)) ([a591633](https://github.com/rshade/finfocus/commit/a591633dcd774dad79300b085edff3464d23e372)), refs [#2688](https://github.com/rshade/finfocus/issues/2688)
+* **overview:** show license headroom and potential savings ([#2784](https://github.com/rshade/finfocus/issues/2784)) ([ca75005](https://github.com/rshade/finfocus/commit/ca75005864b8a43ec28a6e4937158f5338be6b43)), refs [#2393](https://github.com/rshade/finfocus/issues/2393)
+* **overview:** show policy results in the terminal and dashboard ([#2792](https://github.com/rshade/finfocus/issues/2792)) ([2aca202](https://github.com/rshade/finfocus/commit/2aca2026e8cb7723fd5f9606b9fce84cd488d0cd)), refs [#2502](https://github.com/rshade/finfocus/issues/2502) [#2754](https://github.com/rshade/finfocus/issues/2754)
+* **plugins:** opt in to auto-install of public pricing plugins ([#2770](https://github.com/rshade/finfocus/issues/2770)) ([0781057](https://github.com/rshade/finfocus/commit/0781057c3822a31a039f0f4aa779bef0ae0b6e13)), refs [#2473](https://github.com/rshade/finfocus/issues/2473)
+* **policy:** show policy results in cost projected ([#2786](https://github.com/rshade/finfocus/issues/2786)) ([92a2295](https://github.com/rshade/finfocus/commit/92a2295fa844d37ea5b0cd20b480a1207db6fe7e))
+* **policy:** weight policy failures by projected monthly cost ([#2753](https://github.com/rshade/finfocus/issues/2753)) ([68b5a87](https://github.com/rshade/finfocus/commit/68b5a87c61f027a12de2ca7a698020e33223bac9))
+* **scoring:** honor scorer sessions, limits and score validity ([#2741](https://github.com/rshade/finfocus/issues/2741)) ([564e08a](https://github.com/rshade/finfocus/commit/564e08a75fa6dfbe9cec7484f969f68fa1f0d888)), refs [#2568](https://github.com/rshade/finfocus/issues/2568)
+* **tag-policy:** required-tags policy plugin ([#2774](https://github.com/rshade/finfocus/issues/2774)) ([8d6e406](https://github.com/rshade/finfocus/commit/8d6e406bcee97412a3431c6ae2185256098a2e97)), refs [#2503](https://github.com/rshade/finfocus/issues/2503)
+* **webui:** show license headroom on a licenses page ([#2787](https://github.com/rshade/finfocus/issues/2787)) ([8075935](https://github.com/rshade/finfocus/commit/8075935b4c91ba0b3b1aac466fbb8ddb8f2e858c))
+
+
+### Fixed
+
+* **blame:** count two-day steps and small creations in the hidden note ([#2793](https://github.com/rshade/finfocus/issues/2793)) ([a2d597d](https://github.com/rshade/finfocus/commit/a2d597dfb8f5c8f745a7e3b377fcde6bcf248419))
+* **blame:** stop reporting a replaced resource as new spend ([#2794](https://github.com/rshade/finfocus/issues/2794)) ([8c3cca9](https://github.com/rshade/finfocus/commit/8c3cca900c3a9a9ffe64b9e6a5a38c97c7582077))
+* **ci:** keep the spec kit upgrade from publishing wrong files ([#2773](https://github.com/rshade/finfocus/issues/2773)) ([de1d8b2](https://github.com/rshade/finfocus/commit/de1d8b2d7e38069d121493e159f931f3e10f5b0f))
+* **cli:** report plugin startup failures in projected costs ([#2747](https://github.com/rshade/finfocus/issues/2747)) ([ee7cbd2](https://github.com/rshade/finfocus/commit/ee7cbd22cbcf47711d4110785dcadd62f6b18452)), refs [#2745](https://github.com/rshade/finfocus/issues/2745)
+* **deps:** update astro monorepo ([#2769](https://github.com/rshade/finfocus/issues/2769)) ([6e1126b](https://github.com/rshade/finfocus/commit/6e1126bee30a2883321db1a8755e9552517ecaa6))
+* **engine:** show referenced price changes in the overview ([#2756](https://github.com/rshade/finfocus/issues/2756)) ([193f80f](https://github.com/rshade/finfocus/commit/193f80fc724bbbeb05d6f7236c9c17a26ec04b8e))
+* **history:** keep an upgraded day's total when a bill has no cloud ID ([#2755](https://github.com/rshade/finfocus/issues/2755)) ([c4923f1](https://github.com/rshade/finfocus/commit/c4923f18f821b521a1d42385a3d0607ecec53180))
+* **history:** refuse collect on self-managed Pulumi backends ([#2789](https://github.com/rshade/finfocus/issues/2789)) ([9dbe103](https://github.com/rshade/finfocus/commit/9dbe10316fa6a91d3fa9d621d557b063bc167118))
+* **ingest:** reject Pulumi previews with error diagnostics ([#2743](https://github.com/rshade/finfocus/issues/2743)) ([1e154b2](https://github.com/rshade/finfocus/commit/1e154b272a1c57c13e23fac633a9950a7bc2d450))
+* **overview:** include planned new resources in the terminal preview ([#2798](https://github.com/rshade/finfocus/issues/2798)) ([f46b0be](https://github.com/rshade/finfocus/commit/f46b0be6e0aa115887a5e7442f9e6b00fff51404))
+* **policy:** fail incomplete policy checks by default ([#2780](https://github.com/rshade/finfocus/issues/2780)) ([e71fcbc](https://github.com/rshade/finfocus/commit/e71fcbc86b8347e5cac3ab2bfe45ae9d48a12d1b))
+* **policy:** keep reported failures and match the CLI on the dashboard ([#2764](https://github.com/rshade/finfocus/issues/2764)) ([ebc4808](https://github.com/rshade/finfocus/commit/ebc4808549d38c2dc4326c468865fa89cb0ca98c))
+* **webui:** keep focus when the unpriced link hides ([#2797](https://github.com/rshade/finfocus/issues/2797)) ([a86fbe5](https://github.com/rshade/finfocus/commit/a86fbe5c1e32a5b3ae970e9782123e4a099e28bd))
+
+
+### Dependencies
+
+* update go dependencies ([#2760](https://github.com/rshade/finfocus/issues/2760)) ([10194a8](https://github.com/rshade/finfocus/commit/10194a82b0179d3fad082129ee9dc33bdd4f9bfa))
+
+
+### Documentation
+
+* **commands:** have pick-issue report its design decisions ([#2736](https://github.com/rshade/finfocus/issues/2736)) ([76bffa0](https://github.com/rshade/finfocus/commit/76bffa0d043029e1f109336f27c7e83b01e16bf3))
+* **plugins:** bring the azure-public page up to v0.3.1 ([#2733](https://github.com/rshade/finfocus/issues/2733)) ([641d6d6](https://github.com/rshade/finfocus/commit/641d6d62c8c27918e19ac628875d8937b0f18ad2))
+* **roadmap:** cut v0.5.20 to three issues ([#2781](https://github.com/rshade/finfocus/issues/2781)) ([64df50c](https://github.com/rshade/finfocus/commit/64df50cdc8783b785f22104b1998b3885752fde5))
+* **roadmap:** sync after the v0.5.19 release ([#2734](https://github.com/rshade/finfocus/issues/2734)) ([c2d4691](https://github.com/rshade/finfocus/commit/c2d46914bc9d05974223a284378d9d630425dc73))
+
 ## [0.5.19](https://github.com/rshade/finfocus/compare/v0.5.18...v0.5.19) (2026-12-28)
 
 

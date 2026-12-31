@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.20](https://github.com/rshade/finfocus/compare/kubernetes-v0.1.19...kubernetes-v0.1.20) (2026-12-31)
+
+
+### Fixed
+
+* **kubernetes:** report hourly cost across all workload pods ([#2744](https://github.com/rshade/finfocus/issues/2744)) ([282ed95](https://github.com/rshade/finfocus/commit/282ed956d219250018d81c474c988f86b68a76ce))
+
+
+### Dependencies
+
+* update go dependencies ([#2760](https://github.com/rshade/finfocus/issues/2760)) ([10194a8](https://github.com/rshade/finfocus/commit/10194a82b0179d3fad082129ee9dc33bdd4f9bfa))
+
 ## [0.1.19](https://github.com/rshade/finfocus/compare/kubernetes-v0.1.18...kubernetes-v0.1.19) (2026-12-28)
 
 
