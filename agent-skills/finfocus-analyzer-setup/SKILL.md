@@ -61,6 +61,9 @@ Restart PowerShell for changes to take effect.
 On Windows both pack entries end in `.exe`. Running `finfocus analyzer install`
 again adds `pulumi-language-finfocus` to a pack that has only the older entry.
 
+If `FINFOCUS_HOME` is set, the pack is in `$FINFOCUS_HOME/analyzer` instead. Use
+that path in the commands here.
+
 Use `--force` to reinstall after upgrading finfocus. Use `--target-dir` to
 override the Pulumi plugin directory.
 

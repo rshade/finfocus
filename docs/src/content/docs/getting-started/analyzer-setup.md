@@ -22,6 +22,9 @@ The directory holds:
 
 On Windows both entries end in `.exe`.
 
+If `FINFOCUS_HOME` is set, the pack is in `$FINFOCUS_HOME/analyzer` instead. Use
+that path in the commands on this page.
+
 ```bash
 finfocus analyzer install
 ```
@@ -111,8 +114,9 @@ Ensure:
 
 The analyzer runs but doesn't find the plugins. This happens when `PULUMI_HOME` differs
 between the step that installs plugins and the step that runs the preview, as it
-can in Pulumi Deployments. FinFocus looks for plugins in `$PULUMI_HOME/finfocus`
-when `PULUMI_HOME` is set, and in `~/.finfocus` when it isn't.
+can in Pulumi Deployments. FinFocus looks for plugins in
+`$PULUMI_HOME/finfocus/plugins` when `PULUMI_HOME` is set, and in
+`~/.finfocus/plugins` when it isn't.
 
 Set `FINFOCUS_HOME` to the same value for both steps. It takes precedence over
 `PULUMI_HOME`:
@@ -120,6 +124,9 @@ Set `FINFOCUS_HOME` to the same value for both steps. It takes precedence over
 ```bash
 export FINFOCUS_HOME="${HOME}/.finfocus"
 ```
+
+`FINFOCUS_PLUGIN_DIR`, then the `plugin_dir` config key, override that plugin
+directory. If you use either one, it must also match in both steps.
 
 ## Technical Details
 

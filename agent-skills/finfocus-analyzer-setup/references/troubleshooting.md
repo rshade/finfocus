@@ -68,13 +68,16 @@ policy pack directory is not sufficient unless that directory is on PATH.
 
 **Cause:** The analyzer finds no plugins, because `PULUMI_HOME` differs between
 the step that installs plugins and the step that runs the preview (seen in
-Pulumi Deployments). Plugins are read from `$PULUMI_HOME/finfocus` when
-`PULUMI_HOME` is set, and from `~/.finfocus` when it isn't.
+Pulumi Deployments). Plugins are read from `$PULUMI_HOME/finfocus/plugins` when
+`PULUMI_HOME` is set, and from `~/.finfocus/plugins` when it isn't.
 
 ```bash
 # Fix: set the same value for both steps
 export FINFOCUS_HOME="$HOME/.finfocus"
 ```
+
+`FINFOCUS_PLUGIN_DIR`, then the `plugin_dir` config key, override that plugin
+directory. If either one is used, it must also match in both steps.
 
 ## Version mismatch after upgrade
 
