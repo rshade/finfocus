@@ -271,6 +271,115 @@ func TestHistoryRetentionWhenTheProjectDirectoryCannotBeCreated(t *testing.T) {
 	assert.ErrorIs(t, statErr, os.ErrNotExist)
 }
 
+// Not parallel: sets the environment, the working directory, and the config.
+func TestHistoryRetentionWhenTheProjectDirectoryIsADanglingSymlink(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("PULUMI_HOME", "")
+	t.Setenv("FINFOCUS_PROJECT_DIR", "")
+	t.Setenv(config.HistoryEnvDir, "")
+	t.Setenv(config.HistoryEnvRetentionDays, "")
+
+	home, root := t.TempDir(), t.TempDir()
+	t.Setenv("FINFOCUS_HOME", home)
+	t.Chdir(root)
+	cfg, projectDir := writeRetentionTiers(t, home, root,
+		`{"cost":{"history":{"retention_days":365}}}`,
+		`{"cost":{"history":{"directory":"hist","retention_days":1}}}`,
+	)
+	link := filepath.Join(root, "hist")
+	target := filepath.Join(root, "missing-target")
+	require.NoError(t, os.Symlink(target, link))
+	seedObservations(t, globalHistoryDir(home, root))
+
+	var logs bytes.Buffer
+	logger := zerolog.New(&logs).Level(zerolog.WarnLevel)
+	ctx := logger.WithContext(context.Background())
+	store, cleanup, err := initHistoryFromConfigWithError(ctx, cfg, projectDir)
+	require.NoError(t, err)
+	t.Cleanup(cleanup)
+	require.NotNil(t, store)
+
+	assert.ElementsMatch(t, keptObservationURNs(365), observationURNs(t, store))
+	assert.Equal(t, 1, bytes.Count(logs.Bytes(), []byte("cost.history.retention_days")))
+	assert.NotContains(t, logs.String(), ":1")
+
+	cmd := &cobra.Command{}
+	cmd.SetContext(ctx)
+	_, req, err := cloudHistoryRequest(cmd, cfg, nil, time.Now(), time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, 365, req.RetentionDays)
+	assert.Equal(t, 365, resolvedHistoryRetention(ctx, cfg, projectDir, cfg.Cost.History.Directory))
+
+	info, statErr := os.Lstat(link)
+	require.NoError(t, statErr)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink)
+	_, statErr = os.Stat(target)
+	assert.ErrorIs(t, statErr, os.ErrNotExist)
+}
+
+// Not parallel: sets the environment, the working directory, and the config.
+func TestHistoryRetentionWhenTheProjectDirectorySymlinkNamesADirectory(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("PULUMI_HOME", "")
+	t.Setenv("FINFOCUS_PROJECT_DIR", "")
+	t.Setenv(config.HistoryEnvDir, "")
+	t.Setenv(config.HistoryEnvRetentionDays, "")
+
+	home, root := t.TempDir(), t.TempDir()
+	t.Setenv("FINFOCUS_HOME", home)
+	t.Chdir(root)
+	cfg, projectDir := writeRetentionTiers(t, home, root,
+		`{"cost":{"history":{"retention_days":365}}}`,
+		`{"cost":{"history":{"directory":"hist","retention_days":1}}}`,
+	)
+	realDir := filepath.Join(root, "real-hist")
+	require.NoError(t, os.MkdirAll(realDir, 0o750))
+	require.NoError(t, os.Symlink(realDir, filepath.Join(root, "hist")))
+	seedObservations(t, filepath.Join(root, "hist"))
+
+	var logs bytes.Buffer
+	logger := zerolog.New(&logs).Level(zerolog.WarnLevel)
+	ctx := logger.WithContext(context.Background())
+	store, cleanup, err := initHistoryFromConfigWithError(ctx, cfg, projectDir)
+	require.NoError(t, err)
+	t.Cleanup(cleanup)
+	require.NotNil(t, store)
+
+	assert.ElementsMatch(t, keptObservationURNs(1), observationURNs(t, store))
+	assert.NotContains(t, logs.String(), "cost.history.retention_days")
+
+	cmd := &cobra.Command{}
+	cmd.SetContext(ctx)
+	_, req, err := cloudHistoryRequest(cmd, cfg, nil, time.Now(), time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, 1, req.RetentionDays)
+}
+
+// Not parallel: sets the environment, the working directory, and the config.
+func TestMonthToDateImportUsesGlobalRetention(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("PULUMI_HOME", "")
+	t.Setenv("FINFOCUS_PROJECT_DIR", "")
+	t.Setenv(config.HistoryEnvDir, "")
+	t.Setenv(config.HistoryEnvRetentionDays, "")
+
+	home, root := t.TempDir(), t.TempDir()
+	t.Setenv("FINFOCUS_HOME", home)
+	t.Chdir(root)
+	writeRetentionTiers(t, home, root,
+		`{"cost":{"history":{"retention_days":365}}}`,
+		`{"cost":{"budgets":{"global":{"amount":10,"currency":"USD"}},"history":{"retention_days":1}}}`,
+	)
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	from := now.AddDate(0, 0, -1)
+
+	gotFrom, gotTo := monthToDateImportWindow(context.Background(), from, now, now)
+
+	monthStart := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	assert.True(t, gotFrom.Equal(monthStart), "from %s", gotFrom)
+	assert.True(t, gotTo.Equal(now), "to %s", gotTo)
+}
+
 func TestCostHistoryRetentionNilConfig(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	assert.Equal(t, config.CostHistoryRetention{}, costHistoryRetention(context.Background(), nil, "hist"))

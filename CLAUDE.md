@@ -1472,9 +1472,11 @@ Diff, forecast, and history:
   `resolvedHistoryRetention` in `internal/cli/history_record.go`). Every other
   directory, including the default and `FINFOCUS_HISTORY_DIR`, follows the
   global file from `config.New()`. A project directory that does not exist yet
-  follows the project tier only when its parent can accept a child: opening
-  the store falls back when creation fails, and the import window uses that
-  same tier. The check does not create the directory. `FINFOCUS_HISTORY_RETENTION_DAYS` still
+  follows the project tier only when its parent can accept a child. A dangling
+  symlink does not, because creation cannot replace it. Opening the store
+  falls back in both cases, and the import window uses that same tier. The
+  check does not create the directory. `Lstat` judges the final component, so
+  a symlink to a real directory stays on the project tier. `FINFOCUS_HISTORY_RETENTION_DAYS` still
   wins. An ignored project setting logs one warning that names the keys and
   no values. An omitted retention key is not a setting; an explicit false or
   zero is, and it is named when it differs from the global file. Do not change the shallow merge to recover them. `cost history

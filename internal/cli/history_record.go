@@ -484,7 +484,9 @@ const ignoredProjectRetentionMsg = "ignoring history retention from project conf
 // A symlink database is rejected, so it is not a directory the project was
 // allowed to choose. A missing directory whose parent cannot accept a child
 // is not chosen either: opening the store falls back when creation fails, and
-// the import window uses that same tier.
+// the import window uses that same tier. A dangling symlink is not missing.
+// MkdirAll cannot replace it, so the store falls back and the import window
+// follows that fallback.
 func projectChoseHistoryDirectory(cfg *config.Config, projectDir, dir string) bool {
 	if cfg == nil || projectDir == "" || os.Getenv(config.HistoryEnvDir) != "" {
 		return false
@@ -502,16 +504,28 @@ func projectChoseHistoryDirectory(cfg *config.Config, projectDir, dir string) bo
 		return false
 	}
 	// A directory that cannot be created is the same fallback the store open
-	// takes after MkdirAll fails. Stat does not create it, so a cutoff can
-	// use this answer without writing.
-	info, err := os.Stat(dir)
-	if err == nil {
-		return info.IsDir()
-	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return false
+	// takes after MkdirAll fails. The check does not create it, so a cutoff
+	// can use this answer without writing.
+	missing, directory := existingDirectory(dir)
+	if !missing {
+		return directory
 	}
 	return historyParentCreatable(dir)
+}
+
+// existingDirectory reports whether path is absent, and whether it is a
+// directory. Lstat does not follow a final symlink. A dangling symlink, or a
+// symlink whose target is not a directory, is present and unusable.
+func existingDirectory(path string) (bool, bool) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist), false
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		target, statErr := os.Stat(path)
+		return false, statErr == nil && target.IsDir()
+	}
+	return false, info.IsDir()
 }
 
 // historyParentCreatable reports whether this process can create a child of
@@ -523,15 +537,12 @@ func historyParentCreatable(dir string) bool {
 		if parent == current {
 			return false
 		}
-		info, err := os.Stat(parent)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				current = parent
-				continue
-			}
-			return false
+		missing, directory := existingDirectory(parent)
+		if missing {
+			current = parent
+			continue
 		}
-		if !info.IsDir() {
+		if !directory {
 			return false
 		}
 		return dirWritable(parent)
