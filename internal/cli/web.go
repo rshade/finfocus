@@ -544,6 +544,7 @@ func webSessionOptions(
 		Forecast:               data.forecast,
 		Cluster:                data.cluster,
 		PolicyCheck:            data.policyCheck,
+		Policies:               data.overviewPolicies,
 		ClusterPolicy:          data.clusterPolicy,
 		HistoryView:            data.historyView,
 		HistoryDiff:            data.historyDiff,

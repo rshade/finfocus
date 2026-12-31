@@ -1,0 +1,34 @@
+ Resource      Type                 Status        Actual        Projected     Delta         Drift%    Recs       Warn      Policy           
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  
+ orders-db     aws:rds/instance:I…  ✓ active      -             $182.50       -             -         -          -         mandatory fail   
+ orders-api    aws:ecs/service:Se…  ✓ active      -             $61.20        -             -         -          -         unknown          
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+Policy: 1 mandatory fail, 1 unknown                                                                                                         
+Policy: "tags": no answer (1 unknown)                                                                                                       
+Sort: Cost | Press 's' to cycle, '/' to filter, 'q' to quit                                                                                 
+[w] web dashboard · finfocus --web                                                                                                          

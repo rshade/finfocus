@@ -61,13 +61,13 @@ JSON and NDJSON each return one report with `rules` and `errors`.
 The MCP tool is `finfocus-policy-check`. The dashboard can request the
 same report for its active stack with `POST /api/policy/check`.
 
-## See results in `cost projected`
+## See results in cost reports
 
-With a policy source installed, `finfocus cost projected` shows the same
-results next to the costs, without a flag. Without a source, its output
-doesn't change.
+With a policy source installed, `finfocus cost projected`,
+`finfocus overview`, and the dashboard show the same results next to the costs,
+without a flag. Without a source, their output doesn't change.
 
-The table adds:
+The tables of `cost projected` and `overview --plain` add:
 
 - A `POLICY` block under the totals, with one row for each rule and a line for
   each source with missing results.
@@ -80,13 +80,30 @@ The table adds:
 For a plan without changes, the `POLICY` block and the failures follow the
 `No changes` message.
 
-In JSON, `finfocus.policy` holds the rules and errors, and each resource has
-`policy.status` and `policy.outcomes`. NDJSON rows include only the resource
-results.
+In `cost projected` JSON, `finfocus.policy` holds the rules and errors, and each resource has
+`policy.status` and `policy.outcomes`. Overview JSON has the same report in
+`policy`. NDJSON rows include only the resource results.
 
 These results never change a cost, a budget check, or the exit code. To stop a
-deployment, run `finfocus policy check`. Both commands cover the unchanged
-resources too, but `--filter` limits `cost projected` to the resources it keeps.
+deployment, run `finfocus policy check`. The cost reports and `policy check` include
+unchanged resources, but `--filter` limits a cost report to the resources it
+keeps.
 All sources together have 60 seconds to answer. Anything still missing counts as
 `unknown`. To see why a result is missing, run `finfocus policy check`, which
 logs the cause for each resource.
+
+### In the interactive overview
+
+Costs appear first, and the policy results follow. The `Policy` column shows the
+worst result for each resource, and a line under the table counts the resources
+by result. A terminal too narrow for the column still shows that line. Press
+Enter on a resource to read each rule and the plugin's message. A preview clears
+the results and checks the new plan.
+
+### In the dashboard
+
+Overview loads the results after the costs, without a button. The summary shows
+the counts beside the projected cost, and the `Policy results` table under the
+resources lists each rule with its failing share. Expand a rule to list the
+resources that failed, and select one to open its detail. The check runs again
+after a preview and after a plugin change.

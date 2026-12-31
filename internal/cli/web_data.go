@@ -41,6 +41,8 @@ type webData struct {
 	addedScorer  *pluginhost.Client
 	snapshot     *stackload.Snapshot
 	publishGraph func(engine.DependencyGraph)
+	// refreshPolicies checks the overview again with a replaced plugin set.
+	refreshPolicies func()
 	// inputPlanned and inputDeployed are the resources of a session with no
 	// Pulumi snapshot: a Terraform plan or state, or a parser project.
 	// hasInput says the session is one, since either list may be empty.
@@ -395,6 +397,9 @@ func (d *webData) reloadPlugins(ctx context.Context) error {
 	}
 	d.reloadCleanup = next
 	d.replaced = true
+	if d.refreshPolicies != nil {
+		d.refreshPolicies()
+	}
 	return nil
 }
 

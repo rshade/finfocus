@@ -39,6 +39,13 @@ const COLUMNS = [
   'Warn',
 ];
 
+// Columns added after COLUMNS only while a row on the page has a value. Support is last
+// because its text is long and would push the others out of view.
+const OPTIONAL_COLUMNS = [
+  { title: 'Policy', key: 'policyDisplay', class: 'col-policy' },
+  { title: 'Support', key: 'supportDisplay', class: 'col-support' },
+];
+
 const PRICE_UNAVAILABLE = 'n/a';
 // NO_VALUE is the server's display string for a cell with no value.
 const NO_VALUE = '-';
@@ -52,6 +59,8 @@ const ADDRESS_BREAKS = /(?<=[._/\[\]-])/;
 // Push targets and results (finfocus:projected, already_absent) wrap only at
 // their separators; numbers such as 180.91 never split.
 const PUSH_BREAKS = /(?<=[:_-])/;
+
+const URN_BREAKS = /(?<=[:/._-])/;
 
 function addressNodes(text, breaks = ADDRESS_BREAKS) {
   const nodes = [];
@@ -159,6 +168,37 @@ function outcomeTable({ caption, columns }, result) {
   )];
 }
 
+// policyClass marks a failure with color. The text alone also says it.
+function policyClass(text) {
+  if (text === 'mandatory fail') return 'policy-fail';
+  return text === 'advisory fail' ? 'policy-advisory' : undefined;
+}
+
+// policyTable is the rule table. The names and reasons come from plugins, so
+// they are only ever text. onOpen opens a failed resource's detail.
+function policyTable(rules, onOpen) {
+  const columns = ['Rule', 'Pass', 'Fail', 'N/A', 'Unknown', 'Unpriced', 'Failing / applicable per month', 'Fail %', 'Mandatory failure', 'Failed resources'];
+  return el('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Scrollable policy rule table' },
+    el('table', { class: 'detail-table policy-table' },
+      el('caption', { class: 'visually-hidden', text: 'Policy rules' }),
+      el('thead', {}, el('tr', {}, columns.map((text) => el('th', { scope: 'col', text })))),
+      el('tbody', {}, rules.map((rule) => {
+        const failed = rule.failedResources ?? [];
+        return el('tr', {},
+          el('th', { scope: 'row', class: 'policy-rule' },
+            el('span', { text: rule.ruleId }), el('span', { class: 'policy-source', text: rule.source })),
+          ['pass', 'fail', 'notApplicable', 'unknown', 'unpriced'].map((key) =>
+            el('td', { class: 'col-num', text: String(rule[key] ?? 0) })),
+          el('td', { class: 'col-num', text: rule.display?.monthly ?? '' }),
+          el('td', { class: 'col-num', text: rule.display?.percent ?? '' }),
+          el('td', { class: rule.mandatoryFailure ? 'policy-fail' : undefined, text: rule.mandatoryFailure ? 'yes' : 'no' }),
+          el('td', { class: 'policy-failed' }, failed.length === 0 ? NO_VALUE : el('details', {},
+            el('summary', { 'aria-label': `Resources that fail ${rule.ruleId}: ${failed.length}`, text: `Show ${failed.length}` }),
+            el('ul', {}, failed.map((urn) => el('li', {},
+              el('button', { type: 'button', class: 'blast-link', onclick: () => onOpen(urn) }, addressNodes(urn, URN_BREAKS))))))));
+      }))));
+}
+
 export function mount(container, ctx) {
   const { api, stream } = ctx;
   const unsubs = [];
@@ -176,6 +216,12 @@ export function mount(container, ctx) {
   let queryTimer = null;
   let budgetVersion = 0;
   let budgetScopesOpen = false;
+  let policyText = '';
+  // Counts policy results, so an answer that began under older ones is dropped.
+  let policyVersion = 0;
+  let detailPolicyVersion = 0;
+  const detailPolicy = el('div', { class: 'detail-policy' });
+  let optionalColumns = [];
   let pendingUnpricedFocus = false;
   let unpricedHref = '';
   let unpricedText = '';
@@ -187,6 +233,7 @@ export function mount(container, ctx) {
     totals: null,
     licenseCount: 0,
     budget: null,
+    policy: null,
     filter: '',
     sort: SORT_CYCLE[0],
     page: 1,
@@ -349,6 +396,12 @@ export function mount(container, ctx) {
   const totalsBar = el('div', { class: 'totals-bar' }, totalsContent, unpricedLink, licensesLink);
   totalsBar.hidden = true;
 
+  // The status line stays mounted while it is empty, so a screen reader
+  // announces the results when they arrive after the costs.
+  const policyStatus = el('div', { class: 'policy-status', role: 'status' });
+  const policySection = el('section', { class: 'policy-results', 'aria-label': 'Policy results' });
+  policySection.hidden = true;
+
   const prevButton = el('button', { type: 'button', class: 'pager-button', text: 'Previous' });
   const nextButton = el('button', { type: 'button', class: 'pager-button', text: 'Next' });
   const pageLabel = el('span', { class: 'page-label', text: 'Page 1 of 1' });
@@ -385,8 +438,10 @@ export function mount(container, ctx) {
       sourceWarning,
       expansionNote,
       totalsBar,
+      policyStatus,
       tableWrap,
       pager,
+      policySection,
       budgetFooter,
       detailPanel,
       passphraseDialog.dialog,
@@ -505,6 +560,7 @@ export function mount(container, ctx) {
       const parts = [
         ['Total actual MTD', display('totalActual')],
         ['Projected', display('totalProjected')],
+        ['Policy', state.policy?.headline || undefined],
         ['Delta', display('totalDelta')],
         ['Potential savings', display('totalSavings')],
         ['Spot exposure', pick(pick(t, 'spot'), 'display')],
@@ -514,7 +570,7 @@ export function mount(container, ctx) {
         .map(([label, value]) =>
           el('span', { class: 'totals-item' },
             el('span', { class: 'totals-label', text: `${label}: ` }),
-            el('span', { class: 'totals-value', text: String(value) })),
+            el('span', { class: label === 'Policy' && state.policy.mandatoryFailure ? 'totals-value policy-fail' : 'totals-value', text: String(value) })),
         );
       totalsContent.replaceChildren(...items, ...noteNodes);
       totalsContent.hidden = items.length === 0 && noteNodes.length === 0;
@@ -596,25 +652,31 @@ export function mount(container, ctx) {
       el('td', { class: 'col-num', text: pick(row, 'recsDisplay') ?? '' }),
       el('td', { class: 'col-warn', text: warnText(row) }),
     );
-    if (headerRow.children.length > COLUMNS.length) tr.append(el('td', { class: 'col-support', text: pick(row, 'supportDisplay') ?? '-' }));
+    for (const column of optionalColumns) {
+      const text = pick(row, column.key) ?? NO_VALUE;
+      const failed = column.key === 'policyDisplay' && policyClass(text);
+      tr.append(el('td', { class: failed ? `${column.class} ${failed}` : column.class, text }));
+    }
     if (pick(row, 'hasError')) tr.classList.add('row-error');
     return tr;
   }
 
-  // Returns true when the Support header was added or removed, so every row
+  // Returns true when an optional header was added or removed, so every row
   // must be rendered again to keep its cells under the right headers.
-  function syncSupportColumn() {
-    const hasSupport = state.pageRows.some(row => row.supportDisplay);
-    const supportHeader = headerRow.children[COLUMNS.length];
-    if (hasSupport && !supportHeader) headerRow.append(el('th', { scope: 'col', text: 'Support' }));
-    else if (!hasSupport && supportHeader) headerRow.replaceChildren(...Array.from(headerRow.children).slice(0, COLUMNS.length));
-    else return false;
+  function syncOptionalColumns() {
+    const wanted = OPTIONAL_COLUMNS.filter((column) => state.pageRows.some((row) => row[column.key]));
+    if (wanted.length === optionalColumns.length && wanted.every((column, i) => column === optionalColumns[i])) return false;
+    optionalColumns = wanted;
+    headerRow.replaceChildren(
+      ...Array.from(headerRow.children).slice(0, COLUMNS.length),
+      ...wanted.map((column) => el('th', { scope: 'col', text: column.title })),
+    );
     return true;
   }
 
   function renderTable() {
     const focus = captureRowFocus();
-    syncSupportColumn();
+    syncOptionalColumns();
     table.setAttribute('aria-busy', String(state.loading && state.pageRows.length === 0));
     if (state.pageRows.length === 0) {
       const message = state.loading
@@ -680,6 +742,75 @@ export function mount(container, ctx) {
     budgetFooter.replaceChildren(...children);
     budgetFooter.hidden = false;
     if (summaryHadFocus) budgetFooter.querySelector('.budget-scopes')?.querySelector('summary')?.focus();
+  }
+
+  // Sessions without a policy source have no policy state and show nothing.
+  function renderPolicy(policy) {
+    const text = JSON.stringify(policy?.state ? policy : null);
+    // Every reconnect repeats the results. Rebuilding them would close the
+    // lists the reader opened and announce them again.
+    if (text === policyText) {
+      // Equal totals can still hide a changed reason on one resource.
+      refreshDetailPolicy({ keep: true });
+      return false;
+    }
+    policyText = text;
+    policyVersion += 1;
+    state.policy = policy?.state ? policy : null;
+    const missing = state.policy?.missing ?? [];
+    policyStatus.replaceChildren(
+      ...(state.policy ? [el('p', { class: 'visually-hidden', text: `Policy: ${state.policy.headline}` })] : []),
+      ...missing.map((line) => el('p', { text: `Policy results missing from ${line}` })),
+    );
+    const rules = state.policy?.rules ?? [];
+    policySection.hidden = rules.length === 0;
+    policySection.replaceChildren(...(rules.length === 0 ? [] : [
+      el('h3', { class: 'budget-heading', text: 'Policy results' }),
+      policyTable(rules, (urn) => openDetail(urn)),
+    ]));
+    renderTotals();
+    // The page query can fail, so old statuses go now and not with its answer.
+    if (state.pageRows.some((row) => row.policyDisplay)) {
+      state.pageRows = state.pageRows.map((row) => ({ ...row, policyDisplay: undefined }));
+      renderTable();
+    }
+    refreshDetailPolicy();
+    return true;
+  }
+
+  function policySections(outcomes) {
+    if (!outcomes) {
+      if (state.policy?.state !== 'checking') return [];
+      return [el('h4', { text: 'Policy' }), el('p', { class: 'detail-note', text: 'The policy check is still running.' })];
+    }
+    if (outcomes.length === 0) {
+      return [el('h4', { text: 'Policy' }), el('p', { class: 'detail-note', text: 'No policy rule applies to this resource.' })];
+    }
+    return [el('h4', { text: 'Policy' }), el('ul', { class: 'policy-outcomes' }, outcomes.map((outcome) => el('li', {},
+      el('span', { class: policyClass(outcome.result), text: outcome.result }),
+      ` ${[outcome.source, outcome.rule].filter(Boolean).join(' / ')}`,
+      outcome.reason ? `: ${outcome.reason}` : '')))];
+  }
+
+  // An open detail follows the current results in place: focus and the rest of
+  // the panel stay as they are.
+  function refreshDetailPolicy({ keep = false } = {}) {
+    if (detailPanel.hidden || !currentDetail || !detailPolicy.isConnected) return;
+    const request = ++detailPolicyVersion;
+    if (!keep) detailPolicy.replaceChildren(...policySections());
+    if (state.policy?.state !== 'ready') return;
+    const detail = detailVersion;
+    const current = () => !aborter.signal.aborted && detail === detailVersion && request === detailPolicyVersion;
+    api.get(`/api/overview/resource?urn=${encodeURIComponent(currentDetail.urn)}`, { signal: aborter.signal })
+      .then((resp) => { if (current()) detailPolicy.replaceChildren(...policySections(resp.display?.policy)); })
+      .catch((err) => {
+        if (current()) detailPolicy.replaceChildren(el('p', { class: 'detail-note', text: `Unable to load the policy results. ${err.message}` }));
+      });
+  }
+
+  function onPolicy(data) {
+    // The rows carry their own status, so a new result needs the page again.
+    if (renderPolicy(data)) runQuery();
   }
 
   function previewAllowed() {
@@ -877,6 +1008,7 @@ export function mount(container, ctx) {
 
   function openDetail(urn, { from, back } = {}) {
     const version = ++detailVersion;
+    const results = policyVersion;
     historyAbort?.abort();
     if (from) {
       detailTrail.push(from);
@@ -892,6 +1024,7 @@ export function mount(container, ctx) {
       .then((resp) => {
         if (!aborter.signal.aborted && version === detailVersion) {
           renderDetail(resp, urn);
+          if (results !== policyVersion) refreshDetailPolicy();
           showResourceHistory(urn, version);
         }
       })
@@ -1108,6 +1241,9 @@ export function mount(container, ctx) {
         el('p', { class: 'error-banner', text: pick(error, 'message') ?? String(error) }),
       );
     }
+
+    detailPolicy.replaceChildren(...policySections(resp.display?.policy));
+    children.push(detailPolicy);
 
     const recs = pick(resp, 'activeRecommendations');
     if (Array.isArray(recs) && recs.length > 0) {
@@ -1429,6 +1565,7 @@ export function mount(container, ctx) {
       state.budget = budget;
     }
     setExpansionNotes(pick(data, 'expansionNotes'));
+    renderPolicy(data.policy);
     renderPhases();
     renderTotals();
     renderBudget();
@@ -1480,7 +1617,7 @@ export function mount(container, ctx) {
     if (index >= 0) {
       state.pageRows[index] = row;
       const existing = tbody.querySelector(`tr[data-urn="${CSS.escape(urn)}"]`);
-      if (syncSupportColumn()) renderTable();
+      if (syncOptionalColumns()) renderTable();
       else if (existing) {
         const focus = captureRowFocus();
         existing.replaceWith(renderRow(row));
@@ -1625,6 +1762,7 @@ export function mount(container, ctx) {
     ['row', onRow],
     ['progress', onProgress],
     ['budget', onBudget],
+    ['policy', onPolicy],
     ['error', onError],
     ['expansion', onExpansion],
     ['ready', onReady],

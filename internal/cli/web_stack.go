@@ -63,6 +63,7 @@ func newWebStack(
 	session := webui.NewSession(pipeCtx, options)
 	bindWebPipeline(ctx, pipe, session, dateRange)
 	data.publishGraph = session.SetDependencyGraph
+	data.refreshPolicies = session.RefreshPolicies
 	data.bindPipelineSource(pipeCtx, pipe)
 	if allowPush {
 		data.enablePush(session.SetPushAvailability)

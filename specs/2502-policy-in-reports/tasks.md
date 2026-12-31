@@ -27,17 +27,17 @@
 
 ## Phase 3: User Story 2, terminal `overview` (P2)
 
-- [ ] T014 [US2] Test that rows appear before policy results, and that a preview refreshes them, in `internal/cli/overview_pipeline_test.go`
-- [ ] T015 [US2] Evaluate the priced rows after enrichment in `internal/cli/overview_pipeline.go`
-- [ ] T016 [US2] Add the column, JSON and NDJSON in `internal/engine/overview_render.go`
-- [ ] T017 [US2] Show outcomes in the detail pane in `internal/tui/`, with goldens
+- [x] T014 [US2] Test that rows appear before policy results, and that a preview refreshes them, in `internal/cli/overview_pipeline_test.go`
+- [x] T015 [US2] Evaluate the priced rows after enrichment in `internal/cli/overview_pipeline.go`
+- [x] T016 [US2] Add the column, JSON and NDJSON in `internal/engine/overview_render.go`
+- [x] T017 [US2] Show outcomes in the detail pane in `internal/tui/`, with goldens
 
 ## Phase 4: User Story 3, web Overview (P2)
 
-- [ ] T018 [US3] Test and extend the hook in `internal/webui/handlers_policy.go` (web parity)
-- [ ] T019 [US3] Add the summary, rule table and detail in `internal/webui/static/`, with frontend tests
-- [ ] T020 [US3] Render the page against a populated stack and run `make test-e2e-web`
-- [ ] T021 [US3] Close #2754, the UX issue for this feature. No other follow-up is needed
+- [x] T018 [US3] Test and add the session hook in `internal/webui/policies.go` (web parity)
+- [x] T019 [US3] Add the summary, rule table and detail in `internal/webui/static/`, with frontend tests
+- [x] T020 [US3] Render the page against a populated stack and run `make test-e2e-web`
+- [x] T021 [US3] Close #2754, the UX issue for this feature. No other follow-up is needed
 
 ## Dependencies
 

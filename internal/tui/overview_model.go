@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -188,6 +189,10 @@ type OverviewModel struct {
 	budgetErr    error                // Budget fetch error (nil on success)
 	budgetLoaded bool                 // True after BudgetDataReadyMsg received
 
+	// policy holds the results behind the Policy column, nil until a check
+	// finishes and always nil without a policy source.
+	policy *engine.OverviewPolicies
+
 	// graph holds the stack's dependency edges for the BLAST RADIUS section.
 	// graphLoaded is false until the first OverviewGraphReadyMsg, so the
 	// section stays out of the detail view while the pipeline is loading.
@@ -278,17 +283,22 @@ func (m OverviewModel) WebRequested() bool {
 	return m.webRequested
 }
 
-// overviewColumnWidths reserves the optional Support cell and its padding
-// before Resource and Type share the remaining terminal width.
-func (m *OverviewModel) overviewColumnWidths() (int, int, int) {
+// overviewColumnWidths reserves the optional Policy and Support cells and their
+// padding before Resource and Type share the remaining terminal width. It
+// returns the Resource, Type, Policy, and Support widths.
+func (m *OverviewModel) overviewColumnWidths() (int, int, int, int) {
 	available := m.width - borderPadding - tablePaddingForColumns(overviewColumnCount) -
 		fixedOverviewColumnsTotal - m.spotColumnExtra()
+	policyWidth := m.policyColumnWidth(available)
+	if policyWidth > 0 {
+		available -= policyWidth + defaultCellPadding
+	}
 	supportWidth := m.supportColumnWidth(available)
 	if supportWidth > 0 {
 		available -= supportWidth + defaultCellPadding
 	}
 	resourceWidth, typeWidth := m.variableColumnWidths(available)
-	return resourceWidth, typeWidth, supportWidth
+	return resourceWidth, typeWidth, policyWidth, supportWidth
 }
 
 // variableColumnWidths divides the remaining content space between Resource and Type.
@@ -961,13 +971,87 @@ func (m *OverviewModel) supportColumnWidth(available int) int {
 	return width
 }
 
+const (
+	policyTitle = "Policy"
+	// policyWidth fits "mandatory fail". A terminal without that much room gets
+	// policyShortWidth and the short words of shortPolicyStatus.
+	policyWidth      = 14
+	policyShortWidth = 9
+)
+
+// policyColumnWidth is 0 without policy results. It is also 0 when the header
+// would leave no room for the resource, whose detail still lists every outcome.
+func (m *OverviewModel) policyColumnWidth(available int) int {
+	if m.policy == nil {
+		return 0
+	}
+	budget := available - defaultCellPadding - len(columnTitleResource) - len(columnTitleType)
+	switch {
+	case budget >= policyWidth:
+		return policyWidth
+	case budget >= policyShortWidth:
+		return policyShortWidth
+	default:
+		return 0
+	}
+}
+
+func policyCell(row engine.OverviewRowResult, width int) string {
+	status := cmp.Or(row.PolicyDisplay, "-")
+	if width < policyWidth {
+		status = strings.NewReplacer("mandatory", "mand", "advisory", "adv").Replace(status)
+	}
+	return status
+}
+
+// renderPolicySummary is the list view's policy line: resources by status, then
+// each source with missing results. It wraps to the terminal width.
+func (m OverviewModel) renderPolicySummary() string {
+	if m.policy == nil {
+		return ""
+	}
+	lines := []string{"Policy: " + m.policy.Headline()}
+	if _, _, width, _ := m.overviewColumnWidths(); width == 0 {
+		lines[0] += " (widen the terminal to see each resource)"
+	}
+	for _, missing := range m.policy.Report.Errors {
+		lines = append(lines, "Policy: "+missing.Display())
+	}
+	style := SubtleStyle
+	if m.policy.Report.MandatoryFailure {
+		style = WarningStyle
+	}
+	if m.width > 0 {
+		style = style.Width(m.width)
+	}
+	return style.Render(strings.Join(lines, "\n"))
+}
+
+func (m OverviewModel) policySummaryRows() int {
+	if m.policy == nil {
+		return 0
+	}
+	return lipgloss.Height(m.renderPolicySummary())
+}
+
+// applyPolicies replaces every row's policy result.
+func (m *OverviewModel) applyPolicies(policies *engine.OverviewPolicies) {
+	sources := make([]engine.OverviewRow, len(m.allRows))
+	for i := range m.allRows {
+		sources[i] = m.allRows[i].Source
+	}
+	policies.Apply(sources)
+	m.allRows = computeRowResults(sources)
+	m.policy = policies
+}
+
 // buildOverviewTable creates a new table model with current configuration.
 func (m *OverviewModel) buildOverviewTable() table.Model {
 	projectedHeader := "Projected"
 	if m.isStateOnly && !m.previewLoaded {
 		projectedHeader = "Projected*"
 	}
-	resourceWidth, typeWidth, supportWidth := m.overviewColumnWidths()
+	resourceWidth, typeWidth, policyCellWidth, supportWidth := m.overviewColumnWidths()
 	columns := []table.Column{
 		{Title: columnTitleResource, Width: resourceWidth},
 		{Title: columnTitleType, Width: typeWidth},
@@ -980,6 +1064,9 @@ func (m *OverviewModel) buildOverviewTable() table.Model {
 		{Title: "Warn", Width: colWidthWarn},
 	}
 
+	if policyCellWidth > 0 {
+		columns = append(columns, table.Column{Title: policyTitle, Width: policyCellWidth})
+	}
 	if supportWidth > 0 {
 		columns = append(columns, table.Column{Title: supportTitle, Width: supportWidth})
 	}
@@ -990,6 +1077,9 @@ func (m *OverviewModel) buildOverviewTable() table.Model {
 	for i, entry := range entries {
 		m.displayToRows[i] = entry.rowsIdx
 		rows[i] = m.overviewTableRow(entry, resourceWidth)
+		if policyCellWidth > 0 {
+			rows[i] = append(rows[i], policyCell(entry.row, policyCellWidth))
+		}
 		if supportWidth > 0 {
 			cell := entry.row.SupportDisplay
 			if cell == "" {
@@ -999,7 +1089,7 @@ func (m *OverviewModel) buildOverviewTable() table.Model {
 		}
 	}
 
-	availableHeight := max(m.height-summaryHeight-1-m.sourceWarningRows(), minHeight)
+	availableHeight := max(m.height-summaryHeight-1-m.sourceWarningRows()-m.policySummaryRows(), minHeight)
 
 	t := table.New(
 		table.WithColumns(columns),
@@ -1063,6 +1153,9 @@ func (m *OverviewModel) applyPreviewChanges(changesMsg OverviewChangesReadyMsg) 
 	}
 	engine.PopulateComputedDeltas(sources, time.Now().Day())
 	m.allRows = computeRowResults(sources)
+	// Results for the old plan must not stand beside the new one. The sender
+	// checks the previewed rows next.
+	m.applyPolicies(nil)
 	m.applyFilter(m.textInput.Value())
 }
 
@@ -1139,6 +1232,7 @@ func tickPreviewCmd() tea.Cmd {
 
 // applyEnrichmentResult handles follow-up data after the initial row stream.
 func (m *OverviewModel) applyEnrichmentResult(msg tea.Msg) bool {
+	selected := m.cursorURN()
 	switch result := msg.(type) {
 	case OverviewLicensesReadyMsg:
 		// Preserve computed deltas and recommendation dismissals.
@@ -1146,6 +1240,11 @@ func (m *OverviewModel) applyEnrichmentResult(msg tea.Msg) bool {
 			row := &m.allRows[i]
 			row.Source.AvailableLicenses = result[row.URN]
 		}
+	case OverviewPoliciesReadyMsg:
+		if m.previewLoaded && !result.AfterPreview {
+			return true
+		}
+		m.applyPolicies(result.Policies)
 	case OverviewExpansionReadyMsg:
 		m.allRows = computeRowResults(result.Rows)
 		m.expansionNotes = result.Notes
@@ -1153,5 +1252,26 @@ func (m *OverviewModel) applyEnrichmentResult(msg tea.Msg) bool {
 		return false
 	}
 	m.applyFilter(m.textInput.Value())
+	m.moveCursorTo(selected)
 	return true
+}
+
+// cursorURN is the resource under the list cursor, or empty without one.
+func (m *OverviewModel) cursorURN() string {
+	index := m.displayIndex(m.table.Cursor())
+	if index < 0 || index >= len(m.rows) {
+		return ""
+	}
+	return m.rows[index].URN
+}
+
+// moveCursorTo puts the cursor back on a resource after the table was rebuilt
+// under the user. It stays on the first row when the page no longer shows it.
+func (m *OverviewModel) moveCursorTo(urn string) {
+	for display, index := range m.displayToRows {
+		if urn != "" && m.rows[index].URN == urn {
+			m.table.SetCursor(display)
+			return
+		}
+	}
 }

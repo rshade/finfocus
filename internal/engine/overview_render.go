@@ -135,19 +135,23 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 	if showSupport {
 		supportHeader, supportSep = "\tSUPPORT", "\t-------"
 	}
+	policyHeader, policySep := "", ""
+	if result.Policy != nil {
+		policyHeader, policySep = "\tPOLICY", "\t------"
+	}
 	// Header
-	header := "RESOURCE\tTYPE\tSTATUS\tACTUAL(MTD)\t" + projectedHeader + "\tDELTA\tDRIFT%\tRECS\tWARN" + supportHeader + "\n"
+	header := "RESOURCE\tTYPE\tSTATUS\tACTUAL(MTD)\t" + projectedHeader + "\tDELTA\tDRIFT%\tRECS\tWARN" + policyHeader + supportHeader + "\n"
 	if _, err := fmt.Fprint(tw, header); err != nil {
 		return fmt.Errorf("writing header: %w", err)
 	}
-	sep := "--------\t----\t------\t-----------\t" + projectedSep + "\t-----\t------\t----\t----" + supportSep + "\n"
+	sep := "--------\t----\t------\t-----------\t" + projectedSep + "\t-----\t------\t----\t----" + policySep + supportSep + "\n"
 	if _, err := fmt.Fprint(tw, sep); err != nil {
 		return fmt.Errorf("writing separator: %w", err)
 	}
 
 	// Rows
 	for _, row := range result.Rows {
-		if err := writeOverviewRow(tw, row, showSupport); err != nil {
+		if err := writeOverviewRow(tw, row, showSupport, result.Policy != nil); err != nil {
 			return err
 		}
 	}
@@ -185,16 +189,19 @@ func RenderOverviewAsTable(w io.Writer, result OverviewResult, stackCtx StackCon
 			return fmt.Errorf("writing expansion footnote: %w", err)
 		}
 	}
-	return nil
+	return WritePolicyResults(w, result.Policy)
 }
 
 // writeOverviewRow writes one row, then its basis note on a line of its own so
 // a commitment warning or billed-rate failure stays visible in the table.
-func writeOverviewRow(tw io.Writer, row OverviewRowResult, showSupport bool) error {
+func writeOverviewRow(tw io.Writer, row OverviewRowResult, showSupport, showPolicy bool) error {
 	resource := TruncateOverviewResource(row.ResourceDisplay, colWidthResource)
 	resType := TruncateOverviewResource(row.Type, colWidthType)
 
 	warn := FormatOverviewWarnings(row.Warnings)
+	if showPolicy {
+		warn += "\t" + cmp.Or(row.PolicyDisplay, "-")
+	}
 	if showSupport {
 		warn += "\t" + cmp.Or(row.SupportDisplay, "-")
 	}
@@ -355,6 +362,7 @@ type OverviewMetadata struct {
 // lookup failed.
 type OverviewRowDisplay struct {
 	Support   string `json:"support,omitempty"`
+	Policy    string `json:"policy,omitempty"`
 	Projected string `json:"projected"`
 	Actual    string `json:"actual"`
 	Delta     string `json:"delta"`
@@ -407,6 +415,7 @@ type OverviewJSONOutput struct {
 	Resources []OverviewJSONRow    `json:"resources"`
 	Summary   OverviewSummary      `json:"summary"`
 	Budgets   []BudgetHealthResult `json:"budgets,omitempty"`
+	Policy    *PolicyReport        `json:"policy,omitempty"`
 	Errors    []OverviewRowError   `json:"errors"`
 }
 
@@ -444,6 +453,7 @@ func BuildOverviewJSONOutput(
 				Delta:     row.DeltaDisplay,
 				Status:    row.StatusDisplay,
 				Support:   row.SupportDisplay,
+				Policy:    row.PolicyDisplay,
 				Basis:     row.BasisDisplay,
 				BasisNote: row.BasisNote,
 			},
@@ -490,6 +500,7 @@ func BuildOverviewJSONOutput(
 			},
 		},
 		Budgets: budgets,
+		Policy:  result.Policy,
 		Errors:  errs,
 	}, nil
 }

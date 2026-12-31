@@ -199,6 +199,27 @@ func (d *webData) policyCheck(ctx context.Context) (engine.PolicyReport, error) 
 	return buildPolicyReport(ctx, eng, policySources(d.clients), resources, d.pluginStartupFailures())
 }
 
+// overviewPolicies checks the overview's rows with the plugins the dashboard uses
+// now. It leaves the query gate before it asks a source: a source can take a
+// minute, and every other page needs the gate. A plugin reload can then close a
+// client in use, which only leaves unknown results until the check that follows
+// each reload.
+func (d *webData) overviewPolicies(
+	ctx context.Context, rows []engine.OverviewRow, checking func(),
+) (*engine.OverviewPolicies, error) {
+	eng, release, err := d.queryEngine(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sources := policySources(d.clients)
+	release()
+	if len(sources) == 0 {
+		return nil, nil //nolint:nilnil // no source means no policy results, which is not a failure
+	}
+	checking()
+	return eng.CheckOverviewPolicies(ctx, rows, sources)
+}
+
 func writePolicyReport(w io.Writer, format string, report engine.PolicyReport) error {
 	if format != outputFormatTable {
 		return json.NewEncoder(w).Encode(report)

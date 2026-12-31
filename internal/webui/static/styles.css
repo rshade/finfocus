@@ -736,6 +736,63 @@ button:disabled {
   white-space: normal;
 }
 
+.overview-table td.col-policy {
+  white-space: nowrap;
+}
+
+.policy-fail {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.policy-advisory {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.policy-status > p {
+  margin: 0.25rem 0;
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+
+.policy-results {
+  margin-top: 1rem;
+}
+
+.policy-table .policy-rule {
+  background: none;
+  text-align: left;
+}
+
+.policy-table .policy-source {
+  display: block;
+  color: var(--fg-muted);
+  font-weight: 400;
+}
+
+.policy-table .policy-failed ul {
+  max-height: 16rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.policy-table .policy-failed li {
+  min-width: 18rem;
+  margin-bottom: 0.35rem;
+  white-space: normal;
+}
+
+.policy-table summary {
+  cursor: pointer;
+}
+
+.policy-outcomes {
+  overflow-wrap: anywhere;
+}
+
 .col-warn {
   color: var(--warn);
 }

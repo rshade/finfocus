@@ -416,7 +416,7 @@ func TestOverviewModel_ResourceColumnWidth(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			model, _ := NewOverviewModel(ctx, rows, 1, nil, nil)
 			model.width = tt.width
-			resourceWidth, _, _ := model.overviewColumnWidths()
+			resourceWidth, _, _, _ := model.overviewColumnWidths()
 			assert.Equal(t, tt.expected, resourceWidth)
 		})
 	}
@@ -462,7 +462,7 @@ func TestOverviewModel_TypeColumnWidth(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			model, _ := NewOverviewModel(ctx, rows, 1, nil, nil)
 			model.width = tt.width
-			_, typeWidth, _ := model.overviewColumnWidths()
+			_, typeWidth, _, _ := model.overviewColumnWidths()
 			assert.Equal(t, tt.expected, typeWidth)
 		})
 	}
@@ -707,7 +707,7 @@ func TestOverviewModel_BuildOverviewTable_PrioritizesLongType(t *testing.T) {
 	model.width = 160
 
 	// With this width budget and row data, the full type should fit without truncation.
-	_, typeWidth, _ := model.overviewColumnWidths()
+	_, typeWidth, _, _ := model.overviewColumnWidths()
 	assert.Equal(t, utf8.RuneCountInString(row.Type), typeWidth)
 
 	view := model.buildOverviewTable().View()

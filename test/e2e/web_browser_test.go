@@ -169,6 +169,11 @@ func (f webFixture) start(t *testing.T, source string, encrypted bool, fixtureEn
 		require.NoError(t, marshalErr)
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "plugin.manifest.json"), data, 0o600))
 	}
+	for _, entry := range fixtureEnv {
+		if tree, ok := strings.CutPrefix(entry, "WEB_EXTRA_PLUGINS="); ok {
+			require.NoError(t, os.CopyFS(filepath.Join(home, "plugins"), os.DirFS(tree)))
+		}
+	}
 	require.NoError(t, os.MkdirAll(filepath.Join(project, ".finfocus"), 0o750))
 	dismissed := []byte(
 		`{"version":1,"dismissals":{"fixture-dismissed":{"recommendation_id":"fixture-dismissed","status":"dismissed","reason":"BUSINESS_CONSTRAINT","dismissed_at":"2026-10-01T00:00:00Z","expires_at":null,"last_known":{"description":"Archived test-instance recommendation","estimated_savings":1,"currency":"USD","type":"RIGHTSIZE","resource_id":"test-instance-archived"},"history":[]}}}`,

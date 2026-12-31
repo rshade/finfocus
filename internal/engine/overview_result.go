@@ -50,6 +50,9 @@ type OverviewRowResult struct {
 	RecsDisplay      string `json:"recsDisplay"`      // "N", "N(-M)", or "-"
 
 	SupportDisplay string `json:"supportDisplay,omitempty"`
+	// PolicyDisplay is ResourcePolicy.Display. Empty for a row that was not
+	// checked.
+	PolicyDisplay string `json:"policyDisplay,omitempty"`
 	// LifetimeDisplay is the projected cost through the end of support. Empty
 	// when the resource reports no support dates.
 	LifetimeDisplay string `json:"lifetimeDisplay,omitempty"`
@@ -148,6 +151,9 @@ type OverviewResult struct {
 	Licenses []LicenseGroup
 	Rows     []OverviewRowResult
 	Summary  OverviewTotals
+	// Policy is set by a caller that ran the policy check. Nil hides every
+	// policy field.
+	Policy *PolicyReport
 }
 
 // ComputeOverviewResult computes every display value for the overview once:
@@ -212,6 +218,9 @@ func computeOverviewRowAt(row OverviewRow, at time.Time) OverviewRowResult {
 	res.ResourceDisplay = overviewResourceDisplay(row, res.LiveChildName)
 	res.StatusDisplay = StatusIcon(row.Status) + " " + row.Status.String()
 
+	if row.Policy != nil {
+		res.PolicyDisplay = row.Policy.Display()
+	}
 	if row.ActualCost != nil {
 		mtd := row.ActualCost.MTDCost
 		res.ActualMTD = &mtd

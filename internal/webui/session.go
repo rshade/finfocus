@@ -67,6 +67,10 @@ type SessionOptions struct {
 	ClusterPolicy func(context.Context, ClusterPolicyQuery) (engine.ClusterPolicy, error)
 	// PolicyCheck evaluates the current stack through the CLI pipeline.
 	PolicyCheck func(context.Context) (engine.PolicyReport, error)
+	// Policies checks the overview's rows, weighted by the prices they hold. It
+	// calls checking once it knows that there is a policy source to ask, and
+	// returns nil without one. The session runs it after the costs are ready.
+	Policies func(ctx context.Context, rows []engine.OverviewRow, checking func()) (*engine.OverviewPolicies, error)
 	// HistoryView, HistoryDiff, and HistoryResource read the session stack's
 	// stored cost history read-only. history.IsNoHistory errors mean nothing
 	// is stored yet, history.IsQueryError is the caller's mistake, and any
@@ -131,6 +135,8 @@ type Session struct {
 	failures           map[int]ErrorEvent
 	progress           ProgressEvent
 	budget             BudgetPayload
+	policies           PolicyPayload
+	stopPolicies       context.CancelFunc
 	ready              bool
 	passphraseRequired bool
 	pipelineEnded      bool
@@ -237,6 +243,7 @@ type OverviewSnapshot struct {
 	Rows               []engine.OverviewRowResult `json:"rows"`
 	Totals             OverviewTotalsPayload      `json:"totals"`
 	Budget             BudgetPayload              `json:"budget"`
+	Policy             PolicyPayload              `json:"policy"`
 	Progress           ProgressEvent              `json:"progress"`
 	Ready              bool                       `json:"ready"`
 	PassphraseRequired bool                       `json:"passphraseRequired"`
@@ -526,6 +533,7 @@ func (s *Session) Ready(rows []engine.OverviewRow) {
 		s.completePhaseLocked(phase.Phase)
 	}
 	s.publishLocked("ready", map[string]any{"totals": totalsPayload(s.resultLocked().Summary, true)})
+	s.checkPoliciesLocked()
 }
 
 // IsReady reports whether enrichment finished and Rows holds final priced rows.
@@ -669,6 +677,7 @@ func (s *Session) snapshotLocked() OverviewSnapshot {
 		Rows:               result.Rows,
 		Totals:             totalsPayload(result.Summary, s.ready),
 		Budget:             s.budget,
+		Policy:             s.policies,
 		Progress:           s.progress,
 		Ready:              s.ready,
 		PassphraseRequired: s.passphraseRequired,
@@ -852,6 +861,7 @@ func (s *Session) runPreview() {
 	} else {
 		s.rows = cloneData(rows)
 		s.ready = true
+		s.checkPoliciesLocked()
 		s.runStatus = s.runStatus.WithPreviewLoaded()
 		s.completePhaseLocked(previewPhase)
 		s.preview.Rows = s.resultLocked().Rows

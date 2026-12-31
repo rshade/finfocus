@@ -1,0 +1,17 @@
+╭────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ RESOURCE DETAIL                                                                                │
+│                                                                                                │
+│ URN:    urn:pulumi:prod::myapp::aws:rds/instance:Instance::orders-db                           │
+│ Type:   aws:rds/instance:Instance                                                              │
+│ Status: active                                                                                 │
+│                                                                                                │
+│ PROJECTED COST (Monthly)                                                                       │
+│   Total: $182.50                                                                               │
+│                                                                                                │
+│ POLICY                                                                                         │
+│   "tags" "owner" mandatory fail: "missing\ttag\x1b[31m owner"                                  │
+│   "tags" "region" not applicable                                                               │
+│                                                                                                │
+│                                                                                                │
+│ Press ESC to return                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────╯

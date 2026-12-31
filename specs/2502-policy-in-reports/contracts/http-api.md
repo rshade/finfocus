@@ -1,12 +1,23 @@
 # Contract: web API
 
-Story 3 extends the existing hook. It adds no evaluation of its own.
+Overview does not call `POST /api/policy/check`. That endpoint prices the stack
+again, which FR-009 rules out here, and its response stays as it was. The session
+checks the rows it already priced and publishes the result.
 
-| Endpoint | Go methods |
+| Surface | Go methods |
 | --- | --- |
-| `POST /api/policy/check` | `cli.(*webData).policyCheck`, `cli.buildPolicyReport`, `engine.(*Engine).CheckPolicies` |
+| Check | `webui.(*Session).RefreshPolicies`, `cli.(*webData).overviewPolicies`, `engine.(*Engine).CheckOverviewPolicies` |
+| Terminal `overview` | `cli.(*OverviewPipeline).CheckPolicies`, `engine.(*Engine).CheckOverviewPolicies` |
 
-The response keeps its fields. Story 3 adds the per-resource `engine.ResourcePolicy`
-that `engine.(*PolicyReport).evaluate` already returns, and the status text from
-`engine.ResourcePolicy.Display`. The second pull request settles how the overview
-passes its own prices.
+The check starts when the costs are ready, after a preview, and after a plugin
+reload. A new check cancels the one before it and clears its results. An open
+detail refreshes its policy section with each new result.
+
+| Where | Field |
+| --- | --- |
+| SSE event `policy` and snapshot `policy` | `state` (empty, `checking`, `ready`), `headline`, `mandatoryFailure`, `rules`, `missing` |
+| Overview row | `policy` (`engine.ResourcePolicy`), `policyDisplay` |
+| Resource detail | `display.policy[]`: `source`, `rule`, `result`, `reason` |
+
+An empty `state` means that no policy source answered for this stack, and the
+page shows nothing. Every display string is built in Go.

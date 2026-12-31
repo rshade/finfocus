@@ -9,6 +9,15 @@ import (
 // OverviewLicensesReadyMsg updates inventory without replacing computed row values.
 type OverviewLicensesReadyMsg map[string][]engine.LicenseAvailability
 
+// OverviewPoliciesReadyMsg delivers the policy results, which are checked after
+// the costs are shown. Nil Policies means there are none to show. AfterPreview
+// marks the check of the previewed rows: an earlier check that finishes later is
+// for rows the model no longer holds, so it is dropped.
+type OverviewPoliciesReadyMsg struct {
+	Policies     *engine.OverviewPolicies
+	AfterPreview bool
+}
+
 // OverviewPreviewTickMsg is sent every second while preview is running.
 // The TUI uses it to trigger an elapsed-time update (computed from m.previewLoadStart).
 type OverviewPreviewTickMsg struct{}
