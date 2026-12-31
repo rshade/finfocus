@@ -49,3 +49,14 @@ to check. Exit codes don't change.
   Plugin text is quoted, and the message is cut at 200 characters.
 - When an unchanged stack prints only its total, the `POLICY` block and the
   failures follow that text.
+
+## Terraform plan with only `no-op` actions
+
+The report keeps its `No changes.` text and its empty JSON document. With a
+policy source, the table adds the `POLICY` block and `POLICY FAILURES`, and JSON
+adds `finfocus.policy`. `finfocus.resources` stays empty, so the failed resources
+are named in each rule's `failedResources`. NDJSON stays empty. The command now
+starts the installed plugins for such a plan, unless it lists no resources.
+If the policy results cannot be produced, for example because a plugin folder is
+unreadable or a filter is invalid, the report still succeeds and stderr gives the
+reason.

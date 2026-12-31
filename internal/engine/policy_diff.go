@@ -23,17 +23,19 @@ func (e *Engine) WithPolicySources(sources []*pluginhost.Client) *Engine {
 // attachPolicies asks the policy sources about every resource that remains after
 // the plan, weighted by the prices the diff already holds. It runs before
 // splitDiffOrigins, while resource and entry indexes still line up. A source that
-// fails or runs out of time leaves unknown results and never fails the diff.
+// fails or runs out of time leaves unknown results and never fails the diff. The
+// only error is a canceled caller, whose report must not be shown.
 func (e *Engine) attachPolicies(
 	ctx context.Context,
 	resources []ResourceDescriptor,
 	plan diffPricingPlan,
 	before, after []*CostResult,
 	diff *DiffResult,
-) {
+) error {
 	if len(e.policySources) == 0 || len(plan.after) == 0 {
-		return
+		return nil
 	}
+	caller := ctx
 	timeout := e.policyReportTimeout
 	if timeout <= 0 {
 		timeout = defaultQueryTimeout
@@ -52,6 +54,9 @@ func (e *Engine) attachPolicies(
 	}
 	report := newPolicyReport()
 	report.evaluate(ctx, plan.after, e.policySources, prices)
+	if err := caller.Err(); err != nil {
+		return err
+	}
 	if e.ProjectedBasis() != config.ProjectedBasisBilled {
 		// The diff labels list prices. The policy report leaves them unlabeled.
 		for i := range report.Rules {
@@ -71,4 +76,5 @@ func (e *Engine) attachPolicies(
 		entry++
 	}
 	diff.Policy = &report
+	return nil
 }

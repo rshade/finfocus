@@ -781,7 +781,9 @@ Call `t.Parallel()` at the top level and in each `t.Run`, except:
   while indexes still line up. It runs whenever a source is installed, never
   changes a cost or an exit code, and has 60 seconds in total. A missing result
   is `unknown`, never a pass. Causes are logged at debug level there, because
-  one warning per resource would bury the costs.
+  one warning per resource would bury the costs. A Terraform plan with only
+  `no-op` actions returns early, so `addUnchangedPolicy` opens the plugins and
+  runs the same diff for its policy report alone.
 - `make install-<plugin>` always writes to the real `~/.finfocus/plugins` and
   ignores `FINFOCUS_HOME`. For a scratch home, run `make build-<plugin>` and copy
   the binary and manifest.

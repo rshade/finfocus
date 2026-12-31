@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -288,4 +289,21 @@ func TestDiffPolicyPartialAnswerIsUnknown(t *testing.T) {
 		{Source: "tags", RuleID: "owner", Outcome: "pass"},
 		{Source: "tags", Outcome: "unknown"},
 	}, policy.Outcomes)
+}
+
+// Only the policy limit turns a slow source into unknown results. A canceled
+// command stops, as it does in policy check.
+func TestDiffPolicyCanceledCommandStops(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	source := &pluginhost.Client{Name: "tags", Conn: policyFuncConn{
+		invoke: func(*pbc.EvaluatePoliciesRequest, *pbc.EvaluatePoliciesResponse) error {
+			cancel()
+			return ctx.Err()
+		},
+	}}
+	_, err := diffEngine(newSKUPricePlugin(map[string]float64{"ten": 10}, nil)).
+		WithPolicySources([]*pluginhost.Client{source}).
+		GetProjectedCostDiff(ctx, []ResourceDescriptor{diffResource("web", DiffOperationCreate, "ten", "")})
+	require.ErrorIs(t, err, context.Canceled)
 }

@@ -77,6 +77,9 @@ The table adds:
 - A `POLICY FAILURES` list with the rule and the plugin's message for each
   failure. Mandatory failures come first.
 
+For a plan without changes, the `POLICY` block and the failures follow the
+`No changes` message.
+
 In JSON, `finfocus.policy` holds the rules and errors, and each resource has
 `policy.status` and `policy.outcomes`. NDJSON rows include only the resource
 results.

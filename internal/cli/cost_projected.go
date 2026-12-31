@@ -393,13 +393,29 @@ func writeUnchanged(cmd *cobra.Command, format string, renderEmpty func() error)
 // horizon when --lifetime asks for one.
 func renderUnchangedProjected(
 	ctx context.Context, cmd *cobra.Command, audit *auditContext, params costProjectedParams,
+	resources []engine.ResourceDescriptor, failures *[]engine.PluginStartupError,
 ) error {
 	params.showBreakdown = false
+	diff := unchangedProjectedDiff()
+	if policyErr := addUnchangedPolicy(ctx, cmd, params, resources, diff); policyErr != nil {
+		if err := ctx.Err(); err != nil {
+			audit.logFailure(ctx, err)
+			return err
+		}
+		// This report needs no plugin or price, so only the policy part is lost.
+		cmd.PrintErrf("Policy results are not available: %v\n", policyErr)
+	}
+	diff.PluginStartupErrors = *failures
 	err := projectedUnchanged(ctx, cmd, audit, params.output, func() error {
-		return renderProjectedDiff(cmd, params, unchangedProjectedDiff())
+		return renderProjectedDiff(cmd, params, diff)
 	})
 	if err != nil {
 		return err
+	}
+	if !isStructuredOutputFormat(params.output) {
+		if err = engine.WriteUnchangedPolicy(cmd.OutOrStdout(), diff); err != nil {
+			return err
+		}
 	}
 	if !params.lifetime {
 		return nil
@@ -427,6 +443,42 @@ func unchangedProjectedDiff() *engine.DiffResult {
 		EmptyPlan: true,
 		Summary:   engine.DiffSummary{Currency: defaultCurrency},
 	}
+}
+
+// addUnchangedPolicy adds the policy results for a Terraform plan that changes
+// nothing. Without a policy source it adds nothing. The report prices none of
+// these resources, so they are priced here only to weight the results.
+func addUnchangedPolicy(
+	ctx context.Context, cmd *cobra.Command, params costProjectedParams,
+	inventory []engine.ResourceDescriptor, unchanged *engine.DiffResult,
+) error {
+	if len(inventory) == 0 {
+		return nil
+	}
+	clients, cleanup, err := params.openPlugins(ctx, params.adapter, nil)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	if len(policySources(clients)) == 0 {
+		return nil
+	}
+	resources, err := ApplyFilters(ctx, inventory, params.filter)
+	if err != nil {
+		return err
+	}
+	eng, cacheStore, cacheCleanup, err := newProjectedEngine(ctx, cmd, params, clients)
+	if err != nil {
+		return err
+	}
+	defer cacheCleanup()
+	carryInventoryRefs(ctx, clients, cacheStore, inventory, resources)
+	diff, err := eng.GetProjectedCostDiff(ctx, resolveResourceTypes(ctx, clients, cacheStore, resources))
+	if err != nil {
+		return err
+	}
+	unchanged.Policy, unchanged.BasisErrors = diff.Policy, diff.BasisErrors
+	return nil
 }
 
 func projectedLoadError(
@@ -522,7 +574,7 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 		}
 	}()
 	if unchanged {
-		return renderUnchangedProjected(ctx, cmd, audit, params)
+		return renderUnchangedProjected(ctx, cmd, audit, params, resources, &failures)
 	}
 
 	emptyPlan := warnForProjectedPlan(cmd, resources, snapshot)
@@ -539,22 +591,11 @@ func executeCostProjected(cmd *cobra.Command, params costProjectedParams) error 
 		return err
 	}
 
-	cfg, specDir := projectedPricingConfig(params.specDir)
-
-	eng, cacheStore, cacheCleanup := newEngineWithCache(
-		ctx,
-		cmd,
-		clients,
-		spec.NewLoader(specDir),
-		cfg,
-	)
-	defer cacheCleanup()
-	if settingsErr := applyProjectionSettings(cmd, eng, cfg); settingsErr != nil {
-		return toValidationError(ctx, settingsErr)
+	eng, cacheStore, cacheCleanup, err := newProjectedEngine(ctx, cmd, params, clients)
+	if err != nil {
+		return err
 	}
-	eng = eng.WithJobs(params.jobs).WithPricingSpecFallback(
-		pricingSpecFallbackForCmd(cmd, params.pricingSpecFallback, cfg),
-	).WithExplainPricing(params.explain).WithPolicySources(policySources(clients))
+	defer cacheCleanup()
 	carryInventoryRefs(ctx, clients, cacheStore, inventory, resources)
 	// No-op for Pulumi-sourced resources; see resolveResourceTypes.
 	resources = resolveResourceTypes(ctx, clients, cacheStore, resources)
@@ -673,6 +714,22 @@ func warnForProjectedPlan(
 		warnIfPlanEmpty(cmd, resources)
 	}
 	return empty
+}
+
+// newProjectedEngine builds the engine cost projected prices with, including the
+// policy sources among clients.
+func newProjectedEngine(
+	ctx context.Context, cmd *cobra.Command, params costProjectedParams, clients []*pluginhost.Client,
+) (*engine.Engine, cache.Cache, func(), error) {
+	cfg, specDir := projectedPricingConfig(params.specDir)
+	eng, cacheStore, cleanup := newEngineWithCache(ctx, cmd, clients, spec.NewLoader(specDir), cfg)
+	if err := applyProjectionSettings(cmd, eng, cfg); err != nil {
+		cleanup()
+		return nil, nil, nil, toValidationError(ctx, err)
+	}
+	return eng.WithJobs(params.jobs).WithPricingSpecFallback(
+		pricingSpecFallbackForCmd(cmd, params.pricingSpecFallback, cfg),
+	).WithExplainPricing(params.explain).WithPolicySources(policySources(clients)), cacheStore, cleanup, nil
 }
 
 func projectedPricingConfig(specDir string) (*config.Config, string) {

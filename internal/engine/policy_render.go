@@ -108,7 +108,19 @@ func shortPolicyMessage(message string) string {
 	return string(runes[:maxPolicyMessageRunes]) + "..."
 }
 
-// writeUnchangedPolicy follows the short text of a plan that changes nothing.
+// WriteUnchangedPolicy writes the policy results of a plan that changes nothing,
+// and the billed-rate notes behind their amounts, after the caller's short text.
+func WriteUnchangedPolicy(w io.Writer, diff *DiffResult) error {
+	if diff.Policy == nil {
+		return nil
+	}
+	if err := writeUnchangedPolicy(w, diff.Policy); err != nil {
+		return err
+	}
+	return writeBasisErrors(w, diff.BasisErrors)
+}
+
+// writeUnchangedPolicy writes the policy block and the failures.
 func writeUnchangedPolicy(w io.Writer, report *PolicyReport) error {
 	if report == nil {
 		return nil
