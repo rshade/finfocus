@@ -45,7 +45,7 @@ func NewCostHistoryCollectCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "collect",
 		Short: "Store projected costs for Pulumi stack checkpoints",
-		Long:  "Collect projected costs from Pulumi checkpoints. Terraform directories are unsupported because plans have no checkpoint list; run cost projected to record Terraform projections instead.",
+		Long:  "Collect projected costs from Pulumi checkpoints. Terraform directories are unsupported because plans have no checkpoint list; run cost projected to record Terraform projections instead. Stacks on a self-managed Pulumi backend, such as S3 or local files, are unsupported too, because it cannot export earlier checkpoints.",
 		Example: `  finfocus cost history collect --stack dev
   finfocus cost history collect --stack dev --versions 20
   finfocus cost history collect --stack dev --from 2025-01-01 --skip-destroy`,
@@ -206,6 +206,11 @@ func collectInto(
 			Progress:    func(p history.CollectProgress) { writeProgress(cmd.OutOrStdout(), p, started) },
 		},
 	)
+	if errors.Is(err, history.ErrUnversionedHistory) {
+		return toValidationError(ctx, fmt.Errorf("cannot collect history for stack '%s': %w. "+
+			"A self-managed backend, such as S3 or local files, cannot export earlier checkpoints. "+
+			"Run cost history collect-daily to store its daily actual costs instead", flags.stack, err))
+	}
 	if err != nil {
 		return err
 	}

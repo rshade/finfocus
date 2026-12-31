@@ -14,7 +14,7 @@ Store projected costs for Pulumi stack checkpoints
 ## Synopsis
 
 ```text
-Collect projected costs from Pulumi checkpoints. Terraform directories are unsupported because plans have no checkpoint list; run cost projected to record Terraform projections instead.
+Collect projected costs from Pulumi checkpoints. Terraform directories are unsupported because plans have no checkpoint list; run cost projected to record Terraform projections instead. Stacks on a self-managed Pulumi backend, such as S3 or local files, are unsupported too, because it cannot export earlier checkpoints.
 ```
 
 ```text

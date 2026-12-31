@@ -7,6 +7,11 @@ Run `finfocus cost history collect` as a post-deploy step so each successful
 `pulumi up` adds one projected-cost snapshot. Later `view`, `diff`, and
 `list` commands read that database and don't call plugins.
 
+`collect` needs a stack in Pulumi Cloud. A self-managed backend, such as Amazon
+S3 or local files, can't export earlier checkpoints, so `collect` stops with
+exit code `2`. Leave that step out of the job. `collect-daily` still works,
+because it doesn't read earlier checkpoints.
+
 `collect` still needs the Pulumi CLI, stack credentials, and a cost plugin.
 `--versions` doesn't remove those requirements.
 
