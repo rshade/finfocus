@@ -302,6 +302,12 @@ func TestWriteUnchangedNotes(t *testing.T) {
 		PluginStartupErrors: []PluginStartupError{{Name: "tags", Message: "bad rules file"}},
 	}))
 	assert.Equal(t, "\nPLUGIN STARTUP ERRORS\n  - tags: bad rules file\n", out.String())
+
+	out.Reset()
+	require.NoError(t, WriteUnchangedNotes(&out, &DiffResult{Policy: &PolicyReport{failures: []policyFailure{{
+		resourceID: "web", outcome: PolicyOutcome{Source: "tags", RuleID: "owner", Severity: policyMandatory},
+	}}}}))
+	assert.Contains(t, out.String(), "resources.\n\n\nPOLICY FAILURES\n", "the list stands apart from the policy block")
 }
 
 // Only the policy limit turns a slow source into unknown results. A canceled

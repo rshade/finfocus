@@ -2122,7 +2122,7 @@ test('a resource handed over by another view opens its detail, and closing it go
 
 const policyResults = (extra = {}) => ({ state: 'ready', headline: '1 mandatory fail, 1 pass', mandatoryFailure: true, missing: [],
   rules: [{ source: 'tags', ruleId: 'owner', pass: 1, fail: 1, notApplicable: 0, unknown: 0, unpriced: 0, mandatoryFailure: true,
-    failedResources: ['urn:a'], display: { monthly: '30.00 / 40.00 USD', percent: '75.00%' } }], ...extra });
+    failedResources: ['urn:a'], display: { monthly: '30.00 / 40.00 USD', percent: '75.00%', mandatoryFailure: 'from the server' } }], ...extra });
 
 test('policy results follow the costs and add the column, summary, and rule table', async () => {
   const t = await setup();
@@ -2150,7 +2150,7 @@ test('policy results follow the costs and add the column, summary, and rule tabl
   assert.equal(rows[1].children.at(-1).textContent, '-');
   assert.deepEqual(summary(), ['Projected: $40.00', 'Policy: 1 mandatory fail, 1 pass']);
   assert.equal(section.hidden, false);
-  assert.match(section.textContent, /30\.00 \/ 40\.00 USD75\.00%yes/);
+  assert.match(section.textContent, /30\.00 \/ 40\.00 USD75\.00%from the server/);
   assert.match(status.textContent, /tags": no answer \(1 unknown\)/);
   assert.equal(status.attrs.role, 'status');
 

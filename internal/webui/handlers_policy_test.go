@@ -37,8 +37,8 @@ func TestPolicyCheckParity(t *testing.T) {
 	assert.Equal(t, true, body["mandatoryFailure"])
 	assert.Len(t, body["rules"], 2)
 	assert.Equal(t, []any{
-		map[string]any{"monthly": "30.00 / 100.00 USD", "percent": "30.00%"},
-		map[string]any{"monthly": "n/a", "percent": "n/a"},
+		map[string]any{"monthly": "30.00 / 100.00 USD", "percent": "30.00%", "mandatoryFailure": "no"},
+		map[string]any{"monthly": "n/a", "percent": "n/a", "mandatoryFailure": "no"},
 	}, body["display"])
 }
 

@@ -191,7 +191,7 @@ function policyTable(rules, onOpen) {
             el('td', { class: 'col-num', text: String(rule[key] ?? 0) })),
           el('td', { class: 'col-num', text: rule.display?.monthly ?? '' }),
           el('td', { class: 'col-num', text: rule.display?.percent ?? '' }),
-          el('td', { class: rule.mandatoryFailure ? 'policy-fail' : undefined, text: rule.mandatoryFailure ? 'yes' : 'no' }),
+          el('td', { class: rule.mandatoryFailure ? 'policy-fail' : undefined, text: rule.display?.mandatoryFailure ?? '' }),
           el('td', { class: 'policy-failed' }, failed.length === 0 ? NO_VALUE : el('details', {},
             el('summary', { 'aria-label': `Resources that fail ${rule.ruleId}: ${failed.length}`, text: `Show ${failed.length}` }),
             el('ul', {}, failed.map((urn) => el('li', {},

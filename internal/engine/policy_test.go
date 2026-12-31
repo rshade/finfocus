@@ -167,6 +167,8 @@ func TestPolicyBilledRateFailure(t *testing.T) {
 	assert.Equal(t, 1, rule.BilledRateFailed)
 	assert.InDelta(t, 46.5, rule.FailingMonthly, 0.001)
 	assert.Equal(t, "46.50 / 46.50 USD mixed", rule.Display().Monthly)
+	assert.Equal(t, "yes", (&PolicyRule{MandatoryFailure: true}).Display().MandatoryFailure)
+	assert.Equal(t, "no", (&PolicyRule{}).Display().MandatoryFailure)
 }
 
 type hungPricePlugin struct{ *skuPricePlugin }

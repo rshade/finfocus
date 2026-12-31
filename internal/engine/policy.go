@@ -397,13 +397,18 @@ func (r *PolicyRule) recordOutcome(outcome *pbc.PolicyRuleOutcome, id string, co
 
 // PolicyDisplay holds the table cells shared with the dashboard.
 type PolicyDisplay struct {
-	Monthly string `json:"monthly"`
-	Percent string `json:"percent"`
+	Monthly          string `json:"monthly"`
+	Percent          string `json:"percent"`
+	MandatoryFailure string `json:"mandatoryFailure"`
 }
 
-// Display distinguishes an unavailable price from a priced zero.
+// Display builds the text of the rule table cells. It tells an unavailable price
+// from a priced zero.
 func (r *PolicyRule) Display() PolicyDisplay {
-	d := PolicyDisplay{Monthly: "n/a", Percent: "n/a"}
+	d := PolicyDisplay{Monthly: "n/a", Percent: "n/a", MandatoryFailure: "no"}
+	if r.MandatoryFailure {
+		d.MandatoryFailure = "yes"
+	}
 	if r.FailingPercent != nil {
 		d.Percent = fmt.Sprintf("%.2f%%", *r.FailingPercent)
 	}

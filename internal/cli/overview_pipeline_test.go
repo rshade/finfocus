@@ -1806,6 +1806,10 @@ func TestOverviewPipeline_RunPricedPreviewAddsPlannedCreates(t *testing.T) {
 	t.Setenv("FINFOCUS_HOME", t.TempDir())
 	t.Setenv(config.HistoryEnvEnabled, "false")
 	config.SetResolvedProjectDir("")
+	t.Cleanup(config.ResetGlobalConfigForTest)
+	config.SetGlobalConfig(&config.Config{Cost: config.CostConfig{
+		Budgets: &config.BudgetsConfig{Global: &config.ScopedBudget{Amount: 100, Currency: "USD"}},
+	}})
 	const prefix = "urn:pulumi:dev::app::"
 	const web, extra = prefix + "aws:ec2/instance:Instance::web", prefix + "aws:ec2/instance:Instance::extra"
 	const bucket = prefix + "aws:s3/bucket:Bucket::logs"
@@ -1854,10 +1858,12 @@ func TestOverviewPipeline_RunPricedPreviewAddsPlannedCreates(t *testing.T) {
 		},
 		enrichRows: passThroughEnrichment,
 	})
+	pipe.cfg.wantBudget, pipe.cfg.budgetLive, pipe.cfg.budgetFallback = true, true, true
 	events := &pipelineEvents{}
 	events.attach(pipe)
 	require.NoError(t, pipe.Run(ctx))
 
+	sent := len(events.budgets)
 	msg, rows := pipe.RunPricedPreview(ctx, closedChannel())
 
 	require.Len(t, msg.AddedRows, 1, "the launch filter drops the bucket")
@@ -1869,6 +1875,8 @@ func TestOverviewPipeline_RunPricedPreviewAddsPlannedCreates(t *testing.T) {
 	_, dismissed := engine.CountRecsActiveAndDismissed(msg.AddedRows[0].Recommendations)
 	assert.Equal(t, 1, dismissed)
 	require.Len(t, rows, 2)
+	require.Len(t, events.budgets, sent+1)
+	assert.InDelta(t, 40, events.budgets[sent].Budgets[0].GetStatus().GetCurrentSpend(), 0.001)
 
 	policies := overviewPoliciesMsg(ctx, pipe, rows, true).Policies
 	require.NotNil(t, policies)
