@@ -194,6 +194,16 @@ func TestCostBlameEarlierLifeDoesNotHideACreation(t *testing.T) {
 		assert.Equal(t, blame.OperationCreate, cause.Operation)
 		assert.InDelta(t, 12, cause.DailyDelta, 1e-9)
 	})
+	t.Run("the counts of a failed update show a create", func(t *testing.T) {
+		t.Parallel()
+		deps := replacedDB(t, replacedAt)
+		deps.history = listedUpdate("failed", `{"create":1,"same":3}`)
+		deps.history.identities = seenBefore
+		report, err := executeCostBlame(t.Context(), blameQuery(t, blame.RawQuery{}), deps)
+		require.NoError(t, err)
+		require.Len(t, report.Inflections, 1)
+		assert.InDelta(t, 12, report.Inflections[0].Causes[0].DailyDelta, 1e-9)
+	})
 	t.Run("the checkpoints show a deletion and a create", func(t *testing.T) {
 		t.Parallel()
 		deps := recreatedDB(t)
@@ -217,6 +227,32 @@ func TestCostBlameEarlierLifeDoesNotHideACreation(t *testing.T) {
 		assert.Equal(t, blame.OperationCreate, cause.Operation)
 		assert.InDelta(t, 10, cause.DailyDelta, 1e-9)
 	})
+}
+
+//nolint:paralleltest // runBlame sets the environment and the working directory
+func TestCostBlamePrintsTheReplacementNote(t *testing.T) {
+	note := "No daily cost from before the replacement was found for " + blameURN(blameDBType, "db") +
+		", so a cost change there is not listed."
+	db := dbExport("db", "db-2", nil, nil)
+	db["created"] = replacedAt
+	export := stackExportJSON(t, db)
+	readers := func(deps *costBlameDeps) {
+		deps.history = listedUpdate("succeeded", `{"replace":1}`)
+		deps.daily = billedFrom(24, 12, 12, 12)
+	}
+	table := runBlame(t, export, readers)
+	require.NoError(t, table.err)
+	assert.Contains(t, table.stdout, "No spend inflections detected")
+	assert.Equal(t, 1, strings.Count(table.stdout, "Note: "+note))
+
+	report := runBlame(t, export, readers, "--output", "json").report(t)
+	assert.Empty(t, report.Inflections)
+	assert.Contains(t, report.Availability.Notes, note)
+
+	lines := runBlame(t, export, readers, "--output", "ndjson")
+	require.NoError(t, lines.err)
+	assert.Empty(t, lines.stdout)
+	assert.Equal(t, 1, strings.Count(lines.stderr, "Note: "+note))
 }
 
 // replacedStore saw db-1 before the replacement.

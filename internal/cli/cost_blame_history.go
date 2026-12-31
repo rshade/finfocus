@@ -490,8 +490,14 @@ func existedBefore(
 		return change.Operation == blame.OperationUpdate
 	case update.Result == blame.ResultFailed:
 		// Pulumi doesn't count a create that failed after it made the resource, so
-		// the replacements must account for everything the update made.
-		return added == 0 && made <= replaced || earlierID != ""
+		// counts of one kind must account for everything the update made.
+		switch {
+		case added == 0 && made <= replaced:
+			return true
+		case replaced == 0 && made <= added:
+			return false
+		}
+		return earlierID != ""
 	case len(update.counts) == 0 || replaced > 0 && added > 0:
 		return earlierID != ""
 	default:
