@@ -319,6 +319,11 @@ func bindFailure(
 	bindErr error,
 	waited time.Duration,
 ) error {
+	// The end of ctx also kills the plugin, so a wait can report that exit
+	// before it notices the deadline. The deadline is the cause.
+	if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(bindErr, errPluginExited) {
+		bindErr = fmt.Errorf("timeout waiting for plugin to bind: %w", ctxErr)
+	}
 	if !errors.Is(bindErr, errPluginExited) {
 		return fmt.Errorf("plugin failed to bind to port within %s: %w",
 			waited.Round(bindWaitPrecision), bindErr)
