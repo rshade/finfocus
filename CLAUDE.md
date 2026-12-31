@@ -1451,7 +1451,9 @@ Diff, forecast, and history:
   `<project>@<stack>.history.db` and `.daily.db`, separate from the
   resource-observation `history.db`. `internal/history` must not import
   `engine` or `ingest`. A project-tier `cost.history.directory` that leaves
-  the project root is ignored with a warning. `collect` fails a checkpoint
+  the project root is ignored with a warning. `collect` refuses a self-managed
+  backend (exit 2, `ErrUnversionedHistory`): Pulumi numbers all its updates 0
+  and can't export an earlier one. `collect` fails a checkpoint
   rather than store an inaccurate total (#549). `collect` converts each
   checkpoint in `internal/cli` through `stackload.LoadState`
   (`Source.StateData`) and `DeployedDescriptors()`; history receives

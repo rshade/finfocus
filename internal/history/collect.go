@@ -17,6 +17,10 @@ const (
 	exportRetryDelay = 20 * time.Millisecond
 )
 
+// ErrUnversionedHistory means that no update of the stack has a version number.
+// Pulumi exports an earlier checkpoint by its version, so there is none to read.
+var ErrUnversionedHistory = errors.New("the Pulumi updates have no version numbers")
+
 // Exporter reads Pulumi history and one checkpoint export for one stack.
 type Exporter interface {
 	History(ctx context.Context) ([]byte, error)
@@ -110,6 +114,9 @@ func prepareCollect(ctx context.Context, db *CostDB, exp Exporter, opt CollectOp
 	updates, err := ParseStackHistory(raw)
 	if err != nil {
 		return preparedCollect{}, err
+	}
+	if len(updates) > 0 && MaxVersion(updates) == 0 {
+		return preparedCollect{}, ErrUnversionedHistory
 	}
 	stats, err := db.Stats()
 	if err != nil {
