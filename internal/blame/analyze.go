@@ -33,13 +33,16 @@ func Analyze(in Input) Report {
 	targets := reportedTargets(in)
 	report.Considered = len(targets)
 	postsLate := len(work.daily) == 0
+	hidden := 0
 	pastCutoff := in.Query.ToExplicit && !in.Query.To.Before(cutoff)
 	for _, target := range targets {
 		points := work.daily[target.URN]
 		if len(points) == 0 {
 			continue
 		}
-		scored := scoreSeries(in.Query, in.Now, points, work.correlator.evidence(target))
+		evidence := work.correlator.evidence(target)
+		scored := scoreSeries(in.Query, in.Now, points, evidence)
+		hidden += hiddenShifts(in.Query, in.Now, points, evidence, scored.shifts)
 		if scored.provenance != history.DailyProvenanceEstimated {
 			postsLate = true
 		} else if scored.scored && !in.Query.ToExplicit {
@@ -55,6 +58,9 @@ func Analyze(in Input) Report {
 			"Bills after %s are still posting, so later billed days were not compared.",
 			report.Availability.SettledThrough,
 		))
+	}
+	if hidden > 0 {
+		report.Availability.Notes = append(report.Availability.Notes, hiddenNote(hidden))
 	}
 	report.Inflections = append(report.Inflections, work.inflections()...)
 	if len(report.Inflections) > 0 {

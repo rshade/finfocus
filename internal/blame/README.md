@@ -17,6 +17,7 @@ or `internal/cloudhistory`. `boundary_test.go` checks it.
 | `types.go` | `Report` and its parts, `Query`, `ParseQuery` |
 | `input.go` | `Input`, the evidence `Analyze` reads |
 | `inflection.go` | Scoring one resource's daily costs |
+| `hidden.go` | Counting the shifts under the minimum delta, and their note |
 | `correlate.go` | Matching a shift to the deployments in its window, and `InWindow` |
 | `graph.go` | The bounded dependency search, and `ConnectorCandidates` |
 | `tolerance.go` | The one comparison of an amount with a threshold |

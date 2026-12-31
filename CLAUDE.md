@@ -992,10 +992,12 @@ General:
   `internal/blame` holds the scoring and never imports `viewmodel`, `cli`, or
   `webui`. Never compare days of different provenance; a missing day is a gap,
   not $0, unless a create or delete is proven. The days whose updates are
-  downloaded must come from `blame.ScoredSpans`, never from a second rule. A stored day counts only when it
-  was written after it settled. A path may turn only at a resource that wires
-  others and is known to cost nothing, and a failed price is not evidence of
-  that. A plugin's `NotFound`, `InvalidArgument`, or `Unimplemented` means "no
+  downloaded must come from `blame.ScoredSpans`, never from a second rule.
+  Shifts under `--min-delta` are counted for the note in a second scoring pass
+  (`hiddenShifts`), never in `baselineTracker`: a shift resets the baseline.
+  A stored day counts only when it was written after it settled. A path may
+  turn only at a resource that wires others and is known to cost nothing, and
+  a failed price is not evidence of that. A plugin's `NotFound`, `InvalidArgument`, or `Unimplemented` means "no
   data", not a failed lookup. Exports are compared in memory in `internal/cli`
   and never stored; only names of changed inputs leave the comparison. Bump
   `history.UpdateListMetadataVersion` when a cached Cloud update gains a field.
