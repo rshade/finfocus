@@ -74,6 +74,14 @@ When a cause's `provenance` is `"estimated"`, `[estimated]` follows its delta su
 No spend inflections detected in 2026-12-20..2026-12-26 (14 resources considered).
 ```
 
+When `--min-delta` alone kept shifts out of the report, with or without other inflections, one note counts them:
+
+```text
+Note: 2 shifts below the minimum daily change are not listed. To list every shift, run finfocus cost blame with --min-delta 0.
+```
+
+One shift reads `1 shift below the minimum daily change is not listed.`
+
 Any `availability.notes` print once as trailing `Note:` lines on human output and stay structured under `availability.notes` in JSON.
 
 ## JSON Output (`--output json` / `--format json` / MCP `finfocus-cost-blame`)

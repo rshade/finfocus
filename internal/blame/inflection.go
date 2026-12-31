@@ -46,6 +46,8 @@ type shift struct {
 	currency string
 	// window is the first and last day of the baseline, and nil for a new resource.
 	window *engine.DateRange
+	// proven is true for a proven creation or deletion.
+	proven bool
 }
 
 type seriesScore struct {
@@ -237,7 +239,7 @@ type baselineTracker struct {
 // start begins a resource proven new, whose cost before this day was $0.
 func (t *baselineTracker) start(current dayCost) {
 	t.reset(current)
-	found := &shift{day: current.day, observed: current.amount}
+	found := &shift{day: current.day, observed: current.amount, proven: true}
 	if t.reportable(current.amount) {
 		t.record(found)
 		return
@@ -270,7 +272,7 @@ func (t *baselineTracker) end(gone time.Time) bool {
 	if !t.completeEnd(gone, deletedBefore) && deleted {
 		t.forgetBefore(gone)
 		if baseline := medianCost(t.days); t.reportable(baseline) {
-			t.record(&shift{day: gone, baseline: baseline, window: t.window()})
+			t.record(&shift{day: gone, baseline: baseline, window: t.window(), proven: true})
 		}
 	}
 	t.days, t.partial, t.pending, t.exists = nil, nil, false, false
@@ -288,7 +290,7 @@ func (t *baselineTracker) completeEnd(gone time.Time, deletedBefore bool) bool {
 		// The deletion finished on gone, so only that day's window holds it.
 		t.partial.day = gone
 	}
-	t.partial.observed = 0
+	t.partial.observed, t.partial.proven = 0, true
 	return true
 }
 
@@ -326,14 +328,23 @@ func (t *baselineTracker) next(current dayCost) bool {
 		return true
 	}
 	if t.completes(current) {
-		t.partial.observed = current.amount
+		t.partial.observed, t.partial.proven = current.amount, t.closes(current)
 		t.reset(current)
 		return true
 	}
-	found := &shift{day: current.day, baseline: medianCost(t.days), observed: current.amount, window: t.window()}
+	found := &shift{
+		day: current.day, baseline: medianCost(t.days), observed: current.amount,
+		window: t.window(), proven: t.closes(current),
+	}
 	t.reset(current)
 	t.record(found)
 	return true
+}
+
+// closes reports whether current is a day billed at $0 because the resource is
+// proven deleted.
+func (t *baselineTracker) closes(current dayCost) bool {
+	return current.amount == 0 && t.proof(t.began, current.day, lifecycleDeleted)
 }
 
 // forgetBefore drops the days too old to be a baseline for day.

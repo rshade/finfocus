@@ -93,6 +93,21 @@ When no jump matches, the output reads:
 No spend inflections detected in 2026-12-20..2026-12-26 (14 resources considered).
 ```
 
+### Shifts below the minimum
+
+`--min-delta` hides daily changes under `1.00` by default. On a small stack,
+that can be all of them. When the minimum is the only reason that shifts are
+missing, a note counts them:
+
+```text
+Note: 2 shifts below the minimum daily change are not listed. To list every shift, run finfocus cost blame with --min-delta 0.
+```
+
+The note counts only shifts in the window that match `--direction`. To leave out
+noise, it skips changes under `0.10` a day, unless the resource is shown to have
+been created or deleted. `--min-delta 0` lists those small changes too, so it can
+list more shifts than the note counts.
+
 ## Window and settled days
 
 Provider bills take up to 48 hours to post. A day still posting can show

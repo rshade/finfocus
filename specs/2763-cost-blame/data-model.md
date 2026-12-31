@@ -63,7 +63,7 @@ Tracks stateless data-source coverage without failing execution (`FR-006`, `FR-0
 | `DependencyGraph` | `dependencyGraph` | `bool` | `true` when `DependencyGraph.Available` is true |
 | `SettledThrough` | `settledThrough,omitempty` | `string` | Last settled UTC date (`YYYY-MM-DD`) before `SettledCutoff(now)` |
 | `FailedResources` | `failedResources,omitempty` | `int` | Resources with a live actual-cost error and no usable daily result. A resource that another plugin priced is not counted, although the engine still returns the first plugin's error. `Notes` says so without plugin error text. When every call fails and no stored day is usable, `executeCostBlame` returns an error instead of a report |
-| `Notes` | `notes,omitempty` | `[]string` | Safe user-facing notices (clamped unsettled days, unavailable history hints) |
+| `Notes` | `notes,omitempty` | `[]string` | Safe user-facing notices (clamped unsettled days, unavailable history hints, shifts under the minimum delta) |
 
 ### `SpendInflection`
 

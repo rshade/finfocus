@@ -188,6 +188,34 @@ func TestCostBlameWithoutHistoryOrInflections(t *testing.T) {
 }
 
 //nolint:paralleltest // runBlame sets the environment and the working directory
+func TestCostBlameSaysWhatTheMinimumHid(t *testing.T) {
+	const note = "1 shift below the minimum daily change is not listed. " +
+		"To list every shift, run finfocus cost blame with --min-delta 0."
+	export, past := resizedDB(t)
+	small := func(deps *costBlameDeps) {
+		deps.history = past
+		deps.daily = (&fakeDaily{stored: steppedDays(blameURN(blameDBType, "db"), 24, 28, 2, 2.5)}).deps()
+	}
+	table := runBlame(t, export, small)
+	require.NoError(t, table.err)
+	assert.Contains(t, table.stdout, "No spend inflections detected")
+	assert.Equal(t, 1, strings.Count(table.stdout, "Note: "+note))
+
+	report := runBlame(t, export, small, "--output", "json").report(t)
+	assert.Empty(t, report.Inflections)
+	assert.Contains(t, report.Availability.Notes, note)
+
+	lines := runBlame(t, export, small, "--output", "ndjson")
+	require.NoError(t, lines.err)
+	assert.Empty(t, lines.stdout)
+	assert.Equal(t, 1, strings.Count(lines.stderr, "Note: "+note))
+
+	all := runBlame(t, export, small, "--min-delta", "0", "--output", "json").report(t)
+	assert.Len(t, all.Inflections, 1)
+	assert.Empty(t, all.Availability.Notes)
+}
+
+//nolint:paralleltest // runBlame sets the environment and the working directory
 func TestCostBlameNamesTheSettingThatVerifies(t *testing.T) {
 	export, _ := resizedDB(t)
 	page, _ := pages(historyEntry(6, "update", "succeeded", december(24).Add(time.Hour)))
