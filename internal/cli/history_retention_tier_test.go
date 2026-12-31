@@ -279,42 +279,88 @@ func TestHistoryRetentionWhenTheProjectDirectoryIsADanglingSymlink(t *testing.T)
 	t.Setenv(config.HistoryEnvDir, "")
 	t.Setenv(config.HistoryEnvRetentionDays, "")
 
+	for _, directory := range []string{"hist", "hist/"} {
+		t.Run(directory, func(t *testing.T) {
+			home, root := t.TempDir(), t.TempDir()
+			t.Setenv("FINFOCUS_HOME", home)
+			t.Chdir(root)
+			cfg, projectDir := writeRetentionTiers(t, home, root,
+				`{"cost":{"history":{"retention_days":365}}}`,
+				fmt.Sprintf(
+					`{"cost":{"history":{"directory":%q,"retention_days":1}}}`,
+					directory,
+				),
+			)
+			link := filepath.Join(root, "hist")
+			target := filepath.Join(root, "missing-target")
+			require.NoError(t, os.Symlink(target, link))
+			seedObservations(t, globalHistoryDir(home, root))
+
+			var logs bytes.Buffer
+			logger := zerolog.New(&logs).Level(zerolog.WarnLevel)
+			ctx := logger.WithContext(context.Background())
+			store, cleanup, err := initHistoryFromConfigWithError(ctx, cfg, projectDir)
+			require.NoError(t, err)
+			t.Cleanup(cleanup)
+			require.NotNil(t, store)
+
+			assert.ElementsMatch(t, keptObservationURNs(365), observationURNs(t, store))
+			assert.Equal(t, 1, bytes.Count(logs.Bytes(), []byte("cost.history.retention_days")))
+			assert.NotContains(t, logs.String(), ":1")
+
+			cmd := &cobra.Command{}
+			cmd.SetContext(ctx)
+			_, req, err := cloudHistoryRequest(cmd, cfg, nil, time.Now(), time.Now())
+			require.NoError(t, err)
+			assert.Equal(t, 365, req.RetentionDays)
+			assert.Equal(t, 365, resolvedHistoryRetention(ctx, cfg, projectDir, cfg.Cost.History.Directory))
+
+			info, statErr := os.Lstat(link)
+			require.NoError(t, statErr)
+			assert.NotZero(t, info.Mode()&os.ModeSymlink)
+			_, statErr = os.Stat(target)
+			assert.ErrorIs(t, statErr, os.ErrNotExist)
+		})
+	}
+}
+
+// Not parallel: sets the environment, the working directory, and the config.
+func TestHistoryRetentionForAMissingProjectDirectory(t *testing.T) {
+	t.Setenv("FINFOCUS_HOME", t.TempDir())
+	t.Setenv("PULUMI_HOME", "")
+	t.Setenv("FINFOCUS_PROJECT_DIR", "")
+	t.Setenv(config.HistoryEnvDir, "")
+	t.Setenv(config.HistoryEnvRetentionDays, "")
+
 	home, root := t.TempDir(), t.TempDir()
 	t.Setenv("FINFOCUS_HOME", home)
 	t.Chdir(root)
 	cfg, projectDir := writeRetentionTiers(t, home, root,
 		`{"cost":{"history":{"retention_days":365}}}`,
-		`{"cost":{"history":{"directory":"hist","retention_days":1}}}`,
+		`{"cost":{"history":{"directory":"nested/hist","retention_days":1}}}`,
 	)
-	link := filepath.Join(root, "hist")
-	target := filepath.Join(root, "missing-target")
-	require.NoError(t, os.Symlink(target, link))
-	seedObservations(t, globalHistoryDir(home, root))
+	dir := filepath.Join(root, "nested", "hist")
 
 	var logs bytes.Buffer
 	logger := zerolog.New(&logs).Level(zerolog.WarnLevel)
 	ctx := logger.WithContext(context.Background())
-	store, cleanup, err := initHistoryFromConfigWithError(ctx, cfg, projectDir)
-	require.NoError(t, err)
-	t.Cleanup(cleanup)
-	require.NotNil(t, store)
-
-	assert.ElementsMatch(t, keptObservationURNs(365), observationURNs(t, store))
-	assert.Equal(t, 1, bytes.Count(logs.Bytes(), []byte("cost.history.retention_days")))
-	assert.NotContains(t, logs.String(), ":1")
-
+	assert.Equal(t, 1, resolvedHistoryRetention(ctx, cfg, projectDir, cfg.Cost.History.Directory))
 	cmd := &cobra.Command{}
 	cmd.SetContext(ctx)
 	_, req, err := cloudHistoryRequest(cmd, cfg, nil, time.Now(), time.Now())
 	require.NoError(t, err)
-	assert.Equal(t, 365, req.RetentionDays)
-	assert.Equal(t, 365, resolvedHistoryRetention(ctx, cfg, projectDir, cfg.Cost.History.Directory))
+	assert.Equal(t, 1, req.RetentionDays)
+	_, statErr := os.Lstat(filepath.Join(root, "nested"))
+	require.ErrorIs(t, statErr, os.ErrNotExist)
+	assert.NotContains(t, logs.String(), ignoredProjectRetentionMsg)
 
-	info, statErr := os.Lstat(link)
+	store, cleanup, err := initHistoryFromConfigWithError(ctx, cfg, projectDir)
+	require.NoError(t, err)
+	t.Cleanup(cleanup)
+	require.NotNil(t, store)
+	info, statErr := os.Stat(dir)
 	require.NoError(t, statErr)
-	assert.NotZero(t, info.Mode()&os.ModeSymlink)
-	_, statErr = os.Stat(target)
-	assert.ErrorIs(t, statErr, os.ErrNotExist)
+	assert.True(t, info.IsDir())
 }
 
 // Not parallel: sets the environment, the working directory, and the config.

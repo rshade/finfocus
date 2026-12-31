@@ -517,7 +517,9 @@ func projectChoseHistoryDirectory(cfg *config.Config, projectDir, dir string) bo
 // directory. Lstat does not follow a final symlink. A dangling symlink, or a
 // symlink whose target is not a directory, is present and unusable.
 func existingDirectory(path string) (bool, bool) {
-	info, err := os.Lstat(path)
+	// Clean drops a trailing slash. Lstat of "link/" follows the link, so a
+	// dangling symlink would look missing and MkdirAll would still fail.
+	info, err := os.Lstat(filepath.Clean(path))
 	if err != nil {
 		return errors.Is(err, os.ErrNotExist), false
 	}

@@ -1475,8 +1475,9 @@ Diff, forecast, and history:
   follows the project tier only when its parent can accept a child. A dangling
   symlink does not, because creation cannot replace it. Opening the store
   falls back in both cases, and the import window uses that same tier. The
-  check does not create the directory. `Lstat` judges the final component, so
-  a symlink to a real directory stays on the project tier. `FINFOCUS_HISTORY_RETENTION_DAYS` still
+  check does not create the directory. The path is cleaned before `Lstat`,
+  so a trailing slash cannot make a dangling symlink look missing. A symlink
+  to a real directory stays on the project tier. `FINFOCUS_HISTORY_RETENTION_DAYS` still
   wins. An ignored project setting logs one warning that names the keys and
   no values. An omitted retention key is not a setting; an explicit false or
   zero is, and it is named when it differs from the global file. Do not change the shallow merge to recover them. `cost history
