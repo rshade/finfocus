@@ -6,22 +6,21 @@ guardrails in `CONTEXT.md`.
 
 ## Table of Contents
 
-- [Immediate Focus (v0.5.20 Feature Release)](#immediate-focus-v0520-feature-release)
+- [Immediate Focus (v0.5.21 Bug-Fix Release)](#immediate-focus-v0521-bug-fix-release)
 - [Near-Term Vision (Forecasting & Profiles)](#near-term-vision-forecasting--profiles)
 - [Future Vision (Later)](#future-vision-later---notifications-integrations--backlog)
 - [Completed Milestones](#completed-milestones)
 - [Cross-Repository Feature Matrix](#cross-repository-feature-matrix)
 - [Boundary Safeguards](#boundary-safeguards)
 
-## Immediate Focus (v0.5.20 Feature Release)
+## Immediate Focus (v0.5.21 Bug-Fix Release)
 
-*v0.5.19 is the latest release (2026-12-28, bug fixes). v0.5.20 (features) is
-next, then v0.5.21 and v0.5.23 (bug fixes) and v0.5.22, v0.5.24, v0.5.26,
-v0.5.28, v0.5.30, and v0.5.32 (features). Milestones after v0.5.20 hold at most
-five issues. Every open
-issue below names its milestone. The Future Enhancements
-milestone holds nice-to-have work and items that wait on demand or a
-decision.*
+*v0.5.20 is the latest release (2026-12-31, features). v0.5.21 (bug fixes) is
+next and is listed first under Near-Term Vision, then v0.5.23 and v0.5.25 (bug
+fixes) and v0.5.22, v0.5.24, v0.5.26, v0.5.28, v0.5.30, and v0.5.32
+(features). Milestones after v0.5.20 hold at most five issues. Every open
+issue below names its milestone. The Future Enhancements milestone holds
+nice-to-have work and items that wait on demand or a decision.*
 
 ## Near-Term Vision (Forecasting & Profiles)
 
@@ -66,13 +65,17 @@ decision.*
         other editors, and remote setups*
 - [ ] **ITAM & Lifecycle Cost** *(from the 2026-12-03 ITAM and lifecycle
       brainstorm. Support-lifecycle price jumps (#2387) shipped in v0.5.16 and
-      the asset register (#2385) in v0.5.18; license headroom (#2393) is under
-      Future Vision)*
+      the asset register (#2385) in v0.5.18, and license headroom (#2393) in
+      v0.5.20)*
   - [ ] Epic: ITAM and lifecycle cost
         ([#2384](https://github.com/rshade/finfocus/issues/2384)) [L]
-        *v0.5.28 milestone. The checklist of every piece across spec, core,
-        plugins, and finfocus-action, ordered quick wins, then spec, then
-        spec-dependent*
+        *v0.5.28 milestone. Every core, spec, and finfocus-action piece is
+        closed. Three Flexera pieces are left:
+        [flexera issue 44](https://github.com/rshade/finfocus-plugin-flexera/issues/44),
+        [flexera issue 46](https://github.com/rshade/finfocus-plugin-flexera/issues/46),
+        and
+        [flexera issue 45](https://github.com/rshade/finfocus-plugin-flexera/issues/45),
+        which is blocked*
   - *Cross-Repo Phase 1, shipped:* extended support from an explicit tag in
     [aws-public issue 510](https://github.com/rshade/finfocus-plugin-aws-public/issues/510), declared license
     model in [aws-public issue 511](https://github.com/rshade/finfocus-plugin-aws-public/issues/511), SQL Azure
@@ -167,7 +170,8 @@ decision.*
     [rshade/agent-skills](https://github.com/rshade/agent-skills)
     as multi-tool skills — see
     [Split-Tier Placement consensus](https://github.com/rshade/agent-skills/blob/main/PUNCHLIST.md)*
-- [ ] **Policy Results Next to Cost**
+- [x] **Policy Results Next to Cost** *(shipped in v0.5.20: `policy check`
+      #2501, `cost projected` and `overview` #2502, and the dashboard #2754)*
   - *Objective*: Show what user-written policy sources report about planned
     resources, weighted by each resource's projected monthly cost.
   - *Boundary*: FinFocus carries policy results; it is not a policy engine.
@@ -177,9 +181,6 @@ decision.*
   - [x] `PolicySourceService` for policy source plugins
         ([finfocus-spec issue 707](https://github.com/rshade/finfocus-spec/issues/707)) [M]
         *Shipped in finfocus-spec v0.8.1*
-  - [ ] Policy results in `cost projected` and `overview`
-        ([#2502](https://github.com/rshade/finfocus/issues/2502)) [M]
-        *v0.5.20 milestone. `cost projected` first, then `overview` with #2754*
   - *Cross-Repo, shipped:* opt-in support lifecycle rules as policy sources in
     [aws-public issue 538](https://github.com/rshade/finfocus-plugin-aws-public/issues/538) and
     [azure-public issue 126](https://github.com/rshade/finfocus-plugin-azure-public/issues/126)
@@ -290,19 +291,17 @@ decision.*
         contract
         ([finfocus-spec issue 768](https://github.com/rshade/finfocus-spec/issues/768)),
         so the decision can be made*
-- [ ] **ITAM & Lifecycle Cost — Phase 3** *(the epic is under Near-Term
-      Vision; the spec fields shipped in finfocus-spec v0.8.0, and the items
-      that were listed here with #2393 shipped in v0.5.18)*
+- [x] **ITAM & Lifecycle Cost — Phase 3** *(the epic is under Near-Term
+      Vision; the spec fields shipped in finfocus-spec v0.8.0, and the core
+      items in v0.5.18 and v0.5.20)*
   - *Moved:* the lifecycle rule (was #2391) is now an opt-in policy source in
     [aws-public issue 538](https://github.com/rshade/finfocus-plugin-aws-public/issues/538); the AKS
     counterpart is
     [azure-public issue 126](https://github.com/rshade/finfocus-plugin-azure-public/issues/126)
-  - [ ] Show license headroom for bring-your-own-license resources
-        ([#2393](https://github.com/rshade/finfocus/issues/2393)) [M]
-        *v0.5.28 milestone. No plugin supplies license entitlements yet. Waits
-        on
-        [flexera issue 43](https://github.com/rshade/finfocus-plugin-flexera/issues/43)
-        and a plugin that implements `LicenseEntitlementSourceService`*
+  - *Waiting for data:* license headroom (#2393) shipped, but no plugin
+    supplies entitlements yet. The spike in
+    [flexera issue 43](https://github.com/rshade/finfocus-plugin-flexera/issues/43)
+    was parked: the typed license APIs have no product field.
   - *Cross-Repo Phase 3, shipped:* support lifecycle and upgrade recommendations in
     [aws-public issue 512](https://github.com/rshade/finfocus-plugin-aws-public/issues/512) and
     [aws-public issue 513](https://github.com/rshade/finfocus-plugin-aws-public/issues/513), AKS lifecycle in
@@ -490,6 +489,10 @@ decision.*
       one to publish first, and do the other three belong to the
       Terraform-of-FinOps thesis or were they experiments?
 - [ ] **v0.5.23 Bug-Fix Run**
+  - [ ] Keep a damaged `history.db` instead of deleting it, and stop crashing on
+        a truncated one
+        ([#2800](https://github.com/rshade/finfocus/issues/2800)) [S]
+        *v0.5.23 milestone*
   - [ ] Scaffold new plugins on the Go version core builds with
         ([#2737](https://github.com/rshade/finfocus/issues/2737)) [S]
         *v0.5.23 milestone*
@@ -502,34 +505,49 @@ decision.*
   - [ ] Extract a leaf resource model package to break import cycles
         ([#2758](https://github.com/rshade/finfocus/issues/2758)) [M]
         *v0.5.23 milestone*
+- [ ] **v0.5.25 Bug-Fix Run**
+  - [ ] Ignore a project's history folder in the generated `.gitignore`
+        ([#2802](https://github.com/rshade/finfocus/issues/2802)) [S]
+        *v0.5.25 milestone*
+  - [ ] Document backing up the daily bill files, not only `history.db`
+        ([#2801](https://github.com/rshade/finfocus/issues/2801)) [S]
+        *v0.5.25 milestone*
+  - [ ] Document `PULUMI_OPTION_POLICY_PACK` for selecting a local policy pack
+        ([#2804](https://github.com/rshade/finfocus/issues/2804)) [S]
+        *v0.5.25 milestone*
 - [ ] **Follow-ups & Attribution**
   - [ ] Show scorer models and request IDs in Recommendations
         ([#2742](https://github.com/rshade/finfocus/issues/2742)) [S]
         *v0.5.30 milestone. Web follow-up to #2568*
-  - [ ] Show cost-weighted policy results in Overview
-        ([#2754](https://github.com/rshade/finfocus/issues/2754)) [M]
-        *v0.5.20 milestone. Web follow-up to #2501. Do together with #2502*
   - [ ] Say when public pricing plugins were installed
         ([#2771](https://github.com/rshade/finfocus/issues/2771)) [S]
         *v0.5.30 milestone. Web follow-up to #2473*
   - [ ] Run plugin init on first start and add `plugin refresh`
         ([#2748](https://github.com/rshade/finfocus/issues/2748)) [M]
-        *v0.5.30 milestone. Waits on
-        [finfocus-spec issue 840](https://github.com/rshade/finfocus-spec/issues/840)*
-  - [ ] Attribute spend inflections with `finfocus cost blame`
-        ([#2763](https://github.com/rshade/finfocus/issues/2763)) [L]
-        *v0.5.30 milestone*
+        *v0.5.30 milestone. Unblocked: finfocus-spec v0.8.10 shipped
+        [finfocus-spec issue 840](https://github.com/rshade/finfocus-spec/issues/840).
+        Core pins v0.8.9, so it needs the bump first*
   - [ ] Polish cost blame in the Cost and Anomalies dialogs
         ([#2775](https://github.com/rshade/finfocus/issues/2775)) [S]
-        *v0.5.32 milestone. Follows #2763*
+        *v0.5.32 milestone. Unblocked: #2763 closed*
   - [ ] Show the cause of a cost increase beside the declaration in VS Code
         ([#2776](https://github.com/rshade/finfocus/issues/2776)) [M]
-        *v0.5.32 milestone. Follows #2763*
+        *v0.5.32 milestone. Unblocked: #2763 closed*
 
 ## Completed Milestones
 
 ### 2026-Q4
 
+- [x] #2754 `webui`: show cost-weighted policy results in Overview.
+      Closed 2026-12-31. [M]
+- [x] #2502 `policy`: show policy results in `cost projected` and `overview`.
+      Closed 2026-12-31. [M]
+- [x] #2763 `blame`: attribute spend inflections with `finfocus cost blame`.
+      Closed 2026-12-31. [L]
+- [x] #2785 `webui`: show license headroom on a Licenses page.
+      Closed 2026-12-31.
+- [x] #2393 `licensing`: show license headroom for bring-your-own-license resources.
+      Closed 2026-12-31. [M]
 - [x] #2761 `policy`: fail `policy check` when policy results are missing.
       Closed 2026-12-30. [S]
 - [x] #2688 `history`: save billed days when actual costs are fetched.
